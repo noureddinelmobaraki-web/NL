@@ -220,6 +220,13 @@ export default {
       return withCache(request, env, ctx, 86400, () => handleBattleArtistProfile(reqUrl, env));
     }
 
+    if (path === "/battle/artist-portraits" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return withCache(request, env, ctx, 604800, () => handleBattleArtistPortraits(reqUrl));
+    }
+
     if (path === "/battle/manifest" && request.method === "GET") {
       if (!isAllowedCaller(request, env)) {
         return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
@@ -46121,6 +46128,103 @@ function writeInternalPreviewCache(ctx, providerShort, id, previewUrl, ttlSec) {
   }
 }
 
+const BATTLE_DEEZER_PLACEHOLDER_HASH = "d41d8cd98f00b204e9800998ecf8427e";
+const BATTLE_DEEZER_ARTIST_IMG_RE =
+  /^https:\/\/(?:cdn-images|e-cdns-images)\.dzcdn\.net\/images\/artist\/([a-f0-9]{32})\//i;
+
+function normalizeBattlePortraitKey(raw) {
+  return String(raw || "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[إأآا]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .replace(/\b(?:feat\.?|ft\.?|featuring|with|prod\.?\s*by)\b.*$/i, "")
+    .replace(/\s+[xX×&,+]\s+.*$/, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, "")
+    .trim();
+}
+
+function extractValidDeezerArtistPortrait(artistRow) {
+  const candidates = [
+    artistRow?.picture_xl,
+    artistRow?.picture_big,
+    artistRow?.picture_medium,
+  ];
+  for (const rawUrl of candidates) {
+    if (typeof rawUrl !== "string") continue;
+    const match = BATTLE_DEEZER_ARTIST_IMG_RE.exec(rawUrl.trim());
+    if (!match) continue;
+    const hash = match[1].toLowerCase();
+    if (hash === BATTLE_DEEZER_PLACEHOLDER_HASH) continue;
+    return `https://cdn-images.dzcdn.net/images/artist/${hash}/500x500-000000-80-0-0.jpg`;
+  }
+  return null;
+}
+
+async function handleBattleArtistPortraits(reqUrl) {
+  const rawNames = String(reqUrl.searchParams.get("names") || "").trim();
+  if (!rawNames || rawNames.length > 1600) {
+    return jsonResponse({ ok: false, error: "invalid_names" }, 400, 0);
+  }
+
+  const seenKeys = new Set();
+  const namesToQuery = [];
+  for (const part of rawNames.split(/[,|]/)) {
+    const cleaned = part.replace(/[\u0000-\u001F\u007F]/g, " ").replace(/\s+/g, " ").trim();
+    if (!cleaned || cleaned.length > 100) continue;
+    const normKey = normalizeBattlePortraitKey(cleaned);
+    if (!normKey || seenKeys.has(normKey)) continue;
+    seenKeys.add(normKey);
+    namesToQuery.push({ raw: cleaned, normKey });
+    if (namesToQuery.length >= 16) break;
+  }
+
+  if (namesToQuery.length === 0) {
+    return jsonResponse({ ok: true, portraits: {} }, 200, 604800);
+  }
+
+  const portraits = {};
+  await Promise.allSettled(
+    namesToQuery.map(async ({ raw, normKey }) => {
+      try {
+        const searchUrl = `https://api.deezer.com/search/artist?q=${encodeURIComponent(raw)}&limit=3`;
+        const res = await fetchWithTimeout(searchUrl, { method: "GET" }, 2200);
+        if (!res.ok) return;
+        const data = await res.json();
+        const rows = Array.isArray(data?.data) ? data.data : [];
+        if (rows.length === 0) return;
+
+        let chosen = null;
+        for (const row of rows) {
+          const rowKey = normalizeBattlePortraitKey(row?.name || "");
+          if (!rowKey) continue;
+          if (rowKey === normKey) {
+            chosen = row;
+            break;
+          }
+          if (!chosen && (rowKey.includes(normKey) || normKey.includes(rowKey))) {
+            chosen = row;
+          }
+        }
+        const portraitUrl = extractValidDeezerArtistPortrait(chosen || rows[0]);
+        if (portraitUrl) {
+          portraits[normKey] = portraitUrl;
+        }
+      } catch {
+        // Ignore individual Deezer artist search failure
+      }
+    }),
+  );
+
+  return jsonResponse({ ok: true, portraits }, 200, 604800);
+}
+
 async function handleBattleHydrate(reqUrl, ctx) {
   const rawIds = String(reqUrl.searchParams.get("ids") || "").trim();
   if (!rawIds || rawIds.length > 1200) {
@@ -46156,85 +46260,90 @@ async function handleBattleHydrate(reqUrl, ctx) {
     return jsonResponse({ ok: true, resolved: {} }, 200, 0);
   }
 
-  const resolved = {};
-  const unresolvedAfterCache = [];
+  const itResolvedById = new Map();
+  const dzResolvedById = new Map();
 
+  // Check internal edge cache for both iTunes and Deezer IDs in parallel
   await Promise.all(
     parsedPairs.map(async (pair) => {
-      if (pair.itId) {
-        const cachedIt = await readInternalPreviewCache("it", pair.itId);
-        if (cachedIt) {
-          resolved[pair.key] = { previewUrl: cachedIt, provider: "itunes" };
-          return;
-        }
-      }
-      if (pair.dzId) {
-        const cachedDz = await readInternalPreviewCache("dz", pair.dzId);
-        if (cachedDz) {
-          resolved[pair.key] = { previewUrl: cachedDz, provider: "deezer" };
-          return;
-        }
-      }
-      unresolvedAfterCache.push(pair);
+      await Promise.all([
+        (async () => {
+          if (!pair.itId || itResolvedById.has(pair.itId)) return;
+          const cachedIt = await readInternalPreviewCache("it", pair.itId);
+          if (cachedIt) itResolvedById.set(pair.itId, cachedIt);
+        })(),
+        (async () => {
+          if (!pair.dzId || dzResolvedById.has(pair.dzId)) return;
+          const cachedDz = await readInternalPreviewCache("dz", pair.dzId);
+          if (cachedDz) dzResolvedById.set(pair.dzId, cachedDz);
+        })(),
+      ]);
     }),
   );
 
-  // Single batched iTunes lookup for all uncached itIds
+  // Fetch uncached iTunes (single batched call) and uncached Deezer (parallel calls) concurrently
   const itIdsToFetch = Array.from(
-    new Set(unresolvedAfterCache.map((p) => p.itId).filter(Boolean)),
+    new Set(parsedPairs.map((p) => p.itId).filter((id) => id && !itResolvedById.has(id))),
   );
-  if (itIdsToFetch.length > 0) {
-    try {
-      const lookupUrl = `https://itunes.apple.com/lookup?id=${itIdsToFetch.join(",")}`;
-      const res = await fetchWithTimeout(lookupUrl, { method: "GET" }, 2400);
-      if (res.ok) {
+  const dzIdsToFetch = Array.from(
+    new Set(parsedPairs.map((p) => p.dzId).filter((id) => id && !dzResolvedById.has(id))),
+  );
+
+  await Promise.all([
+    (async () => {
+      if (itIdsToFetch.length === 0) return;
+      try {
+        const lookupUrl = `https://itunes.apple.com/lookup?id=${itIdsToFetch.join(",")}`;
+        const res = await fetchWithTimeout(lookupUrl, { method: "GET" }, 2400);
+        if (!res.ok) return;
         const data = await res.json();
         const rows = Array.isArray(data?.results) ? data.results : [];
-        const byTrackId = new Map();
         for (const row of rows) {
           const tid = row?.trackId ? String(row.trackId) : "";
           const preview = typeof row?.previewUrl === "string" ? row.previewUrl.trim() : "";
           if (tid && preview.startsWith("https://")) {
-            byTrackId.set(tid, preview);
+            itResolvedById.set(tid, preview);
             writeInternalPreviewCache(ctx, "it", tid, preview, 86400);
           }
         }
-        for (const pair of unresolvedAfterCache) {
-          if (!resolved[pair.key] && pair.itId && byTrackId.has(pair.itId)) {
-            resolved[pair.key] = {
-              previewUrl: byTrackId.get(pair.itId),
-              provider: "itunes",
-            };
-          }
-        }
+      } catch {
+        // Ignore iTunes batch failure; Deezer URLs still resolve in parallel
       }
-    } catch {
-      // Fall through to parallel Deezer fallback
-    }
-  }
-
-  // Parallel Deezer fallback (1800ms timeout) for any still-unresolved pairs with a dzId
-  const dzFallbackPairs = unresolvedAfterCache.filter(
-    (p) => !resolved[p.key] && Boolean(p.dzId),
-  );
-  if (dzFallbackPairs.length > 0) {
-    await Promise.allSettled(
-      dzFallbackPairs.map(async (pair) => {
-        try {
-          const url = `https://api.deezer.com/track/${encodeURIComponent(pair.dzId)}`;
-          const res = await fetchWithTimeout(url, { method: "GET" }, 1800);
-          if (!res.ok) return;
-          const track = await res.json();
-          const preview = typeof track?.preview === "string" ? track.preview.trim() : "";
-          if (preview.startsWith("https://")) {
-            resolved[pair.key] = { previewUrl: preview, provider: "deezer" };
-            writeInternalPreviewCache(ctx, "dz", pair.dzId, preview, 720);
+    })(),
+    (async () => {
+      if (dzIdsToFetch.length === 0) return;
+      await Promise.allSettled(
+        dzIdsToFetch.map(async (dzId) => {
+          try {
+            const url = `https://api.deezer.com/track/${encodeURIComponent(dzId)}`;
+            const res = await fetchWithTimeout(url, { method: "GET" }, 1800);
+            if (!res.ok) return;
+            const track = await res.json();
+            const preview = typeof track?.preview === "string" ? track.preview.trim() : "";
+            if (preview.startsWith("https://")) {
+              dzResolvedById.set(dzId, preview);
+              writeInternalPreviewCache(ctx, "dz", dzId, preview, 720);
+            }
+          } catch {
+            // Ignore individual Deezer timeout
           }
-        } catch {
-          // Ignore individual Deezer timeout
-        }
-      }),
-    );
+        }),
+      );
+    })(),
+  ]);
+
+  const resolved = {};
+  for (const pair of parsedPairs) {
+    const itunesPreviewUrl = pair.itId ? itResolvedById.get(pair.itId) || undefined : undefined;
+    const deezerPreviewUrl = pair.dzId ? dzResolvedById.get(pair.dzId) || undefined : undefined;
+    const primaryUrl = itunesPreviewUrl || deezerPreviewUrl;
+    if (!primaryUrl) continue;
+    resolved[pair.key] = {
+      previewUrl: primaryUrl,
+      provider: itunesPreviewUrl ? "itunes" : "deezer",
+      ...(itunesPreviewUrl ? { itunesPreviewUrl } : {}),
+      ...(deezerPreviewUrl ? { deezerPreviewUrl } : {}),
+    };
   }
 
   return jsonResponse({ ok: true, resolved }, 200, 0);

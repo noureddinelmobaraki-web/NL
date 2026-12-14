@@ -1,7 +1,12 @@
 import { FALLBACK_BATTLE_COUNTRIES } from '../data/countryRegistry';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
-import { matchesStrictBattleGenre, normalizeArtistName } from '../selection';
-import type { BattleBracketSize, BattleCompetitor } from '../types/battleTypes';
+import {
+  extractPrimaryArtistName,
+  isCollabTrack,
+  matchesStrictBattleGenre,
+  normalizeArtistName,
+} from '../selection';
+import type { BattleBracketSize, BattleCompetitor, BattleCompetitorScope } from '../types/battleTypes';
 import {
   resolveBatchPreviewsViaWorker,
   workerHybridCatalogProvider,
@@ -16,6 +21,7 @@ import {
   itunesGlobalCatalogProvider,
 } from './itunesGlobalCatalogProvider';
 import {
+  fetchArtistPortraitsBatch,
   hydrateCompetitorPreviews,
   musicAtlasCatalogProvider,
 } from './musicAtlasClient';
@@ -78,22 +84,78 @@ async function runProviderQuery(
   return { items, fromCache: false };
 }
 
-function balanceTracksByArtist(items: readonly BattleCompetitor[], limit: number): BattleCompetitor[] {
+function balanceRosterByArtistAndCollabCap(
+  items: readonly BattleCompetitor[],
+  scope: BattleCompetitorScope,
+  limit: number,
+): BattleCompetitor[] {
+  const safeLimit = Math.max(1, limit);
+  const maxCollabs = Math.max(1, Math.floor(safeLimit * 0.15));
+
+  // Prioritize solo (non-collab) entries first while preserving relative popularity/ranking
+  const soloFirst = [...items].sort((a, b) => {
+    const aCollab = a.isCollab || isCollabTrack(a.title, a.artistName) ? 1 : 0;
+    const bCollab = b.isCollab || isCollabTrack(b.title, b.artistName) ? 1 : 0;
+    return aCollab - bCollab;
+  });
+
   const primaryPass: BattleCompetitor[] = [];
   const overflowPass: BattleCompetitor[] = [];
   const seenArtists = new Set<string>();
+  let collabCount = 0;
 
-  for (const item of items) {
-    const key = normalizeArtistName(item.artistName) || item.id;
-    if (!seenArtists.has(key)) {
+  for (const item of soloFirst) {
+    const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
+    const key = normalizeArtistName(cleanArtist) || item.id;
+    const collab = scope === 'track' && Boolean(item.isCollab || isCollabTrack(item.title, item.artistName));
+
+    if (!seenArtists.has(key) && (!collab || collabCount < maxCollabs)) {
       seenArtists.add(key);
+      if (collab) collabCount += 1;
       primaryPass.push(item);
     } else {
       overflowPass.push(item);
     }
   }
 
-  return [...primaryPass, ...overflowPass].slice(0, Math.max(1, limit));
+  if (primaryPass.length >= safeLimit) {
+    return primaryPass.slice(0, safeLimit);
+  }
+
+  // Only pull from overflow (2nd entry per artist or extra collabs) if unique solo artists < bracket size
+  const combined = [...primaryPass];
+  for (const item of overflowPass) {
+    if (combined.length >= safeLimit) break;
+    combined.push(item);
+  }
+  return combined;
+}
+
+async function hydrateMissingArtistPortraits(
+  competitors: readonly BattleCompetitor[],
+  signal?: AbortSignal,
+): Promise<void> {
+  const missingTargets = competitors.filter((c) => !c.artistPortraitUrl);
+  if (missingTargets.length === 0) return;
+
+  try {
+    const portraits = await fetchArtistPortraitsBatch(
+      missingTargets.slice(0, 32).map((c) => c.artistName),
+      signal,
+    );
+    for (const comp of missingTargets) {
+      const key = normalizeArtistName(comp.artistName);
+      const url = key ? portraits[key] : undefined;
+      if (url && url.startsWith('https://')) {
+        comp.artistPortraitUrl = url;
+        if (comp.competitorType === 'artist' && !comp.coverUrl) {
+          comp.coverUrl = url;
+        }
+      }
+    }
+  } catch {
+    // Graceful no-op when portrait hydration endpoint is unavailable
+  }
 }
 
 /**
@@ -137,9 +199,7 @@ function mergeCompetitorRosters(
 ): BattleCompetitor[] {
   const combined = [...primary, ...fallback];
   const scoped = buildTrackVsArtistRoster(combined, query.scope);
-  return query.scope === 'track'
-    ? balanceTracksByArtist(scoped, query.limit)
-    : scoped.slice(0, Math.max(1, query.limit));
+  return balanceRosterByArtistAndCollabCap(scoped, query.scope, query.limit);
 }
 
 function resolveCountryDisplayName(countryCode: string): string {
@@ -240,10 +300,23 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
         competitors.length >= MIN_PLAYABLE_ROSTER_THRESHOLD ||
         (provider.priority <= 10 && competitors.length > 0)
       ) {
-        // Eagerly hydrate first 4 contenders (Duel 1 + Duel 2) when from HF Atlas shards
-        if (provider.id === 'atlas') {
-          await hydrateCompetitorPreviews(competitors.slice(0, 4), query.signal);
-        }
+        // Canonicalize solo artists, enforce 1-per-artist diversity, and cap collabs <= 15%
+        competitors = balanceRosterByArtistAndCollabCap(
+          buildTrackVsArtistRoster(competitors, query.scope),
+          query.scope,
+          Math.max(query.limit, competitors.length),
+        );
+
+        // Eagerly hydrate first 4 contenders (Duel 1 + Duel 2) & batch-hydrate missing Deezer artist portraits
+        await Promise.all([
+          provider.id === 'atlas'
+            ? hydrateCompetitorPreviews(competitors.slice(0, 4), query.signal)
+            : Promise.resolve(),
+          provider.id !== 'openverse'
+            ? hydrateMissingArtistPortraits(competitors.slice(0, 32), query.signal)
+            : Promise.resolve(),
+        ]);
+
         const downsize = computeAutoDownsize(query.limit, competitors.length, normalizedCountry);
         return {
           competitors,
@@ -344,15 +417,37 @@ export async function resolveBackupPreviewUrl(
 ): Promise<string | null> {
   const normalizedFailed = failedUrl?.trim();
 
-  for (const backup of competitor.backupSources) {
-    const candidate = backup.previewUrl?.trim();
+  // 1. Check verified dual-source URLs (iTunes & Deezer) on the exact same track first
+  const directVerifiedCandidates = [
+    competitor.itunesPreviewUrl?.trim(),
+    competitor.deezerPreviewUrl?.trim(),
+  ];
+  for (const candidate of directVerifiedCandidates) {
     if (
       candidate &&
       candidate.startsWith('https://') &&
-      candidate !== normalizedFailed &&
-      candidate !== competitor.previewUrl
+      candidate !== normalizedFailed
     ) {
       return candidate;
+    }
+  }
+
+  // 2. Check verified backupSources belonging to this exact competitor
+  for (const backup of competitor.backupSources) {
+    const candidates = [
+      backup.itunesPreviewUrl?.trim(),
+      backup.deezerPreviewUrl?.trim(),
+      backup.previewUrl?.trim(),
+    ];
+    for (const candidate of candidates) {
+      if (
+        candidate &&
+        candidate.startsWith('https://') &&
+        candidate !== normalizedFailed &&
+        candidate !== competitor.previewUrl
+      ) {
+        return candidate;
+      }
     }
   }
 
@@ -363,7 +458,7 @@ export async function resolveBackupPreviewUrl(
     }
   }
 
-  // Try Worker /battle/hydrate first for Atlas or dual-ID competitors
+  // 3. Try Worker /battle/hydrate using exact itunesId / deezerId for this track
   if (musicAtlasCatalogProvider.resolveFreshPreview) {
     const hydrated = await musicAtlasCatalogProvider.resolveFreshPreview(competitor, signal);
     if (hydrated && hydrated !== normalizedFailed) {
@@ -372,20 +467,11 @@ export async function resolveBackupPreviewUrl(
     }
   }
 
+  // 4. Only ask the competitor's own provider (never fall back to Openverse or unrelated generic searches)
   const ordered = sortProviders();
   const matchingProvider = ordered.find((p) => p.id === competitor.provider);
   if (matchingProvider?.resolveFreshPreview) {
     const fresh = await matchingProvider.resolveFreshPreview(competitor, signal);
-    if (fresh && fresh !== normalizedFailed) {
-      return fresh;
-    }
-  }
-
-  for (const provider of ordered) {
-    if (provider.id === competitor.provider || provider.id === 'atlas' || !provider.resolveFreshPreview) {
-      continue;
-    }
-    const fresh = await provider.resolveFreshPreview(competitor, signal);
     if (fresh && fresh !== normalizedFailed) {
       return fresh;
     }

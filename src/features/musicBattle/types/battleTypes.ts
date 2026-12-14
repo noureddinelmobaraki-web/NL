@@ -47,6 +47,8 @@ export interface BattleBackupSource {
   externalId: string;
   title?: string;
   previewUrl?: string;
+  itunesPreviewUrl?: string;
+  deezerPreviewUrl?: string;
   coverUrl?: string;
   deezerId?: string;
   itunesId?: string;
@@ -71,6 +73,8 @@ export interface BattleCompetitor {
   coverUrl?: string;
   storeUrl?: string;
   previewUrl?: string;
+  itunesPreviewUrl?: string;
+  deezerPreviewUrl?: string;
   eloRating: number;
   rd: number;
   matchesPlayed: number;
@@ -100,6 +104,7 @@ export interface BattleCompetitor {
   seed?: number;
   isDarkHorse?: boolean;
   isExplicit?: boolean;
+  isCollab?: boolean;
   eraLabel?: string;
 }
 

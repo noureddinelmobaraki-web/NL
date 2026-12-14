@@ -198,32 +198,35 @@
     box-shadow: 0 0 10px var(--mb-red-glow);
   }
 
-  /* 3. Stage 1 — Intro Hero Fan Cards */
+  /* 3. Stage 1 — Intro Hero Live Artist Showcase Cards */
   .nl-mb-root .mb-intro-fan {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 18px 8px 12px;
-    perspective: 900px;
+    padding: 16px 8px 18px;
+    perspective: 960px;
   }
 
   .nl-mb-root .mb-intro-fan-card {
     position: relative;
-    width: clamp(58px, 11vw, 94px);
+    width: clamp(66px, 12.2vw, 112px);
     aspect-ratio: 3 / 4;
     border-radius: 14px;
+    overflow: hidden;
+    padding: 0;
     display: flex;
-    align-items: center;
+    align-items: flex-end;
     justify-content: center;
     background:
       linear-gradient(160deg, rgba(24, 19, 42, 0.94), rgba(9, 7, 15, 0.98));
-    font-family: var(--mb-font-display);
-    font-size: clamp(28px, 4vw, 44px);
-    font-weight: 900;
-    font-style: italic;
-    margin-inline: clamp(-10px, -1.2vw, -4px);
-    transition: transform 0.28s var(--mb-ease-snap);
+    margin-inline: clamp(-10px, -1.1vw, -3px);
+    transition: transform 0.34s var(--mb-ease-snap), opacity 0.28s ease;
     user-select: none;
+  }
+
+  .nl-mb-root .mb-intro-fan-card[data-flipping="true"] {
+    opacity: 0.42;
+    transform: rotateY(22deg) scale(0.94) !important;
   }
 
   .nl-mb-root .mb-intro-fan-card[data-corner="red"] {
@@ -241,8 +244,9 @@
   /* 4. Stage 2 — Symmetrical Knockout Bracket Tree */
   .nl-mb-root .mb-sym-bracket-scroll {
     width: 100%;
+    max-width: 100%;
     overflow-x: auto;
-    padding: 8px 4px 16px;
+    padding: 6px 4px 12px;
     scrollbar-width: thin;
     scrollbar-color: rgba(245, 243, 71, 0.45) rgba(255, 255, 255, 0.05);
   }
@@ -251,7 +255,7 @@
     display: flex;
     align-items: stretch;
     justify-content: center;
-    gap: 14px;
+    gap: clamp(8px, 1.1vw, 14px);
     min-width: max-content;
     margin-inline: auto;
   }
@@ -260,16 +264,73 @@
     display: flex;
     flex-direction: column;
     justify-content: space-around;
-    gap: 10px;
-    width: 162px;
-    shrink: 0;
+    gap: 8px;
+    width: clamp(128px, 14vw, 168px);
+    flex-shrink: 0;
   }
 
   .nl-mb-root .mb-sym-col--center {
-    width: 196px;
+    width: clamp(148px, 15vw, 196px);
     justify-content: center;
     align-items: center;
-    gap: 12px;
+    gap: 10px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="16"] .mb-sym-bracket-grid {
+    gap: clamp(6px, 0.9vw, 12px);
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="16"] .mb-sym-col {
+    width: clamp(112px, 12vw, 162px);
+    gap: 6px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="16"] .mb-sym-col--center {
+    width: clamp(132px, 13.5vw, 184px);
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-bracket-grid,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-bracket-grid {
+    gap: clamp(4px, 0.65vw, 9px);
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-col,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-col {
+    width: clamp(88px, 9.2vw, 150px);
+    gap: 4px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-col--center,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-col--center {
+    width: clamp(110px, 11vw, 166px);
+    gap: 8px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-match,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-match {
+    padding: 3px;
+    gap: 3px;
+    border-radius: 9px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-slot,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-slot {
+    min-height: 24px;
+    padding: 2px 6px;
+    font-size: 10.5px;
+    gap: 5px;
+    border-radius: 6px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-slot-q,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-slot-q {
+    font-size: 13px;
+  }
+
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="32"] .mb-sym-trophy-bloom,
+  .nl-mb-root .mb-sym-bracket-scroll[data-bracket-size="64"] .mb-sym-trophy-bloom {
+    width: 48px;
+    height: 48px;
   }
 
   .nl-mb-root .mb-sym-col-label {
@@ -390,7 +451,7 @@
     color: var(--mb-yellow);
   }
 
-  /* 5. Centered Duel Stage (Red Corner vs Blue Corner) */
+  /* 5. Centered Duel Stage (Contender A vs Contender B) */
   .nl-mb-root .mb-duel-wrap {
     max-width: 1040px;
     width: 100%;

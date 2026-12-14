@@ -139,7 +139,7 @@ export const ChampionshipPathView: React.FC<ChampionshipPathViewProps> = ({
 
   if (!session) {
     return (
-      <section className="max-w-xl mx-auto px-4 py-14">
+      <section className="max-w-xl mx-auto px-4 pt-16 pb-14">
         <div className="nl-mb-card items-center text-center gap-4 py-10">
           <GitBranch className="w-8 h-8 text-[#f5f347]" aria-hidden="true" />
           <p className="text-sm text-slate-300">Start a battle session to view the Championship Path.</p>
@@ -169,7 +169,7 @@ export const ChampionshipPathView: React.FC<ChampionshipPathViewProps> = ({
   return (
     <section
       aria-label="Championship Path"
-      className="max-w-7xl mx-auto px-3 sm:px-6 py-4 space-y-5"
+      className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-14 sm:pt-16 pb-6 space-y-4"
     >
       <div className="mb-glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">

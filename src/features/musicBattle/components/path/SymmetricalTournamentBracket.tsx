@@ -126,6 +126,7 @@ const BracketMatchBox: React.FC<{ match: BracketNodeMatch }> = ({ match }) => (
 );
 
 interface SymmetricalTreeModel {
+  bracketSize: number;
   leftColumns: Array<{ roundNumber: number; label: string; matches: BracketNodeMatch[] }>;
   rightColumns: Array<{ roundNumber: number; label: string; matches: BracketNodeMatch[] }>;
   finalMatch: BracketNodeMatch;
@@ -280,7 +281,7 @@ function buildSymmetricalTree(
         tone: 'semi',
       };
 
-  return { leftColumns, rightColumns, finalMatch, championSlot };
+  return { bracketSize, leftColumns, rightColumns, finalMatch, championSlot };
 }
 
 export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracketProps> = ({
@@ -322,10 +323,17 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     ? advanceSummary.winner.artistName.toUpperCase()
     : 'WINNER';
 
+  const isCompactBracket = tree.bracketSize >= 32;
+  const colMatchGapClass = isCompactBracket ? 'gap-1.5' : 'gap-2.5';
+  const sectionPaddingClass =
+    mode === 'path'
+      ? 'w-full max-w-[1440px] mx-auto px-1 sm:px-3 py-2 flex flex-col items-center gap-3'
+      : 'w-full max-w-[1440px] mx-auto px-2 sm:px-4 pt-14 sm:pt-16 pb-4 flex flex-col items-center gap-3 sm:gap-4';
+
   return (
     <section
       aria-label={mode === 'draw' ? 'Tournament Draw' : mode === 'advance' ? 'Bracket Progression' : 'Championship Path'}
-      className="w-full max-w-[1320px] mx-auto px-2 sm:px-4 py-3 flex flex-col items-center gap-5"
+      className={sectionPaddingClass}
     >
       {mode === 'advance' ? (
         <div className="w-full">
@@ -334,24 +342,32 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
       ) : null}
 
       {mode === 'draw' ? (
-        <header className="text-center space-y-2 max-w-2xl">
-          <div className="font-mono text-xs font-bold tracking-[0.26em] uppercase text-[#f5f347]">
+        <header className="text-center space-y-1 max-w-2xl">
+          <div className="font-mono text-[11px] font-bold tracking-[0.24em] uppercase text-[#f5f347]">
             MUSIC BATTLE
           </div>
-          <h2 className="mb-chromatic-title text-4xl sm:text-6xl px-2">
+          <h2
+            className={`mb-chromatic-title px-2 ${
+              isCompactBracket ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'
+            }`}
+          >
             THE DRAW IS DONE
           </h2>
-          <p className="text-sm sm:text-base text-slate-300">
-            {session.roster.length} fighters are in the building. You meet them one duel at a time.
+          <p className="text-xs sm:text-sm text-slate-300">
+            {session.roster.length} contenders are in the building. You meet them one duel at a time.
           </p>
         </header>
       ) : mode === 'advance' && advanceSummary ? (
-        <header className="text-center space-y-2 max-w-3xl">
-          <div className="font-mono text-xs font-bold tracking-[0.22em] uppercase text-[#f5f347]">
+        <header className="text-center space-y-1 max-w-3xl">
+          <div className="font-mono text-[11px] font-bold tracking-[0.22em] uppercase text-[#f5f347]">
             {advanceSummary.roundLabel.toUpperCase()} · {advanceSummary.playedInRound} OF{' '}
             {advanceSummary.totalInRound} DUELS PLAYED
           </div>
-          <h2 className="mb-chromatic-title text-3xl sm:text-5xl md:text-6xl px-2">
+          <h2
+            className={`mb-chromatic-title px-2 ${
+              isCompactBracket ? 'text-2xl sm:text-4xl' : 'text-3xl sm:text-5xl'
+            }`}
+          >
             {winnerDisplayName} GOES THROUGH
           </h2>
           <p className="font-mono text-xs text-slate-300 tabular-nums">
@@ -361,12 +377,15 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
         </header>
       ) : null}
 
-      <div className="mb-sym-bracket-scroll">
+      <div
+        className="mb-sym-bracket-scroll"
+        data-bracket-size={String(tree.bracketSize)}
+      >
         <div className="mb-sym-bracket-grid">
           {tree.leftColumns.map((col) => (
             <div key={`left-${col.roundNumber}`} className="mb-sym-col">
               <div className="mb-sym-col-label">{col.label}</div>
-              <div className="flex-1 flex flex-col justify-around gap-3">
+              <div className={`flex-1 flex flex-col justify-around ${colMatchGapClass}`}>
                 {col.matches.map((m) => (
                   <BracketMatchBox key={m.key} match={m} />
                 ))}
@@ -376,7 +395,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
 
           <div className="mb-sym-col mb-sym-col--center">
             <div className="mb-sym-trophy-bloom" aria-hidden="true">
-              <Trophy className="w-8 h-8" />
+              <Trophy className={isCompactBracket ? 'w-6 h-6' : 'w-8 h-8'} />
             </div>
 
             <div className="w-full space-y-1">
@@ -386,8 +405,8 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
               <BracketSlotPill slot={tree.championSlot} />
             </div>
 
-            <div className="w-full space-y-2 pt-2">
-              <div className="mb-chromatic-title text-center text-2xl tracking-wider">
+            <div className="w-full space-y-1.5 pt-1">
+              <div className="mb-chromatic-title text-center text-xl sm:text-2xl tracking-wider">
                 FINAL
               </div>
               <BracketMatchBox match={tree.finalMatch} />
@@ -397,7 +416,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
           {tree.rightColumns.map((col) => (
             <div key={`right-${col.roundNumber}`} className="mb-sym-col">
               <div className="mb-sym-col-label">{col.label}</div>
-              <div className="flex-1 flex flex-col justify-around gap-3">
+              <div className={`flex-1 flex flex-col justify-around ${colMatchGapClass}`}>
                 {col.matches.map((m) => (
                   <BracketMatchBox key={m.key} match={m} />
                 ))}
@@ -408,10 +427,12 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
       </div>
 
       {(mode === 'draw' || mode === 'advance') && onContinue ? (
-        <button type="button" onClick={onContinue} className="mb-cta-yellow">
-          <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
-          <span>{mode === 'draw' ? 'LET THE BATTLE BEGIN' : 'NEXT DUEL'}</span>
-        </button>
+        <div className="sticky bottom-3 z-20 pt-1 flex justify-center">
+          <button type="button" onClick={onContinue} className="mb-cta-yellow">
+            <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
+            <span>{mode === 'draw' ? 'LET THE BATTLE BEGIN' : 'NEXT DUEL'}</span>
+          </button>
+        </div>
       ) : null}
     </section>
   );

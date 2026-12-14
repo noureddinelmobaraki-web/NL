@@ -138,6 +138,8 @@ function useArenaRosterLoader(
   useEffect(() => {
     const controller = new AbortController();
     const activeConfig = configRef.current;
+    resetLookaheadPipeline();
+    battleAudioPrewarmer.disposeAll();
     setStatus('loading');
     setErrorMessage(null);
     setInsufficientPool(null);
@@ -388,6 +390,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
       if (reloadsRoster) {
         deckStopAll();
+        resetLookaheadPipeline();
+        battleAudioPrewarmer.disposeAll();
         setStageFlow((prev) => (prev === 'intro' ? 'intro' : 'bracket_draw'));
       }
 
@@ -403,6 +407,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const submitSearch = useCallback(
     (term: string) => {
       deckStopAll();
+      resetLookaheadPipeline();
+      battleAudioPrewarmer.disposeAll();
       setSearchTerm(term.trim());
     },
     [deckStopAll],
@@ -410,6 +416,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const restartChampionship = useCallback(() => {
     deckStopAll();
+    resetLookaheadPipeline();
+    battleAudioPrewarmer.disposeAll();
     clearActiveBattleSession();
     setActiveView('arena');
     setStageFlow('intro');
@@ -419,6 +427,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const exitToIntro = useCallback(() => {
     deckStopAll();
+    resetLookaheadPipeline();
+    battleAudioPrewarmer.disposeAll();
     setActiveView('arena');
     setStageFlow('intro');
   }, [deckStopAll]);
@@ -426,6 +436,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const enterArenaFromIntro = useCallback(() => {
     if (status !== 'ready' || !session) return;
     deckStopAll();
+    syncSessionLookahead(session);
     setActiveView('arena');
     setStageFlow('bracket_draw');
   }, [deckStopAll, session, status]);

@@ -145,6 +145,17 @@ async function mockItunesBattleApi(
     });
   });
 
+  await page.route('**/battle/artist-portraits**', async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        ok: true,
+        portraits: {},
+      }),
+    });
+  });
+
   await page.route('**/itunes.apple.com/**', async (route) => {
     await route.fulfill({
       status: 200,
@@ -201,9 +212,9 @@ test.describe('NL Music Battle Arena E2E', () => {
       'section[aria-label="Active Music Duel"] article.mb-fighter',
     );
     await expect(contenderCards).toHaveCount(2);
-    await expect(contenderCards.nth(0)).toContainText('RED CORNER');
-    await expect(contenderCards.nth(1)).toContainText('BLUE CORNER');
-    await expect(contenderCards.nth(1)).toContainText('AND IN THE BLUE CORNER');
+    await expect(contenderCards.nth(0)).toContainText('A');
+    await expect(contenderCards.nth(1)).toContainText('B');
+    await expect(contenderCards.nth(1)).toContainText('REVEAL B');
     expect(pageErrors).toEqual([]);
   });
 

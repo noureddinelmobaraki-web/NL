@@ -183,18 +183,20 @@ export const BattleAudioDeckBar: React.FC<{
       <button
         type="button"
         onClick={() => onToggleSide('A')}
+        aria-label="Play Contender A"
         data-active={deck.activeSide === 'A' ? 'true' : 'false'}
         className="mb-deck-btn min-h-[36px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors"
       >
-        Red
+        A
       </button>
       <button
         type="button"
         onClick={() => onToggleSide('B')}
+        aria-label="Play Contender B"
         data-active={deck.activeSide === 'B' ? 'true' : 'false'}
         className="mb-deck-btn min-h-[36px] px-3 rounded-full text-xs font-mono font-bold cursor-pointer transition-colors"
       >
-        Blue
+        B
       </button>
     </div>
 

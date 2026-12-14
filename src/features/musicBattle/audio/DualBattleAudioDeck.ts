@@ -293,14 +293,29 @@ export class DualBattleAudioDeck {
     this.pauseElement(otherEl);
     this.syncMutedToElements();
 
-    // Synchronously ensure source and preload inside user gesture before calling play()
-    const fallbackPreview =
+    // Synchronously verify element belongs to the active competitor and matches desiredUrl before calling play()
+    const desiredUrl =
       competitor?.previewUrl?.trim() ||
+      competitor?.itunesPreviewUrl?.trim() ||
+      competitor?.deezerPreviewUrl?.trim() ||
       competitor?.backupSources.find((b) => b.previewUrl?.startsWith('https://'))?.previewUrl?.trim() ||
       '';
     targetEl.preload = 'auto';
-    if (!targetEl.src && fallbackPreview) {
-      targetEl.src = fallbackPreview;
+    if (
+      competitor &&
+      desiredUrl &&
+      (targetEl.dataset.competitorId !== competitor.id || targetEl.src !== desiredUrl)
+    ) {
+      this.pauseElement(targetEl);
+      targetEl.src = desiredUrl;
+      targetEl.dataset.competitorId = competitor.id;
+      try {
+        targetEl.load();
+      } catch {
+        // Ignore load() errors in jsdom
+      }
+    } else if (competitor && !targetEl.dataset.competitorId) {
+      targetEl.dataset.competitorId = competitor.id;
     }
 
     this.activeSide = side;
@@ -318,8 +333,27 @@ export class DualBattleAudioDeck {
       this.buffering = targetEl.readyState < 2;
       this.publishNowPlaying();
       this.emit();
-    } catch {
+    } catch (err) {
       if (this.disposed || this.activeSide !== side) return;
+
+      const errName =
+        err instanceof Error
+          ? err.name
+          : typeof err === 'object' && err !== null && 'name' in err
+            ? String((err as { name?: unknown }).name)
+            : '';
+
+      // Never trigger backup/failover swap on AbortError or browser autoplay policy NotAllowedError
+      if (errName === 'AbortError' || errName === 'NotAllowedError') {
+        this.stopTick();
+        this.playing = false;
+        this.buffering = false;
+        this.errorSide = null;
+        this.publishNowPlaying();
+        this.emit();
+        return;
+      }
+
       if (competitor) {
         const failedSrc = targetEl.currentSrc || targetEl.src || competitor.previewUrl;
         const backupUrl = await resolveBackupPreviewUrl(competitor, failedSrc);
@@ -327,6 +361,7 @@ export class DualBattleAudioDeck {
         if (backupUrl && backupUrl !== failedSrc) {
           try {
             targetEl.src = backupUrl;
+            targetEl.dataset.competitorId = competitor.id;
             targetEl.load();
             const retryPromise = targetEl.play();
             if (retryPromise && typeof retryPromise.then === 'function') await retryPromise;

@@ -11,11 +11,13 @@ JSON shards and uploads atomically to Hugging Face Dataset `Nordinegb/nl-music-a
 from __future__ import annotations
 
 import argparse
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import difflib
 import json
 import os
 import re
 import sys
+import threading
 import time
 import unicodedata
 from datetime import datetime, timezone
@@ -24,6 +26,7 @@ from typing import Any
 from urllib.parse import quote, unquote, urlparse
 
 import requests
+from requests.adapters import HTTPAdapter
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COUNTRIES_JSON_PATH = REPO_ROOT / "public" / "data" / "battle-countries.json"
@@ -250,18 +253,72 @@ MENA_COUNTRY_CODES = {
 
 
 class RateLimiter:
-    """Simple monotonic rate limiter."""
+    """Thread-safe monotonic rate limiter."""
 
     def __init__(self, min_interval_sec: float) -> None:
         self.min_interval = min_interval_sec
         self._last = 0.0
+        self._lock = threading.Lock()
 
     def wait(self) -> None:
-        now = time.monotonic()
-        elapsed = now - self._last
-        if elapsed < self.min_interval:
-            time.sleep(self.min_interval - elapsed)
-        self._last = time.monotonic()
+        with self._lock:
+            now = time.monotonic()
+            elapsed = now - self._last
+            sleep_for = self.min_interval - elapsed if elapsed < self.min_interval else 0.0
+            self._last = now + sleep_for
+        if sleep_for > 0:
+            time.sleep(sleep_for)
+
+
+PAREN_FEAT_RE = re.compile(
+    r"\s*[\(\[](?:feat\.?|ft\.?|featuring|with|prod\.?\s*by)\b[^\)\]]*[\)\]]",
+    re.IGNORECASE,
+)
+PRIMARY_ARTIST_SPLIT_RE = re.compile(
+    r"\s*(?:\b(?:featuring|feat\.?|ft\.?|with|prod\.?\s*by)\b|[&,;/×]|\s+[xX]\s+)\s*",
+    re.IGNORECASE,
+)
+COLLAB_SIGNAL_RE = re.compile(
+    r"(?:\b(?:feat\.?|ft\.?|featuring|with|vs\.?)\b|\s+[xX×&]\s+|[\(\[]\s*(?:feat\.?|ft\.?|featuring|with)\b)",
+    re.IGNORECASE,
+)
+KNOWN_AMPERSAND_ACTS = {
+    "simon & garfunkel",
+    "hall & oates",
+    "earth, wind & fire",
+    "florence + the machine",
+    "polo & pan",
+    "mumford & sons",
+    "tegan and sara",
+    "above & beyond",
+    "chase & status",
+    "brooks & dunn",
+    "kool & the gang",
+    "salt-n-pepa",
+}
+
+
+def extract_primary_artist_name(raw_name: str) -> str:
+    """Canonicalize artist name to solo primary act by stripping guest/collab credits."""
+    cleaned = re.sub(r"\s+", " ", str(raw_name or "")).strip()
+    if not cleaned:
+        return ""
+    if cleaned.lower() in KNOWN_AMPERSAND_ACTS:
+        return cleaned
+    cleaned = PAREN_FEAT_RE.sub("", cleaned).strip()
+    parts = [p.strip(" -([{/|,;&") for p in PRIMARY_ARTIST_SPLIT_RE.split(cleaned) if p.strip(" -([{/|,;&")]
+    return parts[0] if parts else cleaned
+
+
+def is_collab_track(title: str, artist_name: str = "") -> bool:
+    """Detect whether a track title or credited artist string represents a collaboration."""
+    if COLLAB_SIGNAL_RE.search(title or ""):
+        return True
+    cleaned_artist = (artist_name or "").strip()
+    if cleaned_artist and cleaned_artist.lower() not in KNOWN_AMPERSAND_ACTS:
+        if COLLAB_SIGNAL_RE.search(cleaned_artist):
+            return True
+    return False
 
 
 def normalize_text(value: str) -> str:
@@ -289,12 +346,12 @@ def is_noise_title(title: str) -> bool:
 
 def canonical_album_key(artist_name: str, album_title: str) -> str:
     base = EDITION_SUFFIX_RE.sub("", album_title or "").strip()
-    return f"{normalize_text(artist_name)}::{normalize_text(base)}"
+    return f"{normalize_text(extract_primary_artist_name(artist_name))}::{normalize_text(base)}"
 
 
 def canonical_track_key(artist_name: str, track_title: str) -> str:
-    clean = re.sub(r"\s*[\(\[](?:feat\.?|ft\.?|with)\b[^\)\]]*[\)\]]", "", track_title or "", flags=re.I)
-    return f"{normalize_text(artist_name)}::{normalize_text(clean)}"
+    clean = PAREN_FEAT_RE.sub("", track_title or "")
+    return f"{normalize_text(extract_primary_artist_name(artist_name))}::{normalize_text(clean)}"
 
 
 def parse_year(raw: Any) -> int | None:
@@ -436,18 +493,24 @@ def parse_curated_seeds_from_ts() -> dict[str, dict[str, list[str]]]:
     return result
 
 
+HTTP_TIMEOUT: tuple[float, float] = (6.0, 12.0)
+
+
 class MusicAtlasHarvester:
     def __init__(self, out_dir: Path, dataset_id: str, dry_run: bool = False) -> None:
         self.out_dir = out_dir
         self.dataset_id = dataset_id
         self.dry_run = dry_run
         self.session = requests.Session()
+        adapter = HTTPAdapter(pool_connections=16, pool_maxsize=16)
+        self.session.mount("https://", adapter)
+        self.session.mount("http://", adapter)
         self.session.headers.update({"User-Agent": USER_AGENT, "Accept": "application/json"})
 
-        self.mb_limiter = RateLimiter(1.15)
-        self.wd_limiter = RateLimiter(1.2)
-        self.dz_limiter = RateLimiter(0.16)  # ~31 req / 5s soft cap
-        self.it_limiter = RateLimiter(3.4)   # ~17.6 req / min soft cap
+        self.mb_limiter = RateLimiter(1.1)
+        self.wd_limiter = RateLimiter(1.1)
+        self.dz_limiter = RateLimiter(0.14)  # ~35 req / 5s soft cap across worker threads
+        self.it_limiter = RateLimiter(2.4)   # ~25 req / min soft cap
         self.curated_seeds = parse_curated_seeds_from_ts()
 
     def _get_json(
@@ -456,24 +519,25 @@ class MusicAtlasHarvester:
         *,
         params: dict[str, Any] | None = None,
         limiter: RateLimiter | None = None,
-        timeout: float = 20.0,
-        retries: int = 3,
+        timeout: tuple[float, float] = HTTP_TIMEOUT,
+        retries: int = 2,
     ) -> dict[str, Any] | None:
-        backoff = 2.0
-        for attempt in range(retries):
+        max_attempts = max(1, min(retries, 2))
+        for attempt in range(max_attempts):
             if limiter:
                 limiter.wait()
             try:
                 resp = self.session.get(url, params=params, timeout=timeout)
-                if resp.status_code in (429, 503, 502, 504, 403):
-                    wait_sec = backoff * (2 ** attempt)
-                    time.sleep(min(wait_sec, 20.0))
+                if resp.status_code in (429, 503, 502, 504):
+                    if attempt + 1 < max_attempts:
+                        time.sleep(min(1.5 * (attempt + 1), 3.0))
                     continue
                 if resp.status_code != 200:
                     return None
                 return resp.json()
             except (requests.RequestException, ValueError):
-                time.sleep(min(backoff * (attempt + 1), 10.0))
+                if attempt + 1 < max_attempts:
+                    time.sleep(1.0)
         return None
 
     # ── Stage A: Authoritative Artist Nationality Discovery ──────────────────
@@ -510,7 +574,7 @@ LIMIT {limit}
             "https://query.wikidata.org/sparql",
             params={"query": sparql, "format": "json"},
             limiter=self.wd_limiter,
-            timeout=30.0,
+            timeout=HTTP_TIMEOUT,
             retries=2,
         )
         if not data:
@@ -518,7 +582,7 @@ LIMIT {limit}
         bindings = data.get("results", {}).get("bindings", [])
         artists: list[dict[str, Any]] = []
         for row in bindings:
-            name = (row.get("artistLabel", {}).get("value") or "").strip()
+            name = extract_primary_artist_name(row.get("artistLabel", {}).get("value") or "")
             if not name or re.fullmatch(r"Q\d+", name):
                 continue
             sitelinks = int(row.get("sitelinks", {}).get("value") or 0)
@@ -549,14 +613,14 @@ LIMIT {limit}
             "https://musicbrainz.org/ws/2/artist/",
             params={"query": f"country:{iso2}", "fmt": "json", "limit": str(limit)},
             limiter=self.mb_limiter,
-            timeout=20.0,
-            retries=3,
+            timeout=HTTP_TIMEOUT,
+            retries=2,
         )
         if not data:
             return []
         out: list[dict[str, Any]] = []
         for row in data.get("artists", []):
-            name = (row.get("name") or "").strip()
+            name = extract_primary_artist_name(row.get("name") or "")
             if not name:
                 continue
             tags = [
@@ -583,17 +647,74 @@ LIMIT {limit}
             )
         return out
 
+    def expand_morocco_deezer_related(
+        self,
+        seed_artists: list[dict[str, Any]],
+        max_anchors: int = 24,
+    ) -> list[dict[str, Any]]:
+        """Expand Morocco (MA) coverage using Deezer related-artists from verified Moroccan anchors."""
+        anchors = seed_artists[:max_anchors]
+        expanded: list[dict[str, Any]] = []
+
+        def fetch_anchor_related(anchor: dict[str, Any]) -> list[dict[str, Any]]:
+            dz_artist = self.resolve_deezer_artist(anchor["name"], anchor.get("dz"))
+            dz_id = str(dz_artist["id"]) if dz_artist and dz_artist.get("id") else None
+            if not dz_id:
+                return []
+            rel_data = self._get_json(
+                f"https://api.deezer.com/artist/{dz_id}/related",
+                params={"limit": "15"},
+                limiter=self.dz_limiter,
+                timeout=HTTP_TIMEOUT,
+                retries=1,
+            )
+            if not rel_data:
+                return []
+            rows: list[dict[str, Any]] = []
+            for row in rel_data.get("data", []):
+                rel_name = extract_primary_artist_name(row.get("name") or "")
+                rel_id = str(row.get("id") or "").strip()
+                if not rel_name or not rel_id or is_noise_title(rel_name):
+                    continue
+                nb_fan = int(row.get("nb_fan") or 0)
+                if nb_fan < 1500:
+                    continue
+                rows.append(
+                    {
+                        "name": rel_name,
+                        "cc": "MA",
+                        "wd": False,
+                        "mb": False,
+                        "seed": True,
+                        "dz": rel_id,
+                        "raw_genres": list(anchor.get("raw_genres") or []),
+                        "sitelinks": min(28, max(5, nb_fan // 15000)),
+                    }
+                )
+            return rows
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            futures = [pool.submit(fetch_anchor_related, anchor) for anchor in anchors]
+            for fut in as_completed(futures):
+                try:
+                    expanded.extend(fut.result())
+                except Exception:
+                    continue
+        return expanded
+
     def discover_verified_artists(self, iso2: str) -> list[dict[str, Any]]:
         merged: dict[str, dict[str, Any]] = {}
+        is_morocco = iso2 == "MA"
 
         def upsert(entry: dict[str, Any]) -> None:
-            key = normalize_text(entry["name"])
-            if not key or is_noise_title(entry["name"]):
+            clean_name = extract_primary_artist_name(entry["name"])
+            key = normalize_text(clean_name)
+            if not key or is_noise_title(clean_name):
                 return
             existing = merged.get(key)
             if not existing:
                 merged[key] = {
-                    "name": entry["name"],
+                    "name": clean_name,
                     "cc": iso2,
                     "wd": bool(entry.get("wd")),
                     "mb": bool(entry.get("mb")),
@@ -620,25 +741,37 @@ LIMIT {limit}
                 if g not in existing["raw_genres"]:
                     existing["raw_genres"].append(g)
 
-        for row in self.discover_wikidata_artists(iso2):
+        wd_limit = 340 if is_morocco else 180
+        for row in self.discover_wikidata_artists(iso2, limit=wd_limit):
             upsert(row)
 
-        if len(merged) < 90:
-            for row in self.discover_musicbrainz_artists(iso2):
+        if is_morocco or len(merged) < 90:
+            for row in self.discover_musicbrainz_artists(iso2, limit=100):
                 upsert(row)
 
         seed_map = self.curated_seeds.get(iso2, {})
+        seed_entries_for_expansion: list[dict[str, Any]] = []
         for genre_key, names in seed_map.items():
             for name in names:
-                upsert(
-                    {
-                        "name": name,
-                        "cc": iso2,
-                        "seed": True,
-                        "raw_genres": [] if genre_key == "all" else [genre_key],
-                        "sitelinks": 40,
-                    }
-                )
+                seed_obj = {
+                    "name": name,
+                    "cc": iso2,
+                    "seed": True,
+                    "raw_genres": [] if genre_key == "all" else [genre_key],
+                    "sitelinks": 45 if is_morocco else 40,
+                }
+                upsert(seed_obj)
+                if is_morocco:
+                    seed_entries_for_expansion.append(seed_obj)
+
+        # Deep Morocco-first Deezer related-artists expansion (Rap, Pop, Chaabi, Gnawa, Rai, Amazigh, Indie)
+        if is_morocco and len(merged) < 360:
+            related_rows = self.expand_morocco_deezer_related(
+                seed_entries_for_expansion or list(merged.values()),
+                max_anchors=24,
+            )
+            for row in related_rows:
+                upsert(row)
 
         # Compute strict nationality confidence (cf):
         # 1.0 when Wikidata & MusicBrainz agree, 0.85 for single WD/MB, 0.75 for curated seeds.
@@ -671,7 +804,7 @@ LIMIT {limit}
             data = self._get_json(
                 f"https://api.deezer.com/artist/{known_id}",
                 limiter=self.dz_limiter,
-                timeout=12.0,
+                timeout=HTTP_TIMEOUT,
                 retries=2,
             )
             if data and data.get("id") and not data.get("error"):
@@ -681,7 +814,7 @@ LIMIT {limit}
             "https://api.deezer.com/search/artist",
             params={"q": name, "limit": "5"},
             limiter=self.dz_limiter,
-            timeout=12.0,
+            timeout=HTTP_TIMEOUT,
             retries=2,
         )
         if not data:
@@ -702,8 +835,8 @@ LIMIT {limit}
             "https://itunes.apple.com/search",
             params={"term": name, "entity": "musicArtist", "limit": "5"},
             limiter=self.it_limiter,
-            timeout=12.0,
-            retries=2,
+            timeout=HTTP_TIMEOUT,
+            retries=1,
         )
         if not data:
             return None
@@ -716,92 +849,85 @@ LIMIT {limit}
                 best_sim = sim
         return best
 
-    def enrich_country_shard(self, iso2: str, max_enrich_artists: int = 85) -> dict[str, Any]:
-        discovered = self.discover_verified_artists(iso2)
-        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-        version_int = int(datetime.now(timezone.utc).strftime("%Y%m%d"))
+    def _fetch_single_artist_bundle(
+        self,
+        cand: dict[str, Any],
+        *,
+        allow_itunes_search: bool,
+        deadline: float | None,
+    ) -> dict[str, Any] | None:
+        if deadline is not None and time.monotonic() >= deadline:
+            return None
 
-        artists_out: dict[str, dict[str, Any]] = {}
-        albums_out: dict[str, dict[str, Any]] = {}
-        tracks_out: dict[str, dict[str, Any]] = {}
+        dz_artist = self.resolve_deezer_artist(cand["name"], cand.get("dz"))
+        dz_id = str(dz_artist["id"]) if dz_artist and dz_artist.get("id") else None
 
-        track_by_isrc: dict[str, str] = {}
-        track_by_norm: dict[str, str] = {}
-        album_by_norm: dict[str, str] = {}
-
-        artist_seq = 0
-        album_seq = 0
-        track_seq = 0
-
-        for cand in discovered[:max_enrich_artists]:
-            if len(tracks_out) >= MAX_TRACKS_PER_COUNTRY:
-                break
-
-            dz_artist = self.resolve_deezer_artist(cand["name"], cand.get("dz"))
-            dz_id = str(dz_artist["id"]) if dz_artist and dz_artist.get("id") else None
-
-            it_id = cand.get("it") if (cand.get("it") and str(cand.get("it")).isdigit()) else None
-            if not it_id and (not dz_id or cand["seed"] or cand["sitelinks"] >= 15):
+        it_id = cand.get("it") if (cand.get("it") and str(cand.get("it")).isdigit()) else None
+        if not it_id and allow_itunes_search and (not dz_id or cand["seed"] or cand["sitelinks"] >= 20):
+            if deadline is None or time.monotonic() < deadline:
                 it_artist = self.resolve_itunes_artist(cand["name"], it_id)
                 if it_artist and it_artist.get("artistId"):
                     it_id = str(it_artist["artistId"])
 
-            if not dz_id and not it_id:
-                continue
+        if not dz_id and not it_id:
+            return None
 
-            # Artist Portrait Priority Cascade: Deezer picture_xl (reject grey placeholder) -> Wikidata P18
-            portrait_token = (
-                extract_deezer_image_token(
-                    (dz_artist or {}).get("picture_xl") or (dz_artist or {}).get("picture_big"),
-                    "artist",
-                )
-                or cand.get("wd_img")
+        portrait_token = (
+            extract_deezer_image_token(
+                (dz_artist or {}).get("picture_xl") or (dz_artist or {}).get("picture_big"),
+                "artist",
             )
+            or cand.get("wd_img")
+        )
 
-            raw_genres = list(cand.get("raw_genres") or [])
-            dz_genre_ids: list[int] = []
-            artist_tracks_raw: list[dict[str, Any]] = []
-            artist_albums_raw: list[dict[str, Any]] = []
+        raw_genres = list(cand.get("raw_genres") or [])
+        dz_genre_ids: list[int] = []
+        artist_tracks_raw: list[dict[str, Any]] = []
+        artist_albums_raw: list[dict[str, Any]] = []
 
-            if dz_id:
-                top_res = self._get_json(
-                    f"https://api.deezer.com/artist/{dz_id}/top",
-                    params={"limit": "12"},
-                    limiter=self.dz_limiter,
-                    timeout=12.0,
-                    retries=2,
+        if dz_id and (deadline is None or time.monotonic() < deadline):
+            top_res = self._get_json(
+                f"https://api.deezer.com/artist/{dz_id}/top",
+                params={"limit": "12"},
+                limiter=self.dz_limiter,
+                timeout=HTTP_TIMEOUT,
+                retries=2,
+            )
+            for tr in (top_res or {}).get("data", []):
+                title = (tr.get("title") or "").strip()
+                if not title or is_noise_title(title):
+                    continue
+                raw_tr_artist = (tr.get("artist") or {}).get("name") or cand["name"]
+                primary_tr_artist = extract_primary_artist_name(raw_tr_artist)
+                if name_similarity(cand["name"], primary_tr_artist) < 0.72:
+                    continue
+                al_obj = tr.get("album") or {}
+                collab_flag = is_collab_track(title, raw_tr_artist)
+                artist_tracks_raw.append(
+                    {
+                        "title": title,
+                        "artist": cand["name"],
+                        "album": (al_obj.get("title") or "").strip() or None,
+                        "dz": str(tr.get("id") or "") or None,
+                        "it": None,
+                        "isrc": (tr.get("isrc") or "").strip() or None,
+                        "y": parse_year(tr.get("release_date")),
+                        "img": extract_deezer_image_token(
+                            al_obj.get("cover_xl") or al_obj.get("cover_big"), "cover"
+                        ),
+                        "pop": min(99, max(40, int((tr.get("rank") or 300000) / 10000))),
+                        "exp": bool(tr.get("explicit_lyrics")),
+                        "isCollab": collab_flag,
+                    }
                 )
-                for tr in (top_res or {}).get("data", []):
-                    title = (tr.get("title") or "").strip()
-                    if not title or is_noise_title(title):
-                        continue
-                    tr_artist = (tr.get("artist") or {}).get("name") or cand["name"]
-                    if name_similarity(cand["name"], tr_artist) < 0.72:
-                        continue
-                    al_obj = tr.get("album") or {}
-                    artist_tracks_raw.append(
-                        {
-                            "title": title,
-                            "artist": cand["name"],
-                            "album": (al_obj.get("title") or "").strip() or None,
-                            "dz": str(tr.get("id") or "") or None,
-                            "it": None,
-                            "isrc": (tr.get("isrc") or "").strip() or None,
-                            "y": parse_year(tr.get("release_date")),
-                            "img": extract_deezer_image_token(
-                                al_obj.get("cover_xl") or al_obj.get("cover_big"), "cover"
-                            ),
-                            "pop": min(99, max(40, int((tr.get("rank") or 300000) / 10000))),
-                            "exp": bool(tr.get("explicit_lyrics")),
-                        }
-                    )
 
+            if deadline is None or time.monotonic() < deadline:
                 alb_res = self._get_json(
                     f"https://api.deezer.com/artist/{dz_id}/albums",
-                    params={"limit": "30"},
+                    params={"limit": "25"},
                     limiter=self.dz_limiter,
-                    timeout=12.0,
-                    retries=2,
+                    timeout=HTTP_TIMEOUT,
+                    retries=1,
                 )
                 for al in (alb_res or {}).get("data", []):
                     al_title = (al.get("title") or "").strip()
@@ -828,45 +954,49 @@ LIMIT {limit}
                         }
                     )
 
-            if it_id:
-                it_songs = self._get_json(
-                    "https://itunes.apple.com/lookup",
-                    params={"id": it_id, "entity": "song", "limit": "15"},
-                    limiter=self.it_limiter,
-                    timeout=12.0,
-                    retries=2,
+        if it_id and (deadline is None or time.monotonic() < deadline):
+            it_songs = self._get_json(
+                "https://itunes.apple.com/lookup",
+                params={"id": it_id, "entity": "song", "limit": "15"},
+                limiter=self.it_limiter,
+                timeout=HTTP_TIMEOUT,
+                retries=1,
+            )
+            for row in (it_songs or {}).get("results", []):
+                if row.get("wrapperType") != "track":
+                    continue
+                title = (row.get("trackName") or "").strip()
+                if not title or is_noise_title(title):
+                    continue
+                if row.get("primaryGenreName"):
+                    raw_genres.append(str(row["primaryGenreName"]))
+                raw_it_artist = (row.get("artistName") or cand["name"]).strip()
+                collab_flag = is_collab_track(title, raw_it_artist)
+                artist_tracks_raw.append(
+                    {
+                        "title": title,
+                        "artist": cand["name"],
+                        "album": (row.get("collectionName") or "").strip() or None,
+                        "dz": None,
+                        "it": str(row.get("trackId") or "") or None,
+                        "isrc": None,
+                        "y": parse_year(row.get("releaseDate")),
+                        "img": extract_itunes_image_token(
+                            row.get("artworkUrl100") or row.get("artworkUrl60")
+                        ),
+                        "pop": 65,
+                        "exp": row.get("trackExplicitness") == "explicit",
+                        "isCollab": collab_flag,
+                    }
                 )
-                for row in (it_songs or {}).get("results", []):
-                    if row.get("wrapperType") != "track":
-                        continue
-                    title = (row.get("trackName") or "").strip()
-                    if not title or is_noise_title(title):
-                        continue
-                    if row.get("primaryGenreName"):
-                        raw_genres.append(str(row["primaryGenreName"]))
-                    artist_tracks_raw.append(
-                        {
-                            "title": title,
-                            "artist": cand["name"],
-                            "album": (row.get("collectionName") or "").strip() or None,
-                            "dz": None,
-                            "it": str(row.get("trackId") or "") or None,
-                            "isrc": None,
-                            "y": parse_year(row.get("releaseDate")),
-                            "img": extract_itunes_image_token(
-                                row.get("artworkUrl100") or row.get("artworkUrl60")
-                            ),
-                            "pop": 65,
-                            "exp": row.get("trackExplicitness") == "explicit",
-                        }
-                    )
 
+            if not artist_albums_raw and (deadline is None or time.monotonic() < deadline):
                 it_albums = self._get_json(
                     "https://itunes.apple.com/lookup",
-                    params={"id": it_id, "entity": "album", "limit": "20"},
+                    params={"id": it_id, "entity": "album", "limit": "15"},
                     limiter=self.it_limiter,
-                    timeout=12.0,
-                    retries=2,
+                    timeout=HTTP_TIMEOUT,
+                    retries=1,
                 )
                 for row in (it_albums or {}).get("results", []):
                     if row.get("wrapperType") != "collection":
@@ -891,8 +1021,105 @@ LIMIT {limit}
                         }
                     )
 
-            if not artist_tracks_raw:
-                continue
+        if not artist_tracks_raw:
+            return None
+
+        return {
+            "cand": cand,
+            "dz_artist": dz_artist,
+            "dz_id": dz_id,
+            "it_id": it_id,
+            "portrait_token": portrait_token,
+            "raw_genres": raw_genres,
+            "dz_genre_ids": dz_genre_ids,
+            "tracks": artist_tracks_raw,
+            "albums": artist_albums_raw,
+        }
+
+    def enrich_country_shard(
+        self,
+        iso2: str,
+        max_enrich_artists: int | None = None,
+        per_country_minutes: float = 5.5,
+    ) -> dict[str, Any]:
+        country_started = time.monotonic()
+        deadline = (
+            country_started + per_country_minutes * 60.0
+            if per_country_minutes > 0
+            else None
+        )
+        discovered = self.discover_verified_artists(iso2)
+        target_cap = max_enrich_artists or (320 if iso2 == "MA" else 85)
+        batch_candidates = discovered[:target_cap]
+
+        now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+        version_int = int(datetime.now(timezone.utc).strftime("%Y%m%d"))
+
+        artists_out: dict[str, dict[str, Any]] = {}
+        albums_out: dict[str, dict[str, Any]] = {}
+        tracks_out: dict[str, dict[str, Any]] = {}
+
+        track_by_isrc: dict[str, str] = {}
+        track_by_norm: dict[str, str] = {}
+        album_by_norm: dict[str, str] = {}
+
+        artist_seq = 0
+        album_seq = 0
+        track_seq = 0
+
+        # Enrich artists in parallel batches (4 workers) while enforcing hard per-country budget
+        itunes_search_cap = 45 if iso2 == "MA" else 28
+        enriched_bundles: list[tuple[int, dict[str, Any]]] = []
+        chunk_size = 16
+
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            for offset in range(0, len(batch_candidates), chunk_size):
+                if deadline is not None and time.monotonic() >= deadline:
+                    print(
+                        f"[atlas] {iso2}: per-country time budget ({per_country_minutes:.1f}m) reached "
+                        f"with {len(enriched_bundles)} enriched artists; finalizing shard.",
+                        flush=True,
+                    )
+                    break
+                chunk = batch_candidates[offset : offset + chunk_size]
+                future_map = {
+                    pool.submit(
+                        self._fetch_single_artist_bundle,
+                        cand,
+                        allow_itunes_search=(offset + idx) < itunes_search_cap,
+                        deadline=deadline,
+                    ): (offset + idx)
+                    for idx, cand in enumerate(chunk)
+                }
+                for fut in as_completed(future_map):
+                    order_idx = future_map[fut]
+                    try:
+                        bundle = fut.result()
+                    except Exception:
+                        bundle = None
+                    if bundle:
+                        enriched_bundles.append((order_idx, bundle))
+
+        enriched_bundles.sort(key=lambda item: item[0])
+
+        for _, bundle in enriched_bundles:
+            if len(tracks_out) >= MAX_TRACKS_PER_COUNTRY:
+                break
+
+            cand = bundle["cand"]
+            dz_artist = bundle["dz_artist"]
+            dz_id = bundle["dz_id"]
+            it_id = bundle["it_id"]
+            portrait_token = bundle["portrait_token"]
+            raw_genres = bundle["raw_genres"]
+            dz_genre_ids = bundle["dz_genre_ids"]
+            artist_tracks_raw = bundle["tracks"]
+            artist_albums_raw = bundle["albums"]
+
+            # Sort solo tracks ahead of collab tracks so signature picks prioritize pure solo hits
+            artist_tracks_raw.sort(
+                key=lambda tr: (1 if tr.get("isCollab") else 0, -int(tr.get("pop") or 0))
+            )
 
             artist_seq += 1
             aid = f"a_{artist_seq}"
@@ -951,6 +1178,8 @@ LIMIT {limit}
                     track_by_isrc[raw_tr["isrc"]] = tid
                 if raw_tr["exp"]:
                     tr_record["exp"] = True
+                if raw_tr.get("isCollab"):
+                    tr_record["isCollab"] = True
 
                 tracks_out[tid] = tr_record
                 track_by_norm[norm_key] = tid
@@ -962,6 +1191,14 @@ LIMIT {limit}
             if not artist_track_ids:
                 continue
 
+            # Order artist tracks so solo signature tracks always lead over collab tracks
+            artist_track_ids.sort(
+                key=lambda tid: (
+                    1 if tracks_out[tid].get("isCollab") else 0,
+                    -int(tracks_out[tid].get("pop") or 0),
+                )
+            )
+
             # Deduplicate studio albums (keep earliest original release with highest popularity)
             dedup_albums: dict[str, dict[str, Any]] = {}
             for raw_al in artist_albums_raw:
@@ -970,7 +1207,6 @@ LIMIT {limit}
                 if not prev:
                     dedup_albums[akey] = dict(raw_al)
                 else:
-                    # Merge IDs & keep earliest release year / highest popularity
                     if raw_al["dz"] and not prev["dz"]:
                         prev["dz"] = raw_al["dz"]
                     if raw_al["it"] and not prev["it"]:
@@ -994,7 +1230,6 @@ LIMIT {limit}
                 if akey in album_by_norm:
                     continue
                 aud_tracks = list(album_to_track_ids.get(akey, []))
-                # Ensure every studio album has a lead + up to 3 audition tracks
                 for fallback_tid in artist_track_ids:
                     if len(aud_tracks) >= 3:
                         break
@@ -1253,23 +1488,46 @@ LIMIT {limit}
         )
         print(f"[atlas] Uploaded {len(harvested_codes)} country shards to {self.dataset_id}")
 
+    def _is_morocco_missing_or_stale(self, state: dict[str, Any]) -> bool:
+        ma_shard = self.out_dir / "shards" / "countries" / "MA.json"
+        ma_meta = (state.get("countries") or {}).get("MA") or {}
+        if not ma_shard.exists() or int(ma_meta.get("artists") or 0) < 120:
+            return True
+        updated_raw = str(ma_meta.get("updatedAt") or "").strip()
+        if not updated_raw:
+            return True
+        try:
+            updated_dt = datetime.fromisoformat(updated_raw.replace("Z", "+00:00"))
+            age_days = (datetime.now(timezone.utc) - updated_dt).total_seconds() / 86400.0
+            return age_days >= 7.0
+        except ValueError:
+            return True
+
     def run(
         self,
         explicit_countries: list[str] | None,
         batch_size: int,
-        max_minutes: float = 45.0,
+        max_minutes: float = 42.0,
+        per_country_minutes: float = 5.5,
     ) -> None:
         started_at = time.monotonic()
         all_codes = load_target_countries()
         state = self.pull_existing_state()
-        cursor = 0
+        cursor = int(state.get("cursor") or 0) % max(1, len(all_codes))
+        prepended_morocco = False
 
         if explicit_countries:
             batch = [c for c in explicit_countries if len(c) == 2 and c.isalpha()]
         else:
-            cursor = int(state.get("cursor") or 0) % max(1, len(all_codes))
             rotated = all_codes[cursor:] + all_codes[:cursor]
             batch = rotated[: max(1, batch_size)]
+            if self._is_morocco_missing_or_stale(state):
+                if "MA" in batch:
+                    batch.remove("MA")
+                else:
+                    prepended_morocco = True
+                batch.insert(0, "MA")
+                batch = batch[: max(1, batch_size)]
 
         countries_dir = self.out_dir / "shards" / "countries"
         meta_dir = self.out_dir / "meta"
@@ -1277,19 +1535,24 @@ LIMIT {limit}
         meta_dir.mkdir(parents=True, exist_ok=True)
 
         harvested: list[str] = []
+        rotated_completed = 0
         for iso2 in batch:
             if harvested and max_minutes > 0:
                 elapsed_sec = time.monotonic() - started_at
                 if elapsed_sec >= max_minutes * 60.0:
                     print(
                         f"[atlas] Soft time budget reached after {elapsed_sec / 60.0:.1f}m; "
-                        f"stopping batch early to upload {len(harvested)} completed shards.",
+                        f"stopping batch gracefully after {len(harvested)} uploaded shards.",
                         flush=True,
                     )
                     break
 
-            print(f"[atlas] Harvesting {iso2}...", flush=True)
-            shard = self.enrich_country_shard(iso2)
+            print(f"[atlas] Harvesting {iso2} (budget {per_country_minutes:.1f}m)...", flush=True)
+            country_t0 = time.monotonic()
+            shard = self.enrich_country_shard(
+                iso2,
+                per_country_minutes=per_country_minutes,
+            )
             out_path = countries_dir / f"{iso2}.json"
             out_path.write_text(
                 json.dumps(shard, ensure_ascii=False, separators=(",", ":")),
@@ -1302,27 +1565,23 @@ LIMIT {limit}
                 "tracks": len(shard["tracks"]),
             }
             harvested.append(iso2)
-            print(
-                f"[atlas] {iso2}: {len(shard['artists'])} artists, "
-                f"{len(shard['albums'])} albums, {len(shard['tracks'])} tracks",
-                flush=True,
-            )
+            if not explicit_countries and not (prepended_morocco and iso2 == "MA"):
+                rotated_completed += 1
+                state["cursor"] = (cursor + rotated_completed) % max(1, len(all_codes))
 
-        if not explicit_countries:
-            state["cursor"] = (cursor + len(harvested)) % max(1, len(all_codes))
-
-        if harvested:
             (meta_dir / "build-state.json").write_text(
                 json.dumps(state, ensure_ascii=False, indent=2),
                 encoding="utf-8",
             )
             manifest = self.rebuild_rollups_and_manifest()
+            country_elapsed = time.monotonic() - country_t0
             print(
-                f"[atlas] Manifest built: {len(manifest['countries'])} countries, "
-                f"{manifest['global']['tracks']} global tracks.",
+                f"[atlas] {iso2} done in {country_elapsed:.1f}s: {len(shard['artists'])} artists, "
+                f"{len(shard['albums'])} albums, {len(shard['tracks'])} tracks "
+                f"(manifest: {len(manifest['countries'])} countries, {manifest['global']['tracks']} global tracks)",
                 flush=True,
             )
-            self.push_to_huggingface(harvested)
+            self.push_to_huggingface([iso2])
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -1330,8 +1589,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--batch-size",
         type=int,
-        default=10,
-        help="Number of countries to process in rotating batch mode (default: 10).",
+        default=6,
+        help="Number of countries to process in rotating batch mode (default: 6).",
     )
     parser.add_argument(
         "--countries",
@@ -1342,8 +1601,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--max-minutes",
         type=float,
-        default=45.0,
-        help="Soft time budget in minutes before stopping the batch and uploading completed shards (0 disables).",
+        default=42.0,
+        help="Soft time budget in minutes before stopping the batch gracefully (0 disables).",
+    )
+    parser.add_argument(
+        "--per-country-minutes",
+        type=float,
+        default=5.5,
+        help="Hard per-country enrichment budget in minutes before finalizing and uploading (0 disables).",
     )
     parser.add_argument(
         "--out-dir",
@@ -1381,6 +1646,7 @@ def main(argv: list[str] | None = None) -> int:
         explicit_countries=explicit,
         batch_size=args.batch_size,
         max_minutes=args.max_minutes,
+        per_country_minutes=args.per_country_minutes,
     )
     return 0
 

@@ -1,4 +1,10 @@
-import { assignInitialNewcomerElo, resolveCityLineBadge } from '../selection';
+import {
+  assignInitialNewcomerElo,
+  extractPrimaryArtistName,
+  isCollabTrack,
+  normalizeArtistName,
+  resolveCityLineBadge,
+} from '../selection';
 import type {
   BattleBackupSource,
   BattleCompetitor,
@@ -66,6 +72,7 @@ export interface AtlasTrackNode {
   isrc?: string;
   pop?: number;
   exp?: boolean;
+  isCollab?: boolean;
 }
 
 export interface AtlasShardPayload {
@@ -81,6 +88,8 @@ export interface AtlasShardPayload {
 export interface HydratedPreviewEntry {
   previewUrl: string;
   provider: 'itunes' | 'deezer';
+  itunesPreviewUrl?: string;
+  deezerPreviewUrl?: string;
 }
 
 interface HydrateWorkerResponse {
@@ -88,23 +97,31 @@ interface HydrateWorkerResponse {
   resolved?: Record<string, HydratedPreviewEntry | undefined>;
 }
 
+interface ArtistPortraitsWorkerResponse {
+  ok?: boolean;
+  portraits?: Record<string, string | undefined>;
+}
+
 const DEEZER_PLACEHOLDER_HASH = 'd41d8cd98f00b204e9800998ecf8427e';
 const MANIFEST_TTL_MS = 10 * 60 * 1000;
 const SHARD_TTL_MS = 30 * 60 * 1000;
 const ITUNES_PREVIEW_CACHE_TTL_MS = 20 * 60 * 1000;
 const DEEZER_PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
+const ARTIST_PORTRAIT_CACHE_TTL_MS = 60 * 60 * 1000;
 
 let cachedManifest: { fetchedAt: number; data: AtlasManifest | null } | null = null;
 let manifestInFlight: Promise<AtlasManifest | null> | null = null;
 
 const shardCache = new Map<string, { fetchedAt: number; data: AtlasShardPayload | null }>();
 const previewMemoryCache = new Map<string, { expiresAt: number; entry: HydratedPreviewEntry }>();
+const artistPortraitCache = new Map<string, { expiresAt: number; url: string | null }>();
 
 export function clearMusicAtlasCache(): void {
   cachedManifest = null;
   manifestInFlight = null;
   shardCache.clear();
   previewMemoryCache.clear();
+  artistPortraitCache.clear();
 }
 
 /**
@@ -344,6 +361,65 @@ export async function hydratePairIdsViaWorker(
   return out;
 }
 
+export async function fetchArtistPortraitsBatch(
+  names: readonly string[],
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const now = Date.now();
+  const out: Record<string, string> = {};
+  const missing: Array<{ raw: string; normKey: string }> = [];
+  const seenMissing = new Set<string>();
+
+  for (const rawName of names) {
+    const clean = extractPrimaryArtistName(rawName);
+    const normKey = normalizeArtistName(clean);
+    if (!clean || !normKey) continue;
+
+    const cached = artistPortraitCache.get(normKey);
+    if (cached && cached.expiresAt > now) {
+      if (cached.url) out[normKey] = cached.url;
+      continue;
+    }
+
+    if (!seenMissing.has(normKey)) {
+      seenMissing.add(normKey);
+      missing.push({ raw: clean, normKey });
+    }
+  }
+
+  for (let i = 0; i < missing.length; i += 16) {
+    const chunk = missing.slice(i, i + 16);
+    const url = `${BATTLE_WORKER_BASE}/battle/artist-portraits?names=${encodeURIComponent(
+      chunk.map((item) => item.raw).join(','),
+    )}`;
+    const { status, data } = await fetchJsonWithTimeout<ArtistPortraitsWorkerResponse>(
+      url,
+      3600,
+      signal,
+    );
+    if (status === 200 && data?.ok && data.portraits) {
+      for (const item of chunk) {
+        const hit = data.portraits[item.normKey];
+        const validUrl =
+          typeof hit === 'string' &&
+          hit.startsWith('https://') &&
+          !hit.includes(DEEZER_PLACEHOLDER_HASH)
+            ? hit
+            : null;
+        artistPortraitCache.set(item.normKey, {
+          expiresAt: Date.now() + ARTIST_PORTRAIT_CACHE_TTL_MS,
+          url: validUrl,
+        });
+        if (validUrl) {
+          out[item.normKey] = validUrl;
+        }
+      }
+    }
+  }
+
+  return out;
+}
+
 export async function hydrateCompetitorPreviews(
   competitors: readonly BattleCompetitor[],
   signal?: AbortSignal,
@@ -352,7 +428,16 @@ export async function hydrateCompetitorPreviews(
   const pairKeys: string[] = [];
 
   for (const comp of competitors) {
-    if (comp.previewUrl && comp.previewUrl.startsWith('https://')) continue;
+    const hasBothUrls = Boolean(comp.itunesPreviewUrl && comp.deezerPreviewUrl);
+    if (hasBothUrls) continue;
+    const hasPreviewOnlyAndSingleId =
+      Boolean(comp.previewUrl && comp.previewUrl.startsWith('https://')) &&
+      !(
+        comp.backupSources.some((b) => Boolean(b.itunesId)) &&
+        comp.backupSources.some((b) => Boolean(b.deezerId))
+      );
+    if (hasPreviewOnlyAndSingleId) continue;
+
     const pairKey = getCompetitorPairKey(comp);
     if (!pairKey) continue;
     if (!keyToTargets.has(pairKey)) {
@@ -370,23 +455,42 @@ export async function hydrateCompetitorPreviews(
     const entry = hydrated[pairKey];
     if (!entry) continue;
     for (const comp of targets) {
-      comp.previewUrl = entry.previewUrl;
+      comp.previewUrl = comp.previewUrl?.startsWith('https://')
+        ? comp.previewUrl
+        : entry.previewUrl;
+      if (entry.itunesPreviewUrl?.startsWith('https://')) {
+        comp.itunesPreviewUrl = entry.itunesPreviewUrl;
+      } else if (entry.provider === 'itunes') {
+        comp.itunesPreviewUrl = entry.previewUrl;
+      }
+      if (entry.deezerPreviewUrl?.startsWith('https://')) {
+        comp.deezerPreviewUrl = entry.deezerPreviewUrl;
+      } else if (entry.provider === 'deezer') {
+        comp.deezerPreviewUrl = entry.previewUrl;
+      }
+
       if (comp.backupSources[0]) {
         comp.backupSources[0] = {
           ...comp.backupSources[0],
-          previewUrl: entry.previewUrl,
+          previewUrl: comp.previewUrl,
+          itunesPreviewUrl: comp.itunesPreviewUrl ?? comp.backupSources[0].itunesPreviewUrl,
+          deezerPreviewUrl: comp.deezerPreviewUrl ?? comp.backupSources[0].deezerPreviewUrl,
         };
       }
       if (comp.auditionTracks?.[0] && !comp.auditionTracks[0].previewUrl) {
         comp.auditionTracks[0] = {
           ...comp.auditionTracks[0],
-          previewUrl: entry.previewUrl,
+          previewUrl: comp.previewUrl,
+          itunesPreviewUrl: comp.itunesPreviewUrl,
+          deezerPreviewUrl: comp.deezerPreviewUrl,
         };
       }
       if (comp.signatureTracks?.[0] && !comp.signatureTracks[0].previewUrl) {
         comp.signatureTracks[0] = {
           ...comp.signatureTracks[0],
-          previewUrl: entry.previewUrl,
+          previewUrl: comp.previewUrl,
+          itunesPreviewUrl: comp.itunesPreviewUrl,
+          deezerPreviewUrl: comp.deezerPreviewUrl,
         };
       }
     }
@@ -408,6 +512,8 @@ export async function hydrateBackupSourcePreview(
   const hit = resolved[pairKey];
   if (!hit) return null;
   source.previewUrl = hit.previewUrl;
+  if (hit.itunesPreviewUrl) source.itunesPreviewUrl = hit.itunesPreviewUrl;
+  if (hit.deezerPreviewUrl) source.deezerPreviewUrl = hit.deezerPreviewUrl;
   return hit.previewUrl;
 }
 
@@ -503,6 +609,7 @@ export function expandShardToCompetitors(
       }
 
       const album = track.al ? albums[track.al] : undefined;
+      const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
       const artistPortraitUrl = expandAtlasImageToken(artist.img, 'artist');
       const coverUrl =
         expandAtlasImageToken(track.img, 'cover') ??
@@ -510,6 +617,7 @@ export function expandShardToCompetitors(
         artistPortraitUrl;
       const primarySource = buildTrackBackupSource(tid, track, coverUrl);
       const badge = resolveCityLineBadge(artist.cc);
+      const collab = Boolean(track.isCollab || isCollabTrack(track.t, artist.n));
 
       out.push(
         assignInitialNewcomerElo({
@@ -519,7 +627,7 @@ export function expandShardToCompetitors(
           backupSources: [primarySource],
           competitorType: 'track',
           title: track.t,
-          artistName: artist.n,
+          artistName: primaryArtistName,
           artistExternalId: artist.dz ?? artist.it,
           artistPortraitUrl,
           albumTitle: album?.t,
@@ -545,6 +653,7 @@ export function expandShardToCompetitors(
           genreConfidence: 0.95,
           popularityIndex: track.pop ?? artist.pop ?? 65,
           isExplicit: track.exp,
+          isCollab: collab,
           atlasSource: 'hf_shard',
           lineCode: badge?.lineCode,
           lineColor: badge?.lineColor,
@@ -560,17 +669,23 @@ export function expandShardToCompetitors(
       const artistGenres = Array.isArray(artist.g) ? artist.g : [];
       if (!matchesGenreFilter(artistGenres, targetGenre)) continue;
 
-      if (searchNeedle && !artist.n.toLowerCase().includes(searchNeedle)) {
+      const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
+      if (searchNeedle && !primaryArtistName.toLowerCase().includes(searchNeedle)) {
         continue;
       }
 
-      // Gather up to 3 signature tracks for this artist
+      // Gather up to 3 signature tracks for this artist, prioritizing solo hits over collabs
       const sigIds = Array.isArray(artist.sig) ? artist.sig : [];
       const candidateTrackIds = [
         ...sigIds,
         ...Object.entries(tracks)
           .filter(([tid, tr]) => tr.a === aid && !sigIds.includes(tid))
-          .sort((a, b) => (b[1].pop ?? 0) - (a[1].pop ?? 0))
+          .sort((a, b) => {
+            const aCollab = a[1].isCollab || isCollabTrack(a[1].t) ? 1 : 0;
+            const bCollab = b[1].isCollab || isCollabTrack(b[1].t) ? 1 : 0;
+            if (aCollab !== bCollab) return aCollab - bCollab;
+            return (b[1].pop ?? 0) - (a[1].pop ?? 0);
+          })
           .map(([tid]) => tid),
       ];
 
@@ -601,8 +716,8 @@ export function expandShardToCompetitors(
           signatureTracks: auditionSources,
           auditionTracks: auditionSources,
           competitorType: 'artist',
-          title: artist.n,
-          artistName: artist.n,
+          title: primaryArtistName,
+          artistName: primaryArtistName,
           artistExternalId: artist.dz ?? artist.it,
           artistPortraitUrl,
           debutYear: artist.y0,
@@ -668,6 +783,7 @@ export function expandShardToCompetitors(
     }
     if (auditionSources.length === 0) continue;
 
+    const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
     const artistPortraitUrl = expandAtlasImageToken(artist.img, 'artist');
     const coverUrl =
       expandAtlasImageToken(album.img, 'cover') ??
@@ -685,7 +801,7 @@ export function expandShardToCompetitors(
         auditionTracks: auditionSources,
         competitorType: 'album',
         title: album.t,
-        artistName: artist.n,
+        artistName: primaryArtistName,
         artistExternalId: artist.dz ?? artist.it,
         artistPortraitUrl,
         albumTitle: album.t,

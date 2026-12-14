@@ -11,7 +11,7 @@ on:
       batch_size:
         description: 'Batch size for rotating country mode'
         required: false
-        default: '4'
+        default: '6'
 permissions:
   contents: read
 concurrency:
@@ -31,9 +31,9 @@ jobs:
       - name: Harvest Music Atlas Shards
         run: |
           if [ -n "${{ github.event.inputs.countries }}" ]; then
-            python3 scripts/music-atlas/harvest_atlas.py --countries "${{ github.event.inputs.countries }}" --max-minutes 45
+            python3 scripts/music-atlas/harvest_atlas.py --countries "${{ github.event.inputs.countries }}" --max-minutes 42 --per-country-minutes 5.5
           else
-            python3 scripts/music-atlas/harvest_atlas.py --batch-size "${{ github.event.inputs.batch_size || '4' }}" --max-minutes 45
+            python3 scripts/music-atlas/harvest_atlas.py --batch-size "${{ github.event.inputs.batch_size || '6' }}" --max-minutes 42 --per-country-minutes 5.5
           fi
         env:
           HF_TOKEN: ${{ secrets.HF_ATLAS_WRITE_TOKEN || secrets.HF_TOKEN }}

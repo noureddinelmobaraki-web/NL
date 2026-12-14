@@ -72,11 +72,11 @@ function buildVoteCtaLabel(
   remainingOtherMs: number,
 ): string {
   if (!isRevealed) {
-    return 'Tap to Reveal Blue Corner';
+    return 'Reveal B';
   }
   if (voteUnlocked) {
     if (blindMode) {
-      return `Vote ${side === 'A' ? 'Red' : 'Blue'} Corner`;
+      return `Vote ${side}`;
     }
     const targetName =
       competitor.competitorType === 'album' ? competitor.title : competitor.artistName;
@@ -85,8 +85,8 @@ function buildVoteCtaLabel(
   if (remainingSelfMs > 0) {
     return `Listen ${formatSeconds(remainingSelfMs)}s to Unlock`;
   }
-  const otherCorner = side === 'A' ? 'Blue Corner' : 'Red Corner';
-  return `Waiting for ${otherCorner} (${formatSeconds(remainingOtherMs)}s)`;
+  const otherSide = side === 'A' ? 'B' : 'A';
+  return `Waiting for ${otherSide} (${formatSeconds(remainingOtherMs)}s)`;
 }
 
 const ArtistPortraitBadgeOverlay: React.FC<{
@@ -165,7 +165,7 @@ const ContenderArtworkStage: React.FC<{
   }, [competitor.id, primaryHeroUrl]);
 
   const isRed = side === 'A';
-  const cornerLabel = isRed ? 'RED CORNER' : 'BLUE CORNER';
+  const cornerLabel = isRed ? 'A' : 'B';
   const accentTextClass = isRed ? 'text-[#e879a0]' : 'text-[#7cd3e8]';
   const showPortraitOverlay = !blindMode && !isArtistMode;
 
@@ -175,13 +175,13 @@ const ContenderArtworkStage: React.FC<{
         <button
           type="button"
           onClick={onRevealCorner ?? onTogglePlay}
-          aria-label="Reveal Blue Corner contender"
+          aria-label="Reveal Contender B"
           className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#66c5e0]"
         >
           <div className="mb-mystery-corner">
             <span className="mb-mystery-q" aria-hidden="true">?</span>
             <span className="font-display text-sm sm:text-base font-bold italic tracking-[0.12em] uppercase text-[#e5f4fa] text-center">
-              AND IN THE BLUE CORNER...
+              REVEAL B
             </span>
           </div>
 
@@ -200,7 +200,7 @@ const ContenderArtworkStage: React.FC<{
       <button
         type="button"
         onClick={onTogglePlay}
-        aria-label={isPlaying ? `Pause ${cornerLabel}` : `Play ${cornerLabel}`}
+        aria-label={isPlaying ? `Pause Contender ${cornerLabel}` : `Play Contender ${cornerLabel}`}
         className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#66c5e0]"
       >
         {blindMode ? (
@@ -237,7 +237,7 @@ const ContenderArtworkStage: React.FC<{
             decoding="async"
             referrerPolicy="no-referrer"
             onError={() => setImgFailed(true)}
-            className={`mb-photo-img ${isArtistMode ? 'object-top' : ''}`}
+            className={`mb-photo-img object-cover ${isArtistMode ? 'object-top' : ''}`}
           />
         ) : (
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#a5d2e3]">
@@ -304,7 +304,7 @@ const ContenderArtworkStage: React.FC<{
         <div
           className="mb-art-progress"
           role="progressbar"
-          aria-label={`${cornerLabel} listen progress`}
+          aria-label={`Contender ${cornerLabel} listen progress`}
           aria-valuenow={progressPct}
           aria-valuemin={0}
           aria-valuemax={100}
@@ -433,7 +433,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
 
         <p className="mb-fighter-sub flex items-center gap-1.5 min-w-0">
           {!isRevealed ? (
-            <span className="truncate">Waiting for Red Corner preview...</span>
+            <span className="truncate">Waiting for A...</span>
           ) : blindMode ? (
             <span className="truncate">Hidden Contender</span>
           ) : isArtistMode ? (
@@ -466,7 +466,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         <div className="mb-meta-line">
           <span className="truncate">
             {!isRevealed
-              ? 'Blue Corner'
+              ? 'Contender B'
               : `Elo ${Math.round(competitor.eloRating)}${
                   !blindMode && !isAlbumMode && competitor.releaseYear
                     ? ` · ${competitor.releaseYear}`

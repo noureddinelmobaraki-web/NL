@@ -1,4 +1,6 @@
 import {
+  extractPrimaryArtistName,
+  isCollabTrack,
   makeCanonicalTrackKey,
   normalizeArtistName,
   selectSignatureTracks,
@@ -19,6 +21,8 @@ function toBackupSource(item: BattleCompetitor): BattleBackupSource {
     externalId: item.externalId,
     title: item.title,
     previewUrl: item.previewUrl,
+    itunesPreviewUrl: item.itunesPreviewUrl,
+    deezerPreviewUrl: item.deezerPreviewUrl,
     coverUrl: item.coverUrl,
   };
 }
@@ -26,11 +30,19 @@ function toBackupSource(item: BattleCompetitor): BattleBackupSource {
 function buildTrackScopeRoster(items: readonly BattleCompetitor[]): BattleCompetitor[] {
   const deduped = new Map<string, BattleCompetitor>();
   for (const item of items) {
-    const key = makeCanonicalTrackKey(item.artistName, item.title, item.isrc);
+    const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
+    const collab = Boolean(item.isCollab || isCollabTrack(item.title, item.artistName));
+    const key = makeCanonicalTrackKey(cleanArtist, item.title, item.isrc);
     const existing = deduped.get(key);
-    if (!existing || item.eloRating > existing.eloRating) {
+    const shouldReplace =
+      !existing ||
+      (existing.isCollab && !collab) ||
+      (Boolean(existing.isCollab) === collab && item.eloRating > existing.eloRating);
+    if (shouldReplace) {
       deduped.set(key, {
         ...item,
+        artistName: cleanArtist,
+        isCollab: collab,
         competitorType: 'track',
         backupSources: [...item.backupSources],
         recentForm: [...item.recentForm],
@@ -43,7 +55,8 @@ function buildTrackScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
 function buildArtistScopeRoster(items: readonly BattleCompetitor[]): BattleCompetitor[] {
   const grouped = new Map<string, BattleCompetitor[]>();
   for (const item of items) {
-    const key = normalizeArtistName(item.artistName) || item.id;
+    const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
+    const key = normalizeArtistName(cleanArtist) || item.id;
     const bucket = grouped.get(key);
     if (bucket) {
       bucket.push(item);
@@ -54,12 +67,21 @@ function buildArtistScopeRoster(items: readonly BattleCompetitor[]): BattleCompe
 
   const artists: BattleCompetitor[] = [];
   for (const bucket of grouped.values()) {
+    // Strongly prefer solo (non-collab) tracks as the artist's lead & signature tracks
     const sorted = [...bucket].sort((a, b) => {
+      const aCollab = a.isCollab || isCollabTrack(a.title, a.artistName) ? 1 : 0;
+      const bCollab = b.isCollab || isCollabTrack(b.title, b.artistName) ? 1 : 0;
+      if (aCollab !== bCollab) return aCollab - bCollab;
+      if (Boolean(b.artistPortraitUrl) !== Boolean(a.artistPortraitUrl)) {
+        return b.artistPortraitUrl ? 1 : -1;
+      }
       if (b.eloRating !== a.eloRating) return b.eloRating - a.eloRating;
       if (a.isPinned !== b.isPinned) return a.isPinned ? -1 : 1;
       return b.matchesPlayed - a.matchesPlayed;
     });
     const primary = sorted[0];
+    const cleanArtistName = extractPrimaryArtistName(primary.artistName) || primary.artistName;
+    const portraitUrl = sorted.find((c) => c.artistPortraitUrl)?.artistPortraitUrl;
     const extraCandidates = sorted.slice(1);
     const selectedSignatures = selectSignatureTracks(extraCandidates, 3);
     const signatureTracks =
@@ -70,9 +92,13 @@ function buildArtistScopeRoster(items: readonly BattleCompetitor[]): BattleCompe
 
     artists.push({
       ...primary,
+      artistName: cleanArtistName,
+      title: primary.competitorType === 'artist' ? cleanArtistName : primary.title,
+      artistPortraitUrl: portraitUrl ?? primary.artistPortraitUrl,
       competitorType: 'artist',
+      isCollab: false,
       backupSources: mergedBackupSources,
-      signatureTracks,
+      signatureTracks: primary.signatureTracks?.length ? primary.signatureTracks : signatureTracks,
       recentForm: [...primary.recentForm],
     });
   }
@@ -85,9 +111,11 @@ function buildAlbumScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
   if (preExpanded.length > 0) {
     const dedup = new Map<string, BattleCompetitor>();
     for (const item of preExpanded) {
+      const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
       if (!dedup.has(item.id)) {
         dedup.set(item.id, {
           ...item,
+          artistName: cleanArtist,
           competitorType: 'album',
           backupSources: [...item.backupSources],
           recentForm: [...item.recentForm],
@@ -101,7 +129,8 @@ function buildAlbumScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
   for (const item of items) {
     const albumName = (item.albumTitle || '').trim();
     if (!albumName) continue;
-    const key = `${normalizeArtistName(item.artistName) || item.id}::${albumName.toLowerCase()}`;
+    const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
+    const key = `${normalizeArtistName(cleanArtist) || item.id}::${albumName.toLowerCase()}`;
     const bucket = grouped.get(key);
     if (bucket) bucket.push(item);
     else grouped.set(key, [item]);
@@ -109,13 +138,20 @@ function buildAlbumScopeRoster(items: readonly BattleCompetitor[]): BattleCompet
 
   const albums: BattleCompetitor[] = [];
   for (const bucket of grouped.values()) {
-    const sorted = [...bucket].sort((a, b) => b.eloRating - a.eloRating);
+    const sorted = [...bucket].sort((a, b) => {
+      const aCollab = a.isCollab || isCollabTrack(a.title, a.artistName) ? 1 : 0;
+      const bCollab = b.isCollab || isCollabTrack(b.title, b.artistName) ? 1 : 0;
+      if (aCollab !== bCollab) return aCollab - bCollab;
+      return b.eloRating - a.eloRating;
+    });
     const lead = sorted[0];
+    const cleanArtist = extractPrimaryArtistName(lead.artistName) || lead.artistName;
     const auditionSources = sorted.slice(0, 3).map(toBackupSource);
     albums.push({
       ...lead,
-      id: `album:${lead.artistExternalId ?? normalizeArtistName(lead.artistName)}:${(lead.albumTitle ?? lead.title).toLowerCase().replace(/\s+/g, '_')}`,
+      id: `album:${lead.artistExternalId ?? normalizeArtistName(cleanArtist)}:${(lead.albumTitle ?? lead.title).toLowerCase().replace(/\s+/g, '_')}`,
       competitorType: 'album',
+      artistName: cleanArtist,
       title: lead.albumTitle ?? lead.title,
       albumTrackCount: lead.albumTrackCount ?? Math.max(sorted.length, 6),
       backupSources: auditionSources,
@@ -132,14 +168,6 @@ export function buildTrackVsArtistRoster(
   scope: BattleCompetitorScope,
 ): BattleCompetitor[] {
   if (scope === 'artist') {
-    const preExpanded = items.filter((item) => item.competitorType === 'artist');
-    if (preExpanded.length === items.length && preExpanded.length > 0) {
-      return preExpanded.map((item) => ({
-        ...item,
-        backupSources: [...item.backupSources],
-        recentForm: [...item.recentForm],
-      }));
-    }
     return buildArtistScopeRoster(items);
   }
   if (scope === 'album') {

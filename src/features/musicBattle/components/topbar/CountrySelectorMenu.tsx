@@ -28,10 +28,22 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
   atlasManifest = null,
 }) => {
   const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const [query, setQuery] = useState('');
   const [region, setRegion] = useState<BattleRegion>('ALL');
   const rootRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const toggleOpen = (): void => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && rootRef.current && typeof window !== 'undefined') {
+        const rect = rootRef.current.getBoundingClientRect();
+        setOpenUpward(window.innerHeight - rect.bottom < 280);
+      }
+      return next;
+    });
+  };
 
   const selectedCountry = useMemo(
     () =>
@@ -141,7 +153,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
     <div ref={rootRef} className="relative shrink-0">
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggleOpen}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select country: ${selectedCountry.nameEn}`}
@@ -164,7 +176,9 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
         <div
           role="dialog"
           aria-label="Select battle market"
-          className="nl-mb-popover nl-mb-chrome-popover absolute left-0 sm:right-0 sm:left-auto mt-2 w-[320px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-3 z-50"
+          className={`nl-mb-popover nl-mb-chrome-popover absolute left-0 sm:right-0 sm:left-auto ${
+            openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
+          } w-[320px] max-w-[calc(100vw-1.5rem)] max-h-[min(320px,46dvh)] overflow-y-auto overscroll-contain rounded-2xl p-3 z-[90]`}
         >
           <div className="relative mb-2.5">
             <Search
@@ -211,7 +225,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
           <div
             role="listbox"
             aria-label="Countries"
-            className="max-h-64 overflow-y-auto overscroll-contain space-y-1 pr-0.5"
+            className="max-h-[min(196px,28dvh)] overflow-y-auto overscroll-contain space-y-1 pr-0.5"
           >
             {filteredCountries.length === 0 ? (
               <div className="text-xs text-[#466178] text-center py-6 flex flex-col items-center gap-1.5">

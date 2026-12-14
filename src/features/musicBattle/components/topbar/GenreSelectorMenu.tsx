@@ -52,8 +52,20 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
   fullWidth = false,
 }) => {
   const [open, setOpen] = useState(false);
+  const [openUpward, setOpenUpward] = useState(false);
   const rootRef = useRef<HTMLDivElement | null>(null);
   const activeGenre = useMemo(() => getBattleGenreById(selectedGenreId), [selectedGenreId]);
+
+  const toggleOpen = (): void => {
+    setOpen((prev) => {
+      const next = !prev;
+      if (next && rootRef.current && typeof window !== 'undefined') {
+        const rect = rootRef.current.getBoundingClientRect();
+        setOpenUpward(window.innerHeight - rect.bottom < 280);
+      }
+      return next;
+    });
+  };
 
   useEffect(() => {
     if (!open) return;
@@ -77,7 +89,7 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
     <div ref={rootRef} className={`relative ${fullWidth ? 'w-full' : 'shrink-0'}`}>
       <button
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onClick={toggleOpen}
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select battle genre: ${activeGenre.labelEn}`}
@@ -101,7 +113,9 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
         <div
           role="listbox"
           aria-label="Select battle genre"
-          className="nl-mb-popover nl-mb-chrome-popover absolute left-0 mt-2 w-[268px] max-w-[calc(100vw-1.5rem)] max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-2 space-y-1 z-50"
+          className={`nl-mb-popover nl-mb-chrome-popover absolute left-0 ${
+            openUpward ? 'bottom-full mb-2' : 'top-full mt-2'
+          } w-[268px] max-w-[calc(100vw-1.5rem)] max-h-[min(320px,46dvh)] overflow-y-auto overscroll-contain rounded-2xl p-2 space-y-1 z-[90]`}
         >
           {BATTLE_GENRES.map((genre) => {
             const isSelected = genre.id === activeGenre.id;

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Eye,
   EyeSlash,
@@ -9,9 +9,11 @@ import {
   VinylRecord,
 } from '@phosphor-icons/react';
 import { CalendarRange, Globe, Layers, RotateCcw } from 'lucide-react';
+import { getAllSeededArtistsForCountry } from '../../data/countryArtistSeeds';
 import type { BattleArenaStatus } from '../../hooks/useMusicBattleArena';
+import { extractPrimaryArtistName } from '../../selection/normalizeArtistName';
 import type { InsufficientVerifiedPoolInfo } from '../../services/battleCatalogTypes';
-import type { AtlasManifest } from '../../services/musicAtlasClient';
+import { fetchArtistPortraitsBatch, type AtlasManifest } from '../../services/musicAtlasClient';
 import type {
   BattleBracketSize,
   BattleChampionshipSession,
@@ -21,6 +23,7 @@ import type {
   BattleSessionConfig,
 } from '../../types/battleTypes';
 import { HardwareRivetCorners } from '../chrome/Y2kChromeMotifs';
+import { CountryFlagBadge } from '../common/CountryFlagBadge';
 import { CountrySelectorMenu } from '../topbar/CountrySelectorMenu';
 import { EraSelectorMenu } from '../topbar/EraSelectorMenu';
 import { GenreSelectorMenu } from '../topbar/GenreSelectorMenu';
@@ -43,6 +46,31 @@ export interface BattleIntroSplashProps {
   onBroadenFilters: () => void;
 }
 
+interface LobbyArtistCardEntry {
+  artistName: string;
+  countryCode: string;
+  portraitUrl?: string;
+}
+
+const GLOBAL_ICONIC_ARTISTS: readonly LobbyArtistCardEntry[] = [
+  { artistName: 'ElGrandeToto', countryCode: 'MA' },
+  { artistName: 'Kendrick Lamar', countryCode: 'US' },
+  { artistName: 'Dua Lipa', countryCode: 'GB' },
+  { artistName: 'Aya Nakamura', countryCode: 'FR' },
+  { artistName: 'Amr Diab', countryCode: 'EG' },
+  { artistName: 'YOASOBI', countryCode: 'JP' },
+  { artistName: 'Saad Lamjarred', countryCode: 'MA' },
+  { artistName: 'BTS', countryCode: 'KR' },
+  { artistName: 'Anitta', countryCode: 'BR' },
+  { artistName: 'Burna Boy', countryCode: 'NG' },
+  { artistName: 'Manal', countryCode: 'MA' },
+  { artistName: 'SZA', countryCode: 'US' },
+  { artistName: 'Wegz', countryCode: 'EG' },
+  { artistName: 'Stromae', countryCode: 'FR' },
+  { artistName: 'Dizzy DROS', countryCode: 'MA' },
+  { artistName: 'Rosalia', countryCode: 'ES' },
+];
+
 const FAN_CARDS: readonly {
   corner: 'red' | 'blue';
   rotateDeg: number;
@@ -55,6 +83,72 @@ const FAN_CARDS: readonly {
   { corner: 'red', rotateDeg: 8, translateY: 6 },
   { corner: 'blue', rotateDeg: 14, translateY: 16 },
 ];
+
+function getArtistMonogram(artistName: string): string {
+  const cleaned = artistName.trim();
+  if (!cleaned) return 'NL';
+  const words = cleaned.split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0] ?? ''}${words[1][0] ?? ''}`.toUpperCase();
+  }
+  return cleaned.slice(0, 2).toUpperCase();
+}
+
+const LobbyShowcaseCard: React.FC<{
+  card: (typeof FAN_CARDS)[number];
+  entry: LobbyArtistCardEntry;
+  portraitUrl?: string;
+  index: number;
+  isFlipping: boolean;
+}> = ({ card, entry, portraitUrl, index, isFlipping }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [portraitUrl, entry.artistName]);
+
+  const showImg = Boolean(portraitUrl && !imgFailed);
+
+  return (
+    <div
+      data-corner={card.corner}
+      data-flipping={isFlipping ? 'true' : 'false'}
+      className="mb-intro-fan-card"
+      style={{
+        transform: `rotate(${card.rotateDeg}deg) translateY(${card.translateY}px)`,
+        zIndex: index === 2 || index === 3 ? 3 : index === 1 || index === 4 ? 2 : 1,
+      }}
+    >
+      {showImg ? (
+        <img
+          src={portraitUrl}
+          alt={entry.artistName}
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className="absolute inset-0 w-full h-full object-cover object-top"
+        />
+      ) : (
+        <div className="absolute inset-0 flex items-center justify-center bg-gradient-to-br from-[#27455e] via-[#1b3349] to-[#102030]">
+          <span className="font-display text-lg sm:text-2xl font-bold tracking-wider text-[#9dddf0]">
+            {getArtistMonogram(entry.artistName)}
+          </span>
+        </div>
+      )}
+
+      <span className="absolute top-1.5 right-1.5 z-10 inline-flex items-center rounded bg-[#0c1b29]/80 p-0.5 backdrop-blur-sm border border-white/15">
+        <CountryFlagBadge code={entry.countryCode} size="sm" />
+      </span>
+
+      <div className="relative z-10 w-full px-1.5 pt-6 pb-1.5 bg-gradient-to-t from-[#08131e]/95 via-[#08131e]/68 to-transparent text-left">
+        <span className="block text-[9.5px] sm:text-[11px] font-semibold leading-tight text-[#edf8fc] truncate">
+          {entry.artistName}
+        </span>
+      </div>
+    </div>
+  );
+};
 
 const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
@@ -95,6 +189,9 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   onBroadenFilters,
 }) => {
   const [sheenFailed, setSheenFailed] = useState(false);
+  const [portraitMap, setPortraitMap] = useState<Record<string, string>>({});
+  const [visibleIndices, setVisibleIndices] = useState<number[]>([0, 1, 2, 3, 4, 5]);
+  const [flippingSlot, setFlippingSlot] = useState<number | null>(null);
   const effectiveSize = session?.roster.length || config.bracketSize;
   const totalDuels = Math.max(1, effectiveSize - 1);
   const canEnter = status === 'ready' && Boolean(session);
@@ -104,6 +201,120 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
   const selectedCountry = countries.find((c) => c.code === config.countryCode);
   const selectedCountryLabel = selectedCountry?.nameEn ?? config.countryCode;
+
+  const showcasePool = useMemo<LobbyArtistCardEntry[]>(() => {
+    const out: LobbyArtistCardEntry[] = [];
+    const seen = new Set<string>();
+    const pushUnique = (artistName: string, countryCode: string, portraitUrl?: string): void => {
+      const cleanName = extractPrimaryArtistName(artistName) || artistName.trim();
+      const key = cleanName.toLowerCase();
+      if (!cleanName || seen.has(key)) return;
+      seen.add(key);
+      out.push({
+        artistName: cleanName,
+        countryCode: countryCode && countryCode !== 'ALL' ? countryCode : 'ALL',
+        portraitUrl,
+      });
+    };
+
+    const sessionMatchesCountry =
+      Boolean(session?.roster.length) &&
+      session?.config.countryCode === config.countryCode;
+
+    if (sessionMatchesCountry && session) {
+      for (const comp of session.roster) {
+        if (out.length >= 16) break;
+        pushUnique(
+          comp.artistName,
+          comp.countryCode === 'ALL' ? config.countryCode : comp.countryCode,
+          comp.artistPortraitUrl,
+        );
+      }
+    }
+
+    if (config.countryCode === 'ALL') {
+      for (const entry of GLOBAL_ICONIC_ARTISTS) {
+        if (out.length >= 16) break;
+        pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
+      }
+    } else {
+      const seeded = getAllSeededArtistsForCountry(config.countryCode);
+      for (const artistName of seeded) {
+        if (out.length >= 16) break;
+        pushUnique(artistName, config.countryCode);
+      }
+      if (out.length < 6) {
+        for (const entry of GLOBAL_ICONIC_ARTISTS) {
+          if (out.length >= 6) break;
+          pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
+        }
+      }
+    }
+
+    return out;
+  }, [config.countryCode, session]);
+
+  useEffect(() => {
+    const count = Math.max(1, showcasePool.length);
+    setVisibleIndices(
+      Array.from({ length: FAN_CARDS.length }, (_, idx) => idx % count),
+    );
+    setFlippingSlot(null);
+  }, [config.countryCode, showcasePool.length]);
+
+  useEffect(() => {
+    const missingNames = showcasePool
+      .filter((entry) => !entry.portraitUrl && !portraitMap[entry.artistName.toLowerCase()])
+      .map((entry) => entry.artistName)
+      .slice(0, 12);
+
+    if (missingNames.length === 0) return;
+
+    const controller = new AbortController();
+    void fetchArtistPortraitsBatch(missingNames, controller.signal).then((fetched) => {
+      if (controller.signal.aborted || Object.keys(fetched).length === 0) return;
+      setPortraitMap((prev) => {
+        const next = { ...prev };
+        for (const [name, url] of Object.entries(fetched)) {
+          next[name.toLowerCase()] = url;
+        }
+        return next;
+      });
+    });
+
+    return () => controller.abort();
+  }, [showcasePool]);
+
+  useEffect(() => {
+    if (showcasePool.length <= FAN_CARDS.length || typeof window === 'undefined') return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+    let slotCursor = 0;
+    let poolCursor = FAN_CARDS.length;
+    let flipTimer: number | null = null;
+
+    const intervalId = window.setInterval(() => {
+      const targetSlot = slotCursor % FAN_CARDS.length;
+      const nextPoolIndex = poolCursor % showcasePool.length;
+      slotCursor += 1;
+      poolCursor += 1;
+
+      setFlippingSlot(targetSlot);
+      flipTimer = window.setTimeout(() => {
+        setVisibleIndices((prev) => {
+          const next = [...prev];
+          next[targetSlot] = nextPoolIndex;
+          return next;
+        });
+        setFlippingSlot((curr) => (curr === targetSlot ? null : curr));
+      }, 210);
+    }, 3500);
+
+    return () => {
+      window.clearInterval(intervalId);
+      if (flipTimer !== null) window.clearTimeout(flipTimer);
+    };
+  }, [showcasePool.length, config.countryCode]);
 
   const statBoxes = [
     { value: effectiveSize, label: activeMode.statLabel },
@@ -148,25 +359,31 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             </h1>
           </div>
 
-          <div className="mb-intro-fan relative z-10" aria-hidden="true">
-            {FAN_CARDS.map((card, index) => (
-              <div
-                key={`fan-${index}`}
-                data-corner={card.corner}
-                className="mb-intro-fan-card"
-                style={{
-                  transform: `rotate(${card.rotateDeg}deg) translateY(${card.translateY}px)`,
-                  zIndex: index === 2 || index === 3 ? 3 : index === 1 || index === 4 ? 2 : 1,
-                }}
-              >
-                <span>?</span>
-              </div>
-            ))}
+          <div
+            className="mb-intro-fan relative z-10"
+            aria-label={`Featured contenders for ${selectedCountryLabel}`}
+          >
+            {FAN_CARDS.map((card, index) => {
+              const poolIdx = visibleIndices[index] ?? index % Math.max(1, showcasePool.length);
+              const entry = showcasePool[poolIdx] ?? GLOBAL_ICONIC_ARTISTS[index];
+              const resolvedPortrait =
+                entry.portraitUrl || portraitMap[entry.artistName.toLowerCase()];
+              return (
+                <LobbyShowcaseCard
+                  key={`fan-${index}`}
+                  card={card}
+                  entry={entry}
+                  portraitUrl={resolvedPortrait}
+                  index={index}
+                  isFlipping={flippingSlot === index}
+                />
+              );
+            })}
           </div>
 
           <p className="relative z-10 max-w-xl text-sm sm:text-base text-[#d2e9f4] leading-relaxed text-balance">
             {effectiveSize} {activeMode.nounPlural} are in. Nobody knows the order. Each duel plays{' '}
-            {config.durationTierSec}s from both corners, and you decide who advances all the way to
+            {config.durationTierSec}s from both sides, and you decide who advances all the way to
             the crown.
           </p>
         </div>
