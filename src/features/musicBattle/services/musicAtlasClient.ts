@@ -344,8 +344,84 @@ export async function fetchAtlasShard(
   return valid;
 }
 
+interface DirectItunesLookupRow {
+  trackId?: number | string;
+  previewUrl?: string;
+}
+
+interface DirectItunesLookupResponse {
+  resultCount?: number;
+  results?: DirectItunesLookupRow[];
+}
+
+const DIRECT_ITUNES_LOOKUP_BATCH_SIZE = 25;
+
+function extractItunesIdFromPairKey(pairKey: string): string | null {
+  const match = /(?:^|\|)it:(\d+)(?:\||$)/.exec(pairKey);
+  return match ? match[1] : null;
+}
+
 /**
- * Hydrates up to 16 track ID pairs (`it:123|dz:456`) via Worker `/battle/hydrate`.
+ * Direct browser-side batch iTunes Lookup (`ACAO: *`, ~150ms for up to 25 track IDs).
+ * Bypasses Cloudflare Worker datacenter throttling on Apple's `/lookup` endpoint.
+ */
+async function lookupItunesPreviewsDirectBatch(
+  itunesIds: readonly string[],
+  primaryCountry: string,
+  signal?: AbortSignal,
+): Promise<Record<string, string>> {
+  const uniqueIds = Array.from(new Set(itunesIds.filter((id) => /^\d+$/.test(id))));
+  if (uniqueIds.length === 0) return {};
+
+  const resolvedById: Record<string, string> = {};
+  const primaryStorefront =
+    /^[A-Z]{2}$/.test(primaryCountry) && primaryCountry !== 'ALL'
+      ? primaryCountry.toLowerCase()
+      : 'ma';
+  const storefronts: string[] = [primaryStorefront];
+  for (const fallbackCc of ['us', 'fr']) {
+    if (!storefronts.includes(fallbackCc)) {
+      storefronts.push(fallbackCc);
+    }
+  }
+
+  let remaining = uniqueIds;
+  for (const storefront of storefronts) {
+    if (remaining.length === 0 || signal?.aborted) break;
+
+    const chunks: string[][] = [];
+    for (let i = 0; i < remaining.length; i += DIRECT_ITUNES_LOOKUP_BATCH_SIZE) {
+      chunks.push(remaining.slice(i, i + DIRECT_ITUNES_LOOKUP_BATCH_SIZE));
+    }
+
+    await Promise.all(
+      chunks.map(async (chunk) => {
+        const url = `https://itunes.apple.com/lookup?id=${chunk.join(',')}&country=${encodeURIComponent(storefront)}`;
+        const { status, data } = await fetchJsonWithTimeout<DirectItunesLookupResponse>(
+          url,
+          4200,
+          signal,
+        );
+        if (status !== 200 || !Array.isArray(data?.results)) return;
+        for (const row of data.results) {
+          const id = row.trackId !== undefined && row.trackId !== null ? String(row.trackId).trim() : '';
+          const preview = row.previewUrl?.trim() ?? '';
+          if (id && /^\d+$/.test(id) && preview.startsWith('https://') && !resolvedById[id]) {
+            resolvedById[id] = preview;
+          }
+        }
+      }),
+    );
+
+    remaining = remaining.filter((id) => !resolvedById[id]);
+  }
+
+  return resolvedById;
+}
+
+/**
+ * Hydrates track ID pairs (`it:123|dz:456`) by running Direct Browser Batch iTunes Lookup
+ * (`itunes.apple.com/lookup`, `ACAO: *`) in parallel with Worker `/battle/hydrate`.
  * Never persists perishable Deezer preview URLs to localStorage.
  */
 export async function hydratePairIdsViaWorker(
@@ -370,31 +446,100 @@ export async function hydratePairIdsViaWorker(
     }
   }
 
-  for (let i = 0; i < missing.length; i += 16) {
-    const chunk = missing.slice(i, i + 16);
-    const countryParam = validCountry ? `&country=${encodeURIComponent(validCountry)}` : '';
-    const url = `${BATTLE_WORKER_BASE}/battle/hydrate?ids=${encodeURIComponent(chunk.join(','))}${countryParam}`;
-    const { status, data } = await fetchJsonWithTimeout<HydrateWorkerResponse>(
-      url,
-      4800,
-      signal,
-    );
-    if (status === 200 && data?.ok && data.resolved) {
-      for (const [k, entry] of Object.entries(data.resolved)) {
-        if (
-          entry &&
-          typeof entry.previewUrl === 'string' &&
-          entry.previewUrl.startsWith('https://') &&
-          (entry.provider === 'itunes' || entry.provider === 'deezer')
-        ) {
-          out[k] = entry;
-          const ttl =
-            entry.provider === 'itunes'
-              ? ITUNES_PREVIEW_CACHE_TTL_MS
-              : DEEZER_PREVIEW_CACHE_TTL_MS;
-          previewMemoryCache.set(k, { expiresAt: Date.now() + ttl, entry });
+  if (missing.length === 0) {
+    return out;
+  }
+
+  // Map all it:<numericId> tokens in `missing` back to their pairKeys for parallel browser batch lookup
+  const itunesIdToPairKeys = new Map<string, string[]>();
+  const itunesIds: string[] = [];
+  for (const key of missing) {
+    const itunesId = extractItunesIdFromPairKey(key);
+    if (!itunesId) continue;
+    const list = itunesIdToPairKeys.get(itunesId);
+    if (list) {
+      list.push(key);
+    } else {
+      itunesIdToPairKeys.set(itunesId, [key]);
+      itunesIds.push(itunesId);
+    }
+  }
+
+  const workerHydratePromise = (async (): Promise<Record<string, HydratedPreviewEntry>> => {
+    const workerOut: Record<string, HydratedPreviewEntry> = {};
+    for (let i = 0; i < missing.length; i += 16) {
+      if (signal?.aborted) break;
+      const chunk = missing.slice(i, i + 16);
+      const countryParam = validCountry ? `&country=${encodeURIComponent(validCountry)}` : '';
+      const url = `${BATTLE_WORKER_BASE}/battle/hydrate?ids=${encodeURIComponent(chunk.join(','))}${countryParam}`;
+      const { status, data } = await fetchJsonWithTimeout<HydrateWorkerResponse>(
+        url,
+        4800,
+        signal,
+      );
+      if (status === 200 && data?.ok && data.resolved) {
+        for (const [k, entry] of Object.entries(data.resolved)) {
+          if (
+            entry &&
+            typeof entry.previewUrl === 'string' &&
+            entry.previewUrl.startsWith('https://') &&
+            (entry.provider === 'itunes' || entry.provider === 'deezer')
+          ) {
+            workerOut[k] = entry;
+          }
         }
       }
+    }
+    return workerOut;
+  })();
+
+  const directItunesPromise =
+    itunesIds.length > 0
+      ? lookupItunesPreviewsDirectBatch(itunesIds, validCountry || 'MA', signal)
+      : Promise.resolve<Record<string, string>>({});
+
+  const [workerResolved, directItunesResolved] = await Promise.all([
+    workerHydratePromise,
+    directItunesPromise,
+  ]);
+
+  // Apply Worker results first
+  for (const [k, entry] of Object.entries(workerResolved)) {
+    out[k] = { ...entry };
+    const ttl =
+      entry.provider === 'itunes'
+        ? ITUNES_PREVIEW_CACHE_TTL_MS
+        : DEEZER_PREVIEW_CACHE_TTL_MS;
+    previewMemoryCache.set(k, { expiresAt: Date.now() + ttl, entry: out[k] });
+  }
+
+  // Merge Direct Browser iTunes results (instant recovery when Worker returns {} for it:<id>)
+  for (const [itunesId, previewUrl] of Object.entries(directItunesResolved)) {
+    const mappedKeys = itunesIdToPairKeys.get(itunesId);
+    if (!mappedKeys) continue;
+    for (const pairKey of mappedKeys) {
+      const existing = out[pairKey];
+      const merged: HydratedPreviewEntry = existing
+        ? {
+            previewUrl: existing.previewUrl.startsWith('https://')
+              ? existing.previewUrl
+              : previewUrl,
+            provider: existing.provider,
+            itunesPreviewUrl: previewUrl,
+            deezerPreviewUrl:
+              existing.deezerPreviewUrl ??
+              (existing.provider === 'deezer' ? existing.previewUrl : undefined),
+          }
+        : {
+            previewUrl,
+            provider: 'itunes',
+            itunesPreviewUrl: previewUrl,
+          };
+      out[pairKey] = merged;
+      previewMemoryCache.set(pairKey, {
+        expiresAt: Date.now() + ITUNES_PREVIEW_CACHE_TTL_MS,
+        entry: merged,
+      });
     }
   }
 
@@ -690,26 +835,54 @@ export async function hydrateCompetitorPreviews(
   signal?: AbortSignal,
 ): Promise<BattleCompetitor[]> {
   const keyToTargets = new Map<string, BattleCompetitor[]>();
+  const sourceKeyToTargets = new Map<string, BattleBackupSource[]>();
+  const pairKeySet = new Set<string>();
   const pairKeys: string[] = [];
+
+  const registerPairKey = (pairKey: string): void => {
+    if (!pairKeySet.has(pairKey)) {
+      pairKeySet.add(pairKey);
+      pairKeys.push(pairKey);
+    }
+  };
 
   for (const comp of competitors) {
     const hasBothUrls = Boolean(comp.itunesPreviewUrl && comp.deezerPreviewUrl);
-    if (hasBothUrls) continue;
     const hasPreviewOnlyAndSingleId =
       Boolean(comp.previewUrl && comp.previewUrl.startsWith('https://')) &&
       !(
         comp.backupSources.some((b) => Boolean(b.itunesId)) &&
         comp.backupSources.some((b) => Boolean(b.deezerId))
       );
-    if (hasPreviewOnlyAndSingleId) continue;
 
-    const pairKey = getCompetitorPairKey(comp);
-    if (!pairKey) continue;
-    if (!keyToTargets.has(pairKey)) {
-      keyToTargets.set(pairKey, [comp]);
-      pairKeys.push(pairKey);
-    } else {
-      keyToTargets.get(pairKey)!.push(comp);
+    if (!hasBothUrls && !hasPreviewOnlyAndSingleId) {
+      const pairKey = getCompetitorPairKey(comp);
+      if (pairKey) {
+        const list = keyToTargets.get(pairKey);
+        if (list) list.push(comp);
+        else keyToTargets.set(pairKey, [comp]);
+        registerPairKey(pairKey);
+      }
+    }
+
+    // Hydrate at least the first 3 audition / signature track pills for Artist & Album modes
+    const pillSources: BattleBackupSource[] = [
+      ...(comp.auditionTracks?.slice(0, 3) ?? []),
+      ...(comp.signatureTracks?.slice(0, 3) ?? []),
+    ];
+    for (const src of pillSources) {
+      if (src.previewUrl?.startsWith('https://') && (!src.itunesId || src.itunesPreviewUrl?.startsWith('https://'))) {
+        continue;
+      }
+      const srcKey = getBackupSourcePairKey(src);
+      if (!srcKey) continue;
+      const list = sourceKeyToTargets.get(srcKey);
+      if (list) {
+        if (!list.includes(src)) list.push(src);
+      } else {
+        sourceKeyToTargets.set(srcKey, [src]);
+      }
+      registerPairKey(srcKey);
     }
   }
 
@@ -759,6 +932,39 @@ export async function hydrateCompetitorPreviews(
           deezerPreviewUrl: comp.deezerPreviewUrl,
         };
       }
+    }
+  }
+
+  for (const [pairKey, sources] of sourceKeyToTargets.entries()) {
+    const entry = hydrated[pairKey];
+    if (!entry) continue;
+    for (const src of sources) {
+      if (!src.previewUrl?.startsWith('https://')) {
+        src.previewUrl = entry.previewUrl;
+      }
+      if (entry.itunesPreviewUrl?.startsWith('https://')) {
+        src.itunesPreviewUrl = entry.itunesPreviewUrl;
+      } else if (entry.provider === 'itunes') {
+        src.itunesPreviewUrl = entry.previewUrl;
+      }
+      if (entry.deezerPreviewUrl?.startsWith('https://')) {
+        src.deezerPreviewUrl = entry.deezerPreviewUrl;
+      } else if (entry.provider === 'deezer') {
+        src.deezerPreviewUrl = entry.previewUrl;
+      }
+    }
+  }
+
+  // Promote first hydrated audition/signature track to competitor.previewUrl if primary was missing
+  for (const comp of competitors) {
+    if (comp.previewUrl?.startsWith('https://')) continue;
+    const fallbackSrc =
+      comp.auditionTracks?.find((s) => s.previewUrl?.startsWith('https://')) ??
+      comp.signatureTracks?.find((s) => s.previewUrl?.startsWith('https://'));
+    if (fallbackSrc?.previewUrl) {
+      comp.previewUrl = fallbackSrc.previewUrl;
+      if (fallbackSrc.itunesPreviewUrl) comp.itunesPreviewUrl = fallbackSrc.itunesPreviewUrl;
+      if (fallbackSrc.deezerPreviewUrl) comp.deezerPreviewUrl = fallbackSrc.deezerPreviewUrl;
     }
   }
 

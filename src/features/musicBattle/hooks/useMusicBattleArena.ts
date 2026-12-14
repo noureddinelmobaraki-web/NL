@@ -145,23 +145,63 @@ async function eagerlyResolveMatchupAudio(
   await Promise.allSettled(
     competitors.map(async (comp) => {
       if (comp.previewUrl?.trim().startsWith('https://')) {
-        battleAudioPrewarmer.prewarmCompetitor(comp);
-        return;
+        battleAudioPrewarmer.prewarmCompetitor(comp, 'immediate');
+      } else {
+        const resolved = await resolveExactAudioViaWorker(
+          comp.artistName,
+          resolveCompetitorTrackTitle(comp),
+          comp.countryCode,
+          signal,
+        );
+        if (signal?.aborted) return;
+        if (resolved?.previewUrl?.startsWith('https://')) {
+          comp.previewUrl = resolved.previewUrl;
+          if (resolved.provider === 'itunes') {
+            comp.itunesPreviewUrl = resolved.previewUrl;
+          } else if (resolved.provider === 'deezer') {
+            comp.deezerPreviewUrl = resolved.previewUrl;
+          }
+          if (comp.backupSources[0] && !comp.backupSources[0].previewUrl) {
+            comp.backupSources[0].previewUrl = resolved.previewUrl;
+          }
+          if (comp.auditionTracks?.[0] && !comp.auditionTracks[0].previewUrl) {
+            comp.auditionTracks[0].previewUrl = resolved.previewUrl;
+          }
+          if (comp.signatureTracks?.[0] && !comp.signatureTracks[0].previewUrl) {
+            comp.signatureTracks[0].previewUrl = resolved.previewUrl;
+          }
+          battleAudioPrewarmer.prewarmCompetitor(comp, 'immediate');
+        }
       }
-      const resolved = await resolveExactAudioViaWorker(
-        comp.artistName,
-        resolveCompetitorTrackTitle(comp),
-        comp.countryCode,
-        signal,
-      );
-      if (signal?.aborted || !resolved?.previewUrl?.startsWith('https://')) return;
-      comp.previewUrl = resolved.previewUrl;
-      if (resolved.provider === 'itunes') {
-        comp.itunesPreviewUrl = resolved.previewUrl;
-      } else if (resolved.provider === 'deezer') {
-        comp.deezerPreviewUrl = resolved.previewUrl;
+
+      if (
+        !signal?.aborted &&
+        (comp.competitorType === 'artist' || comp.competitorType === 'album')
+      ) {
+        const unhydratedPills = (comp.auditionTracks ?? comp.signatureTracks ?? [])
+          .slice(0, 3)
+          .filter((src) => !src.previewUrl?.startsWith('https://') && Boolean(src.title?.trim()));
+
+        if (unhydratedPills.length > 0) {
+          await Promise.allSettled(
+            unhydratedPills.map(async (src) => {
+              const pillResolved = await resolveExactAudioViaWorker(
+                comp.artistName,
+                src.title ?? '',
+                comp.countryCode,
+                signal,
+              );
+              if (signal?.aborted || !pillResolved?.previewUrl?.startsWith('https://')) return;
+              src.previewUrl = pillResolved.previewUrl;
+              if (pillResolved.provider === 'itunes') {
+                src.itunesPreviewUrl = pillResolved.previewUrl;
+              } else if (pillResolved.provider === 'deezer') {
+                src.deezerPreviewUrl = pillResolved.previewUrl;
+              }
+            }),
+          );
+        }
       }
-      battleAudioPrewarmer.prewarmCompetitor(comp);
     }),
   );
 }

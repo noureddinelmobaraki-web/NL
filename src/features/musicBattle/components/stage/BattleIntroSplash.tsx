@@ -219,20 +219,28 @@ function applySlotPortrait(
 }
 
 const OrbitalArtistRing: React.FC<{
+  layer: 'back' | 'front';
   slots: ReadonlyArray<DoubleBufferedOrbitalSlot | null>;
   visible: boolean;
-}> = ({ slots, visible }) => {
+  dimmed?: boolean;
+}> = ({ layer, slots, visible, dimmed = false }) => {
   if (!visible) return null;
   return (
-    <div className="gm-orbital-stage" aria-hidden="true">
+    <div
+      className={`gm-orbital-layer gm-orbital-layer--${layer}`}
+      data-orbit-layer={layer}
+      data-dimmed={dimmed ? 'true' : 'false'}
+      aria-hidden="true"
+    >
       <div
         className="gm-orbital-ring"
         style={{ '--quantity': ORBITAL_SLOT_COUNT } as React.CSSProperties}
       >
         {slots.map((slot, slotIndex) => (
           <div
-            key={`orbital-slot-${slotIndex}`}
+            key={`orbital-${layer}-slot-${slotIndex}`}
             className="gm-orbital-card"
+            data-slot-index={slotIndex}
             style={{ '--index': slotIndex } as React.CSSProperties}
           >
             {slot ? (
@@ -622,20 +630,16 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       aria-label="Music Battle Tournament Intro"
       className="gm-lobby-stage"
     >
-      {/* Pure GPU 3D Orbital Artist Ring (Background Layer, 4+ unique portraits gate) */}
-      <OrbitalArtistRing slots={orbitalSlots} visible={hasEnoughOrbitalPortraits} />
-
       {/* Full-Viewport Soft Smoked Radial Scrim (zero dark box edges) */}
       <div className="gm-lobby-vignette" aria-hidden="true" />
 
-      {/* Center Foreground */}
-      <div className="relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-3.5 sm:gap-4">
-        {/* Hero Header */}
-        <header className="flex flex-col items-center gap-1.5">
+      {/* Top Hero Header Block (z-index: 15, flex: 0 0 auto — orbital ring stays strictly below) */}
+      <div className="gm-lobby-header relative z-[15] flex-none w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-2.5 sm:gap-3">
+        <header className="flex flex-col items-center gap-1">
           <span className="gm-eyebrow text-[10px] sm:text-[11px] font-semibold">
             NOCTURNAL KNOCKOUT TOURNAMENT
           </span>
-          <h1 className="gm-display-title text-4xl sm:text-6xl xl:text-[76px]">
+          <h1 className="gm-display-title text-4xl sm:text-5xl xl:text-[68px]">
             MUSIC BATTLE
           </h1>
           <p className="text-xs sm:text-[13px] text-[#C0C0C0] max-w-lg leading-relaxed">
@@ -678,9 +682,19 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             </div>
           </div>
         ) : null}
+      </div>
 
-        {/* Sequential 2-Step Interactive Flow */}
-        <div className="w-full flex justify-center">
+      {/* 3-Layer Concentric 3D Orbital Stage: Back (z:1) + Interactive Glass Hub (z:2) + Front Ghosted (z:3) */}
+      <div className="gm-orbit-stage">
+        {/* Layer 1 (z-index: 1): Back arc and flanks orbiting behind the 3 Glass Choice Cards */}
+        <OrbitalArtistRing
+          layer="back"
+          slots={orbitalSlots}
+          visible={hasEnoughOrbitalPortraits}
+        />
+
+        {/* Layer 2 (z-index: 2): Interactive Glass Hub (3 Choice Cards or Step 2 Setup Console) */}
+        <div className="gm-glass-hub">
           <AnimatePresence mode="wait">
             {lobbyStep === 'mode' ? (
               <motion.div
@@ -984,6 +998,14 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             )}
           </AnimatePresence>
         </div>
+
+        {/* Layer 3 (z-index: 3): Front arc ghosting to 95% transparency (0.05 opacity), 100% click-through */}
+        <OrbitalArtistRing
+          layer="front"
+          slots={orbitalSlots}
+          visible={hasEnoughOrbitalPortraits}
+          dimmed={lobbyStep === 'configure'}
+        />
       </div>
     </section>
   );

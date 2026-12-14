@@ -284,21 +284,23 @@
 
 [data-nl-skin="gotico-moderno-arena"] .gm-lobby-stage {
   position: relative;
-  min-height: calc(100dvh - 122px);
+  min-height: calc(100dvh - 116px);
   width: 100%;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
+  gap: clamp(0.35rem, 1.2dvh, 0.85rem);
   background: transparent;
-  padding: 0.35rem 0.5rem 0.9rem;
+  padding: 0.25rem 0.5rem 0.65rem;
+  overflow-x: clip;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-lobby-vignette {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  z-index: 2;
+  z-index: 0;
   background: radial-gradient(
     ellipse 62% 58% at 50% 56%,
     rgba(72, 0, 72, 0.14) 0%,
@@ -308,79 +310,82 @@
 }
 
 /* ==========================================================================
-   Pure GPU 3D Orbital Artist Ring (Anchored Around the 3 Glass Choice Cards)
+   True 3D Concentric Orbital Stage (Split Back z:1 + Glass Hub z:2 + Front z:3)
+   Unified per-card GPU @keyframes with 95% front ghosting & 100% click-through
    ========================================================================== */
 
-[data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
-  position: fixed;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-top: clamp(148px, 22vh, 232px);
-  pointer-events: none;
+[data-nl-skin="gotico-moderno-arena"] .gm-orbit-stage {
+  --orbit-duration: 28s;
+  --quantity: 10;
+  --rotate-x: -9deg;
+  --orbit-r: clamp(340px, 34vw, 510px);
+  --card-w: clamp(144px, 12vw, 188px);
+  --card-h: clamp(198px, 24dvh, 260px);
+  --orbit-perspective: 1350px;
+
+  position: relative;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  width: 100%;
+  flex: 1 1 auto;
+  min-height: clamp(348px, 52dvh, 520px);
+  overflow: clip;
+  padding: 0.5rem 0.5rem 0.75rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer {
+  grid-area: 1 / 1;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  perspective: var(--orbit-perspective);
+  perspective-origin: 50% 50%;
+  pointer-events: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+  transition: opacity 260ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer * {
+  pointer-events: none !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--back {
   z-index: 1;
-  overflow: hidden;
-  perspective: var(--perspective, 1400px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-hub {
+  grid-area: 1 / 1;
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 48rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  pointer-events: auto;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--front {
+  z-index: 3;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--front[data-dimmed="true"] {
+  opacity: 0.04;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
-  --quantity: 10;
-  --w: clamp(148px, 12.5vw, 196px);
-  --h: clamp(208px, 17.5vw, 274px);
-  --translateZ: clamp(340px, 34vw, 520px);
-  --rotateX: -10deg;
-  --perspective: 1400px;
-
   position: relative;
-  width: var(--w);
-  height: var(--h);
+  width: var(--card-w);
+  height: var(--card-h);
   transform-style: preserve-3d;
-  animation: gmOrbitalSpin 30s linear infinite;
-  will-change: transform;
-}
-
-@media (max-width: 1279px) {
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
-    padding-top: clamp(132px, 19vh, 190px);
-    perspective: 1250px;
-  }
-
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
-    --w: 136px;
-    --h: 190px;
-    --translateZ: 300px;
-    --rotateX: -11deg;
-    --perspective: 1250px;
-  }
-}
-
-@media (max-width: 640px) {
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
-    padding-top: 128px;
-    perspective: 960px;
-  }
-
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
-    --w: 108px;
-    --h: 152px;
-    --translateZ: 210px;
-    --rotateX: -10deg;
-    --perspective: 960px;
-  }
-
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card {
-    opacity: 0.55;
-  }
-}
-
-@keyframes gmOrbitalSpin {
-  0% {
-    transform: rotateX(var(--rotateX)) rotateY(0deg);
-  }
-  100% {
-    transform: rotateX(var(--rotateX)) rotateY(360deg);
-  }
+  transform: rotateX(var(--rotate-x));
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card {
@@ -391,9 +396,130 @@
   border: 1px solid rgba(192, 192, 192, 0.28);
   background: #141418;
   box-shadow: 0 22px 52px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(245, 245, 245, 0.14);
-  transform: rotateY(calc((360deg / var(--quantity)) * var(--index))) translateZ(var(--translateZ));
+  transform: rotateY(calc((360deg / var(--quantity)) * var(--index))) translateZ(var(--orbit-r));
   backface-visibility: visible;
-  opacity: 0.82;
+  will-change: transform, opacity;
+  animation-duration: var(--orbit-duration);
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  animation-delay: calc(var(--orbit-duration) * -1 * var(--index) / var(--quantity));
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--back .gm-orbital-card {
+  animation-name: gmOrbitBack;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--front .gm-orbital-card {
+  animation-name: gmOrbitFront;
+}
+
+@keyframes gmOrbitBack {
+  0% {
+    transform: rotateY(0deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+  24.5% {
+    transform: rotateY(88.2deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+  25.5% {
+    transform: rotateY(91.8deg) translateZ(var(--orbit-r));
+    opacity: 0.9;
+  }
+  35% {
+    transform: rotateY(126deg) translateZ(var(--orbit-r));
+    opacity: 0.78;
+  }
+  50% {
+    transform: rotateY(180deg) translateZ(var(--orbit-r));
+    opacity: 0.64;
+  }
+  65% {
+    transform: rotateY(234deg) translateZ(var(--orbit-r));
+    opacity: 0.78;
+  }
+  74.5% {
+    transform: rotateY(268.2deg) translateZ(var(--orbit-r));
+    opacity: 0.9;
+  }
+  75.5% {
+    transform: rotateY(271.8deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+  100% {
+    transform: rotateY(360deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+}
+
+@keyframes gmOrbitFront {
+  0% {
+    transform: rotateY(0deg) translateZ(var(--orbit-r));
+    opacity: 0.05;
+  }
+  12% {
+    transform: rotateY(43.2deg) translateZ(var(--orbit-r));
+    opacity: 0.05;
+  }
+  20% {
+    transform: rotateY(72deg) translateZ(var(--orbit-r));
+    opacity: 0.8;
+  }
+  24.5% {
+    transform: rotateY(88.2deg) translateZ(var(--orbit-r));
+    opacity: 0.9;
+  }
+  25.5% {
+    transform: rotateY(91.8deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+  50% {
+    transform: rotateY(180deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+  74.5% {
+    transform: rotateY(268.2deg) translateZ(var(--orbit-r));
+    opacity: 0;
+  }
+  75.5% {
+    transform: rotateY(271.8deg) translateZ(var(--orbit-r));
+    opacity: 0.9;
+  }
+  80% {
+    transform: rotateY(288deg) translateZ(var(--orbit-r));
+    opacity: 0.8;
+  }
+  88% {
+    transform: rotateY(316.8deg) translateZ(var(--orbit-r));
+    opacity: 0.05;
+  }
+  100% {
+    transform: rotateY(360deg) translateZ(var(--orbit-r));
+    opacity: 0.05;
+  }
+}
+
+@media (max-width: 1279px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbit-stage {
+    --orbit-r: clamp(268px, 35vw, 360px);
+    --card-w: clamp(114px, 13vw, 148px);
+    --card-h: clamp(158px, 21dvh, 206px);
+    --orbit-perspective: 1100px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
+    width: clamp(152px, 18.5vw, 212px);
+  }
+}
+
+@media (max-width: 640px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbit-stage {
+    --orbit-r: clamp(148px, 42vw, 204px);
+    --card-w: clamp(78px, 21vw, 102px);
+    --card-h: clamp(108px, 16dvh, 142px);
+    --orbit-perspective: 820px;
+    min-height: 320px;
+  }
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card::after {
@@ -474,8 +600,8 @@
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
   position: relative;
-  width: clamp(168px, 19vw, 220px);
-  min-height: clamp(206px, 23vh, 252px);
+  width: clamp(168px, 18.5vw, 220px);
+  min-height: clamp(200px, 24dvh, 248px);
   padding: 1.25rem 1.1rem 1.05rem;
   border-radius: 8px;
   background: linear-gradient(165deg, rgba(30, 30, 36, 0.9) 0%, rgba(18, 18, 22, 0.94) 100%);
@@ -724,14 +850,24 @@
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring,
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card,
   [data-nl-skin="gotico-moderno-arena"] .gm-live-dot,
   [data-nl-skin="gotico-moderno-arena"] .gm-freq-bar {
     animation: none !important;
   }
 
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
-    transform: rotateX(var(--rotateX)) rotateY(18deg);
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--front {
+    display: none !important;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--back .gm-orbital-card {
+    opacity: 0.76;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--back .gm-orbital-card[data-slot-index="0"],
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--back .gm-orbital-card[data-slot-index="1"],
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-layer--back .gm-orbital-card[data-slot-index="9"] {
+    opacity: 0.05;
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-glass-card,

@@ -35,6 +35,8 @@ import {
 } from '../../services/itunesGlobalCatalogProvider';
 import {
   clearMusicAtlasCache,
+  hydrateCompetitorPreviews,
+  hydratePairIdsViaWorker,
   resolveExactAudioViaWorker,
 } from '../../services/musicAtlasClient';
 import type {
@@ -43,6 +45,7 @@ import type {
   BattleSessionConfig,
 } from '../../types/battleTypes';
 import { BattleIntroSplash } from '../../components/stage/BattleIntroSplash';
+import { BattleMenuPortal } from '../../components/topbar/BattleMenuPortal';
 import { DualBattleAudioDeck, STALL_WATCHDOG_MS } from '../DualBattleAudioDeck';
 import { battleSfxSynth } from '../battleSfxSynth';
 
@@ -926,5 +929,267 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
     expect(snap.needsGestureSide).toBe('A');
 
     deck.dispose();
+  });
+
+  it('resolves it: IDs via direct browser itunes.apple.com/lookup when Worker /battle/hydrate returns {} and hydrates artist audition pills', async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes('/battle/hydrate')) {
+        return new Response(JSON.stringify({ ok: true, resolved: {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (url.includes('https://itunes.apple.com/lookup') && url.includes('country=ma')) {
+        return new Response(
+          JSON.stringify({
+            resultCount: 2,
+            results: [
+              {
+                trackId: 1414912286,
+                previewUrl: 'https://audio-ssl.itunes.apple.com/direct-ma-1414912286.m4a',
+              },
+              {
+                trackId: 1533652910,
+                previewUrl: 'https://audio-ssl.itunes.apple.com/direct-ma-1533652910.m4a',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('https://itunes.apple.com/lookup') && url.includes('country=us')) {
+        return new Response(
+          JSON.stringify({
+            resultCount: 1,
+            results: [
+              {
+                trackId: 1477315472,
+                previewUrl: 'https://audio-ssl.itunes.apple.com/direct-us-1477315472.m4a',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ resultCount: 0, results: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const directMap = await hydratePairIdsViaWorker(
+      ['it:1414912286', 'it:1533652910', 'it:1477315472'],
+      undefined,
+      'MA',
+    );
+    expect(directMap['it:1414912286']?.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-ma-1414912286.m4a',
+    );
+    expect(directMap['it:1533652910']?.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-ma-1533652910.m4a',
+    );
+    expect(directMap['it:1477315472']?.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-us-1477315472.m4a',
+    );
+    expect(requestedUrls.some((u) => u.includes('https://itunes.apple.com/lookup'))).toBe(true);
+
+    // Also verify Artist Mode auditionTracks (first 3 pills) hydrate in the same batch
+    clearMusicAtlasCache();
+    const artistComp: BattleCompetitor = {
+      ...makeCompetitor(101),
+      competitorType: 'artist',
+      externalId: '1414912286',
+      previewUrl: '',
+      itunesPreviewUrl: undefined,
+      deezerPreviewUrl: undefined,
+      backupSources: [
+        { provider: 'itunes', externalId: '1414912286', itunesId: '1414912286', title: 'El Mabda2' },
+        { provider: 'itunes', externalId: '1533652910', itunesId: '1533652910', title: 'Santana' },
+        { provider: 'itunes', externalId: '1477315472', itunesId: '1477315472', title: 'Track 3' },
+      ],
+      auditionTracks: [
+        { provider: 'itunes', externalId: '1414912286', itunesId: '1414912286', title: 'El Mabda2' },
+        { provider: 'itunes', externalId: '1533652910', itunesId: '1533652910', title: 'Santana' },
+        { provider: 'itunes', externalId: '1477315472', itunesId: '1477315472', title: 'Track 3' },
+      ],
+    };
+
+    await hydrateCompetitorPreviews([artistComp]);
+    expect(artistComp.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-ma-1414912286.m4a',
+    );
+    expect(artistComp.auditionTracks?.[0]?.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-ma-1414912286.m4a',
+    );
+    expect(artistComp.auditionTracks?.[1]?.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-ma-1533652910.m4a',
+    );
+    expect(artistComp.auditionTracks?.[2]?.previewUrl).toBe(
+      'https://audio-ssl.itunes.apple.com/direct-us-1477315472.m4a',
+    );
+  });
+
+  it('never pauses, clears, or replaces an HTMLAudioElement already acquired by DualBattleAudioDeck during dual-race prewarming', async () => {
+    const createdAudios: HTMLAudioElement[] = [];
+    const OriginalAudio = globalThis.Audio;
+    class TrackedAudio extends OriginalAudio {
+      constructor(src?: string) {
+        super(src);
+        createdAudios.push(this);
+      }
+    }
+    globalThis.Audio = TrackedAudio as unknown as typeof Audio;
+
+    try {
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      const pauseSpy = vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+      const dualComp: BattleCompetitor = {
+        ...makeCompetitor(120),
+        previewUrl: 'https://audio-ssl.itunes.apple.com/primary-120.m4a',
+        itunesPreviewUrl: 'https://audio-ssl.itunes.apple.com/primary-120.m4a',
+        deezerPreviewUrl: 'https://cdnt-preview.dzcdn.net/challenger-120.mp3',
+      };
+      const opponent = makeCompetitor(121);
+
+      // Start dual-race prewarm before DualBattleAudioDeck acquires the element
+      const warmPromise = battleAudioPrewarmer.prewarmCompetitor(dualComp, 'immediate');
+      expect(createdAudios.length).toBeGreaterThanOrEqual(2);
+      const primaryEl = createdAudios[0];
+      const challengerEl = createdAudios[1];
+
+      const deck = new DualBattleAudioDeck({
+        durationTierSec: 5,
+        blindMode: false,
+      });
+      deck.loadMatchup({
+        matchId: 'stable-el-1',
+        roundNumber: 1,
+        roundLabel: 'Quarterfinals',
+        slotIndex: 0,
+        competitorA: dualComp,
+        competitorB: opponent,
+      });
+
+      const acquiredEl = battleAudioPrewarmer.acquireAudioElement(dualComp);
+      expect(acquiredEl).toBe(primaryEl);
+
+      Object.defineProperty(primaryEl, 'paused', { value: false, configurable: true });
+      await deck.playSide('A');
+      pauseSpy.mockClear();
+
+      // Challenger finishes first while primaryEl is acquired & playing
+      challengerEl.dispatchEvent(new Event('canplay'));
+      const warmStatus = await warmPromise;
+
+      expect(warmStatus).toBe('ready');
+      // Slot MUST still return the exact same primaryEl and MUST NOT have paused or cleared it
+      expect(battleAudioPrewarmer.acquireAudioElement(dualComp)).toBe(primaryEl);
+      expect(primaryEl.src).toBe('https://audio-ssl.itunes.apple.com/primary-120.m4a');
+      expect(pauseSpy.mock.instances.includes(primaryEl)).toBe(false);
+
+      deck.dispose();
+    } finally {
+      globalThis.Audio = OriginalAudio;
+    }
+  });
+
+  it('keeps parent BattleMenuPortal open when clicking inside a nested child portal and closes topmost first on Escape', () => {
+    const NestedPortalHarness: React.FC = () => {
+      const parentTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+      const childTriggerRef = React.useRef<HTMLButtonElement | null>(null);
+      const [parentOpen, setParentOpen] = React.useState(false);
+      const [childOpen, setChildOpen] = React.useState(false);
+      const [selected, setSelected] = React.useState<string[]>([]);
+
+      return React.createElement(
+        'div',
+        null,
+        React.createElement(
+          'button',
+          {
+            ref: parentTriggerRef,
+            type: 'button',
+            onClick: () => setParentOpen((v) => !v),
+          },
+          'Open Filters',
+        ),
+        React.createElement(BattleMenuPortal, {
+          open: parentOpen,
+          triggerRef: parentTriggerRef,
+          onClose: () => setParentOpen(false),
+          children: React.createElement(
+            'div',
+            { role: 'dialog', 'aria-label': 'Arena filters and options' },
+            React.createElement(
+              'button',
+              {
+                ref: childTriggerRef,
+                type: 'button',
+                onClick: () => setChildOpen((v) => !v),
+              },
+              'Open Options',
+            ),
+            React.createElement(BattleMenuPortal, {
+              open: childOpen,
+              triggerRef: childTriggerRef,
+              onClose: () => setChildOpen(false),
+              children: React.createElement(
+                'div',
+                { role: 'dialog', 'aria-label': 'Arena Options' },
+                React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => setSelected((prev) => [...prev, '5s']),
+                  },
+                  '5s Blitz',
+                ),
+                React.createElement(
+                  'button',
+                  {
+                    type: 'button',
+                    onClick: () => setSelected((prev) => [...prev, 'blind']),
+                  },
+                  'Blind Audio',
+                ),
+              ),
+            }),
+          ),
+        }),
+        React.createElement('output', { 'data-testid': 'selected-opts' }, selected.join(',')),
+      );
+    };
+
+    render(React.createElement(NestedPortalHarness));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Filters' }));
+    expect(screen.getByRole('dialog', { name: 'Arena filters and options' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Options' }));
+    expect(screen.getByRole('dialog', { name: 'Arena Options' })).toBeTruthy();
+
+    // Clicking inside child portal fires mousedown -> must NOT unmount parent or child portal
+    const blitzBtn = screen.getByRole('button', { name: '5s Blitz' });
+    fireEvent.mouseDown(blitzBtn);
+    fireEvent.click(blitzBtn);
+    expect(screen.getByRole('dialog', { name: 'Arena filters and options' })).toBeTruthy();
+    expect(screen.getByRole('dialog', { name: 'Arena Options' })).toBeTruthy();
+
+    const blindBtn = screen.getByRole('button', { name: 'Blind Audio' });
+    fireEvent.mouseDown(blindBtn);
+    fireEvent.click(blindBtn);
+    expect(screen.getByTestId('selected-opts').textContent).toBe('5s,blind');
+
+    // First Escape closes only child portal (Arena Options)
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Arena Options' })).toBeNull();
+    expect(screen.getByRole('dialog', { name: 'Arena filters and options' })).toBeTruthy();
+
+    // Second Escape closes parent portal (Arena filters and options)
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Arena filters and options' })).toBeNull();
+
+    cleanup();
   });
 });

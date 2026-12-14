@@ -22,6 +22,9 @@ interface PortalPosition {
 const VIEWPORT_PAD = 12;
 const TRIGGER_GAP = 8;
 
+let nextPortalId = 0;
+const openPortalStack: number[] = [];
+
 function computePortalPosition(
   triggerEl: HTMLElement,
   requestedWidth: number,
@@ -70,13 +73,33 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
   children,
 }) => {
   const portalRef = useRef<HTMLDivElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   const [pos, setPos] = useState<PortalPosition | null>(null);
+  const [portalId, setPortalId] = useState<number>(0);
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
     if (!triggerEl || typeof window === 'undefined') return;
     setPos(computePortalPosition(triggerEl, width, align, maxHeightPx));
   }, [triggerRef, width, align, maxHeightPx]);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPortalId(0);
+      return;
+    }
+    const id = ++nextPortalId;
+    setPortalId(id);
+    openPortalStack.push(id);
+    return () => {
+      const idx = openPortalStack.lastIndexOf(id);
+      if (idx !== -1) {
+        openPortalStack.splice(idx, 1);
+      }
+    };
+  }, [open]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -87,7 +110,7 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
   }, [open, updatePosition]);
 
   useEffect(() => {
-    if (!open || typeof window === 'undefined') return;
+    if (!open || !portalId || typeof window === 'undefined') return;
 
     let rafId = 0;
     const scheduleReposition = (): void => {
@@ -103,13 +126,22 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
       if (!target) return;
       if (triggerRef.current?.contains(target)) return;
       if (portalRef.current?.contains(target)) return;
-      onClose();
+      // Never close a parent portal when clicking inside a child portal opened on top of it
+      if (target instanceof Element) {
+        const clickedPortal = target.closest<HTMLElement>('[data-battle-menu-portal="true"]');
+        if (clickedPortal) {
+          const clickedId = Number(clickedPortal.dataset.portalId ?? '0');
+          if (clickedId > portalId) return;
+        }
+      }
+      onCloseRef.current();
     };
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        if (openPortalStack[openPortalStack.length - 1] !== portalId) return;
         event.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
 
@@ -125,18 +157,20 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
       document.removeEventListener('mousedown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, onClose, triggerRef, updatePosition]);
+  }, [open, portalId, triggerRef, updatePosition]);
 
-  if (!open || typeof document === 'undefined' || !pos) return null;
+  if (!open || !portalId || typeof document === 'undefined' || !pos) return null;
 
   return createPortal(
     <div
       ref={portalRef}
       data-nl-skin="gotico-moderno-arena"
+      data-battle-menu-portal="true"
+      data-portal-id={portalId}
       data-portal-direction={pos.openUpward ? 'up' : 'down'}
       style={{
         position: 'fixed',
-        zIndex: 99999,
+        zIndex: 99999 + (portalId % 1000),
         top: pos.top,
         left: pos.left,
         width: pos.width,
