@@ -68,7 +68,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
   return (
     <header
       aria-label="Music Battle Navigation"
-      className="gm-top-hud relative z-30 w-full flex flex-wrap items-center justify-between gap-2 px-0.5 py-1"
+      className="mb-topbar gm-top-hud relative z-30 w-full flex flex-wrap items-center justify-between gap-2 px-0.5 py-1"
     >
       {/* Left Cluster: Exit (when in tournament), Bracket, Audio/SFX, Compact Filters */}
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -119,7 +119,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
               onClick={() => setFiltersOpen((prev) => !prev)}
               aria-expanded={filtersOpen}
               aria-haspopup="dialog"
-              aria-label="Open arena filters and options"
+              aria-label="Open arena filters and settings"
               data-active={filtersOpen ? 'true' : 'false'}
               className="gm-hud-btn"
             >
@@ -137,7 +137,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
             >
               <div
                 role="dialog"
-                aria-label="Arena filters"
+                aria-label="Arena filters and options"
                 className="nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-3.5 space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-[#C0C0C0]/20 pb-2">
@@ -213,7 +213,10 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
       {/* Center remains completely open so the global NL Dynamic Island breathes */}
 
       {/* Right Cluster: Standings & Dashboard */}
-      <div className="flex items-center gap-1.5 sm:gap-2">
+      <nav
+        aria-label="Music Battle views"
+        className="flex items-center gap-1.5 sm:gap-2"
+      >
         <button
           type="button"
           onClick={() => onSelectView(activeView === 'standings' ? 'arena' : 'standings')}
@@ -235,7 +238,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
           <BarChart3 className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Dashboard</span>
         </button>
-      </div>
+      </nav>
     </header>
   );
 };

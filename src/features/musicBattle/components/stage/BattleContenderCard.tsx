@@ -181,7 +181,7 @@ const ContenderArtworkStage: React.FC<{
           ?
         </span>
         <span className="relative z-10 font-mono text-xs font-bold tracking-[0.22em] uppercase text-[#C0C0C0] group-hover:text-[#F5F5F5] transition-colors">
-          REVEAL CONTENDER B
+          REVEAL B
         </span>
         <span
           className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
@@ -433,7 +433,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
 
   return (
     <article
-      className={`gm-monolith-card ${isSideA ? 'gm-monolith-card--a' : 'gm-monolith-card--b'} ${
+      className={`mb-fighter gm-monolith-card ${isSideA ? 'gm-monolith-card--a' : 'gm-monolith-card--b'} ${
         isDimmed ? 'gm-monolith-card--dimmed' : ''
       } p-4 sm:p-5 flex flex-col justify-between gap-4`}
       data-side={isSideA ? 'a' : 'b'}
@@ -464,7 +464,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
             {!isRevealed ? (
               <span className="truncate">Waiting for Contender A...</span>
             ) : blindMode ? (
-              <span className="truncate">Identity sealed until verdict</span>
+              <span className="truncate">Hidden Contender</span>
             ) : isArtistMode ? (
               <>
                 <CountryFlagBadge code={competitor.countryCode} size="sm" />
@@ -565,7 +565,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         disabled={!isRevealed ? false : !canVote}
         data-unlocked={canVote ? 'true' : 'false'}
         onClick={!isRevealed ? (onRevealCorner ?? onTogglePlay) : onVote}
-        className={`w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+        className={`mb-btn-pick w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
           !isRevealed
             ? 'gm-cta-crimson cursor-pointer'
             : canVote

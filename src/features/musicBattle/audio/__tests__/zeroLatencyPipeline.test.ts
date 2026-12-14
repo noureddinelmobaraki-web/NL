@@ -33,6 +33,10 @@ import {
   clearItunesCatalogCache,
   itunesGlobalCatalogProvider,
 } from '../../services/itunesGlobalCatalogProvider';
+import {
+  clearMusicAtlasCache,
+  resolveExactAudioViaWorker,
+} from '../../services/musicAtlasClient';
 import type {
   BattleCompetitor,
   BattleCountryEntry,
@@ -129,6 +133,7 @@ const originalImage = globalThis.Image;
 function resetAllTestState(): void {
   clearItunesCatalogCache();
   clearBattleCatalogOrchestratorCache();
+  clearMusicAtlasCache();
   clearImagePipelineCache();
   resetLookaheadPipeline();
   battleAudioPrewarmer.disposeAll();
@@ -706,5 +711,59 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
     });
 
     cleanup();
+  });
+
+  it('falls back to direct browser iTunes CORS search across MA -> FR -> US when Worker /battle/resolve-audio fails and rejects wrong tracks', async () => {
+    const requestedUrls: string[] = [];
+    globalThis.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      requestedUrls.push(url);
+      if (url.includes('/battle/resolve-audio')) {
+        return new Response(JSON.stringify({ error: 'Not Found' }), { status: 404 });
+      }
+      if (url.includes('country=ma')) {
+        return new Response(
+          JSON.stringify({
+            resultCount: 1,
+            results: [
+              {
+                artistName: 'Completely Different Artist',
+                trackName: 'Unrelated Song',
+                previewUrl: 'https://audio-ssl.itunes.apple.com/wrong.m4a',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      if (url.includes('country=fr')) {
+        return new Response(
+          JSON.stringify({
+            resultCount: 2,
+            results: [
+              {
+                artistName: 'Mister You',
+                trackName: 'Emmene-Moi (Karaoke Version)',
+                previewUrl: 'https://audio-ssl.itunes.apple.com/karaoke.m4a',
+              },
+              {
+                artistName: 'Mister You',
+                trackName: 'Emmène-Moi',
+                previewUrl: 'https://audio-ssl.itunes.apple.com/mister-you-emmene-moi.m4a',
+              },
+            ],
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        );
+      }
+      return new Response(JSON.stringify({ resultCount: 0, results: [] }), { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const resolved = await resolveExactAudioViaWorker('Mister You', 'Emmene-Moi', 'MA');
+    expect(resolved?.provider).toBe('itunes');
+    expect(resolved?.previewUrl).toBe('https://audio-ssl.itunes.apple.com/mister-you-emmene-moi.m4a');
+    expect(requestedUrls.some((u) => u.includes('country=ma'))).toBe(true);
+    expect(requestedUrls.some((u) => u.includes('country=fr'))).toBe(true);
+    expect(requestedUrls.some((u) => u.includes('country=us'))).toBe(false);
   });
 });

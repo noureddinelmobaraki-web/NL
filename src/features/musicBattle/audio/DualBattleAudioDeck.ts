@@ -706,16 +706,31 @@ export class DualBattleAudioDeck {
     this.emit();
 
     // Synchronously verify element belongs to the active competitor and has a valid URL.
-    // If missing or previously errored, immediately hydrate exact it:<itunesId>|dz:<deezerId> pair.
+    // If missing or previously errored, immediately run hydrate -> Worker/browser iTunes waterfall.
     let desiredUrl = resolveDesiredPreviewUrl(competitor);
     if (competitor && (!desiredUrl || targetEl.error)) {
-      const hydrated = await this.hydrateExactCompetitorAudio(
-        competitor,
-        targetEl.error ? targetEl.currentSrc || targetEl.src : undefined,
-      );
+      const excludeFailed = targetEl.error ? targetEl.currentSrc || targetEl.src : undefined;
+      const hydrated = await this.hydrateExactCompetitorAudio(competitor, excludeFailed);
       if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
       if (hydrated) {
         desiredUrl = hydrated;
+      } else {
+        const resolved = await resolveExactAudioViaWorker(
+          competitor.artistName,
+          resolveTrackTitleForAudio(competitor),
+          competitor.countryCode,
+        );
+        if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
+        if (resolved?.previewUrl && resolved.previewUrl !== excludeFailed) {
+          desiredUrl = resolved.previewUrl;
+          competitor.previewUrl = resolved.previewUrl;
+          if (resolved.provider === 'itunes') {
+            competitor.itunesPreviewUrl = resolved.previewUrl;
+          } else if (resolved.provider === 'deezer') {
+            competitor.deezerPreviewUrl = resolved.previewUrl;
+          }
+          this.loadedMatchupKey = buildCompositeMatchupKey(this.matchup);
+        }
       }
     }
 

@@ -134,6 +134,7 @@ let manifestInFlight: Promise<AtlasManifest | null> | null = null;
 
 const shardCache = new Map<string, { fetchedAt: number; data: AtlasShardPayload | null }>();
 const previewMemoryCache = new Map<string, { expiresAt: number; entry: HydratedPreviewEntry }>();
+const directItunesAudioCache = new Map<string, { expiresAt: number; url: string | null }>();
 const artistPortraitCache = new Map<string, { expiresAt: number; url: string | null }>();
 
 export function clearMusicAtlasCache(): void {
@@ -141,6 +142,7 @@ export function clearMusicAtlasCache(): void {
   manifestInFlight = null;
   shardCache.clear();
   previewMemoryCache.clear();
+  directItunesAudioCache.clear();
   artistPortraitCache.clear();
 }
 
@@ -399,6 +401,176 @@ export async function hydratePairIdsViaWorker(
   return out;
 }
 
+interface DirectItunesSearchRow {
+  artistName?: string;
+  trackName?: string;
+  previewUrl?: string;
+  trackId?: number;
+}
+
+interface DirectItunesSearchResponse {
+  resultCount?: number;
+  results?: DirectItunesSearchRow[];
+}
+
+const DIRECT_ITUNES_NOISE_RE = /\b(karaoke|tribute|cover\s+version|ringtone|8-bit|lullaby|made\s+famous)\b/i;
+
+function normalizeTitleForAudioMatch(raw: string): string {
+  return raw
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/\((?:feat\.?|ft\.?|official|audio|video|lyrics?|clip|hd|hq)[^)]*\)/gi, ' ')
+    .replace(/\[[^\]]*\]/g, ' ')
+    .replace(/\b(?:feat\.?|ft\.?|featuring)\b.*$/gi, ' ')
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function computeNormalizedSimilarity(a: string, b: string): number {
+  if (!a || !b) return 0;
+  if (a === b) return 1;
+  const shorter = a.length <= b.length ? a : b;
+  const longer = a.length <= b.length ? b : a;
+  if (shorter.length >= 3 && longer.includes(shorter)) {
+    return 0.92;
+  }
+  const tokensA = a.split(' ').filter((t) => t.length >= 2);
+  const tokensB = b.split(' ').filter((t) => t.length >= 2);
+  if (tokensA.length === 0 || tokensB.length === 0) return 0;
+  const setB = new Set(tokensB);
+  let matched = 0;
+  for (const tok of tokensA) {
+    if (setB.has(tok)) matched += 1;
+  }
+  const recall = matched / tokensA.length;
+  const precision = matched / tokensB.length;
+  return (recall * 0.65) + (precision * 0.35);
+}
+
+function scoreDirectItunesMatch(
+  targetArtist: string,
+  targetTitle: string,
+  row: DirectItunesSearchRow,
+): number {
+  const preview = row.previewUrl?.trim() ?? '';
+  if (!preview.startsWith('https://')) return 0;
+
+  const rowArtistRaw = row.artistName?.trim() ?? '';
+  const rowTitleRaw = row.trackName?.trim() ?? '';
+  if (!rowArtistRaw || !rowTitleRaw) return 0;
+
+  if (
+    DIRECT_ITUNES_NOISE_RE.test(rowTitleRaw) &&
+    !DIRECT_ITUNES_NOISE_RE.test(targetTitle)
+  ) {
+    return 0;
+  }
+
+  const targetLead = normalizeArtistName(extractPrimaryArtistName(targetArtist));
+  const rowLead = normalizeArtistName(extractPrimaryArtistName(rowArtistRaw));
+  const rowFull = normalizeArtistName(rowArtistRaw);
+
+  if (!targetLead || !rowLead) return 0;
+
+  const artistExact =
+    targetLead === rowLead ||
+    targetLead === rowFull ||
+    (targetLead.length >= 3 && (rowLead.includes(targetLead) || targetLead.includes(rowLead)));
+  const artistSim = artistExact
+    ? 1
+    : computeNormalizedSimilarity(
+        normalizeTitleForAudioMatch(extractPrimaryArtistName(targetArtist)),
+        normalizeTitleForAudioMatch(extractPrimaryArtistName(rowArtistRaw)),
+      );
+
+  if (artistSim < 0.72) return 0;
+
+  const cleanTargetTitle = normalizeTitleForAudioMatch(targetTitle);
+  if (!cleanTargetTitle) {
+    return artistSim;
+  }
+
+  const cleanRowTitle = normalizeTitleForAudioMatch(rowTitleRaw);
+  const titleSim = computeNormalizedSimilarity(cleanTargetTitle, cleanRowTitle);
+  if (titleSim < 0.62) return 0;
+
+  return artistSim * 0.45 + titleSim * 0.55;
+}
+
+/**
+ * Direct browser-side iTunes Search CORS fallback when Worker hydration/resolve-audio
+ * is unavailable, timed out, or misses regional storefront previews.
+ * Sequentially checks [countryCode || 'MA', 'FR', 'US'] and enforces strict
+ * normalized artist + title similarity so a mismatched track is never returned.
+ */
+export async function resolveAudioDirectFromItunesBrowser(
+  artistName: string,
+  trackTitle: string,
+  countryCode?: string,
+  signal?: AbortSignal,
+): Promise<string | null> {
+  const cleanArtist = artistName.trim();
+  if (!cleanArtist) return null;
+  const cleanTitle = trackTitle.trim();
+  const cleanCountry = (countryCode || '').trim().toUpperCase();
+  const primaryStorefront =
+    /^[A-Z]{2}$/.test(cleanCountry) && cleanCountry !== 'ALL' ? cleanCountry : 'MA';
+
+  const cacheKey = `${primaryStorefront}|${normalizeArtistName(cleanArtist)}|${normalizeTitleForAudioMatch(cleanTitle)}`;
+  const cached = directItunesAudioCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.url;
+  }
+
+  const storefronts: string[] = [];
+  for (const cc of [primaryStorefront, 'FR', 'US']) {
+    if (!storefronts.includes(cc)) storefronts.push(cc);
+  }
+
+  const searchTerm = cleanTitle ? `${cleanArtist} ${cleanTitle}` : cleanArtist;
+
+  for (const cc of storefronts) {
+    if (signal?.aborted) return null;
+    const url = `https://itunes.apple.com/search?term=${encodeURIComponent(
+      searchTerm,
+    )}&entity=song&limit=6&country=${cc.toLowerCase()}`;
+    const { status, data } = await fetchJsonWithTimeout<DirectItunesSearchResponse>(
+      url,
+      4200,
+      signal,
+    );
+    if (status !== 200 || !Array.isArray(data?.results) || data.results.length === 0) {
+      continue;
+    }
+
+    let bestScore = 0;
+    let bestPreview: string | null = null;
+    for (const row of data.results) {
+      const score = scoreDirectItunesMatch(cleanArtist, cleanTitle, row);
+      if (score > bestScore && row.previewUrl) {
+        bestScore = score;
+        bestPreview = row.previewUrl.trim();
+      }
+    }
+
+    if (bestPreview && bestPreview.startsWith('https://')) {
+      directItunesAudioCache.set(cacheKey, {
+        expiresAt: Date.now() + ITUNES_PREVIEW_CACHE_TTL_MS,
+        url: bestPreview,
+      });
+      return bestPreview;
+    }
+  }
+
+  directItunesAudioCache.set(cacheKey, {
+    expiresAt: Date.now() + 90_000,
+    url: null,
+  });
+  return null;
+}
+
 export async function resolveExactAudioViaWorker(
   artistName: string,
   trackTitle: string,
@@ -433,6 +605,22 @@ export async function resolveExactAudioViaWorker(
       externalId: data.externalId,
       matchedTitle: data.matchedTitle,
       matchedArtist: data.matchedArtist,
+    };
+  }
+
+  // Automatic direct browser-side iTunes CORS fallback
+  const directPreview = await resolveAudioDirectFromItunesBrowser(
+    cleanArtist,
+    cleanTitle,
+    cleanCountry,
+    signal,
+  );
+  if (directPreview) {
+    return {
+      previewUrl: directPreview,
+      provider: 'itunes',
+      matchedArtist: cleanArtist,
+      matchedTitle: cleanTitle || undefined,
     };
   }
   return null;

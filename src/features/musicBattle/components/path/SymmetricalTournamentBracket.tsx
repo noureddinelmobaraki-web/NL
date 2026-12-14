@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Disc3, Maximize2, Play, Trophy, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Disc3, Maximize2, Move, Play, Trophy, ZoomIn, ZoomOut } from 'lucide-react';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import { getKnockoutRoundLabel } from '../../engine/championshipEngine';
 import type { BattleAdvanceSummary } from '../../hooks/useMusicBattleArena';
@@ -322,6 +322,70 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     [session, highlightWinnerId],
   );
 
+  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const treeContentRef = useRef<HTMLDivElement | null>(null);
+  const dragStateRef = useRef<{
+    active: boolean;
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+  }>({ active: false, pointerId: -1, startX: 0, startY: 0, originX: 0, originY: 0 });
+
+  const [zoom, setZoom] = useState<number>(1);
+  const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [isDragging, setIsDragging] = useState(false);
+  const manualOverrideRef = useRef(false);
+
+  const computeAndApplyFit = useCallback(() => {
+    const vp = viewportRef.current;
+    const content = treeContentRef.current;
+    if (!vp || !content) return;
+
+    const vpW = vp.clientWidth;
+    const vpH = vp.clientHeight;
+    const treeW = content.scrollWidth;
+    const treeH = content.scrollHeight;
+    if (vpW <= 0 || vpH <= 0 || treeW <= 0 || treeH <= 0) return;
+
+    const padX = 24;
+    const padY = 24;
+    const fitScale = Math.max(
+      0.24,
+      Math.min((vpW - padX) / treeW, (vpH - padY) / treeH, 1),
+    );
+    const roundedScale = Math.round(fitScale * 1000) / 1000;
+    const centeredX = Math.round((vpW - treeW * roundedScale) / 2);
+    const centeredY = Math.max(12, Math.round((vpH - treeH * roundedScale) / 2));
+
+    setZoom(roundedScale);
+    setPan({ x: centeredX, y: centeredY });
+  }, []);
+
+  useEffect(() => {
+    manualOverrideRef.current = false;
+    const rafId = window.requestAnimationFrame(() => {
+      computeAndApplyFit();
+    });
+    return () => window.cancelAnimationFrame(rafId);
+  }, [tree.bracketSize, mode, computeAndApplyFit]);
+
+  useEffect(() => {
+    const vp = viewportRef.current;
+    const content = treeContentRef.current;
+    if (!vp || !content || typeof ResizeObserver === 'undefined') return;
+
+    const ro = new ResizeObserver(() => {
+      if (!manualOverrideRef.current) {
+        computeAndApplyFit();
+      }
+    });
+    ro.observe(vp);
+    ro.observe(content);
+    return () => ro.disconnect();
+  }, [computeAndApplyFit]);
+
   useEffect(() => {
     if (mode !== 'advance' && mode !== 'draw') return;
     if (!onContinue) return;
@@ -342,31 +406,73 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [mode, onContinue]);
 
+  const handleZoomOut = (): void => {
+    manualOverrideRef.current = true;
+    setZoom((prev) => Math.max(0.24, Math.round((prev - 0.14) * 100) / 100));
+  };
+
+  const handleZoomIn = (): void => {
+    manualOverrideRef.current = true;
+    setZoom((prev) => Math.min(1.5, Math.round((prev + 0.14) * 100) / 100));
+  };
+
+  const handleZoomFit = (): void => {
+    manualOverrideRef.current = false;
+    computeAndApplyFit();
+  };
+
+  const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
+    if (event.button !== 0) return;
+    manualOverrideRef.current = true;
+    dragStateRef.current = {
+      active: true,
+      pointerId: event.pointerId,
+      startX: event.clientX,
+      startY: event.clientY,
+      originX: pan.x,
+      originY: pan.y,
+    };
+    setIsDragging(true);
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore pointer capture errors in synthetic test environments
+    }
+  };
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const drag = dragStateRef.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+    const dx = event.clientX - drag.startX;
+    const dy = event.clientY - drag.startY;
+    setPan({ x: drag.originX + dx, y: drag.originY + dy });
+  };
+
+  const handlePointerEnd = (event: React.PointerEvent<HTMLDivElement>): void => {
+    const drag = dragStateRef.current;
+    if (!drag.active || drag.pointerId !== event.pointerId) return;
+    dragStateRef.current.active = false;
+    setIsDragging(false);
+    try {
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId);
+      }
+    } catch {
+      // Ignore release errors
+    }
+  };
+
   const winnerDisplayName = advanceSummary
     ? advanceSummary.winner.artistName.toUpperCase()
     : 'WINNER';
 
   const isCompactBracket = tree.bracketSize >= 32;
-  const isMegaBracket = tree.bracketSize >= 64;
-  const defaultFitZoom = tree.bracketSize >= 128 ? 0.68 : tree.bracketSize >= 64 ? 0.84 : 1;
-  const [zoom, setZoom] = useState<number>(defaultFitZoom);
-
-  useEffect(() => {
-    setZoom(defaultFitZoom);
-  }, [defaultFitZoom]);
-
-  const handleZoomOut = (): void =>
-    setZoom((prev) => Math.max(0.45, Math.round((prev - 0.15) * 100) / 100));
-  const handleZoomIn = (): void =>
-    setZoom((prev) => Math.min(1.35, Math.round((prev + 0.15) * 100) / 100));
-  const handleZoomFit = (): void => setZoom(defaultFitZoom);
-
   const colMatchGapClass = tree.bracketSize >= 128 ? 'gap-1.5' : isCompactBracket ? 'gap-2' : 'gap-3';
 
   return (
     <section
       aria-label={mode === 'draw' ? 'Tournament Draw' : mode === 'advance' ? 'Bracket Progression' : 'Championship Path'}
-      className="w-full max-w-[1440px] mx-auto px-1 sm:px-3 py-2 flex flex-col items-center gap-4"
+      className="w-full max-w-none px-0.5 sm:px-2 py-1 flex flex-col items-center gap-3"
     >
       {mode === 'advance' ? (
         <div className="w-full">
@@ -374,67 +480,75 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
         </div>
       ) : null}
 
-      {mode === 'draw' ? (
-        <header className="text-center space-y-1.5 max-w-2xl">
-          <div className="gm-eyebrow text-[11px] font-bold">
-            MUSIC BATTLE · OFFICIAL BRACKET DRAW
-          </div>
-          <h2
-            className={`gm-display-title px-2 ${
-              isCompactBracket ? 'text-4xl sm:text-5xl' : 'text-4xl sm:text-6xl'
-            }`}
-          >
-            THE DRAW IS DONE
-          </h2>
-          <p className="text-xs sm:text-sm text-[#C0C0C0]">
-            {session.roster.length} contenders have been seeded. Meet them one duel at a time.
-          </p>
-        </header>
-      ) : mode === 'advance' && advanceSummary ? (
-        <header className="text-center space-y-1.5 max-w-3xl">
-          <div className="gm-eyebrow text-[11px] font-bold">
-            {advanceSummary.roundLabel.toUpperCase()} · {advanceSummary.playedInRound} OF{' '}
-            {advanceSummary.totalInRound} DUELS PLAYED
-          </div>
-          <h2
-            className={`gm-display-title px-2 ${
-              isCompactBracket ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-5xl'
-            }`}
-          >
-            {winnerDisplayName} GOES THROUGH
-          </h2>
-          <p className="gm-mono-stat text-xs text-[#C0C0C0]">
-            {advanceSummary.isUpset ? 'UPSET BONUS' : 'ADVANCING'} · +
-            {Math.round(advanceSummary.eloDelta)} ELO
-          </p>
-        </header>
-      ) : null}
+      {/* Header + Compact Floating Zoom Toolbar Row */}
+      <div className="w-full flex flex-col lg:flex-row items-center justify-between gap-2.5 px-1">
+        <div className="hidden lg:block w-[220px]" aria-hidden="true" />
 
-      {isMegaBracket ? (
+        {mode === 'draw' ? (
+          <header className="text-center space-y-1 max-w-2xl">
+            <div className="gm-eyebrow text-[11px] font-bold">
+              MUSIC BATTLE · OFFICIAL BRACKET DRAW
+            </div>
+            <h2
+              className={`gm-display-title px-2 ${
+                isCompactBracket ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-5xl'
+              }`}
+            >
+              THE DRAW IS DONE
+            </h2>
+            <p className="text-xs sm:text-sm text-[#C0C0C0]">
+              {session.roster.length} contenders have been seeded. Meet them one duel at a time.
+            </p>
+          </header>
+        ) : mode === 'advance' && advanceSummary ? (
+          <header className="text-center space-y-1 max-w-3xl">
+            <div className="gm-eyebrow text-[11px] font-bold">
+              {advanceSummary.roundLabel.toUpperCase()} · {advanceSummary.playedInRound} OF{' '}
+              {advanceSummary.totalInRound} DUELS PLAYED
+            </div>
+            <h2
+              className={`gm-display-title px-2 ${
+                isCompactBracket ? 'text-3xl sm:text-5xl' : 'text-3xl sm:text-5xl'
+              }`}
+            >
+              {winnerDisplayName} GOES THROUGH
+            </h2>
+            <p className="gm-mono-stat text-xs text-[#C0C0C0]">
+              {advanceSummary.isUpset ? 'UPSET BONUS' : 'ADVANCING'} · +
+              {Math.round(advanceSummary.eloDelta)} ELO
+            </p>
+          </header>
+        ) : (
+          <div className="text-center font-mono text-xs text-[#C0C0C0]">
+            {tree.bracketSize}-Seed Knockout Tree · Drag to pan
+          </div>
+        )}
+
         <div
-          className="gm-glass-panel inline-flex items-center gap-1.5 px-3 py-1.5"
+          className="gm-glass-panel inline-flex items-center gap-1.5 px-2.5 py-1 shrink-0"
           role="toolbar"
           aria-label="Bracket zoom controls"
         >
-          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#C0C0C0] px-1">
-            {tree.bracketSize}-Seed Tree
+          <span className="hidden sm:inline-flex items-center gap-1 font-mono text-[10px] font-bold uppercase tracking-wider text-[#C0C0C0] px-1">
+            <Move className="w-3 h-3" aria-hidden="true" />
+            <span>{tree.bracketSize}</span>
           </span>
           <button
             type="button"
             onClick={handleZoomOut}
             aria-label="Zoom out bracket"
-            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[34px] min-h-[34px] px-2 cursor-pointer"
           >
             <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-          <span className="gm-mono-stat text-xs font-bold min-w-[46px] text-center text-[#F5F5F5]">
+          <span className="gm-mono-stat text-xs font-bold min-w-[44px] text-center text-[#F5F5F5]">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={handleZoomIn}
             aria-label="Zoom in bracket"
-            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[34px] min-h-[34px] px-2 cursor-pointer"
           >
             <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -442,30 +556,33 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             type="button"
             onClick={handleZoomFit}
             aria-label="Fit bracket to screen"
-            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[36px] px-2.5 text-xs font-mono font-bold cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[34px] px-2.5 text-xs font-mono font-bold cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" aria-hidden="true" />
             <span>Fit</span>
           </button>
         </div>
-      ) : null}
+      </div>
 
+      {/* Full-Viewport Edge-to-Edge Interactive Bracket Canvas */}
       <div
-        className={`gm-bracket-stage w-full overflow-x-auto p-4 sm:p-6 ${
-          isMegaBracket ? 'max-h-[68dvh] overflow-y-auto' : ''
+        ref={viewportRef}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        className={`gm-bracket-stage relative w-full h-[calc(100dvh-190px)] min-h-[460px] overflow-hidden select-none touch-none ${
+          isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         data-bracket-size={String(tree.bracketSize)}
       >
         <div
-          className="flex items-stretch justify-between gap-4 min-w-max"
-          style={
-            isMegaBracket
-              ? {
-                  transform: `scale(${zoom})`,
-                  transformOrigin: 'top left',
-                }
-              : undefined
-          }
+          ref={treeContentRef}
+          className="inline-flex items-stretch justify-between gap-4 p-4 min-w-max will-change-transform"
+          style={{
+            transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
+            transformOrigin: 'top left',
+          }}
         >
           {/* Left Half — Blood Red Crimson Edge */}
           {tree.leftColumns.map((col) => (
@@ -519,20 +636,23 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             </div>
           ))}
         </div>
-      </div>
 
-      {(mode === 'draw' || mode === 'advance') && onContinue ? (
-        <div className="sticky bottom-3 z-20 pt-1 flex justify-center">
-          <button
-            type="button"
-            onClick={onContinue}
-            className="gm-cta-crimson min-h-[48px] px-7 py-3 inline-flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
+        {(mode === 'draw' || mode === 'advance') && onContinue ? (
+          <div
+            className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3"
+            onPointerDown={(e) => e.stopPropagation()}
           >
-            <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
-            <span>{mode === 'draw' ? 'LET THE BATTLE BEGIN' : 'NEXT DUEL'}</span>
-          </button>
-        </div>
-      ) : null}
+            <button
+              type="button"
+              onClick={onContinue}
+              className="pointer-events-auto gm-cta-crimson min-h-[48px] px-7 py-3 inline-flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer shadow-[0_14px_38px_rgba(0,0,0,0.72)]"
+            >
+              <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
+              <span>{mode === 'draw' ? 'LET THE BATTLE BEGIN' : 'NEXT DUEL'}</span>
+            </button>
+          </div>
+        ) : null}
+      </div>
     </section>
   );
 };

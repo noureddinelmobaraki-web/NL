@@ -168,7 +168,20 @@ async function mockItunesBattleApi(
   });
 }
 
+async function ensureSetupConsoleOpen(page: Page): Promise<void> {
+  const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
+  if (await enterButton.isVisible({ timeout: 600 }).catch(() => false)) {
+    return;
+  }
+  const tracksModeCard = page.getByRole('button', { name: /Select Tracks mode/i });
+  if (await tracksModeCard.isVisible({ timeout: 15000 }).catch(() => false)) {
+    await tracksModeCard.click();
+  }
+  await expect(enterButton).toBeVisible({ timeout: 20000 });
+}
+
 async function advanceFromIntroToDuel(page: Page): Promise<void> {
+  await ensureSetupConsoleOpen(page);
   const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
   await expect(enterButton).toBeVisible({ timeout: 20000 });
   await expect(enterButton).toBeEnabled({ timeout: 20000 });
@@ -224,6 +237,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await mockItunesBattleApi(page);
     await page.goto('./music-battle/');
 
+    await ensureSetupConsoleOpen(page);
     await expect(page.getByRole('button', { name: /ENTER THE ARENA/i })).toBeEnabled({
       timeout: 20000,
     });
@@ -261,6 +275,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await mockItunesBattleApi(page);
     await page.goto('./music-battle/');
 
+    await ensureSetupConsoleOpen(page);
     const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
     await expect(enterButton).toBeEnabled({ timeout: 20000 });
 
@@ -327,6 +342,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./music-battle/');
 
     await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
+    await ensureSetupConsoleOpen(page);
     await expect(page.getByRole('button', { name: /ENTER THE ARENA/i })).toBeEnabled({
       timeout: 20000,
     });
@@ -413,6 +429,11 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./music-battle/');
 
     await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 20000 });
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
+    ).toBe(false);
+
+    await ensureSetupConsoleOpen(page);
     await expect(page.getByRole('button', { name: /ENTER THE ARENA/i })).toBeEnabled({
       timeout: 20000,
     });

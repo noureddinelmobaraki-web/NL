@@ -60,7 +60,9 @@ interface DoubleBufferedOrbitalSlot {
 }
 
 const ORBITAL_SLOT_COUNT = 10;
-const ORBITAL_WAVE_INTERVAL_MS = 2400;
+const MIN_ORBITAL_PORTRAITS_TO_RENDER = 4;
+const MIN_ORBITAL_PORTRAITS_FOR_WAVE = 6;
+const ORBITAL_WAVE_INTERVAL_MS = 2200;
 const ORBITAL_WAVE_STAGGER_MS = 130;
 const ATLAS_REFRESH_INTERVAL_MS = 120_000;
 const PORTRAIT_BATCH_CHUNK_SIZE = 12;
@@ -185,53 +187,84 @@ function createInitialOrbitalSlots(): Array<DoubleBufferedOrbitalSlot | null> {
   return Array.from({ length: ORBITAL_SLOT_COUNT }, () => null);
 }
 
+function applySlotPortrait(
+  currentSlot: DoubleBufferedOrbitalSlot | null,
+  replacement: { key: string; url: string },
+): DoubleBufferedOrbitalSlot {
+  if (!currentSlot) {
+    return {
+      key: replacement.key,
+      layers: [replacement.url, ''],
+      activeLayer: 0,
+    };
+  }
+  const activeUrl = currentSlot.layers[currentSlot.activeLayer];
+  if (currentSlot.key === replacement.key && activeUrl === replacement.url) {
+    return currentSlot;
+  }
+  const nextLayer: 0 | 1 = currentSlot.activeLayer === 0 ? 1 : 0;
+  const nextLayers: [string, string] = [
+    nextLayer === 0 ? replacement.url : currentSlot.layers[0],
+    nextLayer === 1 ? replacement.url : currentSlot.layers[1],
+  ];
+  return {
+    key: replacement.key,
+    layers: nextLayers,
+    activeLayer: nextLayer,
+  };
+}
+
 const OrbitalArtistRing: React.FC<{
   slots: ReadonlyArray<DoubleBufferedOrbitalSlot | null>;
-}> = ({ slots }) => (
-  <div className="gm-orbital-stage" aria-hidden="true">
-    <div
-      className="gm-orbital-ring"
-      style={{ '--quantity': ORBITAL_SLOT_COUNT } as React.CSSProperties}
-    >
-      {slots.map((slot, slotIndex) => (
-        <div
-          key={`orbital-slot-${slotIndex}`}
-          className="gm-orbital-card"
-          style={{ '--index': slotIndex } as React.CSSProperties}
-        >
-          {slot ? (
-            <>
-              {slot.layers[0] ? (
-                <img
-                  src={slot.layers[0]}
-                  alt=""
-                  loading="eager"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="gm-orbital-img-layer"
-                  style={{ opacity: slot.activeLayer === 0 ? 1 : 0 }}
-                />
-              ) : null}
-              {slot.layers[1] ? (
-                <img
-                  src={slot.layers[1]}
-                  alt=""
-                  loading="eager"
-                  decoding="async"
-                  referrerPolicy="no-referrer"
-                  className="gm-orbital-img-layer"
-                  style={{ opacity: slot.activeLayer === 1 ? 1 : 0 }}
-                />
-              ) : null}
-            </>
-          ) : (
-            <div className="absolute inset-0 bg-gradient-to-b from-[#1e1e24] via-[#141418] to-[#0e0e11]" />
-          )}
-        </div>
-      ))}
+  visible: boolean;
+}> = ({ slots, visible }) => {
+  if (!visible) return null;
+  return (
+    <div className="gm-orbital-stage" aria-hidden="true">
+      <div
+        className="gm-orbital-ring"
+        style={{ '--quantity': ORBITAL_SLOT_COUNT } as React.CSSProperties}
+      >
+        {slots.map((slot, slotIndex) => (
+          <div
+            key={`orbital-slot-${slotIndex}`}
+            className="gm-orbital-card"
+            style={{ '--index': slotIndex } as React.CSSProperties}
+          >
+            {slot ? (
+              <>
+                {slot.layers[0] ? (
+                  <img
+                    src={slot.layers[0]}
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="gm-orbital-img-layer"
+                    style={{ opacity: slot.activeLayer === 0 ? 1 : 0 }}
+                  />
+                ) : null}
+                {slot.layers[1] ? (
+                  <img
+                    src={slot.layers[1]}
+                    alt=""
+                    loading="eager"
+                    decoding="async"
+                    referrerPolicy="no-referrer"
+                    className="gm-orbital-img-layer"
+                    style={{ opacity: slot.activeLayer === 1 ? 1 : 0 }}
+                  />
+                ) : null}
+              </>
+            ) : (
+              <div className="absolute inset-0 bg-gradient-to-b from-[#1e1e24] via-[#141418] to-[#0e0e11]" />
+            )}
+          </div>
+        ))}
+      </div>
     </div>
-  </div>
-);
+  );
+};
 
 export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   countries,
@@ -431,28 +464,50 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     [showcasePool, verifiedPortraits],
   );
 
-  // Fill orbital ring slots as pre-decoded portraits arrive
+  const hasEnoughOrbitalPortraits = verifiedList.length >= MIN_ORBITAL_PORTRAITS_TO_RENDER;
+
+  // Fill and strictly deduplicate orbital ring slots as pre-decoded portraits arrive
   useEffect(() => {
-    if (verifiedList.length === 0) return;
+    if (verifiedList.length < MIN_ORBITAL_PORTRAITS_TO_RENDER) return;
     setOrbitalSlots((prev) => {
+      const validByKey = new Map(verifiedList.map((item) => [item.key, item]));
       const next = [...prev];
-      const usedKeys = new Set(next.filter(Boolean).map((s) => s!.key));
-      let changed = false;
+      const keptKeys = new Set<string>();
+      const slotsNeedingAssignment: number[] = [];
 
       for (let idx = 0; idx < ORBITAL_SLOT_COUNT; idx += 1) {
-        if (next[idx]) continue;
-        const pick =
-          verifiedList.find((item) => !usedKeys.has(item.key)) ??
-          verifiedList[idx % verifiedList.length];
-        if (!pick) continue;
-        usedKeys.add(pick.key);
-        next[idx] = {
-          key: pick.key,
-          layers: [pick.url, ''],
-          activeLayer: 0,
-        };
-        changed = true;
+        const current = next[idx];
+        if (current && validByKey.has(current.key) && !keptKeys.has(current.key)) {
+          keptKeys.add(current.key);
+        } else {
+          slotsNeedingAssignment.push(idx);
+        }
       }
+
+      if (slotsNeedingAssignment.length === 0) return prev;
+
+      const unusedPool = verifiedList.filter((item) => !keptKeys.has(item.key));
+      let unusedCursor = 0;
+      let changed = false;
+
+      for (const idx of slotsNeedingAssignment) {
+        let pick: { key: string; url: string } | undefined;
+        if (unusedCursor < unusedPool.length) {
+          pick = unusedPool[unusedCursor];
+          unusedCursor += 1;
+          keptKeys.add(pick.key);
+        } else if (!next[idx]) {
+          pick = verifiedList[idx % verifiedList.length];
+        }
+
+        if (!pick) continue;
+        const updated = applySlotPortrait(next[idx], pick);
+        if (updated !== next[idx]) {
+          next[idx] = updated;
+          changed = true;
+        }
+      }
+
       return changed ? next : prev;
     });
   }, [verifiedList]);
@@ -462,63 +517,64 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     setOrbitalSlots(createInitialOrbitalSlots());
   }, [config.countryCode]);
 
-  // 3. Cascading right-to-left double-buffered wave swap every 2.4s (130ms stagger)
+  // 3. Guaranteed cascading right-to-left double-buffered wave swap every 2.2s (130ms stagger)
   useEffect(() => {
-    if (verifiedList.length <= ORBITAL_SLOT_COUNT || typeof window === 'undefined') {
+    if (verifiedList.length < MIN_ORBITAL_PORTRAITS_FOR_WAVE || typeof window === 'undefined') {
       return;
     }
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
     let waveStartSlot = ORBITAL_SLOT_COUNT - 1;
-    let poolCursor = ORBITAL_SLOT_COUNT;
+    let poolCursor = ORBITAL_SLOT_COUNT % verifiedList.length;
+    let rotationStep = 0;
     const staggerTimers: number[] = [];
 
     const runWave = (): void => {
       const waveBatchSize = 3;
+      rotationStep = (rotationStep + 1) % verifiedList.length;
+      const currentRotation = rotationStep;
+
       for (let step = 0; step < waveBatchSize; step += 1) {
         const targetSlot =
           (waveStartSlot - step + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
         const timerId = window.setTimeout(() => {
           setOrbitalSlots((prev) => {
             const currentSlot = prev[targetSlot];
-            const activeKeys = new Set(prev.filter(Boolean).map((s) => s!.key));
-            let replacement: { key: string; url: string } | null = null;
 
-            for (let tries = 0; tries < verifiedList.length; tries += 1) {
-              const cand = verifiedList[(poolCursor + tries) % verifiedList.length];
-              if (!activeKeys.has(cand.key)) {
-                replacement = cand;
-                poolCursor = (poolCursor + tries + 1) % verifiedList.length;
-                break;
+            if (verifiedList.length > ORBITAL_SLOT_COUNT) {
+              const activeKeys = new Set(prev.filter(Boolean).map((s) => s!.key));
+              let replacement: { key: string; url: string } | null = null;
+
+              for (let tries = 0; tries < verifiedList.length; tries += 1) {
+                const cand = verifiedList[(poolCursor + tries) % verifiedList.length];
+                if (!activeKeys.has(cand.key)) {
+                  replacement = cand;
+                  poolCursor = (poolCursor + tries + 1) % verifiedList.length;
+                  break;
+                }
               }
+              if (!replacement) return prev;
+              const next = [...prev];
+              next[targetSlot] = applySlotPortrait(currentSlot, replacement);
+              return next;
             }
-            if (!replacement) return prev;
 
+            // 6..10 verified portraits: smoothly rotate portraits right-to-left across slots
+            const rotatedPick =
+              verifiedList[(targetSlot + currentRotation) % verifiedList.length];
+            if (!rotatedPick) return prev;
+            const updated = applySlotPortrait(currentSlot, rotatedPick);
+            if (updated === currentSlot) return prev;
             const next = [...prev];
-            if (!currentSlot) {
-              next[targetSlot] = {
-                key: replacement.key,
-                layers: [replacement.url, ''],
-                activeLayer: 0,
-              };
-            } else {
-              const nextLayer: 0 | 1 = currentSlot.activeLayer === 0 ? 1 : 0;
-              const nextLayers: [string, string] = [
-                nextLayer === 0 ? replacement.url : currentSlot.layers[0],
-                nextLayer === 1 ? replacement.url : currentSlot.layers[1],
-              ];
-              next[targetSlot] = {
-                key: replacement.key,
-                layers: nextLayers,
-                activeLayer: nextLayer,
-              };
-            }
+            next[targetSlot] = updated;
             return next;
           });
         }, step * ORBITAL_WAVE_STAGGER_MS);
         staggerTimers.push(timerId);
       }
-      waveStartSlot = (waveStartSlot - waveBatchSize + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
+
+      waveStartSlot =
+        (waveStartSlot - waveBatchSize + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
     };
 
     const intervalId = window.setInterval(runWave, ORBITAL_WAVE_INTERVAL_MS);
@@ -562,10 +618,10 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       aria-label="Music Battle Tournament Intro"
       className="gm-lobby-stage"
     >
-      {/* Pure GPU 3D Orbital Artist Ring (Background Layer) */}
-      <OrbitalArtistRing slots={orbitalSlots} />
+      {/* Pure GPU 3D Orbital Artist Ring (Background Layer, 4+ unique portraits gate) */}
+      <OrbitalArtistRing slots={orbitalSlots} visible={hasEnoughOrbitalPortraits} />
 
-      {/* Architectural Radial Smoke Vignette */}
+      {/* Full-Viewport Soft Smoked Radial Scrim (zero dark box edges) */}
       <div className="gm-lobby-vignette" aria-hidden="true" />
 
       {/* Center Foreground */}

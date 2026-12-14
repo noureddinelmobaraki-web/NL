@@ -169,27 +169,27 @@ export const ChampionshipPathView: React.FC<ChampionshipPathViewProps> = ({
   return (
     <section
       aria-label="Championship Path"
-      className="max-w-[1440px] mx-auto px-3 sm:px-6 pt-14 sm:pt-16 pb-6 space-y-4"
+      className="w-full max-w-none px-1 sm:px-2 pt-1 pb-4 space-y-3"
     >
-      <div className="mb-glass rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+      <div className="gm-glass-panel px-4 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
-          <h2 className="text-lg sm:text-xl font-bold text-white flex items-center gap-2">
-            <GitBranch className="w-5 h-5 text-[#f5f347]" aria-hidden="true" />
+          <h2 className="text-lg sm:text-xl font-bold text-[#F5F5F5] flex items-center gap-2">
+            <GitBranch className="w-5 h-5 text-[#C0C0C0]" aria-hidden="true" />
             <span>Championship Path</span>
           </h2>
-          <div className="flex flex-wrap items-center gap-2.5 text-xs font-mono tabular-nums text-slate-300">
+          <div className="flex flex-wrap items-center gap-2.5 text-xs gm-mono-stat text-[#C0C0C0]">
             <span>{completedCount} Completed</span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
+            <span className="text-[#C0C0C0]/40" aria-hidden="true">·</span>
             <span>{remainingCount} Remaining</span>
-            <span className="text-slate-600" aria-hidden="true">·</span>
-            <span className="text-[#00e5ff]">{upsetCount} Upsets</span>
+            <span className="text-[#C0C0C0]/40" aria-hidden="true">·</span>
+            <span className="text-[#F5F5F5]">{upsetCount} Upsets</span>
           </div>
         </div>
 
         <button
           type="button"
           onClick={onReturnToArena}
-          className="inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-full bg-[#f5f347] text-[#09070f] text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+          className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
         >
           <Swords className="w-4 h-4" aria-hidden="true" />
           <span>Return to Arena</span>

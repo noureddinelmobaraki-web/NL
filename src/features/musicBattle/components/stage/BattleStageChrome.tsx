@@ -205,7 +205,7 @@ export const BattleVsCore: React.FC<{
             : 'bg-[#1A1A1A]/90 border-[#C0C0C0]/24 text-[#C0C0C0]'
         }`}
       >
-        {isOpen ? 'VOTE OPEN' : `${durationTierSec}s GATE`}
+        {isOpen ? 'VOTE OPEN' : `${durationTierSec}s Gate`}
       </span>
     </div>
   );

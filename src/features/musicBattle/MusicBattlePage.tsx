@@ -80,6 +80,11 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
   const activeGenreLabel = activeGenre.labelEn;
 
   const isIntroLobby = arena.activeView === 'arena' && arena.stageFlow === 'intro';
+  const isFullViewportBracket =
+    arena.activeView === 'path' ||
+    (arena.activeView === 'arena' &&
+      (arena.stageFlow === 'bracket_draw' || arena.stageFlow === 'bracket_advance'));
+  const isFullWidthStage = isIntroLobby || isFullViewportBracket;
 
   return (
     <StudioGlassShell
@@ -90,13 +95,15 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
     >
       <div
         data-nl-skin="gotico-moderno-arena"
-        className="nl-mb-root relative w-full min-h-[100dvh] pt-[68px] pb-8 px-3 sm:px-6"
+        className={`nl-mb-root relative w-full min-h-[100dvh] pt-[68px] pb-6 ${
+          isFullViewportBracket ? 'px-2 sm:px-4' : 'px-3 sm:px-6'
+        }`}
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
         <PageSkinBackdrop pageId="music-battle" variant="obsidian-studio" />
         <div
           className={`mb-shell relative z-10 w-full mx-auto flex flex-col gap-3 ${
-            isIntroLobby ? 'mb-shell--lobby max-w-none' : 'max-w-[1360px]'
+            isFullWidthStage ? 'mb-shell--lobby max-w-none' : 'max-w-[1360px]'
           }`}
         >
           <BattleTopControlBar

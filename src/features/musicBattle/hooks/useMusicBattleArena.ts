@@ -604,7 +604,20 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
         );
         if (resolved?.previewUrl) {
           source.previewUrl = resolved.previewUrl;
+          if (resolved.provider === 'itunes') {
+            source.itunesPreviewUrl = resolved.previewUrl;
+          }
           url = resolved.previewUrl;
+        }
+      }
+      if (!url) {
+        const directFallback = [
+          source.itunesPreviewUrl,
+          source.previewUrl,
+          source.deezerPreviewUrl,
+        ].find((u): u is string => Boolean(u && u.trim().startsWith('https://')));
+        if (directFallback) {
+          url = directFallback.trim();
         }
       }
       if (url && deckSwitchSidePreview) {

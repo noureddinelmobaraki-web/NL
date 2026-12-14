@@ -28,11 +28,8 @@
 
   color: var(--gm-bone);
   font-family: var(--gm-font-sans);
-  background-color: var(--gm-obsidian);
-  background-image:
-    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(72, 0, 72, 0.22), transparent 68%),
-    radial-gradient(ellipse 70% 50% at 15% 85%, rgba(139, 0, 0, 0.14), transparent 72%),
-    linear-gradient(180deg, #101013 0%, #141418 52%, #0e0e11 100%);
+  background-color: transparent;
+  background-image: none;
 }
 
 /* Override light-skin utility classes cleanly when rendered inside dark portal/root */
@@ -270,29 +267,29 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  background: transparent;
   padding: 1.25rem 1rem 2rem;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-lobby-vignette {
-  position: absolute;
-  inset: -4%;
+  position: fixed;
+  inset: 0;
   pointer-events: none;
   z-index: 2;
   background: radial-gradient(
     circle at 50% 45%,
-    rgba(72, 0, 72, 0.16) 0%,
-    rgba(16, 16, 19, 0.62) 48%,
-    rgba(16, 16, 19, 0.92) 78%
+    rgba(72, 0, 72, 0.14) 0%,
+    rgba(10, 10, 14, 0.44) 48%,
+    rgba(10, 10, 14, 0.64) 84%
   );
 }
 
 /* ==========================================================================
-   Pure GPU 3D Orbital Artist Ring (Background Layer)
+   Pure GPU 3D Orbital Artist Ring (Full-Viewport Background Layer)
    ========================================================================== */
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
-  position: absolute;
+  position: fixed;
   inset: 0;
   display: flex;
   align-items: center;
@@ -507,12 +504,15 @@
    ========================================================================== */
 
 [data-nl-skin="gotico-moderno-arena"] .gm-bracket-stage {
-  background: rgba(16, 16, 19, 0.86);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid var(--gm-border);
+  background: radial-gradient(
+    ellipse 85% 75% at 50% 50%,
+    rgba(18, 18, 22, 0.42) 0%,
+    rgba(10, 10, 14, 0.24) 70%,
+    transparent 100%
+  );
+  border-top: 1px solid rgba(192, 192, 192, 0.12);
+  border-bottom: 1px solid rgba(192, 192, 192, 0.12);
   border-radius: 8px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-bracket-plate {
