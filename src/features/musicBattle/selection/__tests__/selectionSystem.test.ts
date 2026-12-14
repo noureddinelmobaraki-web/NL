@@ -415,4 +415,107 @@ describe('Music Battle Selection Engine', () => {
       ),
     ).toBe(false);
   });
+
+  it('rejects oud, world, amazigh, jazz, and classical contenders from hiphop_rap even if co-tagged', () => {
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: 'hiphop_rap',
+          genres: ['hiphop_rap', 'oud', 'world'],
+          artistName: 'Driss El Maloumi',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: 'hiphop_rap',
+          subgenre: 'Amazigh',
+          genres: ['hiphop_rap', 'amazigh'],
+          artistName: 'Oud Master',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: 'Jazz',
+          genres: ['Jazz', 'Hip-Hop/Rap'],
+          artistName: 'Atlas Quartet',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: 'Classical',
+          genres: ['Classical', 'Acoustic'],
+          artistName: 'Andalusian Ensemble',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(false);
+
+    expect(
+      matchesStrictBattleGenre(
+        {
+          primaryGenre: 'hiphop_rap',
+          genres: ['hiphop_rap'],
+          artistName: 'ElGrandeToto',
+          countryCode: 'MA',
+        },
+        'hiphop_rap',
+        'MA',
+      ),
+    ).toBe(true);
+
+    const mixedPool = [
+      makeCompetitor({
+        id: 'toto-ok',
+        artistName: 'ElGrandeToto',
+        title: 'Mghayer',
+        countryCode: 'MA',
+        primaryGenre: 'hiphop_rap',
+        genreConfidence: 1,
+      }),
+      makeCompetitor({
+        id: 'oud-blocked',
+        artistName: 'Driss El Maloumi',
+        title: 'Oud Improvisation',
+        countryCode: 'MA',
+        primaryGenre: 'World',
+        subgenre: 'Oud',
+        genreConfidence: 1,
+      }),
+      makeCompetitor({
+        id: 'amazigh-blocked',
+        artistName: 'Amazigh Collective',
+        title: 'Atlas Song',
+        countryCode: 'MA',
+        primaryGenre: 'hiphop_rap',
+        subgenre: 'Amazigh',
+        genreConfidence: 1,
+      }),
+    ];
+
+    const strictFiltered = filterEligibleCompetitors(mixedPool, {
+      genreId: 'hiphop_rap',
+      countryCode: 'MA',
+    });
+    expect(strictFiltered.map((c) => c.id)).toEqual(['toto-ok']);
+  });
 });

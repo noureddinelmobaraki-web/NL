@@ -37,8 +37,11 @@ const ARAB_ORIENTAL_ALLOWED_SUBGENRES = new Set([
 const HIPHOP_RAP_POSITIVE_RE =
   /\b(hip[\s-]?hop|rap|trap|drill|grime|boom[\s-]?bap|hiphop_rap|darija\s+rap|french\s+rap|uk\s+rap)\b/i;
 
+const HIPHOP_RAP_ACOUSTIC_WORLD_EXCLUDED_RE =
+  /\b(oud|world|world\s+music|classical|jazz|acoustic|instrumental|amazigh|berber|malhoun|mediterranean|north\s+african|chaabi|shaabi|rai|raï|tarab|gnawa|andalusi|folk|traditional|singer[\s-]?songwriter)\b/i;
+
 const HIPHOP_RAP_EXCLUDED_RE =
-  /\b(chaabi|shaabi|rai|raï|tarab|arabic\s+pop|arab_oriental|pop_arabic|pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter|rock|rock_alt|electronic|r\s*&\s*b|rnb|rnb_soul|soul|afrobeat|afrobeats|latin|reggaeton|anime_ost)\b/i;
+  /\b(oud|world|world\s+music|classical|jazz|acoustic|instrumental|amazigh|berber|malhoun|mediterranean|north\s+african|chaabi|shaabi|rai|raï|tarab|arabic\s+pop|arab_oriental|pop_arabic|pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter|rock|rock_alt|electronic|r\s*&\s*b|rnb|rnb_soul|soul|afrobeat|afrobeats|latin|reggaeton|anime_ost)\b/i;
 
 export type StrictGenreGateCandidate = Pick<
   BattleCompetitor,
@@ -83,31 +86,47 @@ export function matchesStrictBattleGenre(
   const existingSubgenre = (item.subgenre || '').trim().toLowerCase();
 
   // Negative Exclusion Rule for hiphop_rap:
-  // If explicit non-rap genre metadata is present on the item itself, strictly reject
-  // unless the item's own primary genre is unambiguously Hip-Hop/Rap.
+  // Always reject acoustic/oud/world/classical/jazz/traditional/amazigh tags (even when
+  // co-listed alongside hiphop_rap in older shards), and reject other explicit non-rap
+  // metadata unless the item's own primary genre is unambiguously Hip-Hop/Rap.
   const hasExplicitConfidence =
     typeof item.genreConfidence !== 'number' || item.genreConfidence >= 0.5;
-  if (requested === 'hiphop_rap' && hasExplicitConfidence) {
-    const primaryIsExplicitRap =
-      lowerPrimary === 'hiphop_rap' || HIPHOP_RAP_POSITIVE_RE.test(rawPrimary);
-    const primaryIsExcluded =
-      !primaryIsExplicitRap &&
-      Boolean(rawPrimary) &&
-      !GENERIC_GENRE_LABELS.has(lowerPrimary) &&
-      HIPHOP_RAP_EXCLUDED_RE.test(rawPrimary);
-    if (primaryIsExcluded) {
+  if (requested === 'hiphop_rap') {
+    const allCandidateTags = [
+      rawPrimary,
+      existingSubgenre,
+      ...(Array.isArray(item.genres) ? item.genres : []),
+    ].filter((tag): tag is string => Boolean(tag && tag.trim()));
+
+    const hasAcousticWorldConflict = allCandidateTags.some((tag) =>
+      HIPHOP_RAP_ACOUSTIC_WORLD_EXCLUDED_RE.test(tag),
+    );
+    if (hasAcousticWorldConflict) {
       return false;
     }
-    if (!primaryIsExplicitRap && existingSubgenre && HIPHOP_RAP_EXCLUDED_RE.test(existingSubgenre)) {
-      return false;
-    }
-    if (
-      !primaryIsExplicitRap &&
-      Array.isArray(item.genres) &&
-      item.genres.length > 0 &&
-      item.genres.some((g) => HIPHOP_RAP_EXCLUDED_RE.test(g) && !HIPHOP_RAP_POSITIVE_RE.test(g))
-    ) {
-      return false;
+
+    if (hasExplicitConfidence) {
+      const primaryIsExplicitRap =
+        lowerPrimary === 'hiphop_rap' || HIPHOP_RAP_POSITIVE_RE.test(rawPrimary);
+      const primaryIsExcluded =
+        !primaryIsExplicitRap &&
+        Boolean(rawPrimary) &&
+        !GENERIC_GENRE_LABELS.has(lowerPrimary) &&
+        HIPHOP_RAP_EXCLUDED_RE.test(rawPrimary);
+      if (primaryIsExcluded) {
+        return false;
+      }
+      if (!primaryIsExplicitRap && existingSubgenre && HIPHOP_RAP_EXCLUDED_RE.test(existingSubgenre)) {
+        return false;
+      }
+      if (
+        !primaryIsExplicitRap &&
+        Array.isArray(item.genres) &&
+        item.genres.length > 0 &&
+        item.genres.some((g) => HIPHOP_RAP_EXCLUDED_RE.test(g) && !HIPHOP_RAP_POSITIVE_RE.test(g))
+      ) {
+        return false;
+      }
     }
   }
 

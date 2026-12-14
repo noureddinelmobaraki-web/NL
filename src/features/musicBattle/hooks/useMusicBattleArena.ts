@@ -54,6 +54,7 @@ import {
   fetchAtlasManifest,
   hydrateBackupSourcePreview,
   hydrateCompetitorPreviews,
+  resolveExactAudioViaWorker,
   type AtlasManifest,
 } from '../services/musicAtlasClient';
 import type {
@@ -592,13 +593,29 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const selectAuditionTrack = useCallback(
     async (side: BattleSide, source: BattleBackupSource) => {
-      const url = await hydrateBackupSourcePreview(source);
+      const comp =
+        side === 'A' ? currentMatchup?.competitorA : currentMatchup?.competitorB;
+      let url = await hydrateBackupSourcePreview(source, undefined, comp?.countryCode);
+      if (!url && comp) {
+        const resolved = await resolveExactAudioViaWorker(
+          comp.artistName,
+          source.title || '',
+          comp.countryCode,
+        );
+        if (resolved?.previewUrl) {
+          source.previewUrl = resolved.previewUrl;
+          url = resolved.previewUrl;
+        }
+      }
       if (url && deckSwitchSidePreview) {
+        if (comp) {
+          comp.externalId = source.externalId;
+        }
         battleSfxSynth.playSwitchSide();
         await deckSwitchSidePreview(side, url);
       }
     },
-    [deckSwitchSidePreview],
+    [currentMatchup, deckSwitchSidePreview],
   );
 
   return {

@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import fs from 'node:fs';
 import path from 'node:path';
+import React from 'react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { MotionConfig } from 'framer-motion';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   getAudioPriority,
@@ -32,9 +35,11 @@ import {
 } from '../../services/itunesGlobalCatalogProvider';
 import type {
   BattleCompetitor,
+  BattleCountryEntry,
   BattleSessionConfig,
 } from '../../types/battleTypes';
-import { DualBattleAudioDeck } from '../DualBattleAudioDeck';
+import { BattleIntroSplash } from '../../components/stage/BattleIntroSplash';
+import { DualBattleAudioDeck, STALL_WATCHDOG_MS } from '../DualBattleAudioDeck';
 import { battleSfxSynth } from '../battleSfxSynth';
 
 function makeItunesRows(count: number, sameArtist = false) {
@@ -491,5 +496,215 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
       const content = fs.readFileSync(path.resolve(process.cwd(), relPath), 'utf8');
       expect(emojiRegex.test(content), `Found emoji in ${relPath}`).toBe(false);
     }
+  });
+
+  it('triggers DualBattleAudioDeck stall watchdog after 3500ms to fail over across providers and /battle/resolve-audio', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+      // Tier 1: Primary URL stalls at readyState 0 -> watchdog swaps to alternate iTunes URL
+      const compA1: BattleCompetitor = {
+        ...makeCompetitor(50),
+        provider: 'deezer',
+        previewUrl: 'https://cdnt-preview.dzcdn.net/stalled-50.mp3',
+        deezerPreviewUrl: 'https://cdnt-preview.dzcdn.net/stalled-50.mp3',
+        itunesPreviewUrl: 'https://audio-ssl.itunes.apple.com/alt-50.m4a',
+        backupSources: [],
+      };
+      const compB1 = makeCompetitor(51);
+
+      const deck = new DualBattleAudioDeck({
+        durationTierSec: 5,
+        blindMode: false,
+      });
+      deck.loadMatchup({
+        matchId: 'stall-tier1',
+        roundNumber: 1,
+        roundLabel: 'Quarterfinals',
+        slotIndex: 0,
+        competitorA: compA1,
+        competitorB: compB1,
+      });
+
+      const elA1 = battleAudioPrewarmer.acquireAudioElement(compA1);
+      Object.defineProperty(elA1, 'readyState', { value: 0, configurable: true });
+
+      await deck.playSide('A');
+      expect(elA1.src).toBe('https://cdnt-preview.dzcdn.net/stalled-50.mp3');
+
+      await vi.advanceTimersByTimeAsync(STALL_WATCHDOG_MS + 100);
+      expect(elA1.src).toBe('https://audio-ssl.itunes.apple.com/alt-50.m4a');
+      expect(deck.getSnapshot().isPlaying).toBe(true);
+      expect(deck.getSnapshot().errorSide).toBeNull();
+
+      // Tier 3: No alternate local URL -> stall watchdog calls /battle/resolve-audio
+      const resolveAudioCalls: string[] = [];
+      globalThis.fetch = vi.fn().mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.includes('/battle/resolve-audio')) {
+          resolveAudioCalls.push(url);
+          return new Response(
+            JSON.stringify({
+              ok: true,
+              provider: 'audius',
+              previewUrl: 'https://audius.example.com/stream-60.mp3',
+            }),
+            { status: 200, headers: { 'Content-Type': 'application/json' } },
+          );
+        }
+        return new Response(JSON.stringify({ ok: true, resolved: {} }), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }) as unknown as typeof fetch;
+
+      const compA2: BattleCompetitor = {
+        ...makeCompetitor(60),
+        provider: 'deezer',
+        externalId: 'dz-60',
+        previewUrl: 'https://cdnt-preview.dzcdn.net/stalled-60.mp3',
+        deezerPreviewUrl: undefined,
+        itunesPreviewUrl: undefined,
+        backupSources: [],
+      };
+      const compB2 = makeCompetitor(61);
+
+      deck.loadMatchup({
+        matchId: 'stall-tier3',
+        roundNumber: 1,
+        roundLabel: 'Quarterfinals',
+        slotIndex: 0,
+        competitorA: compA2,
+        competitorB: compB2,
+      });
+
+      const elA2 = battleAudioPrewarmer.acquireAudioElement(compA2);
+      Object.defineProperty(elA2, 'readyState', { value: 0, configurable: true });
+
+      await deck.playSide('A');
+      expect(elA2.src).toBe('https://cdnt-preview.dzcdn.net/stalled-60.mp3');
+
+      await vi.advanceTimersByTimeAsync(STALL_WATCHDOG_MS + 150);
+      expect(resolveAudioCalls.length).toBeGreaterThanOrEqual(1);
+      expect(elA2.src).toBe('https://audius.example.com/stream-60.mp3');
+      expect(deck.getSnapshot().isPlaying).toBe(true);
+      expect(deck.getSnapshot().errorSide).toBeNull();
+
+      deck.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('transitions BattleIntroSplash from the 3-card glass fan into the setup console and back', async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ portraits: {}, countries: {}, global: { artists: 0, tracks: 0, albums: 0 } }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    ) as unknown as typeof fetch;
+
+    const countries: BattleCountryEntry[] = [
+      {
+        code: 'ALL',
+        nameEn: 'Global',
+        nameAr: 'العالم',
+        region: 'MENA',
+        appleStorefront: 'us',
+        deezerHint: 'global',
+        featuredGenres: ['hiphop_rap', 'pop'],
+        isPinned: true,
+      },
+      {
+        code: 'MA',
+        nameEn: 'Morocco',
+        nameAr: 'المغرب',
+        region: 'MENA',
+        appleStorefront: 'ma',
+        deezerHint: 'morocco',
+        featuredGenres: ['hiphop_rap', 'arab_oriental'],
+        isPinned: true,
+      },
+    ];
+    const config: BattleSessionConfig = {
+      leagueSlug: 'ma-hiphop-rap',
+      leagueTitleEn: 'Morocco Rap',
+      leagueTitleAr: 'راب المغرب',
+      format: 'knockout',
+      scope: 'track',
+      durationTierSec: 5,
+      bracketSize: 16,
+      countryCode: 'MA',
+      genreId: 'hiphop_rap',
+      blindMode: false,
+    };
+    const roster = Array.from({ length: 16 }, (_, idx) => makeCompetitor(idx + 1));
+    const session = createChampionshipSession(config, roster, { seed: 7 });
+    const onUpdateConfig = vi.fn();
+    const onEnterArena = vi.fn();
+
+    render(
+      React.createElement(
+        MotionConfig,
+        { reducedMotion: 'always' },
+        React.createElement(BattleIntroSplash, {
+          countries,
+          config,
+          status: 'ready',
+          errorMessage: null,
+          eraExpandedNotice: null,
+          session,
+          atlasManifest: {
+            v: 1,
+            generatedAt: '2026-12-14T00:00:00Z',
+            genres: {},
+            global: { artists: 240, tracks: 1850, albums: 320 },
+            countries: {
+              MA: {
+                artists: 120,
+                tracks: 940,
+                albums: 140,
+                updatedAt: '2026-12-14T00:00:00Z',
+              },
+            },
+          },
+          onUpdateConfig,
+          onEnterArena,
+          onRestart: vi.fn(),
+          onBroadenFilters: vi.fn(),
+        }),
+      ),
+    );
+
+    // Step 1: 3-card glass fan is shown; setup console CTA is not mounted yet
+    const artistsCard = screen.getByRole('button', { name: /Select Artists mode/i });
+    expect(artistsCard).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Select Tracks mode/i })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Select Albums mode/i })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /ENTER THE ARENA/i })).toBeNull();
+
+    // Click Artists card -> transitions to Step 2 setup console
+    fireEvent.click(artistsCard);
+    expect(onUpdateConfig).toHaveBeenCalledWith({ scope: 'artist' });
+
+    const enterButton = await waitFor(() =>
+      screen.getByRole('button', { name: /ENTER THE ARENA/i }),
+    );
+    expect(enterButton).toBeTruthy();
+    const changeModeButton = screen.getByRole('button', { name: /Change Mode/i });
+    expect(changeModeButton).toBeTruthy();
+
+    fireEvent.click(enterButton);
+    expect(onEnterArena).toHaveBeenCalledTimes(1);
+
+    // Clicking Change Mode returns to the 3-card glass fan
+    fireEvent.click(changeModeButton);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Select Tracks mode/i })).toBeTruthy();
+    });
+
+    cleanup();
   });
 });

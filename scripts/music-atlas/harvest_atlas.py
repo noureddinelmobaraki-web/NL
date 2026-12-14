@@ -346,8 +346,16 @@ SINGLE_RELEASE_TITLE_RE = re.compile(
 )
 
 HIPHOP_EXCLUDED_LABEL_RE = re.compile(
-    r"\b(chaabi|shaabi|rai|raï|tarab|arabic\s+pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter)\b",
+    r"\b(chaabi|shaabi|rai|raï|tarab|arabic\s+pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter|oud|world|world\s+music|classical|jazz|acoustic|instrumental|amazigh|berber|malhoun|mediterranean|north\s+african)\b",
     flags=re.IGNORECASE,
+)
+
+COMPILED_GENRE_KEYWORD_RULES: tuple[tuple[str, tuple[re.Pattern[str], ...]], ...] = tuple(
+    (
+        canonical,
+        tuple(re.compile(rf"(?<!\w){re.escape(kw)}(?!\w)", flags=re.IGNORECASE) for kw in keywords),
+    )
+    for canonical, keywords in GENRE_KEYWORD_RULES
 )
 
 
@@ -400,9 +408,9 @@ def map_raw_genre_to_canonical(raw_label: str) -> str | None:
         return None
     if low in CANONICAL_GENRES:
         return low
-    for canonical, keywords in GENRE_KEYWORD_RULES:
-        for kw in keywords:
-            if kw in low:
+    for canonical, patterns in COMPILED_GENRE_KEYWORD_RULES:
+        for pat in patterns:
+            if pat.search(low):
                 return canonical
     return None
 
@@ -414,30 +422,34 @@ def fuse_canonical_genres(
 ) -> list[str]:
     scores: dict[str, int] = {}
     explicit_rap_signal = False
-    explicit_non_rap_mena_signal = False
+    explicit_non_rap_signal = False
+    deezer_rap_hits = 0
+    deezer_non_rap_hits = 0
 
     for gid in deezer_genre_ids:
         mapped = DEEZER_GENRE_ID_MAP.get(gid)
         if mapped:
             scores[mapped] = scores.get(mapped, 0) + 2
-            if mapped == "hiphop_rap":
+            if gid == 116 or mapped == "hiphop_rap":
                 explicit_rap_signal = True
+                deezer_rap_hits += 1
+            else:
+                deezer_non_rap_hits += 1
     for label in raw_labels:
         if HIPHOP_EXCLUDED_LABEL_RE.search(label or ""):
-            explicit_non_rap_mena_signal = True
+            explicit_non_rap_signal = True
         mapped = map_raw_genre_to_canonical(label)
         if mapped:
             scores[mapped] = scores.get(mapped, 0) + 1
             if mapped == "hiphop_rap":
                 explicit_rap_signal = True
 
-    # Negative exclusion guard: do not let weak/stray hiphop_rap tags co-tag
-    # artists whose dominant metadata is Chaabi/Rai/Tarab/Gnawa/Pop.
-    if (
-        "hiphop_rap" in scores
-        and explicit_non_rap_mena_signal
-        and scores.get("hiphop_rap", 0) < max(scores.get("arab_oriental", 0), scores.get("pop", 0))
-    ):
+    deezer_116_is_dominant = deezer_rap_hits > 0 and deezer_rap_hits > deezer_non_rap_hits
+
+    # Strict negative exclusion guard: never assign hiphop_rap when acoustic/oud/world/
+    # classical/jazz/traditional/MENA tags are present unless Deezer Genre ID 116 is
+    # explicitly the dominant album/track genre.
+    if "hiphop_rap" in scores and explicit_non_rap_signal and not deezer_116_is_dominant:
         scores.pop("hiphop_rap", None)
     elif "hiphop_rap" in scores and not explicit_rap_signal:
         scores.pop("hiphop_rap", None)

@@ -31,16 +31,16 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select generation or decade: ${activeEra.labelEn}`}
-        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[40px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a] ${
+        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
           fullWidth ? 'w-full' : 'max-w-[152px]'
         }`}
       >
         <span className="inline-flex items-center gap-1.5 min-w-0">
-          <CalendarRange className="w-4 h-4 text-[#20627a] shrink-0" strokeWidth={1.9} aria-hidden="true" />
-          <span className="truncate text-[#162736]">{activeEra.shortLabel}</span>
+          <CalendarRange className="w-4 h-4 text-[#C0C0C0] shrink-0" strokeWidth={1.9} aria-hidden="true" />
+          <span className="truncate text-[#F5F5F5]">{activeEra.shortLabel}</span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#466178] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-[#C0C0C0] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
@@ -56,7 +56,7 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
         <div
           role="listbox"
           aria-label="Select generation or decade"
-          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-2 space-y-1"
+          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-2 space-y-1"
         >
           {BATTLE_ERA_PRESETS.map((era) => {
             const isSelected = era.id === activeEra.id;
@@ -74,16 +74,16 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
                   onSelect(era);
                   setOpen(false);
                 }}
-                className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer"
+                className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
               >
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold truncate">{era.labelEn}</div>
-                  <div className="font-mono text-[10px] text-[#466178] tabular-nums">
+                  <div className="text-xs font-semibold text-[#F5F5F5] truncate">{era.labelEn}</div>
+                  <div className="font-mono text-[10px] text-[#C0C0C0]/80 tabular-nums">
                     {rangeLabel}
                   </div>
                 </div>
                 {isSelected ? (
-                  <Check className="w-4 h-4 text-[#20627a] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
                 ) : null}
               </button>
             );

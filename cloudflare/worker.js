@@ -247,6 +247,13 @@ export default {
       }
       return handleBattleHydrate(reqUrl, ctx);
     }
+
+    if (path === "/battle/resolve-audio" && request.method === "GET") {
+      if (!isAllowedCaller(request, env)) {
+        return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
+      }
+      return handleBattleResolveAudio(reqUrl, ctx);
+    }
     if (path.startsWith("/api/site-backgrounds/media/")) {
       if (request.method !== "GET" && request.method !== "HEAD") {
         return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -46231,6 +46238,9 @@ async function handleBattleHydrate(reqUrl, ctx) {
     return jsonResponse({ ok: false, error: "invalid_ids" }, 400, 0);
   }
 
+  const rawCountry = String(reqUrl.searchParams.get("country") || "").trim().toUpperCase();
+  const primaryCountry = /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : "US";
+
   const pairTokens = Array.from(
     new Set(
       rawIds
@@ -46281,7 +46291,7 @@ async function handleBattleHydrate(reqUrl, ctx) {
     }),
   );
 
-  // Fetch uncached iTunes (single batched call) and uncached Deezer (parallel calls) concurrently
+  // Fetch uncached iTunes (country-first + FR/US storefront fallback) and uncached Deezer (parallel calls) concurrently
   const itIdsToFetch = Array.from(
     new Set(parsedPairs.map((p) => p.itId).filter((id) => id && !itResolvedById.has(id))),
   );
@@ -46289,25 +46299,37 @@ async function handleBattleHydrate(reqUrl, ctx) {
     new Set(parsedPairs.map((p) => p.dzId).filter((id) => id && !dzResolvedById.has(id))),
   );
 
+  const fetchItunesBatch = async (ids, storefront) => {
+    if (ids.length === 0) return;
+    try {
+      const lookupUrl = `https://itunes.apple.com/lookup?id=${ids.join(",")}&country=${encodeURIComponent(storefront)}`;
+      const res = await fetchWithTimeout(lookupUrl, { method: "GET" }, 2600);
+      if (!res.ok) return;
+      const data = await res.json();
+      const rows = Array.isArray(data?.results) ? data.results : [];
+      for (const row of rows) {
+        const tid = row?.trackId ? String(row.trackId) : "";
+        const preview = typeof row?.previewUrl === "string" ? row.previewUrl.trim() : "";
+        if (tid && preview.startsWith("https://") && !itResolvedById.has(tid)) {
+          itResolvedById.set(tid, preview);
+          writeInternalPreviewCache(ctx, "it", tid, preview, 86400);
+        }
+      }
+    } catch {
+      // Ignore individual storefront lookup failure
+    }
+  };
+
   await Promise.all([
     (async () => {
       if (itIdsToFetch.length === 0) return;
-      try {
-        const lookupUrl = `https://itunes.apple.com/lookup?id=${itIdsToFetch.join(",")}`;
-        const res = await fetchWithTimeout(lookupUrl, { method: "GET" }, 2400);
-        if (!res.ok) return;
-        const data = await res.json();
-        const rows = Array.isArray(data?.results) ? data.results : [];
-        for (const row of rows) {
-          const tid = row?.trackId ? String(row.trackId) : "";
-          const preview = typeof row?.previewUrl === "string" ? row.previewUrl.trim() : "";
-          if (tid && preview.startsWith("https://")) {
-            itResolvedById.set(tid, preview);
-            writeInternalPreviewCache(ctx, "it", tid, preview, 86400);
-          }
-        }
-      } catch {
-        // Ignore iTunes batch failure; Deezer URLs still resolve in parallel
+      await fetchItunesBatch(itIdsToFetch, primaryCountry);
+      const missingIds = itIdsToFetch.filter((id) => !itResolvedById.has(id));
+      if (missingIds.length > 0) {
+        const fallbackStores = ["FR", "US"].filter((cc) => cc !== primaryCountry);
+        await Promise.allSettled(
+          fallbackStores.map((store) => fetchItunesBatch(missingIds, store)),
+        );
       }
     })(),
     (async () => {
@@ -46316,7 +46338,7 @@ async function handleBattleHydrate(reqUrl, ctx) {
         dzIdsToFetch.map(async (dzId) => {
           try {
             const url = `https://api.deezer.com/track/${encodeURIComponent(dzId)}`;
-            const res = await fetchWithTimeout(url, { method: "GET" }, 1800);
+            const res = await fetchWithTimeout(url, { method: "GET" }, 3200);
             if (!res.ok) return;
             const track = await res.json();
             const preview = typeof track?.preview === "string" ? track.preview.trim() : "";
@@ -46347,6 +46369,206 @@ async function handleBattleHydrate(reqUrl, ctx) {
   }
 
   return jsonResponse({ ok: true, resolved }, 200, 0);
+}
+
+function normalizeBattleAudioMatchText(raw) {
+  return String(raw || "")
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/[إأآا]/g, "ا")
+    .replace(/ى/g, "ي")
+    .replace(/ة/g, "ه")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\([^)]*\)|\[[^\]]*\]/g, " ")
+    .replace(/\b(?:feat\.?|ft\.?|featuring|with|prod\.?\s*by)\b.*$/i, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9\u0600-\u06ff]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function computeAudioTokenSimilarity(a, b) {
+  const na = normalizeBattleAudioMatchText(a);
+  const nb = normalizeBattleAudioMatchText(b);
+  if (!na || !nb) return 0;
+  if (na === nb) return 1;
+  const compactA = na.replace(/\s+/g, "");
+  const compactB = nb.replace(/\s+/g, "");
+  if (compactA === compactB) return 0.98;
+  if (compactA.length >= 3 && (compactB.includes(compactA) || compactA.includes(compactB))) {
+    const ratio = Math.min(compactA.length, compactB.length) / Math.max(compactA.length, compactB.length);
+    return Math.max(0.76, ratio);
+  }
+  const tokensA = new Set(na.split(" ").filter(Boolean));
+  const tokensB = new Set(nb.split(" ").filter(Boolean));
+  if (tokensA.size === 0 || tokensB.size === 0) return 0;
+  let overlap = 0;
+  for (const t of tokensA) {
+    if (tokensB.has(t)) overlap += 1;
+  }
+  return (2 * overlap) / (tokensA.size + tokensB.size);
+}
+
+function isStrictAudioCandidateMatch(targetArtist, targetTitle, candArtist, candTitle) {
+  const artistSim = computeAudioTokenSimilarity(targetArtist, candArtist);
+  if (artistSim < 0.55) return 0;
+  const titleSim = targetTitle ? computeAudioTokenSimilarity(targetTitle, candTitle) : 0.7;
+  if (targetTitle && titleSim < 0.52) return 0;
+  return artistSim * 0.55 + titleSim * 0.45;
+}
+
+async function handleBattleResolveAudio(reqUrl, ctx) {
+  const artist = String(reqUrl.searchParams.get("artist") || "").trim().slice(0, 120);
+  const title = String(reqUrl.searchParams.get("title") || "").trim().slice(0, 140);
+  const rawCountry = String(reqUrl.searchParams.get("country") || "").trim().toUpperCase();
+  const country = /^[A-Z]{2}$/.test(rawCountry) ? rawCountry : "US";
+
+  if (!artist || artist.length < 2) {
+    return jsonResponse({ ok: false, error: "invalid_artist" }, 400, 0);
+  }
+
+  const cacheId = `${normalizeBattleAudioMatchText(artist)}::${normalizeBattleAudioMatchText(title)}::${country}`.slice(0, 160);
+  const cacheUrl = new Request(`https://battle-resolve-audio.internal/${encodeURIComponent(cacheId)}`);
+  try {
+    const cachedRes = await caches.default.match(cacheUrl);
+    if (cachedRes) {
+      const cachedPayload = await cachedRes.json();
+      if (cachedPayload?.ok && typeof cachedPayload.previewUrl === "string" && cachedPayload.previewUrl.startsWith("https://")) {
+        return jsonResponse(cachedPayload, 200, 0);
+      }
+    }
+  } catch {
+    // Ignore edge cache read error
+  }
+
+  const searchQuery = title ? `${artist} ${title}` : artist;
+
+  const tryDeezer = async () => {
+    const q = title ? `artist:"${artist}" track:"${title}"` : `artist:"${artist}"`;
+    const urls = [
+      `https://api.deezer.com/search?q=${encodeURIComponent(q)}&limit=6`,
+      `https://api.deezer.com/search?q=${encodeURIComponent(searchQuery)}&limit=6`,
+    ];
+    for (const url of urls) {
+      try {
+        const res = await fetchWithTimeout(url, { method: "GET" }, 2800);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const rows = Array.isArray(data?.data) ? data.data : [];
+        let best = null;
+        for (const row of rows) {
+          const preview = typeof row?.preview === "string" ? row.preview.trim() : "";
+          if (!preview.startsWith("https://")) continue;
+          const score = isStrictAudioCandidateMatch(artist, title, row?.artist?.name || "", row?.title || "");
+          if (score > 0 && (!best || score > best.score)) {
+            best = {
+              provider: "deezer",
+              previewUrl: preview,
+              externalId: row?.id ? String(row.id) : undefined,
+              matchedTitle: row?.title || title,
+              matchedArtist: row?.artist?.name || artist,
+              score,
+            };
+          }
+        }
+        if (best) return best;
+      } catch {
+        // Try next query
+      }
+    }
+    throw new Error("deezer_no_match");
+  };
+
+  const tryItunes = async () => {
+    const stores = Array.from(new Set([country, "FR", "US"]));
+    for (const store of stores) {
+      try {
+        const url = `https://itunes.apple.com/search?term=${encodeURIComponent(searchQuery)}&entity=song&limit=8&country=${encodeURIComponent(store)}`;
+        const res = await fetchWithTimeout(url, { method: "GET" }, 2800);
+        if (!res.ok) continue;
+        const data = await res.json();
+        const rows = Array.isArray(data?.results) ? data.results : [];
+        let best = null;
+        for (const row of rows) {
+          const preview = typeof row?.previewUrl === "string" ? row.previewUrl.trim() : "";
+          if (!preview.startsWith("https://")) continue;
+          const score = isStrictAudioCandidateMatch(artist, title, row?.artistName || "", row?.trackName || "");
+          if (score > 0 && (!best || score > best.score)) {
+            best = {
+              provider: "itunes",
+              previewUrl: preview,
+              externalId: row?.trackId ? String(row.trackId) : undefined,
+              matchedTitle: row?.trackName || title,
+              matchedArtist: row?.artistName || artist,
+              score,
+            };
+          }
+        }
+        if (best) return best;
+      } catch {
+        // Try next storefront
+      }
+    }
+    throw new Error("itunes_no_match");
+  };
+
+  const tryAudius = async () => {
+    const url = `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(searchQuery)}&app_name=nl_music_battle&limit=6`;
+    const res = await fetchWithTimeout(url, { method: "GET" }, 2800);
+    if (!res.ok) throw new Error("audius_http_error");
+    const data = await res.json();
+    const rows = Array.isArray(data?.data) ? data.data : [];
+    let best = null;
+    for (const row of rows) {
+      const trackId = row?.id ? String(row.id).trim() : "";
+      if (!trackId || !/^[a-zA-Z0-9_-]{1,40}$/.test(trackId)) continue;
+      if (row?.is_streamable === false) continue;
+      const candArtist = row?.user?.name || row?.user?.handle || "";
+      const candTitle = row?.title || "";
+      const score = isStrictAudioCandidateMatch(artist, title, candArtist, candTitle);
+      if (score > 0 && (!best || score > best.score)) {
+        best = {
+          provider: "audius",
+          previewUrl: `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(trackId)}/stream?app_name=nl_music_battle`,
+          externalId: trackId,
+          matchedTitle: candTitle || title,
+          matchedArtist: candArtist || artist,
+          score,
+        };
+      }
+    }
+    if (best) return best;
+    throw new Error("audius_no_match");
+  };
+
+  try {
+    const winner = await Promise.any([tryDeezer(), tryItunes(), tryAudius()]);
+    const payload = {
+      ok: true,
+      provider: winner.provider,
+      previewUrl: winner.previewUrl,
+      externalId: winner.externalId,
+      matchedTitle: winner.matchedTitle,
+      matchedArtist: winner.matchedArtist,
+    };
+    const ttlSec = winner.provider === "deezer" ? 600 : 21600;
+    const cacheResp = new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": `public, max-age=${ttlSec}`,
+      },
+    });
+    const putPromise = caches.default.put(cacheUrl, cacheResp).catch(() => {});
+    if (ctx && typeof ctx.waitUntil === "function") {
+      ctx.waitUntil(putPromise);
+    }
+    return jsonResponse(payload, 200, 0);
+  } catch {
+    return jsonResponse({ ok: false, error: "audio_not_found" }, 404, 0);
+  }
 }
 
 async function handleBattleResolvePreview(reqUrl) {

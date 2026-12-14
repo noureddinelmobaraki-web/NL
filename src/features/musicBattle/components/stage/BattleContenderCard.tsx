@@ -17,11 +17,7 @@ import type {
   BattleCompetitor,
   BattleDurationTierSec,
 } from '../../types/battleTypes';
-import { HolographicContenderDisc } from '../chrome/Y2kChromeMotifs';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
-
-const BLIND_DISC_TEXTURE_URL =
-  'https://images.pexels.com/photos/5473308/pexels-photo-5473308.jpeg?auto=compress&cs=tinysrgb&w=640';
 
 export type FighterSpotlightState = 'playing' | 'waiting' | 'winner' | 'loser' | 'idle';
 
@@ -72,11 +68,11 @@ function buildVoteCtaLabel(
   remainingOtherMs: number,
 ): string {
   if (!isRevealed) {
-    return 'Reveal B';
+    return 'Reveal Contender B';
   }
   if (voteUnlocked) {
     if (blindMode) {
-      return `Vote ${side}`;
+      return `Vote Contender ${side}`;
     }
     const targetName =
       competitor.competitorType === 'album' ? competitor.title : competitor.artistName;
@@ -101,7 +97,7 @@ const ArtistPortraitBadgeOverlay: React.FC<{
 
   return (
     <span
-      className="mb-artist-portrait-badge"
+      className="absolute bottom-3 left-3 z-10 w-10 h-10 rounded-md overflow-hidden border border-[#C0C0C0]/40 bg-[#141418] shadow-lg inline-flex items-center justify-center"
       title={artistName}
       aria-hidden="true"
     >
@@ -116,7 +112,7 @@ const ArtistPortraitBadgeOverlay: React.FC<{
           className="w-full h-full object-cover object-top"
         />
       ) : (
-        <span className="mb-artist-portrait-monogram">
+        <span className="font-mono text-xs font-bold text-[#F5F5F5]">
           {getArtistMonogram(artistName)}
         </span>
       )}
@@ -132,9 +128,7 @@ const ContenderArtworkStage: React.FC<{
   isPlaying: boolean;
   isBuffering: boolean;
   isWinner: boolean;
-  listenMs: number;
   progressPct: number;
-  clampedScale: number;
   onRevealCorner?: () => void;
   onTogglePlay: () => void;
 }> = ({
@@ -145,17 +139,13 @@ const ContenderArtworkStage: React.FC<{
   isPlaying,
   isBuffering,
   isWinner,
-  listenMs,
   progressPct,
-  clampedScale,
   onRevealCorner,
   onTogglePlay,
 }) => {
   const [imgFailed, setImgFailed] = useState(false);
-  const [blindTexFailed, setBlindTexFailed] = useState(false);
 
   const isArtistMode = competitor.competitorType === 'artist';
-  const isAlbumMode = competitor.competitorType === 'album';
   const primaryHeroUrl = isArtistMode
     ? competitor.artistPortraitUrl || competitor.coverUrl
     : competitor.coverUrl;
@@ -164,155 +154,189 @@ const ContenderArtworkStage: React.FC<{
     setImgFailed(false);
   }, [competitor.id, primaryHeroUrl]);
 
-  const isRed = side === 'A';
-  const cornerLabel = isRed ? 'A' : 'B';
-  const accentTextClass = isRed ? 'text-[#e879a0]' : 'text-[#7cd3e8]';
+  const isSideA = side === 'A';
+  const cornerLabel = isSideA ? 'A' : 'B';
+  const accentColor = isSideA ? '#8B0000' : '#480048';
+  const accentPillClass = isSideA
+    ? 'bg-[#8B0000]/85 border-[#F5F5F5]/30'
+    : 'bg-[#480048]/88 border-[#F5F5F5]/30';
   const showPortraitOverlay = !blindMode && !isArtistMode;
 
   if (!isRevealed) {
     return (
-      <div className="mb-art-disc-stage">
-        <button
-          type="button"
-          onClick={onRevealCorner ?? onTogglePlay}
-          aria-label="Reveal Contender B"
-          className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#66c5e0]"
+      <button
+        type="button"
+        onClick={onRevealCorner ?? onTogglePlay}
+        aria-label="Reveal Contender B"
+        className="relative w-full aspect-square rounded-lg overflow-hidden bg-[#101013] border border-[#C0C0C0]/24 flex flex-col items-center justify-center gap-3 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
+      >
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'radial-gradient(circle at 50% 45%, rgba(72, 0, 72, 0.34), rgba(16, 16, 19, 0.96) 70%)',
+          }}
+        />
+        <span className="relative z-10 gm-display-title text-6xl text-[#F5F5F5]/90" aria-hidden="true">
+          ?
+        </span>
+        <span className="relative z-10 font-mono text-xs font-bold tracking-[0.22em] uppercase text-[#C0C0C0] group-hover:text-[#F5F5F5] transition-colors">
+          REVEAL CONTENDER B
+        </span>
+        <span
+          className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
         >
-          <div className="mb-mystery-corner">
-            <span className="mb-mystery-q" aria-hidden="true">?</span>
-            <span className="font-display text-sm sm:text-base font-bold italic tracking-[0.12em] uppercase text-[#e5f4fa] text-center">
-              REVEAL B
-            </span>
-          </div>
-
-          <span className="mb-corner-overlay">
-            <span>{cornerLabel}</span>
-          </span>
-        </button>
-      </div>
+          {cornerLabel}
+        </span>
+      </button>
     );
   }
 
   return (
-    <div className="mb-art-disc-stage">
-      <HolographicContenderDisc isPlaying={isPlaying} side={side} />
+    <button
+      type="button"
+      onClick={onTogglePlay}
+      aria-label={isPlaying ? `Pause Contender ${cornerLabel}` : `Play Contender ${cornerLabel}`}
+      className="relative w-full aspect-square rounded-lg overflow-hidden bg-[#101013] border border-[#C0C0C0]/22 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
+    >
+      {blindMode ? (
+        <div className="gm-blind-shield absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4">
+          <svg
+            viewBox="0 0 120 120"
+            className="w-24 h-24 text-[#C0C0C0]/25 absolute pointer-events-none"
+            aria-hidden="true"
+          >
+            <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" strokeWidth="1" />
+            <circle cx="60" cy="60" r="36" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
+            <polygon points="60,14 96,60 60,106 24,60" fill="none" stroke="currentColor" strokeWidth="1" />
+          </svg>
+          <EyeSlash size={36} weight="duotone" className="relative z-10 text-[#F5F5F5]" aria-hidden="true" />
+          <span className="relative z-10 text-sm font-semibold tracking-wide text-[#F5F5F5] text-center">
+            Blind Contender {side}
+          </span>
+          <span className="relative z-10 text-xs font-mono text-[#C0C0C0]">
+            Revealed after voting
+          </span>
+        </div>
+      ) : primaryHeroUrl && !imgFailed ? (
+        <img
+          src={primaryHeroUrl}
+          alt={
+            isArtistMode
+              ? `${competitor.artistName} artist portrait`
+              : `${competitor.title} by ${competitor.artistName}`
+          }
+          loading="eager"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className={`w-full h-full object-cover transition-transform duration-300 group-hover:scale-[1.03] ${
+            isArtistMode ? 'object-top' : ''
+          }`}
+        />
+      ) : (
+        <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#C0C0C0] bg-[#141418]">
+          {isArtistMode ? (
+            <span className="w-16 h-16 rounded-lg bg-[#1A1A1A] border border-[#C0C0C0]/30 flex items-center justify-center font-mono text-xl font-bold text-[#F5F5F5]">
+              {getArtistMonogram(competitor.artistName)}
+            </span>
+          ) : (
+            <Disc size={44} weight="duotone" className="text-[#C0C0C0]" aria-hidden="true" />
+          )}
+          <span className="text-xs font-mono text-[#C0C0C0]">
+            {isArtistMode ? competitor.artistName : 'Audio Preview'}
+          </span>
+        </div>
+      )}
 
-      <button
-        type="button"
-        onClick={onTogglePlay}
-        aria-label={isPlaying ? `Pause Contender ${cornerLabel}` : `Play Contender ${cornerLabel}`}
-        className="mb-photo-frame group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#66c5e0]"
+      {/* Subtle architectural dark bottom scrim */}
+      <div
+        className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#101013]/85 via-[#101013]/30 to-transparent"
+        aria-hidden="true"
+      />
+
+      {/* Corner Seed Badge */}
+      <span
+        className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
       >
-        {blindMode ? (
-          <div className="nl-mb-blind-shield mb-lcd-surface overflow-hidden">
-            {!blindTexFailed ? (
-              <img
-                src={BLIND_DISC_TEXTURE_URL}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={() => setBlindTexFailed(true)}
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 w-full h-full object-cover opacity-20 mix-blend-luminosity"
-              />
-            ) : null}
-            <EyeSlash size={36} weight="duotone" className={`relative z-10 ${accentTextClass}`} aria-hidden="true" />
-            <span className="relative z-10 text-xs sm:text-sm font-semibold tracking-wide text-[#e5f4fa] text-center px-2">
-              Blind Contender {side}
-            </span>
-            <span className="relative z-10 hidden sm:inline text-xs text-[#a5d2e3]">
-              Revealed after voting
-            </span>
-          </div>
-        ) : primaryHeroUrl && !imgFailed ? (
-          <img
-            src={primaryHeroUrl}
-            alt={
-              isArtistMode
-                ? `${competitor.artistName} artist portrait`
-                : `${competitor.title} by ${competitor.artistName}`
-            }
-            loading="eager"
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className={`mb-photo-img object-cover ${isArtistMode ? 'object-top' : ''}`}
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center gap-2 text-[#a5d2e3]">
-            {isArtistMode ? (
-              <span className="w-16 h-16 rounded-2xl bg-[#27455e] border border-[#66c5e0]/60 flex items-center justify-center font-display text-2xl font-bold text-[#e5f4fa]">
-                {getArtistMonogram(competitor.artistName)}
-              </span>
-            ) : (
-              <Disc size={46} weight="duotone" className={accentTextClass} aria-hidden="true" />
-            )}
-            <span className="text-[11px] text-[#a5d2e3]">
-              {isArtistMode ? competitor.artistName : 'Audio Preview'}
-            </span>
-          </div>
-        )}
+        {cornerLabel}
+        {competitor.seed ? ` · #${competitor.seed}` : ''}
+      </span>
 
-        {!blindMode && isAlbumMode ? (
-          <span className="mb-album-jewel-sheen" aria-hidden="true" />
-        ) : null}
-
-        <span className="mb-corner-overlay">
-          <span>
-            {cornerLabel}
-            {competitor.seed ? ` · #${competitor.seed}` : ''}
-          </span>
+      {/* Country Badge */}
+      {!blindMode ? (
+        <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#101013]/82 border border-[#C0C0C0]/24 text-[11px] font-mono font-semibold text-[#F5F5F5] backdrop-blur-sm">
+          <CountryFlagBadge code={competitor.countryCode} size="sm" />
+          <span>{competitor.countryCode}</span>
         </span>
+      ) : null}
 
-        {!blindMode ? (
-          <span className="mb-country-overlay inline-flex items-center gap-1.5">
-            <CountryFlagBadge code={competitor.countryCode} size="sm" />
-            <span>{competitor.countryCode}</span>
-          </span>
-        ) : null}
+      {showPortraitOverlay ? (
+        <ArtistPortraitBadgeOverlay
+          portraitUrl={competitor.artistPortraitUrl}
+          artistName={competitor.artistName}
+        />
+      ) : null}
 
-        {showPortraitOverlay ? (
-          <ArtistPortraitBadgeOverlay
-            portraitUrl={competitor.artistPortraitUrl}
-            artistName={competitor.artistName}
-          />
-        ) : null}
+      {/* Center / Bottom-Right Play Control */}
+      <span
+        className={`absolute bottom-3.5 right-3.5 z-10 w-12 h-12 rounded-lg bg-[#101013]/88 border border-[#C0C0C0]/42 text-[#F5F5F5] inline-flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 ${
+          isBuffering ? 'animate-pulse' : ''
+        }`}
+        aria-hidden="true"
+      >
+        {isPlaying ? (
+          <PhosphorPause size={20} weight="fill" />
+        ) : (
+          <PhosphorPlay size={20} weight="fill" className="translate-x-[1px]" />
+        )}
+      </span>
 
-        <span
-          className={`mb-play-fab ${isBuffering ? 'animate-pulse' : ''}`}
+      {/* Minimal Architectural Frequency Bars */}
+      {isPlaying ? (
+        <div
+          className="absolute bottom-4 left-1/2 -translate-x-1/2 z-10 inline-flex items-end gap-1 h-4 px-2 py-1 rounded bg-[#101013]/75 border border-[#C0C0C0]/20"
           aria-hidden="true"
         >
-          {isPlaying ? (
-            <PhosphorPause size={20} weight="fill" />
-          ) : (
-            <PhosphorPlay size={20} weight="fill" className="translate-x-[1px]" />
-          )}
-        </span>
-
-        {isPlaying || listenMs > 0 ? (
-          <div className="mb-eq" aria-hidden="true">
-            <i />
-            <i />
-            <i />
-            <i />
-          </div>
-        ) : null}
-
-        {isWinner ? <span className="mb-stamp">WINNER</span> : null}
-
-        <div
-          className="mb-art-progress"
-          role="progressbar"
-          aria-label={`Contender ${cornerLabel} listen progress`}
-          aria-valuenow={progressPct}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <i style={{ '--p': clampedScale } as React.CSSProperties} />
+          {[0, 120, 240, 80, 180].map((delay, i) => (
+            <span
+              key={`freq-${i}`}
+              className="gm-freq-bar h-full"
+              style={{
+                backgroundColor: isSideA ? '#d93838' : '#b86bb8',
+                animationDelay: `${delay}ms`,
+              }}
+            />
+          ))}
         </div>
-      </button>
-    </div>
+      ) : null}
+
+      {isWinner ? (
+        <span className="absolute inset-0 z-20 flex items-center justify-center bg-[#101013]/60">
+          <span className="px-4 py-1.5 rounded-lg bg-[#228B22] border border-[#F5F5F5]/45 font-mono text-sm font-bold tracking-[0.22em] text-[#F5F5F5]">
+            WINNER
+          </span>
+        </span>
+      ) : null}
+
+      {/* Crisp bottom progress line */}
+      <div
+        className="absolute inset-x-0 bottom-0 h-1 bg-[#1A1A1A]/90 z-10"
+        role="progressbar"
+        aria-label={`Contender ${cornerLabel} listen progress`}
+        aria-valuenow={progressPct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+      >
+        <div
+          className="h-full transition-[width] duration-150 ease-linear"
+          style={{
+            width: `${Math.max(0, Math.min(100, progressPct))}%`,
+            backgroundColor: progressPct >= 100 ? '#228B22' : accentColor,
+          }}
+        />
+      </div>
+    </button>
   );
 };
 
@@ -342,7 +366,6 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const remainingOtherMs = isSideA ? gateStatus.remainingBMs : gateStatus.remainingAMs;
   const sideGateMet = remainingSelfMs === 0;
   const canVote = isRevealed && Boolean(voteUnlocked ?? gateStatus.valid);
-  const clampedScale = Math.max(0, Math.min(1, progressPct / 100));
   const resolvedState: FighterSpotlightState =
     spotlightState ?? (isPlaying ? 'playing' : 'idle');
 
@@ -358,9 +381,10 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const [hydratingIdx, setHydratingIdx] = useState<number | null>(null);
 
   useEffect(() => {
-    setActiveAuditionIdx(0);
+    const matchingIdx = auditionList.findIndex((t) => t.externalId === competitor.externalId);
+    setActiveAuditionIdx(matchingIdx >= 0 ? matchingIdx : 0);
     setHydratingIdx(null);
-  }, [competitor.id]);
+  }, [competitor.id, competitor.externalId]);
 
   const handleSelectAudition = async (source: BattleBackupSource, idx: number): Promise<void> => {
     setActiveAuditionIdx(idx);
@@ -405,164 +429,156 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const showAuditionSwitcher =
     isRevealed && !blindMode && (isArtistMode || isAlbumMode) && auditionList.length > 1;
 
+  const isDimmed = resolvedState === 'waiting';
+
   return (
     <article
-      className="mb-fighter"
+      className={`gm-monolith-card ${isSideA ? 'gm-monolith-card--a' : 'gm-monolith-card--b'} ${
+        isDimmed ? 'gm-monolith-card--dimmed' : ''
+      } p-4 sm:p-5 flex flex-col justify-between gap-4`}
       data-side={isSideA ? 'a' : 'b'}
+      data-playing={isPlaying ? 'true' : 'false'}
       data-state={resolvedState}
-      data-paused={!isPlaying ? 'true' : 'false'}
       data-mode={competitor.competitorType}
     >
-      <ContenderArtworkStage
-        side={side}
-        competitor={competitor}
-        blindMode={blindMode}
-        isRevealed={isRevealed}
-        isPlaying={isPlaying}
-        isBuffering={isBuffering}
-        isWinner={resolvedState === 'winner'}
-        listenMs={listenMs}
-        progressPct={progressPct}
-        clampedScale={clampedScale}
-        onRevealCorner={onRevealCorner}
-        onTogglePlay={onTogglePlay}
-      />
+      <div className="space-y-3.5">
+        <ContenderArtworkStage
+          side={side}
+          competitor={competitor}
+          blindMode={blindMode}
+          isRevealed={isRevealed}
+          isPlaying={isPlaying}
+          isBuffering={isBuffering}
+          isWinner={resolvedState === 'winner'}
+          progressPct={progressPct}
+          onRevealCorner={onRevealCorner}
+          onTogglePlay={onTogglePlay}
+        />
 
-      <div className="mb-card-info">
-        <h2 className="mb-fighter-name truncate">{headingTitle}</h2>
+        <div className="space-y-1.5 text-left">
+          <h2 className="text-lg sm:text-xl font-semibold text-[#F5F5F5] tracking-tight truncate">
+            {headingTitle}
+          </h2>
 
-        <p className="mb-fighter-sub flex items-center gap-1.5 min-w-0">
-          {!isRevealed ? (
-            <span className="truncate">Waiting for A...</span>
-          ) : blindMode ? (
-            <span className="truncate">Hidden Contender</span>
-          ) : isArtistMode ? (
-            <>
-              <CountryFlagBadge code={competitor.countryCode} size="sm" />
-              <span className="truncate">
-                {competitor.countryCode} · {genreLabel}
-                {competitor.debutYear ? ` · Since ${competitor.debutYear}` : ''}
-              </span>
-            </>
-          ) : isAlbumMode ? (
-            <>
-              <CountryFlagBadge code={competitor.countryCode} size="sm" />
-              <span className="truncate">
-                {competitor.artistName}
-                {competitor.releaseYear ? ` · ${competitor.releaseYear}` : ''}
-                {competitor.albumTrackCount ? ` · ${competitor.albumTrackCount} Tracks` : ''}
-              </span>
-            </>
-          ) : (
-            <>
-              <CountryFlagBadge code={competitor.countryCode} size="sm" />
-              <span className="truncate">
-                {competitor.artistName} · {competitor.countryCode}
-              </span>
-            </>
-          )}
-        </p>
-
-        <div className="mb-meta-line">
-          <span className="truncate">
-            {!isRevealed
-              ? 'Contender B'
-              : `Elo ${Math.round(competitor.eloRating)}${
-                  !blindMode && !isAlbumMode && competitor.releaseYear
-                    ? ` · ${competitor.releaseYear}`
-                    : ''
-                }`}
-          </span>
-
-          <span className="inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+          <p className="text-xs sm:text-sm text-[#C0C0C0] flex items-center gap-1.5 min-w-0">
             {!isRevealed ? (
-              <span className="text-[#20627a] font-semibold">Tap card to reveal</span>
-            ) : hasError ? (
-              <span className="text-[#b8295b] font-semibold">Tap art to retry</span>
-            ) : isBuffering ? (
-              <span className="text-[#20627a] font-semibold">Loading...</span>
+              <span className="truncate">Waiting for Contender A...</span>
+            ) : blindMode ? (
+              <span className="truncate">Identity sealed until verdict</span>
+            ) : isArtistMode ? (
+              <>
+                <CountryFlagBadge code={competitor.countryCode} size="sm" />
+                <span className="truncate">
+                  {competitor.countryCode} · {genreLabel}
+                  {competitor.debutYear ? ` · Since ${competitor.debutYear}` : ''}
+                </span>
+              </>
+            ) : isAlbumMode ? (
+              <>
+                <CountryFlagBadge code={competitor.countryCode} size="sm" />
+                <span className="truncate">
+                  {competitor.artistName}
+                  {competitor.releaseYear ? ` · ${competitor.releaseYear}` : ''}
+                  {competitor.albumTrackCount ? ` · ${competitor.albumTrackCount} Tracks` : ''}
+                </span>
+              </>
             ) : (
-              <span>
-                {formatSeconds(listenMs)}s / {durationTierSec}s
-              </span>
+              <>
+                <CountryFlagBadge code={competitor.countryCode} size="sm" />
+                <span className="truncate">
+                  {competitor.artistName} · {competitor.countryCode}
+                </span>
+              </>
             )}
-            {isRevealed && sideGateMet ? (
-              <Check className="w-3.5 h-3.5 text-emerald-600 shrink-0" strokeWidth={2.2} aria-hidden="true" />
-            ) : null}
-          </span>
+          </p>
+
+          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] gm-mono-stat text-[#C0C0C0]">
+            <span className="truncate">
+              {!isRevealed
+                ? 'Contender B'
+                : `Elo ${Math.round(competitor.eloRating)}${
+                    !blindMode && !isAlbumMode && competitor.releaseYear
+                      ? ` · ${competitor.releaseYear}`
+                      : ''
+                  }`}
+            </span>
+
+            <span className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0">
+              {!isRevealed ? (
+                <span className="text-[#C0C0C0] font-semibold">Tap card to reveal</span>
+              ) : hasError ? (
+                <span className="text-[#f87171] font-semibold">Tap art to retry</span>
+              ) : isBuffering ? (
+                <span className="text-[#F5F5F5] font-semibold">Buffering...</span>
+              ) : (
+                <span className="text-[#F5F5F5]">
+                  {formatSeconds(listenMs)}s / {durationTierSec}s
+                </span>
+              )}
+              {isRevealed && sideGateMet ? (
+                <Check className="w-3.5 h-3.5 text-[#4ade80] shrink-0" strokeWidth={2.4} aria-hidden="true" />
+              ) : null}
+            </span>
+          </div>
         </div>
 
-        {/* Hardware 12-segment LED level bar */}
-        <div className="mb-led-meter mt-2" aria-hidden="true">
-          {Array.from({ length: 12 }, (_, idx) => {
-            const litCount = Math.round(clampedScale * 12);
-            const isLit = idx < litCount || (isPlaying && idx === litCount);
-            return (
-              <i
-                key={`led-${idx}`}
-                data-lit={isLit ? 'true' : 'false'}
-                data-peak={isLit && idx >= 10 ? 'true' : 'false'}
-              />
-            );
-          })}
-        </div>
+        {/* Audition Track Switcher for Artists / Albums */}
+        {showAuditionSwitcher ? (
+          <div
+            className="grid grid-cols-3 gap-1.5"
+            role="group"
+            aria-label={isAlbumMode ? 'Album audition tracks' : 'Artist signature tracks'}
+          >
+            {auditionList.map((track, idx) => {
+              const activePill = idx === activeAuditionIdx;
+              const isHydrating = hydratingIdx === idx;
+              const fallbackLabel = isAlbumMode
+                ? idx === 0
+                  ? 'Lead'
+                  : `Track ${idx + 1}`
+                : `Hit ${idx + 1}`;
+              return (
+                <button
+                  key={`${track.provider}-${track.externalId}-${idx}`}
+                  type="button"
+                  className="gm-audition-pill px-2 py-1.5 text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer truncate"
+                  data-active={activePill ? 'true' : 'false'}
+                  aria-pressed={activePill}
+                  disabled={isHydrating}
+                  title={track.title ?? fallbackLabel}
+                  onClick={() => void handleSelectAudition(track, idx)}
+                >
+                  {isHydrating ? (
+                    <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
+                  ) : null}
+                  <span className="truncate">{track.title ?? fallbackLabel}</span>
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
       </div>
 
-      {showAuditionSwitcher ? (
-        <div
-          className="mb-track-pills mb-audition-pills"
-          role="group"
-          aria-label={isAlbumMode ? 'Album audition tracks' : 'Artist signature tracks'}
-        >
-          {auditionList.map((track, idx) => {
-            const activePill = idx === activeAuditionIdx;
-            const isHydrating = hydratingIdx === idx;
-            const fallbackLabel = isAlbumMode
-              ? idx === 0
-                ? 'Lead'
-                : `Track ${idx + 1}`
-              : `Hit ${idx + 1}`;
-            return (
-              <button
-                key={`${track.provider}-${track.externalId}-${idx}`}
-                type="button"
-                className="mb-track-pill inline-flex items-center justify-center gap-1"
-                data-active={activePill ? 'true' : 'false'}
-                aria-pressed={activePill}
-                disabled={isHydrating}
-                title={track.title ?? fallbackLabel}
-                onClick={() => void handleSelectAudition(track, idx)}
-              >
-                {isHydrating ? (
-                  <Loader2 className="w-3 h-3 animate-spin shrink-0" aria-hidden="true" />
-                ) : null}
-                <span className="truncate">{track.title ?? fallbackLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      ) : null}
-
+      {/* Verdict Vote CTA */}
       <button
         type="button"
         disabled={!isRevealed ? false : !canVote}
         data-unlocked={canVote ? 'true' : 'false'}
         onClick={!isRevealed ? (onRevealCorner ?? onTogglePlay) : onVote}
-        className="mb-btn-pick focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a]"
+        className={`w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+          !isRevealed
+            ? 'gm-cta-crimson cursor-pointer'
+            : canVote
+              ? 'gm-cta-forest cursor-pointer'
+              : 'gm-cta-locked'
+        }`}
       >
-        <span
-          className="mb-btn-pick-fill"
-          style={{ '--gate-p': isRevealed ? clampedScale : 0 } as React.CSSProperties}
-          aria-hidden="true"
-        />
-        <span className="relative z-[1] inline-flex items-center justify-center gap-2 min-w-0">
-          {canVote ? (
-            <PhosphorCrown size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
-          ) : (
-            <LockKey size={15} weight="duotone" className="shrink-0 opacity-75" aria-hidden="true" />
-          )}
-          <span className="truncate">{ctaLabel}</span>
-        </span>
+        {canVote ? (
+          <PhosphorCrown size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+        ) : (
+          <LockKey size={15} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
+        )}
+        <span className="truncate">{ctaLabel}</span>
       </button>
     </article>
   );

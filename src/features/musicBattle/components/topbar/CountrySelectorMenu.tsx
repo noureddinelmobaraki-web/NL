@@ -97,12 +97,12 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
           <CountryFlagBadge code={country.code} size="md" label={country.nameEn} />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-xs font-semibold truncate">{country.nameEn}</span>
-              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#21394e]/10 text-[#20627a] shrink-0">
+              <span className="text-xs font-semibold text-[#F5F5F5] truncate">{country.nameEn}</span>
+              <span className="font-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#F5F5F5]/10 text-[#C0C0C0] shrink-0">
                 {country.code}
               </span>
             </div>
-            <div className="text-[11px] text-[#466178] truncate">
+            <div className="text-[11px] text-[#C0C0C0]/80 truncate">
               {country.nameAr}
             </div>
           </div>
@@ -111,13 +111,13 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
           {atlasStats && atlasStats.artists > 0 ? (
             <span
               title={`${atlasStats.artists} verified artists · ${atlasStats.tracks} tracks`}
-              className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded-md bg-[#20627a]/12 text-[#20627a] border border-[#20627a]/25 tabular-nums"
+              className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-[#8B0000]/30 text-[#F5F5F5] border border-[#C0C0C0]/25 tabular-nums"
             >
               {atlasStats.artists}A
             </span>
           ) : null}
           {isSelected ? (
-            <Check className="w-4 h-4 text-[#20627a] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+            <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
           ) : null}
         </div>
       </button>
@@ -133,21 +133,21 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select country: ${selectedCountry.nameEn}`}
-        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[40px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a] ${
+        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
           fullWidth ? 'w-full' : ''
         }`}
       >
         <span className="inline-flex items-center gap-2 min-w-0">
           <CountryFlagBadge code={selectedCountry.code} size="sm" label={selectedCountry.nameEn} />
-          <span className="font-mono font-bold text-[#20627a] text-xs shrink-0">
+          <span className="font-mono font-bold text-[#C0C0C0] text-xs shrink-0">
             {selectedCountry.code}
           </span>
-          <span className={`${fullWidth ? 'inline' : 'hidden sm:inline max-w-[118px]'} truncate text-[#162736]`}>
+          <span className={`${fullWidth ? 'inline' : 'hidden sm:inline max-w-[118px]'} truncate text-[#F5F5F5]`}>
             {selectedCountry.nameEn}
           </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#466178] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-[#C0C0C0] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
@@ -163,11 +163,11 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
         <div
           role="dialog"
           aria-label="Select battle market"
-          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-3 flex flex-col"
+          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-3 flex flex-col"
         >
           <div className="relative mb-2.5 shrink-0">
             <Search
-              className="w-3.5 h-3.5 text-[#466178] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 text-[#C0C0C0] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -176,14 +176,14 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search country, Arabic name, or ISO..."
-              className="w-full h-9 pl-8 pr-8 rounded-xl bg-white border border-[#9cb0c5] text-xs text-[#162736] placeholder:text-[#5d778f] focus:outline-none focus:border-[#20627a]"
+              className="w-full h-9 pl-8 pr-8 rounded-lg bg-[#101013] border border-[#C0C0C0]/25 text-xs text-[#F5F5F5] placeholder:text-[#C0C0C0]/65 focus:outline-none focus:border-[#C0C0C0]"
             />
             {query ? (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear country search"
-                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#466178] hover:text-[#162736] cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-[#C0C0C0] hover:text-[#F5F5F5] cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>
@@ -199,7 +199,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
                   type="button"
                   onClick={() => setRegion(item.id)}
                   data-active={active ? 'true' : 'false'}
-                  className="nl-mb-chrome-chip px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="nl-mb-chrome-chip px-2.5 py-1 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
                 >
                   {item.label}
                 </button>
@@ -213,16 +213,16 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
             className="max-h-[min(240px,38dvh)] overflow-y-auto overscroll-contain space-y-1 pr-0.5"
           >
             {filteredCountries.length === 0 ? (
-              <div className="text-xs text-[#466178] text-center py-6 flex flex-col items-center gap-1.5">
-                <Globe className="w-4 h-4 text-[#20627a]" aria-hidden="true" />
+              <div className="text-xs text-[#C0C0C0] text-center py-6 flex flex-col items-center gap-1.5">
+                <Globe className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
                 <span>No matching countries found.</span>
               </div>
             ) : (
               <>
                 {pinnedCountries.length > 0 ? (
-                  <div className="space-y-1 pb-2 mb-1.5 border-b border-[#9cb0c5]/60">
-                    <div className="flex items-center gap-1 px-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[#466178]">
-                      <Star className="w-3 h-3 text-[#20627a]" aria-hidden="true" />
+                  <div className="space-y-1 pb-2 mb-1.5 border-b border-[#C0C0C0]/20">
+                    <div className="flex items-center gap-1 px-1 text-[10px] font-mono font-bold uppercase tracking-wider text-[#C0C0C0]">
+                      <Star className="w-3 h-3 text-[#C0C0C0]" aria-hidden="true" />
                       <span>Featured Arenas</span>
                     </div>
                     {pinnedCountries.map(renderCountryRow)}

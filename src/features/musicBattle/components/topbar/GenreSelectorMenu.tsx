@@ -65,18 +65,18 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select battle genre: ${activeGenre.labelEn}`}
-        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[40px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a] ${
+        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
           fullWidth ? 'w-full' : 'max-w-[186px]'
         }`}
       >
         <span className="inline-flex items-center gap-2 min-w-0">
-          <span className="text-[#20627a] shrink-0">
+          <span className="text-[#C0C0C0] shrink-0">
             {renderGenreIcon(activeGenre.lucideIcon, 'w-4 h-4')}
           </span>
-          <span className="truncate text-[#162736]">{activeGenre.labelEn}</span>
+          <span className="truncate text-[#F5F5F5]">{activeGenre.labelEn}</span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#466178] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-[#C0C0C0] shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>
@@ -92,7 +92,7 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
         <div
           role="listbox"
           aria-label="Select battle genre"
-          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-2 space-y-1"
+          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-2 space-y-1"
         >
           {BATTLE_GENRES.map((genre) => {
             const isSelected = genre.id === activeGenre.id;
@@ -107,24 +107,21 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
                   onSelect(genre.id);
                   setOpen(false);
                 }}
-                className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl text-left transition-colors cursor-pointer"
+                className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <span
-                    className="w-7 h-7 rounded-lg inline-flex items-center justify-center border border-[#9cb0c5]/70 bg-white/80 shrink-0"
-                    style={{ color: genre.accentHex }}
-                  >
+                  <span className="w-7 h-7 rounded-md inline-flex items-center justify-center border border-[#C0C0C0]/25 bg-[#101013] text-[#F5F5F5] shrink-0">
                     {renderGenreIcon(genre.lucideIcon, 'w-3.5 h-3.5')}
                   </span>
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">{genre.labelEn}</div>
-                    <div className="text-[10px] text-[#466178] truncate">
+                    <div className="text-xs font-semibold text-[#F5F5F5] truncate">{genre.labelEn}</div>
+                    <div className="text-[10px] text-[#C0C0C0]/80 truncate">
                       {genre.subGenres.slice(0, 3).join(' · ')}
                     </div>
                   </div>
                 </div>
                 {isSelected ? (
-                  <Check className="w-4 h-4 text-[#20627a] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
                 ) : null}
               </button>
             );

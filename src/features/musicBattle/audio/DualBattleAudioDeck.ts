@@ -6,9 +6,12 @@ import { battleAudioPrewarmer } from '../preload/BattleAudioPrewarmer';
 import { resolveBackupPreviewUrl } from '../services/battleCatalogOrchestrator';
 import {
   getCompetitorPairKey,
+  hydrateBackupSourcePreview,
   hydratePairIdsViaWorker,
+  resolveExactAudioViaWorker,
 } from '../services/musicAtlasClient';
 import type {
+  BattleBackupSource,
   BattleCompetitor,
   BattleDurationTierSec,
   BattleMatchup,
@@ -39,6 +42,7 @@ export interface DualDeckSnapshot {
 
 const EXCL_REASON = 'excl_musicBattle';
 const TICK_INTERVAL_MS = 100;
+export const STALL_WATCHDOG_MS = 3500;
 
 function buildEmptySnapshot(durationTierSec: BattleDurationTierSec): DualDeckSnapshot {
   return {
@@ -84,6 +88,44 @@ function resolveDesiredPreviewUrl(competitor: BattleCompetitor | null): string {
   return anyBackup?.previewUrl?.trim() ?? '';
 }
 
+function resolveTrackTitleForAudio(competitor: BattleCompetitor): string {
+  if (competitor.competitorType === 'track') {
+    return competitor.title;
+  }
+  const sources = [
+    ...(competitor.auditionTracks ?? []),
+    ...(competitor.signatureTracks ?? []),
+    ...competitor.backupSources,
+  ];
+  const active =
+    sources.find((s) => s.externalId === competitor.externalId && s.title) ??
+    sources.find((s) => Boolean(s.title));
+  return active?.title?.trim() ?? '';
+}
+
+function findAlternateProviderUrl(
+  competitor: BattleCompetitor,
+  failedUrls: ReadonlySet<string>,
+): string | null {
+  const candidates = [
+    competitor.deezerPreviewUrl,
+    competitor.itunesPreviewUrl,
+    competitor.previewUrl,
+    ...competitor.backupSources.flatMap((b) => [
+      b.deezerPreviewUrl,
+      b.itunesPreviewUrl,
+      b.previewUrl,
+    ]),
+  ];
+  for (const raw of candidates) {
+    const clean = raw?.trim();
+    if (clean && clean.startsWith('https://') && !failedUrls.has(clean)) {
+      return clean;
+    }
+  }
+  return null;
+}
+
 function findYoutubeFallbackId(competitor: BattleCompetitor | null): string | null {
   if (!competitor) return null;
   if (competitor.provider === 'youtube') {
@@ -113,6 +155,13 @@ export class DualBattleAudioDeck {
   private listenBMs = 0;
   private lastTickAt = 0;
   private tickTimer: ReturnType<typeof setInterval> | null = null;
+  private stallTimer: ReturnType<typeof setTimeout> | null = null;
+  private cleanupMediaListeners: (() => void) | null = null;
+  private failoverInFlightSide: BattleSide | null = null;
+  private failedUrlsBySide: Record<BattleSide, Set<string>> = {
+    A: new Set<string>(),
+    B: new Set<string>(),
+  };
   private errorSide: BattleSide | null = null;
   private listeners = new Set<() => void>();
   private unsubExternal: (() => void) | null = null;
@@ -169,6 +218,7 @@ export class DualBattleAudioDeck {
     if (nextKey !== null && this.loadedMatchupKey === nextKey) return;
 
     this.loadGeneration += 1;
+    this.clearStallWatchdog();
     this.stopTick();
     this.youtubeFallback.stop();
     this.pauseElement(this.audioA);
@@ -181,6 +231,8 @@ export class DualBattleAudioDeck {
     this.listenAMs = 0;
     this.listenBMs = 0;
     this.errorSide = null;
+    this.failoverInFlightSide = null;
+    this.failedUrlsBySide = { A: new Set<string>(), B: new Set<string>() };
 
     if (!matchup) {
       this.audioA = null;
@@ -289,6 +341,75 @@ export class DualBattleAudioDeck {
     });
   }
 
+  private clearStallWatchdog(): void {
+    if (this.stallTimer) {
+      clearTimeout(this.stallTimer);
+      this.stallTimer = null;
+    }
+    if (this.cleanupMediaListeners) {
+      this.cleanupMediaListeners();
+      this.cleanupMediaListeners = null;
+    }
+  }
+
+  private armStallWatchdog(side: BattleSide, el: HTMLAudioElement, gen: number): void {
+    this.clearStallWatchdog();
+
+    const onReady = () => {
+      if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
+      if (this.stallTimer) {
+        clearTimeout(this.stallTimer);
+        this.stallTimer = null;
+      }
+      if (this.buffering) {
+        this.buffering = false;
+        this.emit();
+      }
+    };
+
+    const onMediaProblem = () => {
+      if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side || !this.playing) {
+        return;
+      }
+      const failedSrc = el.currentSrc || el.src || this.getSideCompetitor(side)?.previewUrl || '';
+      void this.handlePlaybackFailover(side, gen, failedSrc);
+    };
+
+    if (typeof el.addEventListener === 'function') {
+      el.addEventListener('playing', onReady);
+      el.addEventListener('canplay', onReady);
+      el.addEventListener('loadeddata', onReady);
+      el.addEventListener('error', onMediaProblem);
+      el.addEventListener('stalled', onMediaProblem);
+      this.cleanupMediaListeners = () => {
+        el.removeEventListener('playing', onReady);
+        el.removeEventListener('canplay', onReady);
+        el.removeEventListener('loadeddata', onReady);
+        el.removeEventListener('error', onMediaProblem);
+        el.removeEventListener('stalled', onMediaProblem);
+      };
+    }
+
+    if (el.readyState < 2) {
+      this.stallTimer = setTimeout(() => {
+        this.stallTimer = null;
+        if (
+          this.disposed ||
+          gen !== this.loadGeneration ||
+          !this.playing ||
+          this.activeSide !== side ||
+          this.youtubeFallback.isPlaying()
+        ) {
+          return;
+        }
+        if (el.readyState < 2) {
+          const stalledSrc = el.currentSrc || el.src || this.getSideCompetitor(side)?.previewUrl || '';
+          void this.handlePlaybackFailover(side, gen, stalledSrc);
+        }
+      }, STALL_WATCHDOG_MS);
+    }
+  }
+
   private startTick(): void {
     if (this.tickTimer) return;
     this.lastTickAt = performance.now();
@@ -369,7 +490,7 @@ export class DualBattleAudioDeck {
   ): Promise<string | null> {
     const pairKey = getCompetitorPairKey(competitor);
     if (!pairKey) return null;
-    const resolved = await hydratePairIdsViaWorker([pairKey]);
+    const resolved = await hydratePairIdsViaWorker([pairKey], undefined, competitor.countryCode);
     const entry = resolved[pairKey];
     if (!entry) return null;
 
@@ -398,6 +519,170 @@ export class DualBattleAudioDeck {
     return chosen;
   }
 
+  private async resolveNextSameArtistAuditionTrack(
+    competitor: BattleCompetitor,
+    failedUrls: ReadonlySet<string>,
+  ): Promise<{ url: string; source: BattleBackupSource } | null> {
+    if (competitor.competitorType !== 'artist' && competitor.competitorType !== 'album') {
+      return null;
+    }
+    const candidates: BattleBackupSource[] = [
+      ...(competitor.auditionTracks ?? []),
+      ...(competitor.signatureTracks ?? []),
+      ...competitor.backupSources,
+    ];
+    const seen = new Set<string>();
+    for (const source of candidates) {
+      const key = `${source.provider}:${source.externalId}:${source.title ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+
+      const direct = [source.deezerPreviewUrl, source.itunesPreviewUrl, source.previewUrl].find(
+        (u): u is string => Boolean(u && u.startsWith('https://') && !failedUrls.has(u)),
+      );
+      if (direct) {
+        return { url: direct, source };
+      }
+
+      const hydrated = await hydrateBackupSourcePreview(source, undefined, competitor.countryCode);
+      if (hydrated && hydrated.startsWith('https://') && !failedUrls.has(hydrated)) {
+        return { url: hydrated, source };
+      }
+
+      if (source.title) {
+        const resolved = await resolveExactAudioViaWorker(
+          competitor.artistName,
+          source.title,
+          competitor.countryCode,
+        );
+        if (resolved?.previewUrl && !failedUrls.has(resolved.previewUrl)) {
+          source.previewUrl = resolved.previewUrl;
+          return { url: resolved.previewUrl, source };
+        }
+      }
+    }
+    return null;
+  }
+
+  private async handlePlaybackFailover(
+    side: BattleSide,
+    gen: number,
+    failedUrl?: string,
+  ): Promise<void> {
+    if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side || !this.playing) {
+      return;
+    }
+    if (this.failoverInFlightSide === side) return;
+    this.failoverInFlightSide = side;
+    this.clearStallWatchdog();
+
+    const targetEl = this.getSideElement(side);
+    const competitor = this.getSideCompetitor(side);
+    const failedUrls = this.failedUrlsBySide[side];
+    if (failedUrl && failedUrl.startsWith('https://')) {
+      failedUrls.add(failedUrl);
+    }
+
+    const isStillCurrent = () =>
+      !this.disposed && gen === this.loadGeneration && this.activeSide === side && this.playing;
+
+    const tryPlayCandidateUrl = async (candidateUrl: string): Promise<boolean> => {
+      if (!targetEl || !competitor || !isStillCurrent()) return false;
+      try {
+        competitor.previewUrl = candidateUrl;
+        this.loadedMatchupKey = buildCompositeMatchupKey(this.matchup);
+        this.pauseElement(targetEl);
+        targetEl.src = candidateUrl;
+        targetEl.dataset.competitorId = competitor.id;
+        targetEl.currentTime = 0;
+        targetEl.load();
+        const retryPromise = targetEl.play();
+        if (retryPromise && typeof retryPromise.then === 'function') {
+          await retryPromise;
+        }
+        if (!isStillCurrent()) return false;
+        this.buffering = targetEl.readyState < 2;
+        this.errorSide = null;
+        this.failoverInFlightSide = null;
+        this.armStallWatchdog(side, targetEl, gen);
+        this.publishNowPlaying();
+        this.emit();
+        return true;
+      } catch {
+        failedUrls.add(candidateUrl);
+        return false;
+      }
+    };
+
+    try {
+      if (competitor && targetEl) {
+        // Tier 1: Alternate provider URL already on the competitor (Deezer <-> iTunes)
+        const alternateLocal = findAlternateProviderUrl(competitor, failedUrls);
+        if (alternateLocal && (await tryPlayCandidateUrl(alternateLocal))) {
+          return;
+        }
+        if (!isStillCurrent()) return;
+
+        // Tier 2: Existing catalog backup / country-aware Worker hydration
+        const backupUrl =
+          (await resolveBackupPreviewUrl(competitor, failedUrl)) ??
+          (await this.hydrateExactCompetitorAudio(competitor, failedUrl));
+        if (!isStillCurrent()) return;
+        if (backupUrl && !failedUrls.has(backupUrl) && (await tryPlayCandidateUrl(backupUrl))) {
+          return;
+        }
+        if (!isStillCurrent()) return;
+
+        // Tier 3: Multi-provider /battle/resolve-audio racing Deezer + iTunes + Audius
+        const exactResolved = await resolveExactAudioViaWorker(
+          competitor.artistName,
+          resolveTrackTitleForAudio(competitor),
+          competitor.countryCode,
+        );
+        if (!isStillCurrent()) return;
+        if (
+          exactResolved?.previewUrl &&
+          !failedUrls.has(exactResolved.previewUrl) &&
+          (await tryPlayCandidateUrl(exactResolved.previewUrl))
+        ) {
+          return;
+        }
+        if (!isStillCurrent()) return;
+
+        // Tier 4: Same-artist / same-album next audition track failover
+        const nextSameArtist = await this.resolveNextSameArtistAuditionTrack(competitor, failedUrls);
+        if (!isStillCurrent()) return;
+        if (nextSameArtist) {
+          competitor.externalId = nextSameArtist.source.externalId;
+          if (await tryPlayCandidateUrl(nextSameArtist.url)) {
+            return;
+          }
+        }
+        if (!isStillCurrent()) return;
+      }
+
+      // Tier 5: YouTube fallback if present
+      this.stopTick();
+      if (this.tryYoutubeFailover(side)) {
+        this.buffering = false;
+        this.errorSide = null;
+        this.publishNowPlaying();
+        this.emit();
+        return;
+      }
+
+      this.playing = false;
+      this.buffering = false;
+      this.errorSide = side;
+      this.publishNowPlaying();
+      this.emit();
+    } finally {
+      if (this.failoverInFlightSide === side) {
+        this.failoverInFlightSide = null;
+      }
+    }
+  }
+
   async playSide(side: BattleSide): Promise<void> {
     if (this.disposed || !this.matchup) return;
     const gen = this.loadGeneration;
@@ -407,6 +692,7 @@ export class DualBattleAudioDeck {
     if (!targetEl) return;
 
     audioManager.requestExclusive('musicBattle', EXCL_REASON);
+    this.clearStallWatchdog();
     this.youtubeFallback.stop();
     this.pauseElement(otherEl);
     this.syncMutedToElements();
@@ -433,6 +719,11 @@ export class DualBattleAudioDeck {
       }
     }
 
+    if (competitor && !desiredUrl) {
+      await this.handlePlaybackFailover(side, gen, '');
+      return;
+    }
+
     targetEl.preload = 'auto';
     if (
       competitor &&
@@ -452,6 +743,7 @@ export class DualBattleAudioDeck {
     }
 
     this.buffering = targetEl.readyState < 2;
+    this.armStallWatchdog(side, targetEl, gen);
     this.emit();
 
     try {
@@ -459,6 +751,10 @@ export class DualBattleAudioDeck {
       if (playPromise && typeof playPromise.then === 'function') await playPromise;
       if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
       this.buffering = targetEl.readyState < 2;
+      if (!this.buffering && this.stallTimer) {
+        clearTimeout(this.stallTimer);
+        this.stallTimer = null;
+      }
       this.publishNowPlaying();
       this.emit();
     } catch (err) {
@@ -473,6 +769,7 @@ export class DualBattleAudioDeck {
 
       // Never trigger backup/failover swap on AbortError or browser autoplay policy NotAllowedError
       if (errName === 'AbortError' || errName === 'NotAllowedError') {
+        this.clearStallWatchdog();
         this.stopTick();
         this.playing = false;
         this.buffering = false;
@@ -482,48 +779,13 @@ export class DualBattleAudioDeck {
         return;
       }
 
-      if (competitor) {
-        const failedSrc = targetEl.currentSrc || targetEl.src || competitor.previewUrl;
-        const backupUrl =
-          (await resolveBackupPreviewUrl(competitor, failedSrc)) ??
-          (await this.hydrateExactCompetitorAudio(competitor, failedSrc));
-        if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
-        if (backupUrl && backupUrl !== failedSrc) {
-          try {
-            competitor.previewUrl = backupUrl;
-            targetEl.src = backupUrl;
-            targetEl.dataset.competitorId = competitor.id;
-            targetEl.load();
-            const retryPromise = targetEl.play();
-            if (retryPromise && typeof retryPromise.then === 'function') await retryPromise;
-            if (this.disposed || gen !== this.loadGeneration || this.activeSide !== side) return;
-            this.buffering = targetEl.readyState < 2;
-            this.errorSide = null;
-            this.publishNowPlaying();
-            this.emit();
-            return;
-          } catch {
-            // Fall through to YouTube or error state
-          }
-        }
-      }
-      this.stopTick();
-      if (this.tryYoutubeFailover(side)) {
-        this.buffering = false;
-        this.errorSide = null;
-        this.publishNowPlaying();
-        this.emit();
-        return;
-      }
-      this.playing = false;
-      this.buffering = false;
-      this.errorSide = side;
-      this.publishNowPlaying();
-      this.emit();
+      const failedSrc = targetEl.currentSrc || targetEl.src || competitor?.previewUrl || '';
+      await this.handlePlaybackFailover(side, gen, failedSrc);
     }
   }
 
   pause(): void {
+    this.clearStallWatchdog();
     this.youtubeFallback.stop();
     this.pauseElement(this.audioA);
     this.pauseElement(this.audioB);
@@ -547,6 +809,7 @@ export class DualBattleAudioDeck {
     const competitor = this.getSideCompetitor(side);
     if (!targetEl || !competitor) return;
     competitor.previewUrl = clean;
+    this.failedUrlsBySide[side].delete(clean);
     this.loadedMatchupKey = buildCompositeMatchupKey(this.matchup);
     try {
       targetEl.pause();
@@ -563,6 +826,7 @@ export class DualBattleAudioDeck {
   stopAll(): void {
     this.loadGeneration += 1;
     this.loadedMatchupKey = null;
+    this.clearStallWatchdog();
     this.youtubeFallback.stop();
     this.pauseElement(this.audioA);
     this.pauseElement(this.audioB);
@@ -571,6 +835,7 @@ export class DualBattleAudioDeck {
     this.activeSide = null;
     this.playing = false;
     this.buffering = false;
+    this.failoverInFlightSide = null;
     this.stopTick();
     nowPlayingBus.clear('musicBattle');
     audioManager.releaseExclusive(EXCL_REASON);
@@ -579,6 +844,7 @@ export class DualBattleAudioDeck {
 
   resetForNewSession(): void {
     this.loadGeneration += 1;
+    this.clearStallWatchdog();
     this.stopTick();
     this.youtubeFallback.stop();
     this.clearElementMedia(this.audioA);
@@ -593,6 +859,8 @@ export class DualBattleAudioDeck {
     this.listenAMs = 0;
     this.listenBMs = 0;
     this.errorSide = null;
+    this.failoverInFlightSide = null;
+    this.failedUrlsBySide = { A: new Set<string>(), B: new Set<string>() };
     nowPlayingBus.clear('musicBattle');
     audioManager.releaseExclusive(EXCL_REASON);
     this.emit();

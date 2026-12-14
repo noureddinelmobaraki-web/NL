@@ -68,22 +68,22 @@ const ArenaTogglesSection: React.FC<{
   onToggleAutoHandoff,
   onToggleSfxMuted,
 }) => (
-  <div className="pt-2 border-t border-[#9cb0c5]/60 space-y-2">
+  <div className="pt-2 border-t border-[#C0C0C0]/20 space-y-2">
     <button
       type="button"
       onClick={onToggleBlindMode}
       data-selected={blindMode ? 'true' : 'false'}
-      className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+      className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium transition-colors cursor-pointer"
     >
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex items-center gap-2 text-[#F5F5F5]">
         {blindMode ? (
-          <EyeOff className="w-4 h-4 text-[#20627a]" aria-hidden="true" />
+          <EyeOff className="w-4 h-4 text-[#F5F5F5]" aria-hidden="true" />
         ) : (
-          <Eye className="w-4 h-4 text-[#466178]" aria-hidden="true" />
+          <Eye className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
         )}
         <span>Blind Audio</span>
       </span>
-      <span className="font-mono text-[11px] font-bold text-[#20627a]">
+      <span className="font-mono text-[11px] font-bold text-[#C0C0C0]">
         {blindMode ? 'ON' : 'OFF'}
       </span>
     </button>
@@ -92,13 +92,13 @@ const ArenaTogglesSection: React.FC<{
       type="button"
       onClick={onToggleAutoHandoff}
       data-selected={autoHandoff ? 'true' : 'false'}
-      className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+      className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium transition-colors cursor-pointer"
     >
-      <span className="inline-flex items-center gap-2">
-        <Zap className={`w-4 h-4 ${autoHandoff ? 'text-[#20627a]' : 'text-[#466178]'}`} aria-hidden="true" />
+      <span className="inline-flex items-center gap-2 text-[#F5F5F5]">
+        <Zap className={`w-4 h-4 ${autoHandoff ? 'text-[#F5F5F5]' : 'text-[#C0C0C0]'}`} aria-hidden="true" />
         <span>Auto-Handoff A to B</span>
       </span>
-      <span className="font-mono text-[11px] font-bold text-[#20627a]">
+      <span className="font-mono text-[11px] font-bold text-[#C0C0C0]">
         {autoHandoff ? 'ON' : 'OFF'}
       </span>
     </button>
@@ -107,17 +107,17 @@ const ArenaTogglesSection: React.FC<{
       type="button"
       onClick={onToggleSfxMuted}
       data-selected={!sfxMuted ? 'true' : 'false'}
-      className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-xs font-medium transition-colors cursor-pointer"
+      className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium transition-colors cursor-pointer"
     >
-      <span className="inline-flex items-center gap-2">
+      <span className="inline-flex items-center gap-2 text-[#F5F5F5]">
         {sfxMuted ? (
-          <VolumeX className="w-4 h-4 text-[#466178]" aria-hidden="true" />
+          <VolumeX className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
         ) : (
-          <Volume2 className="w-4 h-4 text-[#20627a]" aria-hidden="true" />
+          <Volume2 className="w-4 h-4 text-[#F5F5F5]" aria-hidden="true" />
         )}
         <span>Arena SFX</span>
       </span>
-      <span className="font-mono text-[11px] font-bold text-[#20627a]">
+      <span className="font-mono text-[11px] font-bold text-[#C0C0C0]">
         {sfxMuted ? 'MUTED' : 'ON'}
       </span>
     </button>
@@ -144,10 +144,10 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
     <div
       role="dialog"
       aria-label="Arena Options"
-      className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl p-4 space-y-4"
+      className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-4 space-y-4"
     >
       <div className="space-y-1.5">
-        <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178]">
+        <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#C0C0C0]">
           Tournament Mode
         </span>
         <div className="grid grid-cols-3 gap-1.5">
@@ -160,7 +160,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                 aria-pressed={active}
                 data-active={active ? 'true' : 'false'}
                 onClick={() => onUpdateConfig({ scope: item.value })}
-                className="nl-mb-chrome-chip min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip min-h-[36px] px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 {item.label}
               </button>
@@ -170,7 +170,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
       </div>
 
       <div className="space-y-1.5">
-        <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178]">
+        <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#C0C0C0]">
           Listen Duration Gate
         </span>
         <div className="grid grid-cols-3 gap-1.5">
@@ -183,7 +183,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                 aria-pressed={active}
                 data-active={active ? 'true' : 'false'}
                 onClick={() => onUpdateConfig({ durationTierSec: tier.value })}
-                className="nl-mb-chrome-chip min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip min-h-[36px] px-2 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 {tier.label}
               </button>
@@ -193,7 +193,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
       </div>
 
       <div className="space-y-1.5">
-        <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178]">
+        <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#C0C0C0]">
           Tournament Format
         </span>
         <div className="grid grid-cols-2 gap-1.5">
@@ -206,7 +206,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                 aria-pressed={active}
                 data-active={active ? 'true' : 'false'}
                 onClick={() => onUpdateConfig({ format: item.value })}
-                className="nl-mb-chrome-chip min-h-[36px] px-2.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip min-h-[36px] px-2.5 py-1.5 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 {item.label}
               </button>
@@ -217,10 +217,10 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
 
       <div className="space-y-1.5">
         <div className="flex items-center justify-between text-[11px]">
-          <span className="font-mono font-bold uppercase tracking-wider text-[#466178]">
+          <span className="font-mono font-bold uppercase tracking-wider text-[#C0C0C0]">
             Generation / Decade
           </span>
-          <span className="font-mono font-bold tabular-nums text-[#20627a]">{activeRangeLabel}</span>
+          <span className="font-mono font-bold tabular-nums text-[#F5F5F5]">{activeRangeLabel}</span>
         </div>
         <div className="grid grid-cols-3 gap-1.5" role="group" aria-label="Era and generation presets">
           {BATTLE_ERA_PRESETS.map((era) => {
@@ -238,7 +238,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                     yearFilter: era.yearFilter,
                   })
                 }
-                className="nl-mb-chrome-chip min-h-[34px] px-2 py-1 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip min-h-[34px] px-2 py-1 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
               >
                 {era.shortLabel}
               </button>
@@ -250,7 +250,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
       {config.format === 'year_cup' ? (
         <div className="grid grid-cols-2 gap-2 pt-0.5">
           <label className="space-y-1">
-            <span className="block text-[11px] font-medium text-[#466178]">From Year</span>
+            <span className="block text-[11px] font-medium text-[#C0C0C0]">From Year</span>
             <input
               type="number"
               min={1980}
@@ -260,11 +260,11 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                 const nextFrom = clampYear(Number(e.target.value), 2010);
                 onUpdateConfig({ yearFilter: { from: Math.min(nextFrom, toYear), to: toYear } });
               }}
-              className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#9cb0c5] text-xs font-mono tabular-nums text-[#162736] focus:outline-none focus:border-[#20627a]"
+              className="w-full h-9 px-2.5 rounded-lg bg-[#101013] border border-[#C0C0C0]/25 text-xs font-mono tabular-nums text-[#F5F5F5] focus:outline-none focus:border-[#C0C0C0]"
             />
           </label>
           <label className="space-y-1">
-            <span className="block text-[11px] font-medium text-[#466178]">To Year</span>
+            <span className="block text-[11px] font-medium text-[#C0C0C0]">To Year</span>
             <input
               type="number"
               min={1980}
@@ -274,7 +274,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                 const nextTo = clampYear(Number(e.target.value), 2026);
                 onUpdateConfig({ yearFilter: { from: fromYear, to: Math.max(nextTo, fromYear) } });
               }}
-              className="w-full h-9 px-2.5 rounded-lg bg-white border border-[#9cb0c5] text-xs font-mono tabular-nums text-[#162736] focus:outline-none focus:border-[#20627a]"
+              className="w-full h-9 px-2.5 rounded-lg bg-[#101013] border border-[#C0C0C0]/25 text-xs font-mono tabular-nums text-[#F5F5F5] focus:outline-none focus:border-[#C0C0C0]"
             />
           </label>
         </div>
@@ -282,7 +282,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
 
       {showBracketSelector ? (
         <div className="space-y-1.5">
-          <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178]">
+          <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#C0C0C0]">
             Bracket Size
           </span>
           <div className="grid grid-cols-5 gap-1.5">
@@ -295,7 +295,7 @@ const OptionsPopoverContent: React.FC<BattleOptionsMenuProps> = ({
                   aria-pressed={active}
                   data-active={active ? 'true' : 'false'}
                   onClick={() => onUpdateConfig({ bracketSize: size })}
-                  className="nl-mb-chrome-chip min-h-[34px] rounded-lg text-xs font-mono tabular-nums font-bold transition-colors cursor-pointer"
+                  className="nl-mb-chrome-chip min-h-[34px] text-xs font-mono tabular-nums font-bold transition-colors cursor-pointer"
                 >
                   {size}
                 </button>
@@ -336,12 +336,12 @@ export const BattleOptionsMenu: React.FC<BattleOptionsMenuProps> = (props) => {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-haspopup="dialog"
-        className="nl-mb-chrome-trigger inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#20627a]"
+        className="nl-mb-chrome-trigger inline-flex items-center gap-2 min-h-[40px] px-3 py-1.5 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
       >
-        <Sliders className="w-4 h-4 text-[#20627a] shrink-0" aria-hidden="true" />
-        <span className="font-mono tabular-nums text-[#162736]">{summaryText}</span>
+        <Sliders className="w-4 h-4 text-[#C0C0C0] shrink-0" aria-hidden="true" />
+        <span className="font-mono tabular-nums text-[#F5F5F5]">{summaryText}</span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-[#466178] transition-transform ${open ? 'rotate-180' : ''}`}
+          className={`w-3.5 h-3.5 text-[#C0C0C0] transition-transform ${open ? 'rotate-180' : ''}`}
           aria-hidden="true"
         />
       </button>

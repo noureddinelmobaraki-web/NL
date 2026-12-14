@@ -1,0 +1,684 @@
+/* ==========================================================================
+   NL Music Battle — Gotico Moderno Architectural Visual System
+   100% strictly page-scoped under [data-nl-skin="gotico-moderno-arena"]
+   Zero style leakage into StudioGlassShell or other NL platform pages.
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] {
+  --gm-onyx: #1a1a1a;
+  --gm-obsidian: #101013;
+  --gm-surface-glass: rgba(20, 20, 24, 0.84);
+  --gm-surface-monolith: rgba(20, 20, 24, 0.88);
+  --gm-crimson: #8b0000;
+  --gm-crimson-hover: #a60f0f;
+  --gm-crimson-soft: rgba(139, 0, 0, 0.35);
+  --gm-plum: #480048;
+  --gm-plum-hover: #5e0c5e;
+  --gm-plum-soft: rgba(72, 0, 72, 0.42);
+  --gm-silver: #c0c0c0;
+  --gm-bone: #f5f5f5;
+  --gm-forest: #228b22;
+  --gm-forest-hover: #29a329;
+  --gm-border: rgba(192, 192, 192, 0.18);
+  --gm-border-strong: rgba(192, 192, 192, 0.36);
+
+  --gm-font-display: 'UnifrakturMaguntia', 'Cormorant Garamond', Georgia, serif;
+  --gm-font-sans: 'Inter', 'DM Sans', system-ui, -apple-system, sans-serif;
+  --gm-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  color: var(--gm-bone);
+  font-family: var(--gm-font-sans);
+  background-color: var(--gm-obsidian);
+  background-image:
+    radial-gradient(ellipse 80% 55% at 50% 0%, rgba(72, 0, 72, 0.22), transparent 68%),
+    radial-gradient(ellipse 70% 50% at 15% 85%, rgba(139, 0, 0, 0.14), transparent 72%),
+    linear-gradient(180deg, #101013 0%, #141418 52%, #0e0e11 100%);
+}
+
+/* Override light-skin utility classes cleanly when rendered inside dark portal/root */
+[data-nl-skin="gotico-moderno-arena"] .gm-display-title {
+  font-family: var(--gm-font-display);
+  color: var(--gm-bone);
+  letter-spacing: 0.03em;
+  line-height: 1.05;
+  text-shadow: 0 6px 28px rgba(0, 0, 0, 0.72), 0 0 22px rgba(139, 0, 0, 0.22);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-eyebrow {
+  font-family: var(--gm-font-mono);
+  color: var(--gm-silver);
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-mono-stat {
+  font-family: var(--gm-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   Non-Intrusive Top HUD (Transparent Edge-Anchored Architectural Clusters)
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-top-hud {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-hud-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.45rem 0.85rem;
+  border-radius: 8px;
+  background: rgba(20, 20, 24, 0.78);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--gm-border);
+  color: var(--gm-silver);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  transition: transform 200ms ease, border-color 200ms ease, background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
+  cursor: pointer;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-hud-btn:hover {
+  color: var(--gm-bone);
+  border-color: rgba(192, 192, 192, 0.42);
+  background: rgba(28, 28, 34, 0.9);
+  transform: scale(1.03);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-hud-btn:active {
+  transform: translateY(1px) scale(0.99);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-hud-btn:focus-visible {
+  outline: 2px solid var(--gm-silver);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-hud-btn[data-active="true"] {
+  color: var(--gm-bone);
+  background: linear-gradient(180deg, rgba(139, 0, 0, 0.44), rgba(26, 26, 26, 0.92));
+  border-color: rgba(192, 192, 192, 0.48);
+  box-shadow: inset 0 1px 0 rgba(245, 245, 245, 0.14), 0 0 18px rgba(139, 0, 0, 0.28);
+}
+
+/* ==========================================================================
+   Obsidian Glass Surfaces, Triggers, Popovers, Options & Chips
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-panel {
+  background: var(--gm-surface-glass);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(245, 245, 245, 0.06);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger {
+  background: rgba(20, 20, 24, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  color: var(--gm-bone);
+  box-shadow: inset 0 1px 0 rgba(245, 245, 245, 0.05);
+  transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger:hover {
+  background: rgba(30, 30, 36, 0.94);
+  border-color: rgba(192, 192, 192, 0.42);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger:active {
+  transform: translateY(1px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger:focus-visible {
+  outline: 2px solid var(--gm-silver);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-popover {
+  background: rgba(18, 18, 22, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(192, 192, 192, 0.28);
+  border-radius: 8px;
+  color: var(--gm-bone);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(139, 0, 0, 0.16);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--gm-bone);
+  transition: background-color 160ms ease, border-color 160ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option:hover {
+  background: rgba(245, 245, 245, 0.07);
+  border-color: rgba(192, 192, 192, 0.2);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option[data-selected="true"] {
+  background: linear-gradient(90deg, rgba(139, 0, 0, 0.36), rgba(72, 0, 72, 0.28));
+  border-color: rgba(192, 192, 192, 0.42);
+  color: var(--gm-bone);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip {
+  background: rgba(26, 26, 30, 0.85);
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  color: var(--gm-silver);
+  transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease, color 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip:hover {
+  background: rgba(38, 38, 44, 0.95);
+  border-color: rgba(192, 192, 192, 0.38);
+  color: var(--gm-bone);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip:active {
+  transform: translateY(1px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip[data-active="true"] {
+  background: linear-gradient(180deg, rgba(139, 0, 0, 0.56), rgba(92, 0, 0, 0.84));
+  border-color: rgba(245, 245, 245, 0.42);
+  color: var(--gm-bone);
+  box-shadow: 0 0 16px rgba(139, 0, 0, 0.32);
+}
+
+/* ==========================================================================
+   Weighted Gothic CTAs (Blood Red, Deep Purple, Forest Green)
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson {
+  background: linear-gradient(180deg, #9a0d0d 0%, var(--gm-crimson) 100%);
+  border: 1px solid rgba(245, 245, 245, 0.32);
+  border-radius: 8px;
+  color: var(--gm-bone);
+  box-shadow: 0 12px 32px rgba(139, 0, 0, 0.42), inset 0 1px 0 rgba(245, 245, 245, 0.22);
+  transition: transform 200ms ease, background-color 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:hover:not(:disabled) {
+  background: linear-gradient(180deg, #b31212 0%, #960a0a 100%);
+  border-color: rgba(245, 245, 245, 0.55);
+  transform: scale(1.03);
+  box-shadow: 0 16px 38px rgba(139, 0, 0, 0.54), inset 0 1px 0 rgba(245, 245, 245, 0.3);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-forest {
+  background: linear-gradient(180deg, #279927 0%, var(--gm-forest) 100%);
+  border: 1px solid rgba(245, 245, 245, 0.36);
+  border-radius: 8px;
+  color: var(--gm-bone);
+  box-shadow: 0 10px 28px rgba(34, 139, 34, 0.38), inset 0 1px 0 rgba(245, 245, 245, 0.24);
+  transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:hover:not(:disabled) {
+  background: linear-gradient(180deg, #2eb02e 0%, #249424 100%);
+  border-color: rgba(245, 245, 245, 0.58);
+  transform: scale(1.03);
+  box-shadow: 0 14px 34px rgba(34, 139, 34, 0.52);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:active:not(:disabled) {
+  transform: translateY(1px) scale(0.99);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-cta-locked {
+  background: rgba(26, 26, 30, 0.86);
+  border: 1px solid rgba(192, 192, 192, 0.2);
+  border-radius: 8px;
+  color: var(--gm-silver);
+  cursor: not-allowed;
+}
+
+/* ==========================================================================
+   Full-Screen Borderless Lobby + Radial Smoke Vignette
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-lobby-stage {
+  position: relative;
+  min-height: calc(100dvh - 132px);
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  padding: 1.25rem 1rem 2rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-lobby-vignette {
+  position: absolute;
+  inset: -4%;
+  pointer-events: none;
+  z-index: 2;
+  background: radial-gradient(
+    circle at 50% 45%,
+    rgba(72, 0, 72, 0.16) 0%,
+    rgba(16, 16, 19, 0.62) 48%,
+    rgba(16, 16, 19, 0.92) 78%
+  );
+}
+
+/* ==========================================================================
+   Pure GPU 3D Orbital Artist Ring (Background Layer)
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-stage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 1;
+  overflow: hidden;
+  perspective: var(--perspective, 1200px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
+  --quantity: 10;
+  --w: clamp(112px, 10vw, 152px);
+  --h: clamp(156px, 14vw, 212px);
+  --translateZ: clamp(270px, 31vw, 460px);
+  --rotateX: -14deg;
+  --perspective: 1200px;
+
+  position: relative;
+  width: var(--w);
+  height: var(--h);
+  transform-style: preserve-3d;
+  animation: gmOrbitalSpin 28s linear infinite;
+  will-change: transform;
+}
+
+@keyframes gmOrbitalSpin {
+  0% {
+    transform: rotateX(var(--rotateX)) rotateY(0deg);
+  }
+  100% {
+    transform: rotateX(var(--rotateX)) rotateY(360deg);
+  }
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-card {
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid rgba(192, 192, 192, 0.24);
+  background: #141418;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.68);
+  transform: rotateY(calc((360deg / var(--quantity)) * var(--index))) translateZ(var(--translateZ));
+  backface-visibility: visible;
+  opacity: 0.78;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    180deg,
+    rgba(16, 16, 19, 0.14) 0%,
+    rgba(16, 16, 19, 0.08) 45%,
+    rgba(16, 16, 19, 0.78) 100%
+  );
+  pointer-events: none;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  transition: opacity 220ms ease-out;
+  will-change: opacity;
+}
+
+/* ==========================================================================
+   Live Atlas Catalog Counter
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-atlas-counter {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.65rem 1rem;
+  padding: 0.5rem 1.05rem;
+  border-radius: 8px;
+  background: rgba(20, 20, 24, 0.84);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--gm-border);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background-color: var(--gm-forest);
+  box-shadow: 0 0 10px rgba(34, 139, 34, 0.85);
+  animation: gmLivePulse 2.4s ease-in-out infinite;
+}
+
+@keyframes gmLivePulse {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.55;
+    transform: scale(0.86);
+  }
+}
+
+/* ==========================================================================
+   Step 1: 3-Card Interactive Glass Fan (Artists / Tracks / Albums)
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-fan {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem 0.5rem 1rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
+  position: relative;
+  width: clamp(168px, 22vw, 224px);
+  min-height: clamp(216px, 26vw, 268px);
+  padding: 1.35rem 1.15rem 1.15rem;
+  border-radius: 8px;
+  background: linear-gradient(165deg, rgba(32, 32, 38, 0.88) 0%, rgba(18, 18, 22, 0.92) 100%);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(192, 192, 192, 0.24);
+  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(245, 245, 245, 0.12);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  text-align: center;
+  margin: 0 -28px;
+  transform: rotate(calc(var(--r, 0) * 1deg));
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), margin 320ms cubic-bezier(0.22, 1, 0.36, 1), border-color 220ms ease, box-shadow 220ms ease, background 220ms ease;
+  cursor: pointer;
+  z-index: 1;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:hover .gm-glass-card,
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:focus-within .gm-glass-card {
+  transform: rotate(0deg);
+  margin: 0 10px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover,
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
+  z-index: 5;
+  transform: rotate(0deg) translateY(-10px) scale(1.03);
+  border-color: rgba(139, 0, 0, 0.82);
+  background: linear-gradient(165deg, rgba(44, 18, 22, 0.92) 0%, rgba(20, 20, 24, 0.95) 100%);
+  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.78), 0 0 28px rgba(139, 0, 0, 0.36), inset 0 1px 0 rgba(245, 245, 245, 0.18);
+  outline: none;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:active {
+  transform: rotate(0deg) translateY(-6px) scale(0.99);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card-footer {
+  width: 100%;
+  padding-top: 0.7rem;
+  border-top: 1px solid rgba(192, 192, 192, 0.16);
+  font-family: var(--gm-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--gm-bone);
+}
+
+@media (max-width: 640px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan {
+    flex-direction: column;
+    gap: 0.85rem;
+    padding: 0.75rem 0;
+    width: 100%;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
+    width: 100%;
+    max-width: 340px;
+    min-height: 88px;
+    margin: 0 !important;
+    transform: none !important;
+    flex-direction: row;
+    text-align: left;
+    padding: 0.95rem 1.1rem;
+    gap: 0.9rem;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover,
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
+    transform: scale(1.02) !important;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card-footer {
+    width: auto;
+    border-top: none;
+    padding-top: 0;
+  }
+}
+
+/* ==========================================================================
+   Draw Screen & Bracket Plates
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-bracket-stage {
+  background: rgba(16, 16, 19, 0.86);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-bracket-plate {
+  background: var(--gm-onyx);
+  border: 1px solid rgba(192, 192, 192, 0.22);
+  border-radius: 8px;
+  color: var(--gm-bone);
+  transition: border-color 180ms ease, transform 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-bracket-plate--left {
+  border-left: 2px solid var(--gm-crimson);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-bracket-plate--right {
+  border-right: 2px solid var(--gm-plum);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-bracket-plate--active {
+  border-color: rgba(245, 245, 245, 0.45);
+  box-shadow: 0 0 22px rgba(139, 0, 0, 0.28);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-trophy-crest {
+  background: radial-gradient(circle at 50% 35%, rgba(192, 192, 192, 0.16), rgba(20, 20, 24, 0.94));
+  border: 1px solid rgba(192, 192, 192, 0.38);
+  border-radius: 8px;
+  box-shadow: 0 0 32px rgba(139, 0, 0, 0.22), inset 0 1px 0 rgba(245, 245, 245, 0.16);
+}
+
+/* ==========================================================================
+   Battle Arena: Standalone Sculpted Obsidian Monolith Cards & VS Medallion
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card {
+  position: relative;
+  border-radius: 8px;
+  background: var(--gm-surface-monolith);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--gm-border);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(245, 245, 245, 0.06);
+  transition: transform 200ms ease, opacity 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card:hover {
+  transform: scale(1.015);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card--a {
+  border-top: 2px solid var(--gm-crimson);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card--a[data-playing="true"] {
+  border-color: rgba(185, 28, 28, 0.72);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.78), 0 0 34px rgba(139, 0, 0, 0.34);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card--b {
+  border-top: 2px solid var(--gm-plum);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card--b[data-playing="true"] {
+  border-color: rgba(140, 46, 140, 0.76);
+  box-shadow: 0 26px 64px rgba(0, 0, 0, 0.78), 0 0 34px rgba(72, 0, 72, 0.44);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card--dimmed {
+  opacity: 0.86;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-vs-medallion {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 9999px;
+  background: radial-gradient(circle at 38% 30%, #26262c 0%, #141418 72%);
+  border: 1px solid rgba(192, 192, 192, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.72), 0 0 24px rgba(139, 0, 0, 0.24);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-audition-pill {
+  border-radius: 8px;
+  background: rgba(26, 26, 30, 0.88);
+  border: 1px solid rgba(192, 192, 192, 0.2);
+  color: var(--gm-silver);
+  min-height: 36px;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, transform 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-audition-pill:hover {
+  border-color: rgba(192, 192, 192, 0.44);
+  color: var(--gm-bone);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-audition-pill[data-active="true"] {
+  background: rgba(139, 0, 0, 0.42);
+  border-color: rgba(245, 245, 245, 0.46);
+  color: var(--gm-bone);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-playback-dock {
+  background: rgba(20, 20, 24, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.62);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-round-ribbon {
+  background: rgba(20, 20, 24, 0.82);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--gm-border);
+  border-radius: 8px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-blind-shield {
+  background:
+    radial-gradient(circle at 50% 50%, rgba(139, 0, 0, 0.28) 0%, rgba(20, 20, 24, 0.94) 56%, #101013 100%);
+  border: 1px solid rgba(192, 192, 192, 0.28);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-freq-bar {
+  display: inline-block;
+  width: 3px;
+  border-radius: 2px;
+  animation: gmFreqPulse 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes gmFreqPulse {
+  0% {
+    transform: scaleY(0.35);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+/* ==========================================================================
+   Reduced Motion Compliance
+   ========================================================================== */
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring,
+  [data-nl-skin="gotico-moderno-arena"] .gm-live-dot,
+  [data-nl-skin="gotico-moderno-arena"] .gm-freq-bar {
+    animation: none !important;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-ring {
+    transform: rotateX(var(--rotateX)) rotateY(18deg);
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card,
+  [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn,
+  [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card,
+  [data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson,
+  [data-nl-skin="gotico-moderno-arena"] .gm-cta-forest {
+    transition: none !important;
+    transform: none !important;
+  }
+}

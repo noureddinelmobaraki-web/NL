@@ -132,7 +132,7 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
   return createPortal(
     <div
       ref={portalRef}
-      data-nl-skin="y2k-chrome-signal-mesh"
+      data-nl-skin="gotico-moderno-arena"
       data-portal-direction={pos.openUpward ? 'up' : 'down'}
       style={{
         position: 'fixed',

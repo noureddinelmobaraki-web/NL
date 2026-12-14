@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   Eye,
   EyeSlash,
@@ -8,12 +9,16 @@ import {
   Sword,
   VinylRecord,
 } from '@phosphor-icons/react';
-import { CalendarRange, Globe, Layers, RotateCcw } from 'lucide-react';
+import { ArrowLeft, CalendarRange, Globe, Layers, RotateCcw } from 'lucide-react';
 import { getAllSeededArtistsForCountry } from '../../data/countryArtistSeeds';
 import type { BattleArenaStatus } from '../../hooks/useMusicBattleArena';
 import { extractPrimaryArtistName } from '../../selection/normalizeArtistName';
 import type { InsufficientVerifiedPoolInfo } from '../../services/battleCatalogTypes';
-import { fetchArtistPortraitsBatch, type AtlasManifest } from '../../services/musicAtlasClient';
+import {
+  fetchArtistPortraitsBatch,
+  fetchAtlasManifest,
+  type AtlasManifest,
+} from '../../services/musicAtlasClient';
 import type {
   BattleBracketSize,
   BattleChampionshipSession,
@@ -22,7 +27,6 @@ import type {
   BattleDurationTierSec,
   BattleSessionConfig,
 } from '../../types/battleTypes';
-import { HardwareRivetCorners } from '../chrome/Y2kChromeMotifs';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
 import { CountrySelectorMenu } from '../topbar/CountrySelectorMenu';
 import { EraSelectorMenu } from '../topbar/EraSelectorMenu';
@@ -49,10 +53,23 @@ interface LobbyArtistCardEntry {
   portraitUrl?: string;
 }
 
-const SHOWCASE_SLOT_COUNT = 6;
-const ROTATION_INTERVAL_MS = 6500;
-const CROSSFADE_SWAP_DELAY_MS = 230;
+interface DoubleBufferedOrbitalSlot {
+  key: string;
+  layers: [string, string];
+  activeLayer: 0 | 1;
+}
+
+const ORBITAL_SLOT_COUNT = 10;
+const ORBITAL_WAVE_INTERVAL_MS = 2400;
+const ORBITAL_WAVE_STAGGER_MS = 130;
+const ATLAS_REFRESH_INTERVAL_MS = 120_000;
 const PORTRAIT_BATCH_CHUNK_SIZE = 12;
+
+const SPRING_TRANSITION = {
+  type: 'spring' as const,
+  stiffness: 120,
+  damping: 20,
+};
 
 const GLOBAL_ICONIC_ARTISTS: readonly LobbyArtistCardEntry[] = [
   { artistName: 'ElGrandeToto', countryCode: 'MA' },
@@ -71,39 +88,59 @@ const GLOBAL_ICONIC_ARTISTS: readonly LobbyArtistCardEntry[] = [
   { artistName: 'Stromae', countryCode: 'FR' },
   { artistName: 'Dizzy DROS', countryCode: 'MA' },
   { artistName: 'Rosalia', countryCode: 'ES' },
-];
-
-const SHOWCASE_CORNERS: readonly ('red' | 'blue')[] = [
-  'red',
-  'blue',
-  'red',
-  'blue',
-  'red',
-  'blue',
+  { artistName: 'The Weeknd', countryCode: 'CA' },
+  { artistName: 'Bad Bunny', countryCode: 'PR' },
+  { artistName: 'Draganov', countryCode: 'MA' },
+  { artistName: 'Tems', countryCode: 'NG' },
 ];
 
 const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
 
-const MODE_OPTIONS: readonly {
+const FAN_MODE_CARDS: readonly {
   value: BattleCompetitorScope;
   label: string;
+  tagline: string;
   statLabel: string;
   nounPlural: string;
+  rotationDeg: number;
 }[] = [
-  { value: 'track', label: 'Tracks', statLabel: 'TRACKS', nounPlural: 'tracks' },
-  { value: 'artist', label: 'Artists', statLabel: 'ARTISTS', nounPlural: 'artists' },
-  { value: 'album', label: 'Albums', statLabel: 'ALBUMS', nounPlural: 'studio albums' },
+  {
+    value: 'artist',
+    label: 'Artists',
+    tagline: 'Catalog vs. Catalog',
+    statLabel: 'ARTISTS',
+    nounPlural: 'artists',
+    rotationDeg: -15,
+  },
+  {
+    value: 'track',
+    label: 'Tracks',
+    tagline: 'Anthem vs. Anthem',
+    statLabel: 'TRACKS',
+    nounPlural: 'tracks',
+    rotationDeg: 5,
+  },
+  {
+    value: 'album',
+    label: 'Albums',
+    tagline: 'Record vs. Record',
+    statLabel: 'ALBUMS',
+    nounPlural: 'studio albums',
+    rotationDeg: 25,
+  },
 ];
 
-function renderModeIcon(scope: BattleCompetitorScope) {
+const NUMBER_FMT = new Intl.NumberFormat();
+
+function renderModeIcon(scope: BattleCompetitorScope, size = 40) {
   if (scope === 'artist') {
-    return <MicrophoneStage size={16} weight="duotone" className="shrink-0" aria-hidden="true" />;
+    return <MicrophoneStage size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
   }
   if (scope === 'album') {
-    return <VinylRecord size={16} weight="duotone" className="shrink-0" aria-hidden="true" />;
+    return <VinylRecord size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
   }
-  return <MusicNotes size={16} weight="duotone" className="shrink-0" aria-hidden="true" />;
+  return <MusicNotes size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
 }
 
 function preloadAndVerifyPortrait(url: string): Promise<boolean> {
@@ -144,50 +181,56 @@ function preloadAndVerifyPortrait(url: string): Promise<boolean> {
   });
 }
 
-const VerifiedPortraitCard: React.FC<{
-  entry: LobbyArtistCardEntry;
-  portraitUrl: string;
-  corner: 'red' | 'blue';
-  slotIndex: number;
-  isSwapping: boolean;
-}> = ({ entry, portraitUrl, corner, slotIndex, isSwapping }) => (
-  <article
-    data-corner={corner}
-    data-slot={slotIndex}
-    data-swapping={isSwapping ? 'true' : 'false'}
-    className="mb-intro-showcase-card"
-  >
-    <img
-      src={portraitUrl}
-      alt={entry.artistName}
-      loading="eager"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      className="absolute inset-0 w-full h-full object-cover object-top"
-    />
+function createInitialOrbitalSlots(): Array<DoubleBufferedOrbitalSlot | null> {
+  return Array.from({ length: ORBITAL_SLOT_COUNT }, () => null);
+}
 
-    <span className="absolute top-2 right-2 z-10 inline-flex items-center rounded-md bg-[#0c1b29]/82 p-1 backdrop-blur-sm border border-white/15 shadow-sm">
-      <CountryFlagBadge code={entry.countryCode} size="sm" />
-    </span>
-
-    <div className="relative z-10 w-full px-2.5 pt-10 pb-2.5 bg-gradient-to-t from-[#07131e]/96 via-[#07131e]/68 to-transparent text-left">
-      <span className="block text-xs sm:text-[13px] font-display font-bold tracking-tight leading-tight text-[#eef8fc] truncate">
-        {entry.artistName}
-      </span>
+const OrbitalArtistRing: React.FC<{
+  slots: ReadonlyArray<DoubleBufferedOrbitalSlot | null>;
+}> = ({ slots }) => (
+  <div className="gm-orbital-stage" aria-hidden="true">
+    <div
+      className="gm-orbital-ring"
+      style={{ '--quantity': ORBITAL_SLOT_COUNT } as React.CSSProperties}
+    >
+      {slots.map((slot, slotIndex) => (
+        <div
+          key={`orbital-slot-${slotIndex}`}
+          className="gm-orbital-card"
+          style={{ '--index': slotIndex } as React.CSSProperties}
+        >
+          {slot ? (
+            <>
+              {slot.layers[0] ? (
+                <img
+                  src={slot.layers[0]}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="gm-orbital-img-layer"
+                  style={{ opacity: slot.activeLayer === 0 ? 1 : 0 }}
+                />
+              ) : null}
+              {slot.layers[1] ? (
+                <img
+                  src={slot.layers[1]}
+                  alt=""
+                  loading="eager"
+                  decoding="async"
+                  referrerPolicy="no-referrer"
+                  className="gm-orbital-img-layer"
+                  style={{ opacity: slot.activeLayer === 1 ? 1 : 0 }}
+                />
+              ) : null}
+            </>
+          ) : (
+            <div className="absolute inset-0 bg-gradient-to-b from-[#1e1e24] via-[#141418] to-[#0e0e11]" />
+          )}
+        </div>
+      ))}
     </div>
-  </article>
-);
-
-const AmbientShowcasePlaceholder: React.FC<{
-  corner: 'red' | 'blue';
-  slotIndex: number;
-}> = ({ corner, slotIndex }) => (
-  <div
-    data-corner={corner}
-    data-slot={slotIndex}
-    aria-hidden="true"
-    className="mb-intro-showcase-card mb-intro-shimmer-card"
-  />
+  </div>
 );
 
 export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
@@ -204,11 +247,42 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   onRestart,
   onBroadenFilters,
 }) => {
+  const [lobbyStep, setLobbyStep] = useState<'mode' | 'configure'>('mode');
+  const [liveManifest, setLiveManifest] = useState<AtlasManifest | null>(atlasManifest);
   const [candidatePortraits, setCandidatePortraits] = useState<Record<string, string>>({});
   const [verifiedPortraits, setVerifiedPortraits] = useState<Record<string, string>>({});
-  const [slotKeys, setSlotKeys] = useState<string[]>([]);
-  const [swappingSlot, setSwappingSlot] = useState<number | null>(null);
+  const [orbitalSlots, setOrbitalSlots] = useState<Array<DoubleBufferedOrbitalSlot | null>>(
+    createInitialOrbitalSlots,
+  );
   const verifyingUrlsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    if (atlasManifest) {
+      setLiveManifest(atlasManifest);
+    }
+  }, [atlasManifest]);
+
+  // Auto-refresh Live Atlas Catalog Counter every 120s
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    let active = true;
+    const pollManifest = (force: boolean): void => {
+      void fetchAtlasManifest(undefined, force).then((manifest) => {
+        if (active && manifest) {
+          setLiveManifest(manifest);
+        }
+      });
+    };
+
+    if (!liveManifest) {
+      pollManifest(false);
+    }
+    const timer = window.setInterval(() => pollManifest(true), ATLAS_REFRESH_INTERVAL_MS);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, []);
 
   const effectiveSize = session?.roster.length || config.bracketSize;
   const roundsCount = Math.max(1, Math.round(Math.log2(Math.max(2, effectiveSize))));
@@ -216,7 +290,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const canEnter = status === 'ready' && Boolean(session);
 
   const activeMode =
-    MODE_OPTIONS.find((item) => item.value === config.scope) ?? MODE_OPTIONS[0];
+    FAN_MODE_CARDS.find((item) => item.value === config.scope) ?? FAN_MODE_CARDS[1];
 
   const selectedCountry = countries.find((c) => c.code === config.countryCode);
   const selectedCountryLabel = selectedCountry?.nameEn ?? config.countryCode;
@@ -242,7 +316,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
     if (sessionMatchesCountry && session) {
       for (const comp of session.roster) {
-        if (out.length >= 24) break;
+        if (out.length >= 28) break;
         pushUnique(
           comp.artistName,
           comp.countryCode === 'ALL' ? config.countryCode : comp.countryCode,
@@ -253,18 +327,18 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
     if (config.countryCode === 'ALL') {
       for (const entry of GLOBAL_ICONIC_ARTISTS) {
-        if (out.length >= 24) break;
+        if (out.length >= 28) break;
         pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
       }
     } else {
       const seeded = getAllSeededArtistsForCountry(config.countryCode);
       for (const artistName of seeded) {
-        if (out.length >= 24) break;
+        if (out.length >= 28) break;
         pushUnique(artistName, config.countryCode);
       }
-      if (out.length < 12) {
+      if (out.length < 16) {
         for (const entry of GLOBAL_ICONIC_ARTISTS) {
-          if (out.length >= 12) break;
+          if (out.length >= 16) break;
           pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
         }
       }
@@ -273,7 +347,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     return out;
   }, [config.countryCode, session]);
 
-  // 1. Fetch portrait URLs in parallel chunks of 12 for entries without a candidate URL
+  // 1. Fetch candidate portrait URLs in parallel chunks
   useEffect(() => {
     const missingNames = showcasePool
       .filter((entry) => {
@@ -312,7 +386,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     return () => controller.abort();
   }, [showcasePool]);
 
-  // 2. Parallel Image + decode() verification gate — only verified URLs enter verifiedPortraits
+  // 2. Pre-decode verification gate — zero blank cards or initials ever enter the ring
   useEffect(() => {
     let cancelled = false;
     const toVerify: Array<{ key: string; url: string }> = [];
@@ -345,415 +419,505 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     };
   }, [showcasePool, candidatePortraits, verifiedPortraits]);
 
-  // 3. Strictly verified entries only — zero blank frames or two-letter initials
-  const verifiedEntries = useMemo(
+  const verifiedList = useMemo(
     () =>
-      showcasePool.filter((entry) =>
-        Boolean(verifiedPortraits[entry.artistName.toLowerCase()]),
-      ),
+      showcasePool
+        .map((entry) => {
+          const key = entry.artistName.toLowerCase();
+          const url = verifiedPortraits[key];
+          return url ? { key, url } : null;
+        })
+        .filter((item): item is { key: string; url: string } => item !== null),
     [showcasePool, verifiedPortraits],
   );
 
-  const verifiedByKey = useMemo(() => {
-    const map = new Map<string, LobbyArtistCardEntry>();
-    for (const entry of verifiedEntries) {
-      map.set(entry.artistName.toLowerCase(), entry);
-    }
-    return map;
-  }, [verifiedEntries]);
-
-  // Keep visible slots filled smoothly as verified portraits finish decoding
+  // Fill orbital ring slots as pre-decoded portraits arrive
   useEffect(() => {
-    setSlotKeys((prev) => {
-      const validExisting = prev.filter((key) => verifiedByKey.has(key));
-      const next = [...validExisting];
-      const used = new Set(next);
+    if (verifiedList.length === 0) return;
+    setOrbitalSlots((prev) => {
+      const next = [...prev];
+      const usedKeys = new Set(next.filter(Boolean).map((s) => s!.key));
+      let changed = false;
 
-      for (const entry of verifiedEntries) {
-        if (next.length >= SHOWCASE_SLOT_COUNT) break;
-        const key = entry.artistName.toLowerCase();
-        if (!used.has(key)) {
-          used.add(key);
-          next.push(key);
-        }
+      for (let idx = 0; idx < ORBITAL_SLOT_COUNT; idx += 1) {
+        if (next[idx]) continue;
+        const pick =
+          verifiedList.find((item) => !usedKeys.has(item.key)) ??
+          verifiedList[idx % verifiedList.length];
+        if (!pick) continue;
+        usedKeys.add(pick.key);
+        next[idx] = {
+          key: pick.key,
+          layers: [pick.url, ''],
+          activeLayer: 0,
+        };
+        changed = true;
       }
-
-      if (
-        next.length === prev.length &&
-        next.every((key, idx) => key === prev[idx])
-      ) {
-        return prev;
-      }
-      return next;
+      return changed ? next : prev;
     });
-  }, [verifiedEntries, verifiedByKey]);
+  }, [verifiedList]);
 
-  // Reset slots when country changes so the selected country's portraits take priority
+  // Reset ring when country changes so country portraits populate immediately
   useEffect(() => {
-    setSlotKeys([]);
-    setSwappingSlot(null);
+    setOrbitalSlots(createInitialOrbitalSlots());
   }, [config.countryCode]);
 
-  // 4. Slow, graceful 6.5s single-card rotation exclusively across pre-decoded verified portraits
+  // 3. Cascading right-to-left double-buffered wave swap every 2.4s (130ms stagger)
   useEffect(() => {
-    if (verifiedEntries.length <= SHOWCASE_SLOT_COUNT || typeof window === 'undefined') {
+    if (verifiedList.length <= ORBITAL_SLOT_COUNT || typeof window === 'undefined') {
       return;
     }
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
-    let slotCursor = 0;
-    let poolCursor = SHOWCASE_SLOT_COUNT;
-    let swapTimer: number | null = null;
+    let waveStartSlot = ORBITAL_SLOT_COUNT - 1;
+    let poolCursor = ORBITAL_SLOT_COUNT;
+    const staggerTimers: number[] = [];
 
-    const intervalId = window.setInterval(() => {
-      const targetSlot = slotCursor % SHOWCASE_SLOT_COUNT;
-      slotCursor += 1;
+    const runWave = (): void => {
+      const waveBatchSize = 3;
+      for (let step = 0; step < waveBatchSize; step += 1) {
+        const targetSlot =
+          (waveStartSlot - step + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
+        const timerId = window.setTimeout(() => {
+          setOrbitalSlots((prev) => {
+            const currentSlot = prev[targetSlot];
+            const activeKeys = new Set(prev.filter(Boolean).map((s) => s!.key));
+            let replacement: { key: string; url: string } | null = null;
 
-      setSwappingSlot(targetSlot);
-      swapTimer = window.setTimeout(() => {
-        setSlotKeys((prev) => {
-          if (prev.length < SHOWCASE_SLOT_COUNT) return prev;
-          const activeSet = new Set(prev);
-          let replacementKey: string | null = null;
-
-          for (let tries = 0; tries < verifiedEntries.length; tries += 1) {
-            const candidate =
-              verifiedEntries[(poolCursor + tries) % verifiedEntries.length];
-            const key = candidate.artistName.toLowerCase();
-            if (!activeSet.has(key)) {
-              replacementKey = key;
-              poolCursor = (poolCursor + tries + 1) % verifiedEntries.length;
-              break;
+            for (let tries = 0; tries < verifiedList.length; tries += 1) {
+              const cand = verifiedList[(poolCursor + tries) % verifiedList.length];
+              if (!activeKeys.has(cand.key)) {
+                replacement = cand;
+                poolCursor = (poolCursor + tries + 1) % verifiedList.length;
+                break;
+              }
             }
-          }
+            if (!replacement) return prev;
 
-          if (!replacementKey) return prev;
-          const next = [...prev];
-          next[targetSlot] = replacementKey;
-          return next;
-        });
-        setSwappingSlot((curr) => (curr === targetSlot ? null : curr));
-      }, CROSSFADE_SWAP_DELAY_MS);
-    }, ROTATION_INTERVAL_MS);
+            const next = [...prev];
+            if (!currentSlot) {
+              next[targetSlot] = {
+                key: replacement.key,
+                layers: [replacement.url, ''],
+                activeLayer: 0,
+              };
+            } else {
+              const nextLayer: 0 | 1 = currentSlot.activeLayer === 0 ? 1 : 0;
+              const nextLayers: [string, string] = [
+                nextLayer === 0 ? replacement.url : currentSlot.layers[0],
+                nextLayer === 1 ? replacement.url : currentSlot.layers[1],
+              ];
+              next[targetSlot] = {
+                key: replacement.key,
+                layers: nextLayers,
+                activeLayer: nextLayer,
+              };
+            }
+            return next;
+          });
+        }, step * ORBITAL_WAVE_STAGGER_MS);
+        staggerTimers.push(timerId);
+      }
+      waveStartSlot = (waveStartSlot - waveBatchSize + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
+    };
 
+    const intervalId = window.setInterval(runWave, ORBITAL_WAVE_INTERVAL_MS);
     return () => {
       window.clearInterval(intervalId);
-      if (swapTimer !== null) window.clearTimeout(swapTimer);
+      for (const tid of staggerTimers) window.clearTimeout(tid);
     };
-  }, [verifiedEntries, config.countryCode]);
+  }, [verifiedList, config.countryCode]);
 
-  const statBoxes = [
-    { value: effectiveSize, label: activeMode.statLabel },
-    { value: roundsCount, label: 'ROUNDS' },
-    { value: totalDuels, label: 'DUELS' },
-    { value: 1, label: 'CROWN' },
-  ];
+  const activeAtlasCounts = useMemo(() => {
+    if (!liveManifest) return null;
+    const countryStats =
+      config.countryCode !== 'ALL' ? liveManifest.countries?.[config.countryCode] : undefined;
+    if (countryStats && countryStats.artists > 0) {
+      return {
+        scopeLabel: selectedCountryLabel,
+        artists: countryStats.artists,
+        tracks: countryStats.tracks,
+        albums: countryStats.albums,
+      };
+    }
+    return {
+      scopeLabel: 'Global Atlas',
+      artists: liveManifest.global.artists,
+      tracks: liveManifest.global.tracks,
+      albums: liveManifest.global.albums,
+    };
+  }, [liveManifest, config.countryCode, selectedCountryLabel]);
 
   const showWidenEra = Boolean(insufficientPool?.hasYearFilter || config.yearFilter);
   const showAllGenresInCountry =
     config.countryCode !== 'ALL' && config.genreId !== 'all';
 
+  const handleSelectFanMode = (scope: BattleCompetitorScope): void => {
+    onUpdateConfig({ scope });
+    setLobbyStep('configure');
+  };
+
   return (
     <section
       aria-label="Music Battle Tournament Intro"
-      className="w-full min-h-[calc(100dvh-148px)] flex flex-col justify-center py-2 sm:py-3"
+      className="gm-lobby-stage"
     >
-      <div className="mb-chrome-intro-deck relative w-full px-4 sm:px-6 lg:px-8 py-5 sm:py-7">
-        <HardwareRivetCorners />
+      {/* Pure GPU 3D Orbital Artist Ring (Background Layer) */}
+      <OrbitalArtistRing slots={orbitalSlots} />
 
-        <div className="relative z-10 grid grid-cols-1 lg:grid-cols-[1.15fr_0.85fr] gap-5 lg:gap-7 items-stretch w-full">
-          {/* Left Stage: Editorial Full-Bleed Portrait Showcase */}
-          <div className="mb-chrome-intro-viewport mb-lcd-surface w-full px-4 sm:px-6 py-5 sm:py-6 flex flex-col justify-between gap-5">
-            <div className="relative z-10 flex flex-col items-start text-left gap-1.5">
-              <div className="w-full flex flex-wrap items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-bold tracking-[0.24em] uppercase text-[#7cd3e8]">
-                  SIGNAL MESH · KNOCKOUT TOURNAMENT
-                </span>
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#0d2233]/80 border border-[#66c5e0]/40 font-mono text-[11px] font-semibold text-[#d2eff9]">
-                  <CountryFlagBadge code={config.countryCode} size="sm" />
-                  <span>{selectedCountryLabel}</span>
-                </span>
-              </div>
-              <h1 className="font-display italic font-bold tracking-tight text-4xl sm:text-5xl xl:text-[64px] leading-[0.95] text-[#e5f4fa]">
-                MUSIC BATTLE
-              </h1>
+      {/* Architectural Radial Smoke Vignette */}
+      <div className="gm-lobby-vignette" aria-hidden="true" />
+
+      {/* Center Foreground */}
+      <div className="relative z-10 w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-5 sm:gap-6">
+        {/* Hero Header */}
+        <header className="flex flex-col items-center gap-2">
+          <span className="gm-eyebrow text-[11px] font-semibold">
+            NOCTURNAL KNOCKOUT TOURNAMENT
+          </span>
+          <h1 className="gm-display-title text-5xl sm:text-7xl xl:text-[84px]">
+            MUSIC BATTLE
+          </h1>
+          <p className="text-xs sm:text-sm text-[#C0C0C0] max-w-lg leading-relaxed">
+            Step into the obsidian arena. Audition both contenders, unlock the verdict, and crown a single champion.
+          </p>
+        </header>
+
+        {/* Live Atlas Catalog Counter */}
+        {activeAtlasCounts ? (
+          <div
+            aria-label="Live Atlas Catalog Counter"
+            className="gm-atlas-counter text-[11px] sm:text-xs"
+          >
+            <span className="inline-flex items-center gap-2 font-mono font-semibold uppercase tracking-[0.16em] text-[#F5F5F5]">
+              <span className="gm-live-dot" aria-hidden="true" />
+              <span>{activeAtlasCounts.scopeLabel}</span>
+            </span>
+            <span className="hidden sm:inline text-[#C0C0C0]/40" aria-hidden="true">
+              /
+            </span>
+            <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 gm-mono-stat">
+              <span className="text-[#C0C0C0]">
+                <strong className="text-[#F5F5F5] font-semibold">
+                  {NUMBER_FMT.format(activeAtlasCounts.artists)}
+                </strong>{' '}
+                Artists
+              </span>
+              <span className="text-[#C0C0C0]">
+                <strong className="text-[#F5F5F5] font-semibold">
+                  {NUMBER_FMT.format(activeAtlasCounts.tracks)}
+                </strong>{' '}
+                Tracks
+              </span>
+              <span className="text-[#C0C0C0]">
+                <strong className="text-[#F5F5F5] font-semibold">
+                  {NUMBER_FMT.format(activeAtlasCounts.albums)}
+                </strong>{' '}
+                Albums
+              </span>
             </div>
-
-            <div
-              className="mb-intro-showcase-grid relative z-10"
-              aria-label={`Featured contenders for ${selectedCountryLabel}`}
-            >
-              {SHOWCASE_CORNERS.map((corner, slotIndex) => {
-                const key = slotKeys[slotIndex];
-                const entry = key ? verifiedByKey.get(key) : undefined;
-                const portraitUrl = key ? verifiedPortraits[key] : undefined;
-
-                if (entry && portraitUrl) {
-                  return (
-                    <VerifiedPortraitCard
-                      key={`slot-${slotIndex}`}
-                      entry={entry}
-                      portraitUrl={portraitUrl}
-                      corner={corner}
-                      slotIndex={slotIndex}
-                      isSwapping={swappingSlot === slotIndex}
-                    />
-                  );
-                }
-
-                return (
-                  <AmbientShowcasePlaceholder
-                    key={`placeholder-${slotIndex}`}
-                    corner={corner}
-                    slotIndex={slotIndex}
-                  />
-                );
-              })}
-            </div>
-
-            <p className="relative z-10 text-xs sm:text-sm text-[#cde6f2] leading-relaxed text-left">
-              {effectiveSize} {activeMode.nounPlural} enter the bracket. Every duel plays{' '}
-              {config.durationTierSec}s from both sides — you decide who climbs through{' '}
-              {roundsCount} rounds to claim the crown.
-            </p>
           </div>
+        ) : null}
 
-          {/* Right Stage: Hardware Command & Setup Console */}
-          <div className="flex flex-col justify-between gap-4 w-full">
-            {/* Recessed 4-Cell LCD Telemetry Strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 w-full">
-              {statBoxes.map((stat) => (
-                <div
-                  key={stat.label}
-                  className="mb-chrome-stat-cell mb-lcd-surface px-3 py-3 flex flex-col items-center justify-center gap-0.5"
-                >
-                  <span className="mb-chrome-stat-value text-2xl sm:text-3xl font-bold italic tabular-nums leading-none">
-                    {stat.value}
-                  </span>
-                  <span className="mb-chrome-stat-label font-mono text-[10px] font-bold tracking-[0.14em]">
-                    {stat.label}
-                  </span>
-                </div>
-              ))}
-            </div>
-
-            {/* Pre-Battle Setup Console */}
-            <div
-              aria-label="Pre-battle tournament setup"
-              className="mb-glass rounded-2xl p-4 sm:p-5 w-full flex-1 flex flex-col justify-between gap-4"
-            >
-              {/* 3-Way Mode Switch */}
-              <div className="space-y-1.5">
-                <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178] text-left">
-                  Battle Mode
+        {/* Sequential 2-Step Interactive Flow */}
+        <div className="w-full flex justify-center">
+          <AnimatePresence mode="wait">
+            {lobbyStep === 'mode' ? (
+              <motion.div
+                key="lobby-step-mode"
+                initial={{ opacity: 0, y: 14, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.97 }}
+                transition={SPRING_TRANSITION}
+                className="w-full flex flex-col items-center gap-3"
+              >
+                <span className="gm-eyebrow text-[10px] font-semibold">
+                  SELECT YOUR DISCIPLINE
                 </span>
                 <div
-                  className="mb-mode-segmented w-full"
+                  className="gm-glass-fan"
                   role="group"
-                  aria-label="Tournament mode"
+                  aria-label="Choose tournament mode"
                 >
-                  {MODE_OPTIONS.map((mode) => {
-                    const active = config.scope === mode.value;
-                    return (
-                      <button
-                        key={mode.value}
-                        type="button"
-                        aria-pressed={active}
-                        data-active={active ? 'true' : 'false'}
-                        onClick={() => onUpdateConfig({ scope: mode.value })}
-                        className="mb-mode-segmented-btn"
-                      >
-                        {renderModeIcon(mode.value)}
-                        <span>{mode.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Market / Genre / Era Portal Dropdowns */}
-              <div className="space-y-1.5">
-                <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178] text-left">
-                  Arena Scope
-                </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <CountrySelectorMenu
-                    countries={countries}
-                    selectedCode={config.countryCode}
-                    atlasManifest={atlasManifest}
-                    fullWidth
-                    onSelect={(countryCode) => onUpdateConfig({ countryCode })}
-                  />
-
-                  <GenreSelectorMenu
-                    selectedGenreId={config.genreId}
-                    fullWidth
-                    onSelect={(genreId) => onUpdateConfig({ genreId })}
-                  />
-
-                  <EraSelectorMenu
-                    selectedEraId={config.eraPreset}
-                    fullWidth
-                    onSelect={(preset) =>
-                      onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter })
-                    }
-                  />
-                </div>
-              </div>
-
-              {/* Bracket Size (8 / 16 / 32 / 64 / 128) */}
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between text-[11px]">
-                  <span className="font-mono font-bold uppercase tracking-wider text-[#466178]">
-                    Bracket Size
-                  </span>
-                  <span className="font-mono font-bold tabular-nums text-[#20627a]">
-                    {config.bracketSize} Contenders
-                  </span>
-                </div>
-                <div
-                  className="mb-segmented w-full grid grid-cols-5"
-                  role="group"
-                  aria-label="Bracket size"
-                >
-                  {INTRO_BRACKET_SIZES.map((size) => (
+                  {FAN_MODE_CARDS.map((card) => (
                     <button
-                      key={size}
+                      key={card.value}
                       type="button"
-                      aria-pressed={config.bracketSize === size}
-                      onClick={() => onUpdateConfig({ bracketSize: size })}
-                      className="w-full"
+                      onClick={() => handleSelectFanMode(card.value)}
+                      style={{ '--r': card.rotationDeg } as React.CSSProperties}
+                      className="gm-glass-card group"
+                      aria-label={`Select ${card.label} mode`}
                     >
-                      {size}
+                      <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-[#C0C0C0] hidden sm:inline">
+                        {card.statLabel}
+                      </span>
+                      <span className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/25 text-[#F5F5F5] group-hover:border-[#8B0000] transition-colors shrink-0">
+                        {renderModeIcon(card.value, 32)}
+                      </span>
+                      <div className="flex-1 sm:flex-none flex flex-col items-start sm:items-center gap-0.5">
+                        <span className="text-base sm:text-lg font-semibold text-[#F5F5F5] tracking-tight">
+                          {card.label}
+                        </span>
+                        <span className="text-xs text-[#C0C0C0]">{card.tagline}</span>
+                      </div>
+                      <span className="gm-glass-card-footer">
+                        Enter {card.label}
+                      </span>
                     </button>
                   ))}
                 </div>
-              </div>
+              </motion.div>
+            ) : (
+              <motion.div
+                key="lobby-step-configure"
+                initial={{ opacity: 0, y: 16, scale: 0.98 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -12, scale: 0.98 }}
+                transition={SPRING_TRANSITION}
+                aria-label="Pre-battle tournament setup"
+                className="gm-glass-panel w-full max-w-2xl p-4 sm:p-6 flex flex-col gap-4 text-left"
+              >
+                {/* Header Row: Active Mode + Change Mode */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C0C0C0]/18">
+                  <div className="inline-flex items-center gap-2.5">
+                    <span className="w-9 h-9 rounded-lg bg-[#8B0000]/35 border border-[#C0C0C0]/28 inline-flex items-center justify-center text-[#F5F5F5]">
+                      {renderModeIcon(activeMode.value, 20)}
+                    </span>
+                    <div>
+                      <div className="text-sm font-semibold text-[#F5F5F5] leading-tight">
+                        {activeMode.label} Championship
+                      </div>
+                      <div className="text-[11px] font-mono text-[#C0C0C0]">
+                        {activeMode.tagline}
+                      </div>
+                    </div>
+                  </div>
 
-              {/* Listen Gate + Blind Audio Row */}
-              <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1">
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178] text-left">
-                    Listen Gate
-                  </span>
-                  <div
-                    className="mb-segmented shrink-0"
-                    role="group"
-                    aria-label="Listen gate duration"
+                  <button
+                    type="button"
+                    onClick={() => setLobbyStep('mode')}
+                    className="gm-hud-btn text-xs"
                   >
-                    {INTRO_GATE_DURATIONS.map((sec) => (
-                      <button
-                        key={sec}
-                        type="button"
-                        aria-pressed={config.durationTierSec === sec}
-                        onClick={() => onUpdateConfig({ durationTierSec: sec })}
-                      >
-                        {sec}s
-                      </button>
-                    ))}
+                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Change Mode</span>
+                  </button>
+                </div>
+
+                {/* Portal Selectors: Country / Genre / Era */}
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
+                      Country
+                    </span>
+                    <CountrySelectorMenu
+                      countries={countries}
+                      selectedCode={config.countryCode}
+                      atlasManifest={liveManifest}
+                      fullWidth
+                      onSelect={(countryCode) => onUpdateConfig({ countryCode })}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
+                      Genre
+                    </span>
+                    <GenreSelectorMenu
+                      selectedGenreId={config.genreId}
+                      fullWidth
+                      onSelect={(genreId) => onUpdateConfig({ genreId })}
+                    />
+                  </div>
+
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
+                      Era
+                    </span>
+                    <EraSelectorMenu
+                      selectedEraId={config.eraPreset}
+                      fullWidth
+                      onSelect={(preset) =>
+                        onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter })
+                      }
+                    />
                   </div>
                 </div>
 
-                <div className="space-y-1">
-                  <span className="block text-[11px] font-mono font-bold uppercase tracking-wider text-[#466178] text-left">
-                    Privacy
-                  </span>
+                {/* Bracket Size (8 / 16 / 32 / 64 / 128) */}
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-between text-[10px] font-mono">
+                    <span className="font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
+                      Bracket Size
+                    </span>
+                    <span className="text-[#F5F5F5] tabular-nums">
+                      {config.bracketSize} Contenders
+                    </span>
+                  </div>
+                  <div
+                    className="grid grid-cols-5 gap-1.5"
+                    role="group"
+                    aria-label="Bracket size"
+                  >
+                    {INTRO_BRACKET_SIZES.map((size) => {
+                      const active = config.bracketSize === size;
+                      return (
+                        <button
+                          key={size}
+                          type="button"
+                          aria-pressed={active}
+                          data-active={active ? 'true' : 'false'}
+                          onClick={() => onUpdateConfig({ bracketSize: size })}
+                          className="nl-mb-chrome-chip min-h-[40px] text-xs font-mono font-bold tabular-nums cursor-pointer"
+                        >
+                          {size}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Listen Gate + Blind Audio */}
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
+                      Listen Gate
+                    </span>
+                    <div
+                      className="inline-flex items-center gap-1.5"
+                      role="group"
+                      aria-label="Listen gate duration"
+                    >
+                      {INTRO_GATE_DURATIONS.map((sec) => {
+                        const active = config.durationTierSec === sec;
+                        return (
+                          <button
+                            key={sec}
+                            type="button"
+                            aria-pressed={active}
+                            data-active={active ? 'true' : 'false'}
+                            onClick={() => onUpdateConfig({ durationTierSec: sec })}
+                            className="nl-mb-chrome-chip min-h-[40px] px-3.5 text-xs font-mono font-bold tabular-nums cursor-pointer"
+                          >
+                            {sec}s
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   <button
                     type="button"
                     aria-pressed={config.blindMode}
                     data-active={config.blindMode ? 'true' : 'false'}
                     onClick={() => onUpdateConfig({ blindMode: !config.blindMode })}
-                    className="mb-topbar-pill inline-flex items-center gap-2 min-h-[40px] px-3.5 rounded-xl text-xs font-mono font-bold transition-colors cursor-pointer whitespace-nowrap"
+                    className="nl-mb-chrome-chip inline-flex items-center gap-2 min-h-[40px] px-3.5 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
                   >
                     {config.blindMode ? (
                       <EyeSlash size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
                     ) : (
                       <Eye size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
                     )}
-                    <span>Blind Audio</span>
+                    <span>Blind Audio: {config.blindMode ? 'ON' : 'OFF'}</span>
                   </button>
                 </div>
-              </div>
 
-              {eraExpandedNotice ? (
-                <p
-                  role="status"
-                  className="text-xs font-mono font-semibold text-[#20627a] text-left px-3 py-2 rounded-xl bg-[#20627a]/10 border border-[#20627a]/25"
-                >
-                  {eraExpandedNotice}
-                </p>
-              ) : null}
-            </div>
+                {/* Inline Telemetry Bar */}
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/16 gm-mono-stat text-[11px] text-[#C0C0C0]">
+                  <span className="inline-flex items-center gap-1.5 text-[#F5F5F5]">
+                    <CountryFlagBadge code={config.countryCode} size="sm" />
+                    <span>{selectedCountryLabel}</span>
+                  </span>
+                  <span>
+                    <strong className="text-[#F5F5F5]">{effectiveSize}</strong> {activeMode.statLabel}
+                    {' · '}
+                    <strong className="text-[#F5F5F5]">{roundsCount}</strong> ROUNDS
+                    {' · '}
+                    <strong className="text-[#F5F5F5]">{totalDuels}</strong> DUELS
+                    {' · '}
+                    <strong className="text-[#F5F5F5]">1</strong> CROWN
+                  </span>
+                </div>
 
-            {/* Primary CTA or Error Recovery */}
-            {status === 'error' ? (
-              <div
-                role="alert"
-                className="mb-glass rounded-2xl p-4 w-full flex flex-col items-center text-center gap-3 border border-[#b8295b]/50"
-              >
-                <Sword size={24} weight="duotone" className="text-[#b8295b]" aria-hidden="true" />
-                <div className="space-y-1">
-                  <p className="text-sm font-semibold text-[#162736] leading-relaxed">
-                    {errorMessage ?? 'Could not fetch enough verified contenders for this configuration.'}
+                {eraExpandedNotice ? (
+                  <p
+                    role="status"
+                    className="text-xs font-mono text-[#F5F5F5] px-3 py-2 rounded-lg bg-[#480048]/35 border border-[#C0C0C0]/25"
+                  >
+                    {eraExpandedNotice}
                   </p>
-                  {insufficientPool ? (
-                    <p className="text-xs font-mono text-[#466178]">
-                      Found {insufficientPool.foundCount} verified {activeMode.nounPlural} (need at least{' '}
-                      {insufficientPool.requiredCount}) — foreign storefront tracks are strictly blocked.
-                    </p>
-                  ) : null}
-                </div>
-                <div className="flex flex-wrap items-center justify-center gap-2">
-                  {showWidenEra ? (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-[#20627a] text-white font-bold text-xs cursor-pointer hover:bg-[#174c60] transition-colors"
-                    >
-                      <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
-                      <span>Widen Era (All-Time)</span>
-                    </button>
-                  ) : null}
-                  {showAllGenresInCountry ? (
-                    <button
-                      type="button"
-                      onClick={() => onUpdateConfig({ genreId: 'all' })}
-                      className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full bg-[#20627a] text-white font-bold text-xs cursor-pointer hover:bg-[#174c60] transition-colors"
-                    >
-                      <Layers className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
-                      <span>All Genres in {selectedCountryLabel}</span>
-                    </button>
-                  ) : null}
+                ) : null}
+
+                {/* Primary Crimson CTA or Error Recovery */}
+                {status === 'error' ? (
+                  <div
+                    role="alert"
+                    className="rounded-lg p-4 bg-[#101013]/92 border border-[#8B0000]/75 flex flex-col items-center text-center gap-3"
+                  >
+                    <Sword size={24} weight="duotone" className="text-[#C0C0C0]" aria-hidden="true" />
+                    <div className="space-y-1">
+                      <p className="text-sm font-semibold text-[#F5F5F5] leading-relaxed">
+                        {errorMessage ?? 'Could not fetch enough verified contenders for this configuration.'}
+                      </p>
+                      {insufficientPool ? (
+                        <p className="text-xs font-mono text-[#C0C0C0]">
+                          Found {insufficientPool.foundCount} verified {activeMode.nounPlural} (need at least{' '}
+                          {insufficientPool.requiredCount}) — foreign storefront tracks are strictly blocked.
+                        </p>
+                      ) : null}
+                    </div>
+                    <div className="flex flex-wrap items-center justify-center gap-2">
+                      {showWidenEra ? (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
+                          className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
+                        >
+                          <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                          <span>Widen Era (All-Time)</span>
+                        </button>
+                      ) : null}
+                      {showAllGenresInCountry ? (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateConfig({ genreId: 'all' })}
+                          className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
+                        >
+                          <Layers className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                          <span>All Genres in {selectedCountryLabel}</span>
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        onClick={onRestart}
+                        className="gm-hud-btn text-xs"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
+                        <span>Retry Draw</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={onBroadenFilters}
+                        className="gm-hud-btn text-xs"
+                      >
+                        <Globe className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
+                        <span>Switch to Global Arena</span>
+                      </button>
+                    </div>
+                  </div>
+                ) : (
                   <button
                     type="button"
-                    onClick={onRestart}
-                    className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-xs font-semibold cursor-pointer"
+                    disabled={!canEnter}
+                    onClick={onEnterArena}
+                    className="gm-cta-crimson w-full min-h-[48px] px-5 py-3 flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
                   >
-                    <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
-                    <span>Retry Draw</span>
+                    <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+                    <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
                   </button>
-                  <button
-                    type="button"
-                    onClick={onBroadenFilters}
-                    className="mb-topbar-pill inline-flex items-center gap-1.5 min-h-[40px] px-3.5 rounded-full text-xs font-semibold cursor-pointer"
-                  >
-                    <Globe className="w-3.5 h-3.5 text-[#20627a]" strokeWidth={1.8} aria-hidden="true" />
-                    <span>Switch to Global Arena</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <button
-                type="button"
-                disabled={!canEnter}
-                onClick={onEnterArena}
-                className="mb-cta-yellow w-full flex items-center justify-center gap-2.5"
-              >
-                <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
-                <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
-              </button>
+                )}
+              </motion.div>
             )}
-          </div>
+          </AnimatePresence>
         </div>
       </div>
     </section>

@@ -100,6 +100,23 @@ interface HydrateWorkerResponse {
   resolved?: Record<string, HydratedPreviewEntry | undefined>;
 }
 
+export interface ResolvedExactAudioEntry {
+  previewUrl: string;
+  provider: 'deezer' | 'itunes' | 'audius';
+  externalId?: string;
+  matchedTitle?: string;
+  matchedArtist?: string;
+}
+
+interface ResolveExactAudioWorkerResponse {
+  ok?: boolean;
+  previewUrl?: string;
+  provider?: 'deezer' | 'itunes' | 'audius';
+  externalId?: string;
+  matchedTitle?: string;
+  matchedArtist?: string;
+}
+
 interface ArtistPortraitsWorkerResponse {
   ok?: boolean;
   portraits?: Record<string, string | undefined>;
@@ -254,12 +271,13 @@ async function fetchJsonWithTimeout<T>(
 
 export async function fetchAtlasManifest(
   signal?: AbortSignal,
+  forceRefresh = false,
 ): Promise<AtlasManifest | null> {
   const now = Date.now();
-  if (cachedManifest && now - cachedManifest.fetchedAt < MANIFEST_TTL_MS) {
+  if (!forceRefresh && cachedManifest && now - cachedManifest.fetchedAt < MANIFEST_TTL_MS) {
     return cachedManifest.data;
   }
-  if (manifestInFlight) {
+  if (!forceRefresh && manifestInFlight) {
     return manifestInFlight;
   }
 
@@ -331,10 +349,13 @@ export async function fetchAtlasShard(
 export async function hydratePairIdsViaWorker(
   pairKeys: readonly string[],
   signal?: AbortSignal,
+  countryCode?: string,
 ): Promise<Record<string, HydratedPreviewEntry>> {
   const now = Date.now();
   const out: Record<string, HydratedPreviewEntry> = {};
   const missing: string[] = [];
+  const cleanCountry = (countryCode || '').trim().toUpperCase();
+  const validCountry = /^[A-Z]{2}$/.test(cleanCountry) ? cleanCountry : '';
 
   for (const rawKey of pairKeys) {
     const key = rawKey.trim();
@@ -349,10 +370,11 @@ export async function hydratePairIdsViaWorker(
 
   for (let i = 0; i < missing.length; i += 16) {
     const chunk = missing.slice(i, i + 16);
-    const url = `${BATTLE_WORKER_BASE}/battle/hydrate?ids=${encodeURIComponent(chunk.join(','))}`;
+    const countryParam = validCountry ? `&country=${encodeURIComponent(validCountry)}` : '';
+    const url = `${BATTLE_WORKER_BASE}/battle/hydrate?ids=${encodeURIComponent(chunk.join(','))}${countryParam}`;
     const { status, data } = await fetchJsonWithTimeout<HydrateWorkerResponse>(
       url,
-      4500,
+      4800,
       signal,
     );
     if (status === 200 && data?.ok && data.resolved) {
@@ -375,6 +397,45 @@ export async function hydratePairIdsViaWorker(
   }
 
   return out;
+}
+
+export async function resolveExactAudioViaWorker(
+  artistName: string,
+  trackTitle: string,
+  countryCode?: string,
+  signal?: AbortSignal,
+): Promise<ResolvedExactAudioEntry | null> {
+  const cleanArtist = artistName.trim();
+  if (!cleanArtist) return null;
+  const cleanTitle = trackTitle.trim();
+  const cleanCountry = (countryCode || '').trim().toUpperCase();
+  const params = new URLSearchParams();
+  params.set('artist', cleanArtist);
+  if (cleanTitle) params.set('title', cleanTitle);
+  if (/^[A-Z]{2}$/.test(cleanCountry)) params.set('country', cleanCountry);
+
+  const url = `${BATTLE_WORKER_BASE}/battle/resolve-audio?${params.toString()}`;
+  const { status, data } = await fetchJsonWithTimeout<ResolveExactAudioWorkerResponse>(
+    url,
+    5200,
+    signal,
+  );
+  if (
+    status === 200 &&
+    data?.ok &&
+    typeof data.previewUrl === 'string' &&
+    data.previewUrl.startsWith('https://') &&
+    (data.provider === 'deezer' || data.provider === 'itunes' || data.provider === 'audius')
+  ) {
+    return {
+      previewUrl: data.previewUrl,
+      provider: data.provider,
+      externalId: data.externalId,
+      matchedTitle: data.matchedTitle,
+      matchedArtist: data.matchedArtist,
+    };
+  }
+  return null;
 }
 
 export async function fetchArtistPortraitsBatch(
@@ -465,7 +526,8 @@ export async function hydrateCompetitorPreviews(
   }
 
   if (pairKeys.length === 0) return [...competitors];
-  const hydrated = await hydratePairIdsViaWorker(pairKeys, signal);
+  const dominantCountry = competitors.find((c) => c.countryCode && c.countryCode.length === 2)?.countryCode;
+  const hydrated = await hydratePairIdsViaWorker(pairKeys, signal, dominantCountry);
 
   for (const [pairKey, targets] of keyToTargets.entries()) {
     const entry = hydrated[pairKey];
@@ -518,13 +580,14 @@ export async function hydrateCompetitorPreviews(
 export async function hydrateBackupSourcePreview(
   source: BattleBackupSource,
   signal?: AbortSignal,
+  countryCode?: string,
 ): Promise<string | null> {
   if (source.previewUrl && source.previewUrl.startsWith('https://')) {
     return source.previewUrl;
   }
   const pairKey = getBackupSourcePairKey(source);
   if (!pairKey) return null;
-  const resolved = await hydratePairIdsViaWorker([pairKey], signal);
+  const resolved = await hydratePairIdsViaWorker([pairKey], signal, countryCode);
   const hit = resolved[pairKey];
   if (!hit) return null;
   source.previewUrl = hit.previewUrl;
@@ -572,10 +635,12 @@ function matchesItemStrictGenre(
   const cleanItemGenre = (itemPrimaryGenre || '').trim();
   const cleanArtistGenres = artistGenres.map((g) => g.trim()).filter(Boolean);
 
-  // Per-item genre takes precedence. Only inherit artist.g[0] when item genre is missing
-  // and the artist's primary genre is unambiguous (avoid leaking Chaabi/Pop tracks via secondary tags).
+  // Per-item genre takes precedence, while preserving artist genre tags so strict
+  // acoustic/traditional/world exclusions still block misclassified older shards.
   const effectivePrimary = cleanItemGenre || cleanArtistGenres[0] || '';
-  const allGenres = cleanItemGenre ? [cleanItemGenre] : cleanArtistGenres;
+  const allGenres = cleanItemGenre
+    ? Array.from(new Set([cleanItemGenre, ...cleanArtistGenres]))
+    : cleanArtistGenres;
 
   if (
     !matchesStrictBattleGenre(
@@ -951,7 +1016,7 @@ export const musicAtlasCatalogProvider: BattleCatalogProvider = {
   ): Promise<string | null> {
     const pairKey = getCompetitorPairKey(competitor);
     if (!pairKey) return null;
-    const resolved = await hydratePairIdsViaWorker([pairKey], signal);
+    const resolved = await hydratePairIdsViaWorker([pairKey], signal, competitor.countryCode);
     return resolved[pairKey]?.previewUrl ?? null;
   },
 };

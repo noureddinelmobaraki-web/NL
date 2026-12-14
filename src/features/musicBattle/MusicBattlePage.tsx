@@ -12,7 +12,7 @@ import type {
   BattleCompetitor,
 } from './types/battleTypes';
 import './styles/musicBattle.css';
-import './styles/y2kChromeSkin.css';
+import './styles/goticoModernoSkin.css';
 
 const LazyChampionshipPathView = React.lazy(
   () => import('./components/path/ChampionshipPathView'),
@@ -89,14 +89,14 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
       dimmerOpacity={0}
     >
       <div
-        data-nl-skin="y2k-chrome-signal-mesh"
-        className="nl-mb-root relative w-full min-h-dvh pt-[76px] pb-12 px-3 sm:px-6"
+        data-nl-skin="gotico-moderno-arena"
+        className="nl-mb-root relative w-full min-h-[100dvh] pt-[68px] pb-8 px-3 sm:px-6"
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
-        <PageSkinBackdrop pageId="music-battle" variant="y2k-chrome" />
+        <PageSkinBackdrop pageId="music-battle" variant="obsidian-studio" />
         <div
-          className={`mb-shell relative z-10 w-full mx-auto flex flex-col gap-4 ${
-            isIntroLobby ? 'mb-shell--lobby max-w-[1680px]' : 'max-w-[1320px]'
+          className={`mb-shell relative z-10 w-full mx-auto flex flex-col gap-3 ${
+            isIntroLobby ? 'mb-shell--lobby max-w-none' : 'max-w-[1360px]'
           }`}
         >
           <BattleTopControlBar

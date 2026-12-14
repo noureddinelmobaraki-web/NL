@@ -8,8 +8,8 @@ import type {
   BattleCompetitor,
   BattlePathMatchRecord,
 } from '../../types/battleTypes';
-import { RoundProgressRibbon } from '../stage/BattleStageChrome';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
+import { RoundProgressRibbon } from '../stage/BattleStageChrome';
 
 export interface SymmetricalTournamentBracketProps {
   session: BattleChampionshipSession;
@@ -64,7 +64,7 @@ const MiniSlotCover: React.FC<{ competitor: BattleCompetitor }> = ({ competitor 
 
   if (!imgUrl || failed) {
     return (
-      <span className="w-5 h-5 rounded bg-black/30 inline-flex items-center justify-center shrink-0">
+      <span className="w-5 h-5 rounded bg-[#101013] border border-[#C0C0C0]/20 inline-flex items-center justify-center shrink-0 text-[#C0C0C0]">
         <Disc3 className="w-3 h-3" aria-hidden="true" />
       </span>
     );
@@ -78,7 +78,7 @@ const MiniSlotCover: React.FC<{ competitor: BattleCompetitor }> = ({ competitor 
       decoding="async"
       referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
-      className={`w-5 h-5 rounded object-cover shrink-0 border border-black/25 ${
+      className={`w-5 h-5 rounded object-cover shrink-0 border border-[#C0C0C0]/25 ${
         isArtist ? 'object-top' : ''
       }`}
     />
@@ -86,10 +86,21 @@ const MiniSlotCover: React.FC<{ competitor: BattleCompetitor }> = ({ competitor 
 };
 
 const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
+  const accentEdgeClass =
+    slot.tone === 'left'
+      ? 'gm-bracket-plate--left'
+      : slot.tone === 'right'
+        ? 'gm-bracket-plate--right'
+        : 'border-[#C0C0C0]/35';
+
   if (slot.state === 'mystery' || (!slot.competitor && !slot.fallbackName)) {
     return (
-      <div className="mb-sym-slot" data-tone={slot.tone} data-state="mystery">
-        <span className="mb-sym-slot-q">?</span>
+      <div
+        className={`gm-bracket-plate ${accentEdgeClass} flex items-center justify-center h-8 px-2.5 text-xs font-mono text-[#C0C0C0]/55`}
+        data-tone={slot.tone}
+        data-state="mystery"
+      >
+        <span>?</span>
       </div>
     );
   }
@@ -99,9 +110,16 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
       ? slot.competitor.title
       : slot.competitor?.artistName ?? slot.fallbackName ?? 'Contender';
 
+  const stateClass =
+    slot.state === 'just_won'
+      ? 'border-[#228B22] bg-[#228B22]/22 text-[#F5F5F5] shadow-[0_0_14px_rgba(34,139,34,0.28)]'
+      : slot.state === 'eliminated'
+        ? 'opacity-45 line-through text-[#C0C0C0]'
+        : 'text-[#F5F5F5]';
+
   return (
     <div
-      className="mb-sym-slot"
+      className={`gm-bracket-plate ${accentEdgeClass} ${stateClass} flex items-center gap-2 min-h-[34px] px-2.5 py-1 text-xs font-medium`}
       data-tone={slot.tone}
       data-state={slot.state}
       title={slot.competitor ? `${slot.competitor.artistName} — ${slot.competitor.title}` : label}
@@ -117,7 +135,11 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
 
 const BracketMatchBox: React.FC<{ match: BracketNodeMatch }> = ({ match }) => (
   <div
-    className="mb-sym-match"
+    className={`rounded-lg p-1.5 space-y-1 border transition-colors ${
+      match.isLive
+        ? 'bg-[#1f1417]/95 border-[#8B0000] shadow-[0_0_18px_rgba(139,0,0,0.34)]'
+        : 'bg-[#101013]/82 border-[#C0C0C0]/16'
+    }`}
     data-half={match.half}
     data-live={match.isLive ? 'true' : 'false'}
   >
@@ -339,16 +361,12 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     setZoom((prev) => Math.min(1.35, Math.round((prev + 0.15) * 100) / 100));
   const handleZoomFit = (): void => setZoom(defaultFitZoom);
 
-  const colMatchGapClass = tree.bracketSize >= 128 ? 'gap-1' : isCompactBracket ? 'gap-1.5' : 'gap-2.5';
-  const sectionPaddingClass =
-    mode === 'path'
-      ? 'w-full max-w-[1440px] mx-auto px-1 sm:px-3 py-2 flex flex-col items-center gap-3'
-      : 'w-full max-w-[1440px] mx-auto px-2 sm:px-4 pt-14 sm:pt-16 pb-4 flex flex-col items-center gap-3 sm:gap-4';
+  const colMatchGapClass = tree.bracketSize >= 128 ? 'gap-1.5' : isCompactBracket ? 'gap-2' : 'gap-3';
 
   return (
     <section
       aria-label={mode === 'draw' ? 'Tournament Draw' : mode === 'advance' ? 'Bracket Progression' : 'Championship Path'}
-      className={sectionPaddingClass}
+      className="w-full max-w-[1440px] mx-auto px-1 sm:px-3 py-2 flex flex-col items-center gap-4"
     >
       {mode === 'advance' ? (
         <div className="w-full">
@@ -357,35 +375,35 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
       ) : null}
 
       {mode === 'draw' ? (
-        <header className="text-center space-y-1 max-w-2xl">
-          <div className="font-mono text-[11px] font-bold tracking-[0.24em] uppercase text-[#f5f347]">
-            MUSIC BATTLE
+        <header className="text-center space-y-1.5 max-w-2xl">
+          <div className="gm-eyebrow text-[11px] font-bold">
+            MUSIC BATTLE · OFFICIAL BRACKET DRAW
           </div>
           <h2
-            className={`mb-chromatic-title px-2 ${
-              isCompactBracket ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-6xl'
+            className={`gm-display-title px-2 ${
+              isCompactBracket ? 'text-4xl sm:text-5xl' : 'text-4xl sm:text-6xl'
             }`}
           >
             THE DRAW IS DONE
           </h2>
-          <p className="text-xs sm:text-sm text-slate-300">
-            {session.roster.length} contenders are in the building. You meet them one duel at a time.
+          <p className="text-xs sm:text-sm text-[#C0C0C0]">
+            {session.roster.length} contenders have been seeded. Meet them one duel at a time.
           </p>
         </header>
       ) : mode === 'advance' && advanceSummary ? (
-        <header className="text-center space-y-1 max-w-3xl">
-          <div className="font-mono text-[11px] font-bold tracking-[0.22em] uppercase text-[#f5f347]">
+        <header className="text-center space-y-1.5 max-w-3xl">
+          <div className="gm-eyebrow text-[11px] font-bold">
             {advanceSummary.roundLabel.toUpperCase()} · {advanceSummary.playedInRound} OF{' '}
             {advanceSummary.totalInRound} DUELS PLAYED
           </div>
           <h2
-            className={`mb-chromatic-title px-2 ${
-              isCompactBracket ? 'text-2xl sm:text-4xl' : 'text-3xl sm:text-5xl'
+            className={`gm-display-title px-2 ${
+              isCompactBracket ? 'text-3xl sm:text-5xl' : 'text-4xl sm:text-5xl'
             }`}
           >
             {winnerDisplayName} GOES THROUGH
           </h2>
-          <p className="font-mono text-xs text-slate-300 tabular-nums">
+          <p className="gm-mono-stat text-xs text-[#C0C0C0]">
             {advanceSummary.isUpset ? 'UPSET BONUS' : 'ADVANCING'} · +
             {Math.round(advanceSummary.eloDelta)} ELO
           </p>
@@ -394,29 +412,29 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
 
       {isMegaBracket ? (
         <div
-          className="mb-bracket-zoom-bar inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl"
+          className="gm-glass-panel inline-flex items-center gap-1.5 px-3 py-1.5"
           role="toolbar"
           aria-label="Bracket zoom controls"
         >
-          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#466178] px-1">
+          <span className="font-mono text-[11px] font-bold uppercase tracking-wider text-[#C0C0C0] px-1">
             {tree.bracketSize}-Seed Tree
           </span>
           <button
             type="button"
             onClick={handleZoomOut}
             aria-label="Zoom out bracket"
-            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 rounded-lg cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 cursor-pointer"
           >
             <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
-          <span className="font-mono text-xs font-bold tabular-nums min-w-[46px] text-center text-[#162736]">
+          <span className="gm-mono-stat text-xs font-bold min-w-[46px] text-center text-[#F5F5F5]">
             {Math.round(zoom * 100)}%
           </span>
           <button
             type="button"
             onClick={handleZoomIn}
             aria-label="Zoom in bracket"
-            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 rounded-lg cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[36px] min-h-[36px] px-2 cursor-pointer"
           >
             <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -424,7 +442,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             type="button"
             onClick={handleZoomFit}
             aria-label="Fit bracket to screen"
-            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[36px] px-2.5 rounded-lg text-xs font-mono font-bold cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[36px] px-2.5 text-xs font-mono font-bold cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" aria-hidden="true" />
             <span>Fit</span>
@@ -433,11 +451,13 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
       ) : null}
 
       <div
-        className={`mb-sym-bracket-scroll ${isMegaBracket ? 'max-h-[70dvh] overflow-auto' : ''}`}
+        className={`gm-bracket-stage w-full overflow-x-auto p-4 sm:p-6 ${
+          isMegaBracket ? 'max-h-[68dvh] overflow-y-auto' : ''
+        }`}
         data-bracket-size={String(tree.bracketSize)}
       >
         <div
-          className="mb-sym-bracket-grid"
+          className="flex items-stretch justify-between gap-4 min-w-max"
           style={
             isMegaBracket
               ? {
@@ -447,9 +467,12 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
               : undefined
           }
         >
+          {/* Left Half — Blood Red Crimson Edge */}
           {tree.leftColumns.map((col) => (
-            <div key={`left-${col.roundNumber}`} className="mb-sym-col">
-              <div className="mb-sym-col-label">{col.label}</div>
+            <div key={`left-${col.roundNumber}`} className="w-[176px] shrink-0 flex flex-col gap-2">
+              <div className="text-center font-mono text-[11px] font-bold tracking-[0.2em] uppercase text-[#C0C0C0] pb-1 border-b border-[#8B0000]/65">
+                {col.label}
+              </div>
               <div className={`flex-1 flex flex-col justify-around ${colMatchGapClass}`}>
                 {col.matches.map((m) => (
                   <BracketMatchBox key={m.key} match={m} />
@@ -458,29 +481,36 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             </div>
           ))}
 
-          <div className="mb-sym-col mb-sym-col--center">
-            <div className="mb-sym-trophy-bloom" aria-hidden="true">
-              <Trophy className={isCompactBracket ? 'w-6 h-6' : 'w-8 h-8'} />
+          {/* Center Championship Crest & Final */}
+          <div className="w-[208px] shrink-0 flex flex-col items-center justify-center gap-4 px-2 border-x border-[#C0C0C0]/16">
+            <div
+              className="gm-trophy-crest w-16 h-16 flex items-center justify-center text-[#F5F5F5]"
+              aria-hidden="true"
+            >
+              <Trophy className={isCompactBracket ? 'w-7 h-7' : 'w-8 h-8'} strokeWidth={1.7} />
             </div>
 
-            <div className="w-full space-y-1">
-              <div className="text-center font-mono text-[10px] font-bold tracking-[0.2em] uppercase text-[#facc15]">
+            <div className="w-full space-y-1.5">
+              <div className="text-center gm-eyebrow text-[10px] font-bold">
                 CHAMPION
               </div>
               <BracketSlotPill slot={tree.championSlot} />
             </div>
 
             <div className="w-full space-y-1.5 pt-1">
-              <div className="mb-chromatic-title text-center text-xl sm:text-2xl tracking-wider">
+              <div className="gm-display-title text-center text-2xl sm:text-3xl">
                 FINAL
               </div>
               <BracketMatchBox match={tree.finalMatch} />
             </div>
           </div>
 
+          {/* Right Half — Deep Purple Plum Edge */}
           {tree.rightColumns.map((col) => (
-            <div key={`right-${col.roundNumber}`} className="mb-sym-col">
-              <div className="mb-sym-col-label">{col.label}</div>
+            <div key={`right-${col.roundNumber}`} className="w-[176px] shrink-0 flex flex-col gap-2">
+              <div className="text-center font-mono text-[11px] font-bold tracking-[0.2em] uppercase text-[#C0C0C0] pb-1 border-b border-[#480048]/85">
+                {col.label}
+              </div>
               <div className={`flex-1 flex flex-col justify-around ${colMatchGapClass}`}>
                 {col.matches.map((m) => (
                   <BracketMatchBox key={m.key} match={m} />
@@ -493,8 +523,12 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
 
       {(mode === 'draw' || mode === 'advance') && onContinue ? (
         <div className="sticky bottom-3 z-20 pt-1 flex justify-center">
-          <button type="button" onClick={onContinue} className="mb-cta-yellow">
-            <Play className="w-5 h-5 fill-current shrink-0" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onContinue}
+            className="gm-cta-crimson min-h-[48px] px-7 py-3 inline-flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
+          >
+            <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
             <span>{mode === 'draw' ? 'LET THE BATTLE BEGIN' : 'NEXT DUEL'}</span>
           </button>
         </div>

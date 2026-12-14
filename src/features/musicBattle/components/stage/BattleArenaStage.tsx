@@ -34,7 +34,6 @@ import {
   BattleVsCore,
   RoundProgressRibbon,
 } from './BattleStageChrome';
-import { HardwareRivetCorners } from '../chrome/Y2kChromeMotifs';
 
 const LazyChampionArtistShowcaseCard = React.lazy(
   () => import('../champion/ChampionArtistShowcaseCard'),
@@ -163,17 +162,17 @@ const ArenaUnavailableState: React.FC<{
 
   return (
     <section aria-label="Arena unavailable" className="max-w-xl mx-auto px-4 py-14">
-      <div className="mb-glass rounded-3xl text-center flex flex-col items-center gap-4 p-7 sm:p-8 border border-[#9cb0c5]">
-        <Swords className="w-9 h-9 text-[#b8295b]" aria-hidden="true" />
+      <div className="gm-glass-panel text-center flex flex-col items-center gap-4 p-7 sm:p-8 border-[#8B0000]/65">
+        <Swords className="w-9 h-9 text-[#C0C0C0]" aria-hidden="true" />
         <div className="space-y-1.5">
-          <h2 className="text-lg font-display font-bold text-[#162736]">
+          <h2 className="gm-display-title text-2xl sm:text-3xl">
             Verified Roster Unavailable
           </h2>
-          <p className="text-sm text-[#466178] leading-relaxed">
+          <p className="text-sm text-[#C0C0C0] leading-relaxed">
             {errorMessage ?? 'Could not fetch enough verified contenders for this arena configuration.'}
           </p>
           {insufficientPool ? (
-            <p className="text-xs font-mono text-[#466178]">
+            <p className="gm-mono-stat text-xs text-[#C0C0C0]/80">
               Found {insufficientPool.foundCount} of {insufficientPool.requiredCount} required — foreign storefront tracks are never mixed in.
             </p>
           ) : null}
@@ -183,7 +182,7 @@ const ArenaUnavailableState: React.FC<{
             <button
               type="button"
               onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
-              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-[#20627a] text-white font-bold text-xs hover:bg-[#174c60] transition-colors cursor-pointer"
+              className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-4 py-2 font-semibold text-xs cursor-pointer"
             >
               <CalendarRange className="w-4 h-4" aria-hidden="true" />
               <span>Widen Era</span>
@@ -193,7 +192,7 @@ const ArenaUnavailableState: React.FC<{
             <button
               type="button"
               onClick={() => onUpdateConfig({ genreId: 'all' })}
-              className="inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full bg-[#20627a] text-white font-bold text-xs hover:bg-[#174c60] transition-colors cursor-pointer"
+              className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-4 py-2 font-semibold text-xs cursor-pointer"
             >
               <Layers className="w-4 h-4" aria-hidden="true" />
               <span>All Genres in {countryLabel}</span>
@@ -202,7 +201,7 @@ const ArenaUnavailableState: React.FC<{
           <button
             type="button"
             onClick={onRestart}
-            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full font-semibold text-xs transition-colors cursor-pointer"
+            className="gm-hud-btn text-xs"
           >
             <RotateCcw className="w-4 h-4" aria-hidden="true" />
             <span>Retry</span>
@@ -210,9 +209,9 @@ const ArenaUnavailableState: React.FC<{
           <button
             type="button"
             onClick={onBroadenFilters}
-            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[42px] px-4 py-2 rounded-full font-semibold text-xs transition-colors cursor-pointer"
+            className="gm-hud-btn text-xs"
           >
-            <Globe className="w-4 h-4 text-[#20627a]" aria-hidden="true" />
+            <Globe className="w-4 h-4" aria-hidden="true" />
             <span>Switch to Global Arena</span>
           </button>
         </div>
@@ -274,7 +273,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     return () => clearTimeout(timer);
   }, [lastVoteFeedback]);
 
-  // Reset sequential reveal and auto-play Red Corner strictly once when entering a duel matchup
+  // Reset sequential reveal and auto-play Contender A strictly once when entering a duel matchup
   const activeMatchId = stageFlow === 'duel' ? currentMatchup?.matchId ?? '' : '';
   useEffect(() => {
     if (!activeMatchId) {
@@ -290,7 +289,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     onPlaySide('A');
   }, [activeMatchId, onPlaySide]);
 
-  // Auto-advance Red -> Blue when Red Corner reaches gate duration
+  // Auto-advance A -> B when Contender A reaches gate duration
   useEffect(() => {
     if (stageFlow !== 'duel' || !currentMatchup) return;
     if (
@@ -305,7 +304,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     }
   }, [stageFlow, currentMatchup, revealPhase, deck.listenAMs, deck.gateStatus.requiredMs, onPlaySide]);
 
-  // Auto-advance Blue -> Vote when listen gate is met
+  // Auto-advance B -> Vote when listen gate is met
   useEffect(() => {
     if (stageFlow !== 'duel') return;
     if (revealPhase === 'blue' && deck.gateStatus.valid) {
@@ -343,7 +342,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     onVoteWinner,
   );
 
-  // Stage 1 — Hero Intro Splash
+  // Stage 1 — Borderless 3D Orbital Lobby
   if (stageFlow === 'intro') {
     return (
       <BattleIntroSplash
@@ -366,7 +365,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   if (status === 'loading') {
     return (
       <section aria-label="Loading arena" className="max-w-5xl mx-auto px-4 py-16 flex flex-col items-center justify-center gap-4">
-        <NlStagLoader variant="compact" label="Loading Global Arena..." />
+        <NlStagLoader variant="compact" label="Loading Obsidian Arena..." />
       </section>
     );
   }
@@ -450,7 +449,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     );
   }
 
-  // Stage 4 — Sequential-Reveal Duel Arena
+  // Stage 4 — Standalone Obsidian Monolith Duel Arena
   const lowerLabel = currentMatchup.roundLabel.toLowerCase();
   const isFinalRound =
     lowerLabel.includes('final') && !lowerLabel.includes('semi') && !lowerLabel.includes('quarter');
@@ -471,17 +470,18 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   return (
     <section
       aria-label="Active Music Duel"
-      className="mb-duel-wrap max-w-[1040px] mx-auto w-full flex flex-col items-center gap-3.5"
+      className="max-w-[1080px] mx-auto w-full flex flex-col items-center gap-4 pt-1"
       data-final={isFinalRound ? 'true' : 'false'}
     >
       {showVerdictFlash ? <div className="mb-flash" aria-hidden="true" /> : null}
+
       <RoundProgressRibbon session={session} onViewPath={onViewPath} />
 
-      <div className="flex flex-wrap items-center justify-center gap-2 text-xs font-mono text-[#466178]">
-        <span className="px-2.5 py-0.5 rounded-full bg-[#21394e] text-[#e5f4fa] border border-[#66c5e0] font-bold">
+      <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-[#C0C0C0]">
+        <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A]/90 text-[#F5F5F5] border border-[#C0C0C0]/24 font-semibold">
           {session.config.durationTierSec}s Gate
         </span>
-        <span className="px-2.5 py-0.5 rounded-full bg-[#d7e3ee] text-[#162736] border border-[#9cb0c5] font-semibold uppercase">
+        <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A]/90 text-[#C0C0C0] border border-[#C0C0C0]/20 uppercase">
           {session.config.scope === 'artist'
             ? 'Artist Mode'
             : session.config.scope === 'album'
@@ -489,90 +489,82 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
               : 'Track Mode'}
         </span>
         {session.config.blindMode ? (
-          <>
-            <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
-            <span className="px-2.5 py-0.5 rounded-full bg-[#d7e3ee] text-[#162736] border border-[#9cb0c5] font-semibold">
-              Blind Audio
-            </span>
-          </>
+          <span className="px-2.5 py-1 rounded-md bg-[#480048]/45 text-[#F5F5F5] border border-[#C0C0C0]/25 font-semibold">
+            Blind Audio
+          </span>
         ) : null}
         {eraExpandedNotice ? (
-          <>
-            <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
-            <span role="status" className="text-[#20627a] font-semibold">
-              {eraExpandedNotice}
-            </span>
-          </>
+          <span role="status" className="text-[#F5F5F5] font-semibold">
+            {eraExpandedNotice}
+          </span>
         ) : null}
       </div>
 
-      <div className="mb-duel-deck-frame w-full">
-        <HardwareRivetCorners />
-        <div className="mb-arena w-full relative z-10">
-          <BattleContenderCard
-            side="A"
-            competitor={currentMatchup.competitorA}
-            isActive={deck.activeSide === 'A'}
-            isPlaying={deck.activeSide === 'A' && deck.isPlaying}
-            isBuffering={deck.activeSide === 'A' && deck.isBuffering}
-            hasError={deck.errorSide === 'A'}
-            warmStatus={readiness.audioA}
-            listenMs={deck.listenAMs}
-            progressPct={deck.progressA}
-            durationTierSec={session.config.durationTierSec}
-            gateStatus={deck.gateStatus}
-            blindMode={session.config.blindMode}
-            isRevealed={true}
-            voteUnlocked={voteUnlocked}
-            spotlightState={stateA}
-            onSelectAuditionTrack={
-              onSelectAuditionTrack
-                ? (source) => onSelectAuditionTrack('A', source)
-                : undefined
-            }
-            onTogglePlay={() => onToggleSide('A')}
-            onVote={() =>
-              onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
-            }
-          />
+      {/* Standalone Sculpted Obsidian Monolith Cards + Center Gothic VS Medallion */}
+      <div className="w-full grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-5 lg:gap-7">
+        <BattleContenderCard
+          side="A"
+          competitor={currentMatchup.competitorA}
+          isActive={deck.activeSide === 'A'}
+          isPlaying={deck.activeSide === 'A' && deck.isPlaying}
+          isBuffering={deck.activeSide === 'A' && deck.isBuffering}
+          hasError={deck.errorSide === 'A'}
+          warmStatus={readiness.audioA}
+          listenMs={deck.listenAMs}
+          progressPct={deck.progressA}
+          durationTierSec={session.config.durationTierSec}
+          gateStatus={deck.gateStatus}
+          blindMode={session.config.blindMode}
+          isRevealed={true}
+          voteUnlocked={voteUnlocked}
+          spotlightState={stateA}
+          onSelectAuditionTrack={
+            onSelectAuditionTrack
+              ? (source) => onSelectAuditionTrack('A', source)
+              : undefined
+          }
+          onTogglePlay={() => onToggleSide('A')}
+          onVote={() =>
+            onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
+          }
+        />
 
-          <BattleVsCore
-            deck={deck}
-            durationTierSec={session.config.durationTierSec}
-            voteUnlocked={voteUnlocked}
-          />
+        <BattleVsCore
+          deck={deck}
+          durationTierSec={session.config.durationTierSec}
+          voteUnlocked={voteUnlocked}
+        />
 
-          <BattleContenderCard
-            side="B"
-            competitor={currentMatchup.competitorB}
-            isActive={deck.activeSide === 'B'}
-            isPlaying={deck.activeSide === 'B' && deck.isPlaying}
-            isBuffering={deck.activeSide === 'B' && deck.isBuffering}
-            hasError={deck.errorSide === 'B'}
-            warmStatus={readiness.audioB}
-            listenMs={deck.listenBMs}
-            progressPct={deck.progressB}
-            durationTierSec={session.config.durationTierSec}
-            gateStatus={deck.gateStatus}
-            blindMode={session.config.blindMode}
-            isRevealed={blueRevealed}
-            voteUnlocked={voteUnlocked}
-            spotlightState={stateB}
-            onRevealCorner={handleRevealBlue}
-            onSelectAuditionTrack={
-              onSelectAuditionTrack
-                ? (source) => onSelectAuditionTrack('B', source)
-                : undefined
-            }
-            onTogglePlay={() => {
-              if (!blueRevealed) handleRevealBlue();
-              else onToggleSide('B');
-            }}
-            onVote={() =>
-              onVoteWinner(currentMatchup.competitorB.id, { bypassGate: voteUnlockedBySkip })
-            }
-          />
-        </div>
+        <BattleContenderCard
+          side="B"
+          competitor={currentMatchup.competitorB}
+          isActive={deck.activeSide === 'B'}
+          isPlaying={deck.activeSide === 'B' && deck.isPlaying}
+          isBuffering={deck.activeSide === 'B' && deck.isBuffering}
+          hasError={deck.errorSide === 'B'}
+          warmStatus={readiness.audioB}
+          listenMs={deck.listenBMs}
+          progressPct={deck.progressB}
+          durationTierSec={session.config.durationTierSec}
+          gateStatus={deck.gateStatus}
+          blindMode={session.config.blindMode}
+          isRevealed={blueRevealed}
+          voteUnlocked={voteUnlocked}
+          spotlightState={stateB}
+          onRevealCorner={handleRevealBlue}
+          onSelectAuditionTrack={
+            onSelectAuditionTrack
+              ? (source) => onSelectAuditionTrack('B', source)
+              : undefined
+          }
+          onTogglePlay={() => {
+            if (!blueRevealed) handleRevealBlue();
+            else onToggleSide('B');
+          }}
+          onVote={() =>
+            onVoteWinner(currentMatchup.competitorB.id, { bypassGate: voteUnlockedBySkip })
+          }
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
@@ -580,9 +572,9 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
           <button
             type="button"
             onClick={handleSkipToVote}
-            className="mb-topbar-pill inline-flex items-center gap-2 min-h-[42px] px-5 py-2 rounded-full text-xs sm:text-sm font-semibold shadow-md transition-colors cursor-pointer whitespace-nowrap"
+            className="gm-hud-btn px-4 py-2 text-xs sm:text-sm"
           >
-            <SkipForward className="w-4 h-4 text-[#20627a]" strokeWidth={1.75} aria-hidden="true" />
+            <SkipForward className="w-4 h-4 text-[#C0C0C0]" strokeWidth={1.75} aria-hidden="true" />
             <span>Skip to the vote</span>
           </button>
         ) : null}
