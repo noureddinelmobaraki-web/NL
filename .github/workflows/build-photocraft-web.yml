@@ -1,0 +1,222 @@
+name: Build PhotoCraft Web
+
+on:
+  workflow_dispatch:
+    inputs:
+      photocraft_ref:
+        description: 'Git ref (branch, tag, or commit) of storytold/photocraft'
+        required: false
+        default: 'main'
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-photocraft-web
+  cancel-in-progress: false
+
+jobs:
+  build-and-publish:
+    name: Compile PhotoCraft WASM & Publish to HF Dataset
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout NL repository
+        uses: actions/checkout@v6
+
+      - name: Install Rust stable toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: Shallow-clone storytold/photocraft
+        id: clone
+        env:
+          PHOTOCRAFT_REF: ${{ inputs.photocraft_ref || 'main' }}
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/photocraft
+          if git clone --depth 1 --branch "$PHOTOCRAFT_REF" https://github.com/storytold/photocraft.git /tmp/photocraft 2>/dev/null; then
+            echo "Cloned branch/tag: $PHOTOCRAFT_REF"
+          else
+            git clone --depth 1 https://github.com/storytold/photocraft.git /tmp/photocraft
+            git -C /tmp/photocraft fetch --depth 1 origin "$PHOTOCRAFT_REF"
+            git -C /tmp/photocraft checkout --detach FETCH_HEAD
+          fi
+          COMMIT_SHA="$(git -C /tmp/photocraft rev-parse HEAD)"
+          echo "commit=$COMMIT_SHA" >> "$GITHUB_OUTPUT"
+          echo "ref=$PHOTOCRAFT_REF" >> "$GITHUB_OUTPUT"
+          echo "Resolved storytold/photocraft @ $COMMIT_SHA"
+
+      - name: Cache Rust build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: /tmp/photocraft -> target
+          cache-on-failure: true
+
+      - name: Install trunk and matching wasm-bindgen-cli
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends pkg-config libssl-dev binaryen
+
+          # Match wasm-bindgen-cli version to Cargo.lock when present
+          WBG_VER=""
+          if [ -f /tmp/photocraft/Cargo.lock ]; then
+            WBG_VER="$(awk '
+              $0 == "name = \"wasm-bindgen\"" { found = 1; next }
+              found && /^version = / { gsub(/"/, "", $3); print $3; exit }
+            ' /tmp/photocraft/Cargo.lock || true)"
+          fi
+
+          if ! command -v trunk >/dev/null 2>&1; then
+            cargo install --locked trunk
+          fi
+
+          if [ -n "$WBG_VER" ]; then
+            echo "Installing wasm-bindgen-cli==$WBG_VER"
+            cargo install --locked --version "$WBG_VER" wasm-bindgen-cli
+          else
+            cargo install --locked wasm-bindgen-cli
+          fi
+
+      - name: Build official PhotoCraft Web bundle (chunks <= 20 MiB)
+        id: build
+        env:
+          PHOTOCRAFT_COMMIT: ${{ steps.clone.outputs.commit }}
+          PHOTOCRAFT_REF: ${{ steps.clone.outputs.ref }}
+        run: |
+          set -euo pipefail
+          export RUSTFLAGS="--cfg=web_sys_unstable_apis"
+          cd /tmp/photocraft
+
+          DIST_DIR=""
+          if [ -x packaging/web/build.sh ]; then
+            echo "Running official packaging/web/build.sh..."
+            bash packaging/web/build.sh
+          elif [ -f packaging/web/build.sh ]; then
+            echo "Running packaging/web/build.sh via bash..."
+            bash packaging/web/build.sh
+          elif [ -f packaging/web/build-web.sh ]; then
+            echo "Running packaging/web/build-web.sh..."
+            bash packaging/web/build-web.sh
+          elif [ -f packaging/web/Trunk.toml ]; then
+            echo "Running trunk build in packaging/web..."
+            (cd packaging/web && trunk build --release --public-url "./")
+          elif [ -f Trunk.toml ]; then
+            echo "Running trunk build in repo root..."
+            trunk build --release --public-url "./"
+          else
+            echo "Running cargo/trunk web build fallback..."
+            WEB_CRATE_DIR="$(find . -maxdepth 3 -name 'Trunk.toml' -printf '%h\n' | head -n 1 || true)"
+            if [ -n "$WEB_CRATE_DIR" ]; then
+              (cd "$WEB_CRATE_DIR" && trunk build --release --public-url "./")
+            else
+              echo "::error::Could not locate packaging/web build script or Trunk.toml in storytold/photocraft"
+              exit 1
+            fi
+          fi
+
+          # Locate the generated dist folder containing index.html
+          for candidate in \
+            /tmp/photocraft/packaging/web/dist \
+            /tmp/photocraft/dist \
+            /tmp/photocraft/target/web \
+            /tmp/photocraft/web/dist; do
+            if [ -f "$candidate/index.html" ]; then
+              DIST_DIR="$candidate"
+              break
+            fi
+          done
+
+          if [ -z "$DIST_DIR" ]; then
+            INDEX_FOUND="$(find /tmp/photocraft -maxdepth 4 -path '*/dist/index.html' | head -n 1 || true)"
+            if [ -n "$INDEX_FOUND" ]; then
+              DIST_DIR="$(dirname "$INDEX_FOUND")"
+            fi
+          fi
+
+          if [ -z "$DIST_DIR" ] || [ ! -f "$DIST_DIR/index.html" ]; then
+            echo "::error::PhotoCraft web build completed but dist/index.html was not found."
+            exit 1
+          fi
+
+          # Ensure no single artifact exceeds 20 MiB if not already chunked into app/parts.txt
+          MAX_BYTES=$((20 * 1024 * 1024))
+          if [ ! -f "$DIST_DIR/app/parts.txt" ]; then
+            mkdir -p "$DIST_DIR/app"
+            for large_wasm in "$DIST_DIR"/*.wasm "$DIST_DIR"/app/*.wasm; do
+              [ -f "$large_wasm" ] || continue
+              FILE_SIZE="$(stat -c%s "$large_wasm")"
+              if [ "$FILE_SIZE" -gt "$MAX_BYTES" ]; then
+                BASE_NAME="$(basename "$large_wasm" .wasm)"
+                echo "Chunking $large_wasm ($FILE_SIZE bytes) into <= 18 MiB parts..."
+                split -b 18m -d -a 3 "$large_wasm" "$DIST_DIR/app/${BASE_NAME}.part-"
+                ls -1 "$DIST_DIR/app/${BASE_NAME}.part-"* | xargs -n1 basename > "$DIST_DIR/app/parts.txt"
+                rm -f "$large_wasm"
+              fi
+            done
+          fi
+
+          BUILT_AT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          cat > "$DIST_DIR/build-meta.json" <<EOF
+          {
+            "builtAt": "${BUILT_AT}",
+            "ref": "${PHOTOCRAFT_REF}",
+            "commit": "${PHOTOCRAFT_COMMIT}"
+          }
+          EOF
+
+          echo "dist_dir=$DIST_DIR" >> "$GITHUB_OUTPUT"
+          echo "Generated PhotoCraft Web assets in $DIST_DIR:"
+          ls -lh "$DIST_DIR"
+          if [ -d "$DIST_DIR/app" ]; then
+            ls -lh "$DIST_DIR/app"
+          fi
+
+      - name: Setup Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install huggingface_hub
+        run: pip install --no-cache-dir huggingface_hub
+
+      - name: Publish PhotoCraft Web bundle to Hugging Face Dataset
+        env:
+          HF_TOKEN: ${{ secrets.HF_PHOTOCRAFT_WRITE_TOKEN || secrets.HF_TOKEN }}
+          HF_DATASET_ID: ${{ vars.HF_PHOTOCRAFT_DATASET || 'Nordinegb/nl-photocraft-web' }}
+          DIST_DIR: ${{ steps.build.outputs.dist_dir }}
+          PHOTOCRAFT_COMMIT: ${{ steps.clone.outputs.commit }}
+        run: |
+          python - <<'PY'
+          import os
+          import sys
+          from huggingface_hub import HfApi
+
+          token = (os.environ.get("HF_TOKEN") or "").strip()
+          if not token:
+              print("Missing HF_PHOTOCRAFT_WRITE_TOKEN / HF_TOKEN secret.", file=sys.stderr)
+              sys.exit(1)
+
+          dataset_id = (os.environ.get("HF_DATASET_ID") or "Nordinegb/nl-photocraft-web").strip()
+          dist_dir = os.environ["DIST_DIR"]
+          commit = os.environ.get("PHOTOCRAFT_COMMIT", "unknown")
+
+          api = HfApi(token=token)
+          api.create_repo(
+              repo_id=dataset_id,
+              repo_type="dataset",
+              private=False,
+              exist_ok=True,
+          )
+          api.upload_folder(
+              folder_path=dist_dir,
+              repo_id=dataset_id,
+              repo_type="dataset",
+              commit_message=f"chore(photolab): publish photocraft-web ({commit[:8]})",
+          )
+          print(f"Published PhotoCraft Web bundle to https://huggingface.co/datasets/{dataset_id}")
+          PY

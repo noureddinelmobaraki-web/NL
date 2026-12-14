@@ -50,6 +50,9 @@ export const VALID_ROUTE_ROOTS = [
   'txt-to-audio',
   'bg-re',
   'ai-images',
+  'photo-lab',
+  'photolab',
+  'photocraft',
   'chat',
   'vid-edit',
   'audio-edit',
@@ -192,6 +195,9 @@ const LEGACY_VIEW_MAP: Record<
   'ai-images': { page: 'aiImages' },
   aiimages: { page: 'aiImages' },
   images: { page: 'aiImages' },
+  'photo-lab': { page: 'photoLab' },
+  photolab: { page: 'photoLab' },
+  photocraft: { page: 'photoLab' },
   chat: { page: 'chat' },
   'ai-chat': { page: 'chat' },
   'vid-edit': { page: 'vidEdit' },
@@ -523,6 +529,9 @@ export function parseNlLocation(
     if (root === 'txt-to-audio') return { page: 'txtToAudio' };
     if (root === 'bg-re') return { page: 'bgRe' };
     if (root === 'ai-images') return { page: 'aiImages' };
+    if (root === 'photo-lab' || root === 'photolab' || root === 'photocraft') {
+      return { page: 'photoLab' };
+    }
     if (root === 'chat') return { page: 'chat' };
     if (root === 'vid-edit') return { page: 'vidEdit' };
     if (
@@ -691,6 +700,9 @@ export function parseNlLocation(
     ['txt-to-audio', { page: 'txtToAudio', isLegacyQuery: true }],
     ['bg-re', { page: 'bgRe', isLegacyQuery: true }],
     ['ai-images', { page: 'aiImages', isLegacyQuery: true }],
+    ['photo-lab', { page: 'photoLab', isLegacyQuery: true }],
+    ['photolab', { page: 'photoLab', isLegacyQuery: true }],
+    ['photocraft', { page: 'photoLab', isLegacyQuery: true }],
     ['chat', { page: 'chat', isLegacyQuery: true }],
     ['vid-edit', { page: 'vidEdit', isLegacyQuery: true }],
     ['audio-edit', { page: 'audioEdit', isLegacyQuery: true }],
@@ -850,6 +862,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     txtToAudio: 'txt-to-audio',
     bgRe: 'bg-re',
     aiImages: 'ai-images',
+    photoLab: 'photo-lab',
     chat: 'chat',
     vidEdit: 'vid-edit',
     audioEdit: 'audio-edit',

@@ -112,6 +112,7 @@ export const MOBILE_WHEEL_SLICES: readonly MobileWheelSlice[] = [
     icon: 'sparkles',
     items: [
       { id: 'ai-images', label: 'AI Images', sub: 'Visual Generation', icon: 'image', handler: 'openAiImages', route: '/ai-images' },
+      { id: 'photo-lab', label: 'PhotoLab', sub: 'Pro Photo & AI', icon: 'layers', handler: 'openPhotoLab', route: '/photo-lab' },
       { id: 'ai-video', label: 'AI Video', sub: 'Motion Synthesis', icon: 'film', handler: 'openAiVideo', route: '/ai-video' },
       { id: 'ai-music', label: 'AI Music', sub: 'Generative Audio', icon: 'music', handler: 'openAiMusic', route: '/ai-music' },
       { id: 'ai-style-lab', label: 'AI Style Lab', sub: 'Aesthetic Kits', icon: 'sparkles', handler: 'openAiStyleLab', route: '/ai-style-lab' },
@@ -123,6 +124,7 @@ export const MOBILE_WHEEL_SLICES: readonly MobileWheelSlice[] = [
     ],
     layout: [
       { kind: 'single', id: 'ai-images' },
+      { kind: 'single', id: 'photo-lab' },
       { kind: 'single', id: 'ai-video' },
       { kind: 'single', id: 'ai-music' },
       { kind: 'single', id: 'ai-style-lab' },

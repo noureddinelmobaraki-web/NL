@@ -7,6 +7,7 @@
 
 export type StudioConfigId =
   | 'aiImages'
+  | 'photoLab'
   | 'aiVideo'
   | 'voiceCloning'
   | 'aiMusic'

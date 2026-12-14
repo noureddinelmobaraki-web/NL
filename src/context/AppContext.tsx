@@ -170,6 +170,10 @@ interface AppContextType {
   isAiImagesOpen: boolean;
   openAiImages: () => void;
   closeAiImages: () => void;
+  // ── استوديو تحرير الصور الاحترافي PhotoLab ─────────────────
+  isPhotoLabOpen: boolean;
+  openPhotoLab: () => void;
+  closePhotoLab: () => void;
   // ── استوديو المحادثة الذكية متعددة النماذج Chat ────────────
   isChatOpen: boolean;
   openChat: () => void;
@@ -350,6 +354,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const isTxtToAudioOpen = nav.activePage === 'txtToAudio';
   const isBgReOpen = nav.activePage === 'bgRe';
   const isAiImagesOpen = nav.activePage === 'aiImages';
+  const isPhotoLabOpen = nav.activePage === 'photoLab';
   const isChatOpen = nav.activePage === 'chat';
   const isVidEditOpen = nav.activePage === 'vidEdit';
   const isAudioEditOpen = nav.activePage === 'audioEdit';
@@ -592,6 +597,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'txtToAudio') { try { audioManager.releaseBg('txtToAudio_mode'); audioManager.releaseBg('txt_to_audio_mode'); } catch {} }
     if (prev === 'bgRe') { try { audioManager.releaseBg('bgRe_mode'); audioManager.releaseBg('bg_re_mode'); } catch {} }
     if (prev === 'aiImages') { try { audioManager.releaseBg('aiImages_mode'); audioManager.releaseBg('ai_images_mode'); } catch {} }
+    if (prev === 'photoLab') { try { audioManager.releaseBg('photoLab_mode'); audioManager.releaseBg('photo_lab_mode'); } catch {} }
     if (prev === 'chat') { try { audioManager.releaseBg('chat_mode'); } catch {} }
     if (prev === 'vidEdit') { try { audioManager.releaseBg('vidEdit_mode'); } catch {} }
     if (prev === 'audioEdit') { try { audioManager.releaseBg('audioEdit_mode'); } catch {} }
@@ -860,6 +866,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const openAiImages = useCallback(() => navigateWithRoute('aiImages'), [navigateWithRoute]);
   const closeAiImages = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
+  const openPhotoLab = useCallback(() => navigateWithRoute('photoLab'), [navigateWithRoute]);
+  const closePhotoLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+
   const openChat = useCallback(() => navigateWithRoute('chat'), [navigateWithRoute]);
   const closeChat = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
@@ -1050,6 +1059,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
       isBgReOpen, openBgRe, closeBgRe,
       isAiImagesOpen, openAiImages, closeAiImages,
+      isPhotoLabOpen, openPhotoLab, closePhotoLab,
       isChatOpen, openChat, closeChat,
       isVidEditOpen, openVidEdit, closeVidEdit,
       isAudioEditOpen, openAudioEdit, closeAudioEdit,
@@ -1093,6 +1103,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
       isBgReOpen, openBgRe, closeBgRe,
       isAiImagesOpen, openAiImages, closeAiImages,
+      isPhotoLabOpen, openPhotoLab, closePhotoLab,
       isChatOpen, openChat, closeChat,
       isVidEditOpen, openVidEdit, closeVidEdit,
       isAudioEditOpen, openAudioEdit, closeAudioEdit,

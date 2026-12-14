@@ -42,6 +42,7 @@ export type OpenHandler =
   | "openTxtToAudio"
   | "openBgRe"
   | "openAiImages"
+  | "openPhotoLab"
   | "openChat"
   | "openVidEdit"
   | "openAudioEdit"
@@ -122,6 +123,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "bgRe" });
     case "openAiImages":
       return buildNlUrl({ page: "aiImages" });
+    case "openPhotoLab":
+      return buildNlUrl({ page: "photoLab" });
     case "openChat":
       return buildNlUrl({ page: "chat" });
     case "openVidEdit":
@@ -387,6 +390,12 @@ export const ROOTS: GraphNode[] = [
             label: "AI Images",
             icon: "lucide:image-plus",
             action: { kind: "open", handler: "openAiImages" },
+          },
+          {
+            id: "photo-lab",
+            label: "PhotoLab",
+            icon: "lucide:layers",
+            action: { kind: "open", handler: "openPhotoLab" },
           },
           {
             id: "chat",

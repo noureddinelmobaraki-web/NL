@@ -143,6 +143,13 @@ export const AiImagesPage = lazyWithRetry(
     })),
   'AiImagesPage',
 );
+export const PhotoLabPage = lazyWithRetry(
+  () =>
+    import('../features/photoLab/PhotoLabPage').then((m) => ({
+      default: m.PhotoLabPage || m.default,
+    })),
+  'PhotoLabPage',
+);
 export const ChatPage = lazyWithRetry(
   () =>
     import('../features/chat/ChatPage').then((m) => ({
@@ -437,6 +444,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: AiImagesPage,
+  },
+  photoLab: {
+    id: 'photoLab',
+    key: 'photo-lab-screen',
+    sectionName: 'photoLab',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: PhotoLabPage,
   },
   chat: {
     id: 'chat',

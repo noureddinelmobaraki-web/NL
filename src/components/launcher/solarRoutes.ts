@@ -61,6 +61,8 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'txtToAudio' });
     case 'openAiImages':
       return buildNlUrl({ page: 'aiImages' });
+    case 'openPhotoLab':
+      return buildNlUrl({ page: 'photoLab' });
     case 'openChat':
       return buildNlUrl({ page: 'chat' });
     case 'openCall':

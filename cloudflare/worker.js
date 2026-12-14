@@ -246,6 +246,12 @@ export default {
       }
       return await handleSiteBackgroundsMediaGet(request, reqUrl, env, ctx);
     }
+    if (path === "/photocraft-assets" || path.startsWith("/photocraft-assets/")) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+      }
+      return await handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx);
+    }
     if (!isAllowedCaller(request, env)) return jsonResponse({ error: "origin_not_allowed" }, 403);
 
     try {
@@ -773,6 +779,18 @@ export default {
           return jsonResponse({ error: "method_not_allowed" }, 405, 0);
         }
         return await handleStudioLiveToken(request, env, reqUrl);
+      }
+      if (path === "/studio/photolab/web-search") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await withCache(request, env, ctx, 1800, () => handlePhotoLabWebSearch(reqUrl));
+      }
+      if (path === "/studio/photolab/web-download") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePhotoLabWebDownload(reqUrl);
       }
       if (path === "/call/web-search") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -5724,6 +5742,14 @@ function getHfUserVaultDataset(env) {
   const raw =
     env && typeof env.HF_USER_VAULT_DATASET === "string" ? env.HF_USER_VAULT_DATASET.trim() : "";
   return VALID_HF_DATASET_RE.test(raw) ? raw : getHfArchiveDataset(env);
+}
+
+const DEFAULT_HF_PHOTOCRAFT_DATASET = "Nordinegb/nl-photocraft-web";
+
+function getHfPhotoCraftDataset(env) {
+  const raw =
+    env && typeof env.HF_PHOTOCRAFT_DATASET === "string" ? env.HF_PHOTOCRAFT_DATASET.trim() : "";
+  return VALID_HF_DATASET_RE.test(raw) ? raw : DEFAULT_HF_PHOTOCRAFT_DATASET;
 }
 
 function getHfReadToken(env) {
@@ -29337,10 +29363,11 @@ const NL_SITE_SECTIONS = {
     "- `/games`: Playable in-browser arcade supporting Flash/Ruffle games, DOSBox classics, Retro Console emulators, PC WebAssembly titles, HTML5 browser games, save states, physical gamepad support, custom PC game bundles, PLUS the **Radar & Free Deals (`رادار المجانيات والتخفيضات`)** tab tracking live 100% free giveaways (GamerPower), Steam/Epic/GOG discounts (CheapShark), and forever free Browser/PC games (FreeToGame).",
   ].join("\n"),
   ai_studio_chat_call_images: [
-    "NL AI Studio — Chat, Live Call & AI Images (`/chat`, `/call`, `/ai-images`):",
+    "NL AI Studio — Chat, Live Call, AI Images & PhotoLab (`/chat`, `/call`, `/ai-images`, `/photo-lab`):",
     "- `/chat`: Multi-provider racing AI Chat Studio with deduplicated unified models (Auto Smart Router, Nemotron 3 Ultra 550B, DeepSeek V4.1 Flash, Gemini 3.8 Flash, Gemma 4 31B, GLM-4.7/5.3 Flash, Kimi K2/K3.1, GPT-OSS 120B, Qwen 3.8, Llama 4 Scout, Llama 3.3 70B, Mistral Large, Nemotron 3.5 Super VL Vision/OCR), parallel multi-thought streaming, automatic same-model & cross-model failover, custom Skills (`@skill`), Persistent Memory, Vision/OCR, TTS read-aloud, and in-chat image generation/editing.",
     "- `/call`: Minimalist real-time bidirectional Voice & Video Call studio with an audio-reactive 3D Liquid-Glass Orb, camera/screen-share vision, 10 voices, optional live captions & web search, and instant NL site knowledge lookup.",
     "- `/ai-images`: Multi-model AI image generation & editing studio with Explore gallery, personal vault, aspect/tier controls, and 3D `.glb` orbit viewer.",
+    "- `/photo-lab`: Professional in-browser photo editor (PhotoCraft WASM/WebGPU) paired with a free 7-tool NL AI Studio Dock (Background Remove, Subject Mask, AI Inpaint/Edit, Generative Expand/Outpaint, 2x/4x Upscale, Text-to-Image Generate, and Openverse Photos + Iconify SVG Icons web search with Arabic auto-translation).",
   ].join("\n"),
   creative_tools_media_design: [
     "Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/design`, `/converter`):",
@@ -29452,12 +29479,13 @@ const NL_SITE_MAP_INDEX = [
   },
   {
     id: "ai_studio_chat_call_images",
-    routes: ["/chat", "/call", "/ai-images"],
+    routes: ["/chat", "/call", "/ai-images", "/photo-lab"],
     keywords: [
       "chat", "ai chat", "call", "voice call", "video call", "ai images", "ai-images", "image generator",
+      "photo-lab", "photolab", "photocraft", "photoshop", "photo editor", "inpaint", "outpaint", "upscale",
       "ai tools", "models", "nemotron", "deepseek", "gemini", "gemma", "kimi", "qwen", "llama", "mistral", "glm",
       "شات", "دردشة", "محادثة", "مكالمة", "اتصال", "مكالمة صوتية", "توليد صور", "صور بالذكاء الاصطناعي",
-      "ذكاء اصطناعي", "أدوات الذكاء", "النماذج", "موديلات",
+      "تعديل الصور", "فوتوشوب", "فوتو لاب", "ذكاء اصطناعي", "أدوات الذكاء", "النماذج", "موديلات",
     ],
   },
   {
@@ -29539,7 +29567,7 @@ const NL_CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const NL_SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|photo-lab|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|photo-lab|photolab|photocraft|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|تعديل\s+الصور|فوتوشوب|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeKnowledgeQueryText(raw) {
   return String(raw || "")
@@ -46680,5 +46708,661 @@ async function handleBattleArtistProfile(reqUrl, env) {
     86400,
   );
 }
+
+/* ============================================================================
+ * NL PhotoLab — PhotoCraft WASM Asset Proxy + Openverse & Iconify Web Search
+ * ========================================================================== */
+
+const PHOTOCRAFT_ASSET_SEGMENT_RE = /^[a-zA-Z0-9._-]+$/;
+const PHOTOLAB_HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+const PHOTOLAB_MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const PHOTOLAB_USER_AGENT = "NL-PhotoLab/1.0 (+https://noureddinelmobaraki.pages.dev)";
+
+function getPhotoCraftContentType(cleanPath) {
+  const lower = cleanPath.toLowerCase();
+  if (lower.endsWith(".wasm")) return "application/wasm";
+  if (lower.endsWith(".js") || lower.endsWith(".mjs")) return "application/javascript; charset=utf-8";
+  if (lower.endsWith(".html") || lower.endsWith(".htm")) return "text/html; charset=utf-8";
+  if (lower.endsWith(".css")) return "text/css; charset=utf-8";
+  if (lower.endsWith(".txt")) return "text/plain; charset=utf-8";
+  if (lower.endsWith(".json")) return "application/json; charset=utf-8";
+  if (lower.endsWith(".ttf")) return "font/ttf";
+  if (lower.endsWith(".woff2")) return "font/woff2";
+  if (lower.endsWith(".woff")) return "font/woff";
+  if (lower.endsWith(".svg")) return "image/svg+xml";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (/\.part-[0-9a-zA-Z]+$/i.test(lower)) return "application/octet-stream";
+  return "application/octet-stream";
+}
+
+function getPhotoCraftCacheControl(cleanPath) {
+  const lower = cleanPath.toLowerCase();
+  if (
+    lower === "index.html" ||
+    lower === "parts.txt" ||
+    lower === "app/parts.txt" ||
+    lower === "build-meta.json" ||
+    lower.endsWith(".html")
+  ) {
+    return "public, max-age=300, stale-while-revalidate=86400";
+  }
+  if (
+    lower.endsWith(".wasm") ||
+    lower.endsWith(".js") ||
+    lower.endsWith(".mjs") ||
+    /\.part-[0-9a-zA-Z]+$/i.test(lower)
+  ) {
+    return "public, max-age=31536000, immutable";
+  }
+  return "public, max-age=86400, stale-while-revalidate=604800";
+}
+
+async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
+  let rawTail = reqUrl.pathname.replace(/^\/photocraft-assets\/?/, "");
+  try {
+    rawTail = decodeURIComponent(rawTail);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
+  }
+
+  if (rawTail.includes("\\") || rawTail.includes("\0") || rawTail.includes("..")) {
+    return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
+  }
+
+  const trimmed = rawTail.replace(/^\/+/, "").replace(/\/+$/, "");
+  const cleanPath = trimmed || "index.html";
+  const segments = cleanPath.split("/");
+  if (
+    segments.length === 0 ||
+    segments.length > 6 ||
+    segments.some((seg) => !seg || seg === "." || seg === ".." || !PHOTOCRAFT_ASSET_SEGMENT_RE.test(seg))
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_asset_path" }, 400, 0);
+  }
+
+  const dataset = getHfPhotoCraftDataset(env);
+  const upstreamUrl = `https://huggingface.co/datasets/${dataset}/resolve/main/${cleanPath}`;
+  const cacheControl = getPhotoCraftCacheControl(cleanPath);
+
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const cacheKey = new Request(
+    `https://nl-photocraft-cache.internal/${dataset}/${cleanPath}`,
+    { method: "GET" },
+  );
+
+  if (cache && request.method === "GET") {
+    const cached = await cache.match(cacheKey);
+    if (cached) {
+      return cached;
+    }
+  }
+
+  const headers = {
+    "User-Agent": PHOTOLAB_USER_AGENT,
+  };
+  const hfReadToken = getHfReadToken(env);
+  if (hfReadToken) {
+    headers.Authorization = `Bearer ${hfReadToken}`;
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(upstreamUrl, {
+      method: request.method === "HEAD" ? "HEAD" : "GET",
+      headers,
+      redirect: "follow",
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "photocraft_upstream_unreachable" }, 502, 0);
+  }
+
+  if (upstream.status === 404 && cleanPath === "index.html") {
+    return new Response(
+      JSON.stringify({ ok: false, code: "photocraft_not_built_yet" }),
+      {
+        status: 404,
+        headers: {
+          "Content-Type": "application/json; charset=utf-8",
+          "Cache-Control": "no-store",
+          "Access-Control-Allow-Origin": "*",
+        },
+      },
+    );
+  }
+
+  if (!upstream.ok) {
+    return jsonResponse(
+      { ok: false, error: "photocraft_asset_not_found", status: upstream.status },
+      upstream.status === 404 ? 404 : 502,
+      0,
+    );
+  }
+
+  const outHeaders = new Headers();
+  outHeaders.set("Content-Type", getPhotoCraftContentType(cleanPath));
+  outHeaders.set("Cache-Control", cacheControl);
+  outHeaders.set("Access-Control-Allow-Origin", "*");
+  outHeaders.set("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  outHeaders.set("X-Content-Type-Options", "nosniff");
+  const contentLength = upstream.headers.get("content-length");
+  if (contentLength) {
+    outHeaders.set("Content-Length", contentLength);
+  }
+  const etag = upstream.headers.get("etag");
+  if (etag) {
+    outHeaders.set("ETag", etag);
+  }
+
+  const response = new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: 200,
+    headers: outHeaders,
+  });
+
+  if (cache && request.method === "GET" && ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(cache.put(cacheKey, response.clone()));
+  }
+
+  return response;
+}
+
+const PHOTOLAB_AR_WORDS = Object.freeze({
+  "قطة": "cat",
+  "قط": "cat",
+  "كلب": "dog",
+  "طائر": "bird",
+  "عصفور": "bird",
+  "حصان": "horse",
+  "أسد": "lion",
+  "اسد": "lion",
+  "نمر": "tiger",
+  "فراشة": "butterfly",
+  "سمكة": "fish",
+  "قهوة": "coffee",
+  "شاي": "tea",
+  "طعام": "food",
+  "خبز": "bread",
+  "فاكهة": "fruit",
+  "فواكه": "fruit",
+  "تفاحة": "apple",
+  "برتقال": "orange",
+  "زهرة": "flower",
+  "وردة": "rose",
+  "ورد": "flowers",
+  "شجرة": "tree",
+  "غابة": "forest",
+  "طبيعة": "nature",
+  "جبل": "mountain",
+  "جبال": "mountains",
+  "بحر": "sea",
+  "محيط": "ocean",
+  "شاطئ": "beach",
+  "صحراء": "desert",
+  "نهر": "river",
+  "سماء": "sky",
+  "غيوم": "clouds",
+  "سحاب": "clouds",
+  "شمس": "sun",
+  "قمر": "moon",
+  "نجوم": "stars",
+  "غروب": "sunset",
+  "شروق": "sunrise",
+  "مطر": "rain",
+  "ثلج": "snow",
+  "نار": "fire",
+  "ماء": "water",
+  "خلفية": "background",
+  "خلفيات": "background",
+  "أيقونة": "icon",
+  "ايقونة": "icon",
+  "أيقونات": "icons",
+  "شعار": "logo",
+  "مسجد": "mosque",
+  "جامع": "mosque",
+  "عمارة": "architecture",
+  "مبنى": "building",
+  "مدينة": "city",
+  "شارع": "street",
+  "منزل": "house",
+  "بيت": "house",
+  "غرفة": "room",
+  "مكتب": "office",
+  "سيارة": "car",
+  "طائرة": "airplane",
+  "سفينة": "ship",
+  "قطار": "train",
+  "دراجة": "bicycle",
+  "كتاب": "book",
+  "كتب": "books",
+  "قلم": "pen",
+  "ورق": "paper",
+  "هاتف": "phone",
+  "حاسوب": "laptop",
+  "كمبيوتر": "computer",
+  "كاميرا": "camera",
+  "ساعة": "watch",
+  "موسيقى": "music",
+  "فن": "art",
+  "رسم": "drawing",
+  "تصميم": "design",
+  "شخص": "person",
+  "رجل": "man",
+  "امرأة": "woman",
+  "طفل": "child",
+  "عائلة": "family",
+  "قلب": "heart",
+  "نجمة": "star",
+  "سهم": "arrow",
+  "بحث": "search",
+  "إعدادات": "settings",
+  "مفتاح": "key",
+  "قفل": "lock",
+  "رسالة": "mail",
+  "بريد": "mail",
+  "تسوق": "shopping",
+  "سلة": "cart",
+  "خريطة": "map",
+  "موقع": "location",
+  "رياضة": "sport",
+  "كرة": "ball",
+  "سفر": "travel",
+  "ذهب": "gold",
+  "رخام": "marble",
+  "خشب": "wood",
+  "زجاج": "glass",
+  "ليل": "night",
+  "ضوء": "light",
+  "ظل": "shadow",
+});
+
+function normalizeArabicTokenForPhotoLab(token) {
+  return String(token || "")
+    .trim()
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, "")
+    .replace(/^ال(?=\S{2,})/, "");
+}
+
+function translatePhotoLabQuery(rawQuery) {
+  const original = String(rawQuery || "").trim().slice(0, 140);
+  if (!original) return { original: "", translated: "", didTranslate: false };
+  const hasArabic = /[\u0600-\u06FF]/.test(original);
+  if (!hasArabic) {
+    return { original, translated: original, didTranslate: false };
+  }
+
+  const tokens = original.split(/[\s,،]+/).filter(Boolean);
+  let didTranslate = false;
+  const out = tokens.map((tok) => {
+    const clean = tok.replace(/[\u064B-\u065F\u0670\u0640]/g, "");
+    if (PHOTOLAB_AR_WORDS[clean]) {
+      didTranslate = true;
+      return PHOTOLAB_AR_WORDS[clean];
+    }
+    const withoutAl = normalizeArabicTokenForPhotoLab(clean);
+    if (PHOTOLAB_AR_WORDS[withoutAl]) {
+      didTranslate = true;
+      return PHOTOLAB_AR_WORDS[withoutAl];
+    }
+    return tok;
+  });
+
+  const translated = out.join(" ").trim() || original;
+  return { original, translated, didTranslate };
+}
+
+function normalizeOpenverseLicence(rawLicense, rawVersion) {
+  const code = String(rawLicense || "").trim().toLowerCase();
+  const ver = String(rawVersion || "").trim();
+  if (code === "cc0" || code === "pdm") {
+    return {
+      licence: code === "pdm" ? "Public Domain" : "CC0 1.0",
+      licenceUrl:
+        code === "pdm"
+          ? "https://creativecommons.org/publicdomain/mark/1.0/"
+          : "https://creativecommons.org/publicdomain/zero/1.0/",
+    };
+  }
+  const map = {
+    by: "CC BY",
+    "by-sa": "CC BY-SA",
+    "by-nd": "CC BY-ND",
+    "by-nc": "CC BY-NC",
+    "by-nc-sa": "CC BY-NC-SA",
+    "by-nc-nd": "CC BY-NC-ND",
+  };
+  const baseLabel = map[code] || (code ? code.toUpperCase() : "Creative Commons");
+  const fullLabel = ver ? `${baseLabel} ${ver}` : baseLabel;
+  const licenceUrl = map[code]
+    ? `https://creativecommons.org/licenses/${code}/${ver || "4.0"}/`
+    : "https://creativecommons.org/licenses/";
+  return { licence: fullLabel, licenceUrl };
+}
+
+function buildPhotoLabAttributionText(item) {
+  const parts = [];
+  parts.push(`Title: ${item.title || "Untitled"}`);
+  parts.push(`Creator: ${item.creator || "Unknown"}`);
+  parts.push(`License: ${item.licence || "Open License"}${item.licenceUrl ? ` (${item.licenceUrl})` : ""}`);
+  parts.push(`Source: ${item.provider || item.source || "Open Web"}`);
+  if (item.source && /^https?:\/\//i.test(item.source)) {
+    parts.push(`Source URL: ${item.source}`);
+  }
+  return parts.join("\n");
+}
+
+async function handlePhotoLabWebSearch(reqUrl) {
+  const rawQ = String(reqUrl.searchParams.get("q") || "").trim();
+  if (!rawQ) {
+    return jsonResponse({ ok: false, error: "missing_query" }, 400, 0);
+  }
+
+  const kind = reqUrl.searchParams.get("kind") === "icon" ? "icon" : "photo";
+  const pageRaw = Number.parseInt(reqUrl.searchParams.get("page") || "1", 10);
+  const page = Number.isFinite(pageRaw) ? Math.min(12, Math.max(1, pageRaw)) : 1;
+  const commercial = reqUrl.searchParams.get("commercial") !== "0";
+
+  const { original, translated, didTranslate } = translatePhotoLabQuery(rawQ);
+
+  if (kind === "icon") {
+    const iconifyUrl = `https://api.iconify.design/search?query=${encodeURIComponent(translated)}&limit=96`;
+    let res;
+    try {
+      res = await fetch(iconifyUrl, {
+        headers: { "User-Agent": PHOTOLAB_USER_AGENT, Accept: "application/json" },
+      });
+    } catch {
+      return jsonResponse({ ok: false, error: "iconify_unreachable" }, 502, 0);
+    }
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: "iconify_upstream_error", status: res.status }, 502, 0);
+    }
+
+    const data = await res.json().catch(() => ({}));
+    const rawIcons = Array.isArray(data?.icons) ? data.icons : [];
+    const collections = data && typeof data.collections === "object" && data.collections ? data.collections : {};
+
+    const filtered = rawIcons.filter((fullId) => {
+      if (typeof fullId !== "string") return false;
+      const lower = fullId.toLowerCase();
+      return !lower.startsWith("line-md:") && !lower.startsWith("svg-spinners:");
+    });
+
+    const pageSize = 24;
+    const total = filtered.length;
+    const start = (page - 1) * pageSize;
+    const slice = filtered.slice(start, start + pageSize);
+
+    const items = slice
+      .map((fullId) => {
+        const idx = fullId.indexOf(":");
+        if (idx <= 0) return null;
+        const prefix = fullId.slice(0, idx);
+        const name = fullId.slice(idx + 1);
+        const meta = collections[prefix] || {};
+        const creator = meta?.author?.name || meta?.name || prefix;
+        const licence = meta?.license?.spdx || meta?.license?.title || "Open Source";
+        const licenceUrl = meta?.license?.url || "https://iconify.design/";
+        const provider = meta?.name || `Iconify (${prefix})`;
+        const source = meta?.author?.url || `https://icon-sets.iconify.design/${prefix}/${name}/`;
+        const url = `https://api.iconify.design/${encodeURIComponent(prefix)}/${encodeURIComponent(name)}.svg`;
+        const thumbUrl = `${url}?height=96`;
+        const base = {
+          kind: "icon",
+          prefix,
+          name,
+          title: `${name.replace(/[-_]+/g, " ")} (${prefix})`,
+          creator,
+          licence,
+          licenceUrl,
+          source,
+          provider,
+          url,
+          thumbUrl,
+        };
+        return {
+          ...base,
+          attributionText: buildPhotoLabAttributionText(base),
+        };
+      })
+      .filter(Boolean);
+
+    return jsonResponse(
+      {
+        ok: true,
+        kind: "icon",
+        query: original,
+        translatedQuery: translated,
+        didTranslate,
+        page,
+        pageSize,
+        total,
+        hasMore: start + pageSize < total,
+        items,
+      },
+      200,
+      1800,
+    );
+  }
+
+  // kind === "photo" -> Openverse
+  const params = new URLSearchParams({
+    q: translated,
+    page_size: "20",
+    page: String(page),
+    mature: "false",
+  });
+  if (commercial) {
+    params.set("license_type", "commercial");
+  }
+
+  const openverseUrl = `https://api.openverse.org/v1/images/?${params.toString()}`;
+  let res;
+  try {
+    res = await fetch(openverseUrl, {
+      headers: {
+        "User-Agent": PHOTOLAB_USER_AGENT,
+        Accept: "application/json",
+      },
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "openverse_unreachable" }, 502, 0);
+  }
+
+  if (!res.ok) {
+    return jsonResponse({ ok: false, error: "openverse_upstream_error", status: res.status }, 502, 0);
+  }
+
+  const data = await res.json().catch(() => ({}));
+  const results = Array.isArray(data?.results) ? data.results : [];
+  const total = typeof data?.result_count === "number" ? data.result_count : results.length;
+  const pageCount = typeof data?.page_count === "number" ? data.page_count : page;
+
+  const items = results
+    .filter((entry) => entry && typeof entry.url === "string" && entry.url.startsWith("https://"))
+    .map((entry) => {
+      const normalizedLic = normalizeOpenverseLicence(entry.license, entry.license_version);
+      const licenceUrl =
+        typeof entry.license_url === "string" && entry.license_url.startsWith("https://")
+          ? entry.license_url
+          : normalizedLic.licenceUrl;
+      const base = {
+        kind: "photo",
+        title: String(entry.title || "Untitled Photo").trim(),
+        creator: String(entry.creator || "Unknown Creator").trim(),
+        licence: normalizedLic.licence,
+        licenceUrl,
+        source: String(entry.foreign_landing_url || entry.url),
+        provider: String(entry.provider || entry.source || "Openverse").trim(),
+        url: String(entry.url),
+        thumbUrl: String(entry.thumbnail || entry.url),
+        width: typeof entry.width === "number" ? entry.width : undefined,
+        height: typeof entry.height === "number" ? entry.height : undefined,
+      };
+      return {
+        ...base,
+        attributionText: buildPhotoLabAttributionText(base),
+      };
+    });
+
+  return jsonResponse(
+    {
+      ok: true,
+      kind: "photo",
+      query: original,
+      translatedQuery: translated,
+      didTranslate,
+      page,
+      pageSize: 20,
+      total,
+      hasMore: page < Math.min(12, pageCount),
+      items,
+    },
+    200,
+    1800,
+  );
+}
+
+function isSafePhotoLabPublicHost(hostname) {
+  const host = String(hostname || "").trim().toLowerCase();
+  if (!host || host.length > 253) return false;
+  if (
+    host === "localhost" ||
+    host.endsWith(".localhost") ||
+    host.endsWith(".local") ||
+    host.endsWith(".internal") ||
+    host.endsWith(".home.arpa") ||
+    host.includes(":")
+  ) {
+    return false;
+  }
+  // Block raw IPv4 addresses (private, loopback, link-local, metadata, etc.)
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) {
+    return false;
+  }
+  return /^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(host);
+}
+
+async function handlePhotoLabWebDownload(reqUrl) {
+  const rawUrl = String(reqUrl.searchParams.get("url") || "").trim();
+  const kind = reqUrl.searchParams.get("kind") === "icon" ? "icon" : "photo";
+  const rawColor = String(reqUrl.searchParams.get("color") || "").trim();
+  const rawSize = Number.parseInt(reqUrl.searchParams.get("size") || "512", 10);
+  const size = Number.isFinite(rawSize) ? Math.min(4096, Math.max(64, rawSize)) : 512;
+
+  if (!rawUrl.startsWith("https://")) {
+    return jsonResponse({ ok: false, error: "invalid_https_url" }, 400, 0);
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_url" }, 400, 0);
+  }
+
+  if (parsed.protocol !== "https:" || !isSafePhotoLabPublicHost(parsed.hostname)) {
+    return jsonResponse({ ok: false, error: "disallowed_host" }, 403, 0);
+  }
+
+  if (kind === "icon") {
+    if (parsed.hostname !== "api.iconify.design" || !/^\/[a-z0-9-]+\/[a-z0-9-]+\.svg$/i.test(parsed.pathname)) {
+      return jsonResponse({ ok: false, error: "disallowed_icon_url" }, 403, 0);
+    }
+
+    const iconParams = new URLSearchParams({ height: String(size) });
+    if (rawColor) {
+      if (!PHOTOLAB_HEX_COLOR_RE.test(rawColor)) {
+        return jsonResponse({ ok: false, error: "invalid_icon_color" }, 400, 0);
+      }
+      iconParams.set("color", rawColor);
+    }
+
+    const iconFetchUrl = `https://api.iconify.design${parsed.pathname}?${iconParams.toString()}`;
+    let res;
+    try {
+      res = await fetch(iconFetchUrl, {
+        headers: { "User-Agent": PHOTOLAB_USER_AGENT, Accept: "image/svg+xml" },
+      });
+    } catch {
+      return jsonResponse({ ok: false, error: "icon_fetch_failed" }, 502, 0);
+    }
+
+    if (!res.ok) {
+      return jsonResponse({ ok: false, error: "icon_upstream_error", status: res.status }, 502, 0);
+    }
+
+    const svgText = await res.text();
+    const trimmedSvg = svgText.trim();
+    if (!trimmedSvg.startsWith("<svg") || trimmedSvg.length > 512 * 1024) {
+      return jsonResponse({ ok: false, error: "invalid_svg_payload" }, 502, 0);
+    }
+
+    return new Response(trimmedSvg, {
+      status: 200,
+      headers: {
+        "Content-Type": "image/svg+xml; charset=utf-8",
+        "Cache-Control": "public, max-age=86400",
+        "Access-Control-Allow-Origin": "*",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
+  // kind === "photo" -> stream validated image bytes (<= 25 MB)
+  let res;
+  try {
+    res = await fetch(parsed.toString(), {
+      headers: {
+        "User-Agent": PHOTOLAB_USER_AGENT,
+        Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+      },
+      redirect: "follow",
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "photo_fetch_failed" }, 502, 0);
+  }
+
+  if (!res.ok) {
+    return jsonResponse({ ok: false, error: "photo_upstream_error", status: res.status }, 502, 0);
+  }
+
+  // Verify final redirected URL host is still a safe public HTTPS host
+  try {
+    const finalParsed = new URL(res.url || parsed.toString());
+    if (finalParsed.protocol !== "https:" || !isSafePhotoLabPublicHost(finalParsed.hostname)) {
+      return jsonResponse({ ok: false, error: "disallowed_redirect_host" }, 403, 0);
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_redirect_url" }, 403, 0);
+  }
+
+  const contentType = String(res.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+  if (!contentType.startsWith("image/") || contentType === "image/svg+xml") {
+    return jsonResponse({ ok: false, error: "upstream_not_raster_image" }, 415, 0);
+  }
+
+  const declaredLength = Number.parseInt(res.headers.get("content-length") || "0", 10);
+  if (Number.isFinite(declaredLength) && declaredLength > PHOTOLAB_MAX_DOWNLOAD_BYTES) {
+    return jsonResponse({ ok: false, error: "photo_too_large" }, 413, 0);
+  }
+
+  const buf = await res.arrayBuffer();
+  if (buf.byteLength > PHOTOLAB_MAX_DOWNLOAD_BYTES) {
+    return jsonResponse({ ok: false, error: "photo_too_large" }, 413, 0);
+  }
+
+  return new Response(buf, {
+    status: 200,
+    headers: {
+      "Content-Type": contentType,
+      "Content-Length": String(buf.byteLength),
+      "Cache-Control": "public, max-age=86400",
+      "Access-Control-Allow-Origin": "*",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 
 

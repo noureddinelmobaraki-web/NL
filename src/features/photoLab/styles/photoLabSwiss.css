@@ -1,0 +1,341 @@
+/**
+ * NL PhotoLab — Minimalism & Swiss Style (1950s Basel / Zurich Grid)
+ * Strictly scoped under [data-nl-skin="swiss-minimalism"] to prevent CSS leakage.
+ * Palette obeys strict architectural discipline (charcoal #111111, never #000000).
+ */
+
+[data-nl-skin="swiss-minimalism"] {
+  --pl-ink: #111111;
+  --pl-white: #FFFFFF;
+  --pl-beige: #F5F1E8;
+  --pl-grey: #808080;
+  --pl-grey-muted: #595959;
+  --pl-taupe: #B38B6D;
+  --pl-taupe-deep: #8C684D;
+  --pl-hairline: rgba(17, 17, 17, 0.14);
+  --pl-hairline-strong: rgba(17, 17, 17, 0.28);
+  --pl-paper-tint: rgba(245, 241, 232, 0.92);
+  --pl-font-sans: 'Inter', 'Helvetica Neue', 'Noto Sans Arabic', system-ui, -apple-system, sans-serif;
+  --pl-font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  color: var(--pl-ink);
+  font-family: var(--pl-font-sans);
+  background-color: transparent;
+  min-height: 100dvh;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Prevent StudioGlassShell dark text/input inheritance on light Swiss skin */
+[data-nl-skin="swiss-minimalism"] input,
+[data-nl-skin="swiss-minimalism"] textarea,
+[data-nl-skin="swiss-minimalism"] select {
+  color: var(--pl-ink);
+  background-color: var(--pl-white);
+  border: 1px solid var(--pl-hairline-strong);
+  border-radius: 0px;
+  font-family: var(--pl-font-sans);
+  transition: border-color 200ms ease-out, transform 200ms ease-out, opacity 200ms ease-out;
+}
+
+[data-nl-skin="swiss-minimalism"] input::placeholder,
+[data-nl-skin="swiss-minimalism"] textarea::placeholder {
+  color: var(--pl-grey);
+}
+
+[data-nl-skin="swiss-minimalism"] input:focus-visible,
+[data-nl-skin="swiss-minimalism"] textarea:focus-visible,
+[data-nl-skin="swiss-minimalism"] select:focus-visible,
+[data-nl-skin="swiss-minimalism"] button:focus-visible,
+[data-nl-skin="swiss-minimalism"] a:focus-visible {
+  outline: 2px solid var(--pl-taupe);
+  outline-offset: 2px;
+}
+
+/* Typographic Swiss Grid Classes */
+[data-nl-skin="swiss-minimalism"] .pl-headline {
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  color: var(--pl-ink);
+  line-height: 1.1;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-grid-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--pl-grey-muted);
+  line-height: 1.2;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-mono {
+  font-family: var(--pl-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Architectural Surfaces */
+[data-nl-skin="swiss-minimalism"] .pl-surface-bar {
+  background-color: rgba(255, 255, 255, 0.94);
+  border-bottom: 1px solid var(--pl-hairline);
+  backdrop-filter: blur(8px);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-surface-paper {
+  background-color: var(--pl-paper-tint);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-surface-card {
+  background-color: var(--pl-white);
+  border: 1px solid var(--pl-hairline);
+  border-radius: 0px;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-hairline-r {
+  border-inline-end: 1px solid var(--pl-hairline);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-hairline-l {
+  border-inline-start: 1px solid var(--pl-hairline);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-hairline-b {
+  border-bottom: 1px solid var(--pl-hairline);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-hairline-t {
+  border-top: 1px solid var(--pl-hairline);
+}
+
+/* Buttons — Sharp Architectural Geometry & -1px Tactile Press */
+[data-nl-skin="swiss-minimalism"] .pl-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 40px;
+  padding: 0.5rem 1rem;
+  background-color: var(--pl-ink);
+  color: var(--pl-white);
+  border: 1px solid var(--pl-ink);
+  border-radius: 2px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-primary:hover:not(:disabled) {
+  opacity: 0.88;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-primary:active:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-primary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.45rem 0.85rem;
+  background-color: var(--pl-white);
+  color: var(--pl-ink);
+  border: 1px solid var(--pl-hairline-strong);
+  border-radius: 0px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-secondary:hover:not(:disabled) {
+  background-color: var(--pl-beige);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-secondary:active:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-secondary:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  min-height: 40px;
+  padding: 0.4rem 0.7rem;
+  background-color: transparent;
+  color: var(--pl-ink);
+  border: 1px solid transparent;
+  border-radius: 0px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-ghost:hover:not(:disabled) {
+  border-color: var(--pl-hairline-strong);
+  background-color: var(--pl-beige);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-btn-ghost:active:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+/* Badges — Max 4px Radius */
+[data-nl-skin="swiss-minimalism"] .pl-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: 4px;
+  border: 1px solid var(--pl-hairline-strong);
+  background-color: var(--pl-beige);
+  color: var(--pl-ink);
+  font-family: var(--pl-font-mono);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-badge-taupe {
+  border-color: var(--pl-taupe);
+  background-color: rgba(179, 139, 109, 0.14);
+  color: var(--pl-ink);
+}
+
+/* Tool Tab Strip — Non-color active state (2px taupe bar + bold charcoal) */
+[data-nl-skin="swiss-minimalism"] .pl-tool-tab {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.2rem;
+  min-height: 48px;
+  padding: 0.4rem 0.25rem;
+  background-color: var(--pl-white);
+  color: var(--pl-grey-muted);
+  border: 0;
+  border-inline-end: 1px solid var(--pl-hairline);
+  border-bottom: 1px solid var(--pl-hairline);
+  cursor: pointer;
+  transition: transform 200ms ease-out, opacity 200ms ease-out;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-tool-tab:hover {
+  color: var(--pl-ink);
+  background-color: var(--pl-beige);
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-tool-tab[data-active="true"] {
+  background-color: var(--pl-beige);
+  color: var(--pl-ink);
+  font-weight: 700;
+  box-shadow: inset 0 -2px 0 0 var(--pl-taupe);
+}
+
+/* Transparency Checkerboard for Cutouts */
+[data-nl-skin="swiss-minimalism"] .pl-checkerboard {
+  background-color: var(--pl-white);
+  background-image:
+    linear-gradient(45deg, rgba(17, 17, 17, 0.06) 25%, transparent 25%),
+    linear-gradient(-45deg, rgba(17, 17, 17, 0.06) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, rgba(17, 17, 17, 0.06) 75%),
+    linear-gradient(-45deg, transparent 75%, rgba(17, 17, 17, 0.06) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+}
+
+/* Swiss Shimmer Skeleton (Zero circular spinners) */
+@keyframes pl-swiss-shimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-shimmer {
+  position: relative;
+  overflow: hidden;
+  background-color: #EAE4D7;
+}
+
+[data-nl-skin="swiss-minimalism"] .pl-shimmer::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.65) 50%,
+    transparent 100%
+  );
+  animation: pl-swiss-shimmer 1.4s ease-out infinite;
+}
+
+/* Range Slider — Architectural Charcoal + Taupe */
+[data-nl-skin="swiss-minimalism"] input[type="range"].pl-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 4px;
+  background: var(--pl-hairline-strong);
+  border: 0;
+  outline: none;
+}
+
+[data-nl-skin="swiss-minimalism"] input[type="range"].pl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 0px;
+  background: var(--pl-ink);
+  border: 2px solid var(--pl-taupe);
+  cursor: pointer;
+}
+
+[data-nl-skin="swiss-minimalism"] input[type="range"].pl-range::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 0px;
+  background: var(--pl-ink);
+  border: 2px solid var(--pl-taupe);
+  cursor: pointer;
+}
+
+/* Viewport-safe Modal */
+[data-nl-skin="swiss-minimalism"] .pl-modal-panel {
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background-color: var(--pl-white);
+  border: 1px solid var(--pl-ink);
+  border-radius: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="swiss-minimalism"] .pl-shimmer::after {
+    animation: none;
+  }
+  [data-nl-skin="swiss-minimalism"] * {
+    transition-duration: 0.01ms !important;
+  }
+}

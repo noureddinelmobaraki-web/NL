@@ -216,6 +216,12 @@ export const AI_STUDIO_CATALOG_META: readonly {
     orbId: 'ai-images',
   },
   {
+    id: 'photoLab',
+    titleAr: 'استوديو PhotoLab',
+    subtitleAr: 'محرر الصور الاحترافي PhotoCraft وأدوات الذكاء الاصطناعي السبع',
+    orbId: 'photo-lab',
+  },
+  {
     id: 'aiVideo',
     titleAr: 'استوديو الفيديو السينمائي',
     subtitleAr: 'توليد وتحريك الفيديو بالذكاء الاصطناعي',
@@ -255,6 +261,7 @@ export const MAINTENANCE_SECTION_OPTIONS: readonly { id: string; labelAr: string
   { id: 'room', labelAr: 'الغرفة Room' },
   { id: 'chat', labelAr: 'المحادثة الذكية' },
   { id: 'aiImages', labelAr: 'استوديو الصور AI' },
+  { id: 'photoLab', labelAr: 'استوديو PhotoLab' },
   { id: 'aiVideo', labelAr: 'استوديو الفيديو AI' },
   { id: 'voiceCloning', labelAr: 'استنساخ الصوت AI' },
   { id: 'aiMusic', labelAr: 'الموسيقى الذكية AI' },

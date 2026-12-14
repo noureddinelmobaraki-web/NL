@@ -39,6 +39,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Crystal Light — Prism Glass',
   },
   {
+    id: 'photo-lab',
+    label: 'PhotoLab Studio',
+    route: '/photo-lab/',
+    skinLabel: 'Minimalism & Swiss Style',
+  },
+  {
     id: 'chat',
     label: 'AI Chat Studio',
     route: '/chat/',

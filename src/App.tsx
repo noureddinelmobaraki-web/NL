@@ -79,6 +79,7 @@ const LazyGlobalBroadcastBanner = lazy(() =>
 
 const AI_STUDIO_PAGE_IDS: ReadonlySet<string> = new Set([
   'aiImages',
+  'photoLab',
   'aiVideo',
   'voiceCloning',
   'aiMusic',
@@ -149,6 +150,8 @@ function AppStageRouter() {
     closeBgRe,
     isAiImagesOpen,
     closeAiImages,
+    isPhotoLabOpen,
+    closePhotoLab,
     isChatOpen,
     closeChat,
     isVidEditOpen,
@@ -255,7 +258,9 @@ function AppStageRouter() {
                                     ? 'bgRe'
                                     : isAiImagesOpen
                                       ? 'aiImages'
-                                      : isChatOpen
+                                      : isPhotoLabOpen
+                                        ? 'photoLab'
+                                        : isChatOpen
                                         ? 'chat'
                                         : isVidEditOpen
                                           ? 'vidEdit'
@@ -374,7 +379,9 @@ function AppStageRouter() {
                                   ? { onClose: closeBgRe }
                                   : activeOverlayId === 'aiImages'
                                     ? { onClose: closeAiImages }
-                                    : activeOverlayId === 'chat'
+                                    : activeOverlayId === 'photoLab'
+                                      ? { onClose: closePhotoLab }
+                                      : activeOverlayId === 'chat'
                                       ? { onClose: closeChat }
                                       : activeOverlayId === 'vidEdit'
                                         ? { onClose: closeVidEdit }

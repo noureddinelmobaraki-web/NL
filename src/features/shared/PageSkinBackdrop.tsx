@@ -22,6 +22,7 @@ export type PageSkinBackdropVariant =
   | 'prism-crystal-light'
   | 'neobrutal-paper'
   | 'minimal-retro-paper'
+  | 'swiss-grid-paper'
   | 'cassette-putty'
   | 'y2k-chrome'
   | 'bossa-nova-lounge';
@@ -410,6 +411,75 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           style={{
             backgroundColor: `rgba(244, 241, 234, ${veilOpacity})`,
             backgroundImage: editorialGridImage,
+            backgroundSize: '24px 24px',
+          }}
+        />
+      </div>
+    );
+  }
+
+  // Minimalism & Swiss Style Grid Paper variant (/photo-lab)
+  if (variant === 'swiss-grid-paper') {
+    const swissGridImage =
+      'linear-gradient(to right, rgba(17, 17, 17, 0.055) 1px, transparent 1px), linear-gradient(to bottom, rgba(17, 17, 17, 0.055) 1px, transparent 1px)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="swiss-grid-paper"
+          className={positionClass}
+          style={{
+            backgroundColor: '#F5F1E8',
+            backgroundImage: swissGridImage,
+            backgroundSize: '24px 24px',
+            ...mobileGpuLayerStyle,
+          }}
+        />
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.82);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="swiss-grid-paper"
+        className={positionClass}
+        style={{
+          backgroundColor: '#F5F1E8',
+          ...mobileGpuLayerStyle,
+        }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            key={entry.url}
+            src={entry.url}
+            autoPlay
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Warm Swiss Paper Veil + 24px Basel Architectural Hairline Grid */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(245, 241, 232, ${veilOpacity})`,
+            backgroundImage: swissGridImage,
             backgroundSize: '24px 24px',
           }}
         />

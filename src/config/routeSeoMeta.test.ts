@@ -10,7 +10,8 @@ import { parseNlLocation, buildNlUrl, VALID_ROUTE_ROOTS } from '../utils/nlRoute
 describe('routeSeoMeta', () => {
   it('defines complete SEO metadata for home and all 36 public routes', () => {
     expect(SITE_DOMAIN).toBe('https://noureddinelmobaraki.pages.dev');
-    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(40);
+    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(41);
+    expect(PUBLIC_ROUTE_SLUGS).toContain('photo-lab');
     expect(PUBLIC_ROUTE_SLUGS).toContain('quran');
     expect(PUBLIC_ROUTE_SLUGS).toContain('manga');
     expect(PUBLIC_ROUTE_SLUGS).toContain('radio');
@@ -38,6 +39,15 @@ describe('routeSeoMeta', () => {
         pathname: '/bg-re/',
       }),
     ).toBe('bg-re');
+
+    expect(
+      resolveActiveSeoKey({
+        activeOverlayId: 'photoLab',
+        isSeriesOpen: false,
+        liquidGlassMode: 'orbs',
+        pathname: '/photo-lab/',
+      }),
+    ).toBe('photo-lab');
 
     expect(
       resolveActiveSeoKey({

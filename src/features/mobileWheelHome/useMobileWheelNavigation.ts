@@ -150,6 +150,9 @@ export function useMobileWheelNavigation(): MobileWheelNavigation {
         case 'openAiImages':
           app.openAiImages();
           break;
+        case 'openPhotoLab':
+          app.openPhotoLab();
+          break;
         case 'openAiVideo':
           app.openAiVideo();
           break;

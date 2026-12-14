@@ -14,7 +14,7 @@ import {
 export const ROUTE_CLUSTERS = {
   'ai-tools': {
     label: 'AI Tools',
-    slugs: ['bg-re', 'ai-images', 'txt-to-audio', 'chat'],
+    slugs: ['bg-re', 'ai-images', 'photo-lab', 'txt-to-audio', 'chat'],
   },
   'browser-tools': {
     label: 'Browser Tools',
@@ -147,6 +147,59 @@ export const TOOL_ROUTES = [
     ],
     searchTitle: 'توليد الصور بالذكاء الاصطناعي — AI Images',
     searchKeywords: ['ai-images', 'ai image generator', 'text to image', 'توليد الصور', 'انشاء صور', 'ذكاء اصطناعي صور', 'تعديل الصور', 'رسم بالذكاء الاصطناعي', 'generateur images ia'],
+  },
+  {
+    slug: 'photo-lab',
+    cluster: 'ai-tools',
+    schemaKind: 'tool',
+    applicationCategory: 'MultimediaApplication',
+    priority: '0.9',
+    changefreq: 'weekly',
+    gitSourcePath: 'src/features/photoLab',
+    breadcrumbName: 'PhotoLab — مختبر تحرير الصور والذكاء الاصطناعي',
+    title: 'مختبر الصور الاحترافي ومحرر PhotoCraft بالذكاء الاصطناعي مجاناً | PhotoLab — NL',
+    description:
+      'محرر صور احترافي في المتصفح بمحرك PhotoCraft WebAssembly/WebGPU مع 7 أدوات ذكاء اصطناعي مجانية: إزالة الخلفية، قناع العنصر، التعديل والتوسيع والتكبير وتوليد الصور والبحث المرخص Openverse وIconify.',
+    h1: 'PhotoLab — مختبر تحرير الصور بالطبقات والذكاء الاصطناعي مجاناً في المتصفح',
+    lead: 'استوديو تحرير صور احترافي يجمع محرك PhotoCraft مفتوح المصدر في المتصفح مع 7 أدوات ذكاء اصطناعي مجانية بالكامل لإزالة الخلفية، القص الذكي، التعديل بالفرشاة، التوسيع التوليدي، التكبير، وتوليد الصور والبحث في مكتبات Openverse وIconify.',
+    leadEn:
+      'Browser-native layered photo editor combining the open-source PhotoCraft WASM/WebGPU engine with seven free AI design tools: background removal, subject mask, inpainting, outpainting, upscaling, text-to-image, and licensed Openverse/Iconify search.',
+    leadFr:
+      'Éditeur photo professionnel dans le navigateur réunissant le moteur PhotoCraft WASM/WebGPU et sept outils IA gratuits : détourage, masque sujet, retouche, extension générative, agrandissement et recherche Openverse/Iconify.',
+    features: [
+      'محرك PhotoCraft الاحترافي بالطبقات والفلاتر داخل المتصفح بتقنية WebAssembly وWebGPU',
+      'إزالة الخلفية واستخراج قناع العنصر الرئيسي محلياً في المتصفح بدقة عالية',
+      'تعديل أجزاء الصورة بالفرشاة (Inpaint)، التوسيع التوليدي (Expand)، والتكبير 2x/4x وتوليد الصور مجاناً',
+      'بحث مباشر عن صور Openverse وأيقونات Iconify SVG مع ترجمة تلقائية من العربية وتوثيق كامل للرخص',
+    ],
+    keywords: [
+      'محرر صور اونلاين مجانا',
+      'فوتوشوب في المتصفح',
+      'تعديل الصور بالذكاء الاصطناعي مجانا',
+      'إزالة خلفية الصور',
+      'توسيع الصور بالذكاء الاصطناعي',
+      'تكبير الصور بالذكاء الاصطناعي',
+      'browser photo editor free',
+      'PhotoCraft WASM WebGPU',
+      'AI inpaint outpaint online free',
+      'editeur photo en ligne gratuit',
+    ],
+    faqs: [
+      {
+        q: 'هل أدوات الذكاء الاصطناعي داخل NL PhotoLab مجانية بالكامل؟',
+        a: 'نعم، جميع الأدوات السبع داخل PhotoLab تعمل مجاناً عبر المتصفح وخدمات NL دون الحاجة لاشتراك أو رصيد مدفوع.',
+      },
+      {
+        q: 'هل يمكن البحث بالعربية عن الصور والأيقونات المرخصة؟',
+        a: 'نعم، يدعم PhotoLab الترجمة التلقائية للبحث العربي نحو Openverse وIconify مع حفظ ملف التوثيق والرخصة لكل عنصر.',
+      },
+      {
+        q: 'What engine powers the layered canvas in PhotoLab?',
+        a: 'PhotoLab embeds the open-source PhotoCraft Rust engine (MIT / Apache-2.0) compiled to WebAssembly and WebGPU.',
+      },
+    ],
+    searchTitle: 'مختبر الصور الاحترافي — PhotoLab',
+    searchKeywords: ['photo-lab', 'photolab', 'photocraft', 'photoshop', 'محرر صور', 'فوتوشوب', 'تعديل صور', 'توسيع صور', 'تكبير صور', 'openverse', 'iconify', 'inpaint', 'outpaint'],
   },
   {
     slug: 'txt-to-audio',

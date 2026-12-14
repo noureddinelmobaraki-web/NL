@@ -17,6 +17,7 @@ export type StudioOpticalTone =
   | 'voiceCloning'
   | 'aiMusic'
   | 'aiStyleLab'
+  | 'photoLab'
   | 'admin'
   | 'musicBattle';
 

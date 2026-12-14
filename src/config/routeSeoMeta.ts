@@ -23,6 +23,7 @@ export interface RouteSeoMeta {
 export const PUBLIC_ROUTE_SLUGS = [
   'bg-re',
   'ai-images',
+  'photo-lab',
   'txt-to-audio',
   'vid-edit',
   'audio-edit',
@@ -99,6 +100,11 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
     'ai-images',
     'توليد وتعديل الصور بالذكاء الاصطناعي مجاناً | Free AI Image Studio — AI Images | NL',
     'استوديو توليد وتعديل الصور والمجسمات بالذكاء الاصطناعي مباشرة من المتصفح مجاناً. Create, upscale, and transform images with AI models inside NL Studio.',
+  ),
+  'photo-lab': routeEntry(
+    'photo-lab',
+    'مختبر الصور الاحترافي ومحرر PhotoCraft بالذكاء الاصطناعي مجاناً | PhotoLab — NL',
+    'محرر صور احترافي في المتصفح بمحرك PhotoCraft WebAssembly/WebGPU مع 7 أدوات ذكاء اصطناعي مجانية: إزالة الخلفية، قناع العنصر، التعديل والتوسيع والتكبير وتوليد الصور والبحث المرخص Openverse وIconify.',
   ),
   'txt-to-audio': routeEntry(
     'txt-to-audio',
@@ -307,6 +313,8 @@ export function resolveActiveSeoKey(params: {
       return 'bg-re';
     case 'aiImages':
       return 'ai-images';
+    case 'photoLab':
+      return 'photo-lab';
     case 'txtToAudio':
       return 'txt-to-audio';
     case 'vidEdit':

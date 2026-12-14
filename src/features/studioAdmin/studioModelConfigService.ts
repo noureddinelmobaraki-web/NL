@@ -24,6 +24,7 @@ import type {
 
 const VALID_STUDIO_IDS: readonly StudioConfigId[] = [
   'aiImages',
+  'photoLab',
   'aiVideo',
   'voiceCloning',
   'aiMusic',

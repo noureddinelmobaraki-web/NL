@@ -489,36 +489,40 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         <div className="nl-studio-glass-panel flex flex-col gap-3 rounded-3xl p-5 xl:col-span-5">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-xs font-extrabold text-white m-0">
-              {selectedPageId === 'music-battle'
-                ? 'Live Y2K Chrome Signal Mesh Preview'
-                : selectedPageId === 'anime'
-                  ? 'Live Bossa Nova Lounge Preview'
-                  : selectedPageId === 'converter'
-                    ? 'Live Cassette Futurism Preview'
-                    : selectedPageId === 'magazines'
-                      ? 'Live Minimal-Retro Preview'
-                      : selectedPageId === 'art'
-                        ? 'Live Gallery Zine Preview'
-                        : selectedPageId === 'chat'
-                          ? 'Live Neo-Brutalist Preview'
-                          : 'Live Prism Glass Preview'}
+              {selectedPageId === 'photo-lab'
+                ? 'Live Minimalism & Swiss Style Preview'
+                : selectedPageId === 'music-battle'
+                  ? 'Live Y2K Chrome Signal Mesh Preview'
+                  : selectedPageId === 'anime'
+                    ? 'Live Bossa Nova Lounge Preview'
+                    : selectedPageId === 'converter'
+                      ? 'Live Cassette Futurism Preview'
+                      : selectedPageId === 'magazines'
+                        ? 'Live Minimal-Retro Preview'
+                        : selectedPageId === 'art'
+                          ? 'Live Gallery Zine Preview'
+                          : selectedPageId === 'chat'
+                            ? 'Live Neo-Brutalist Preview'
+                            : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
-                : selectedPageId === 'music-battle'
-                  ? 'Default Brushed Aluminum & Signal Mesh'
-                  : selectedPageId === 'anime'
-                    ? 'Default Copacabana Azul Noturno'
-                    : selectedPageId === 'converter'
-                      ? 'Default Warm Putty Hardware'
-                      : selectedPageId === 'magazines'
-                        ? 'Default Archival Newsprint'
-                        : selectedPageId === 'art'
-                          ? 'Default Archival Grid'
-                          : selectedPageId === 'chat'
-                            ? 'Default Paper & Micro-Dot'
-                            : 'Default Optical Backdrop'}
+                : selectedPageId === 'photo-lab'
+                  ? 'Default Swiss Paper & 24px Hairline Grid'
+                  : selectedPageId === 'music-battle'
+                    ? 'Default Brushed Aluminum & Signal Mesh'
+                    : selectedPageId === 'anime'
+                      ? 'Default Copacabana Azul Noturno'
+                      : selectedPageId === 'converter'
+                        ? 'Default Warm Putty Hardware'
+                        : selectedPageId === 'magazines'
+                          ? 'Default Archival Newsprint'
+                          : selectedPageId === 'art'
+                            ? 'Default Archival Grid'
+                            : selectedPageId === 'chat'
+                              ? 'Default Paper & Micro-Dot'
+                              : 'Default Optical Backdrop'}
             </span>
           </div>
 
@@ -526,17 +530,19 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             <PageSkinBackdrop
               pageId={selectedPageId}
               variant={
-                selectedPageId === 'music-battle'
-                  ? 'y2k-chrome'
-                  : selectedPageId === 'anime'
-                    ? 'bossa-nova-lounge'
-                    : selectedPageId === 'converter'
-                      ? 'cassette-putty'
-                      : selectedPageId === 'magazines'
-                        ? 'minimal-retro-paper'
-                        : selectedPageId === 'chat' || selectedPageId === 'art'
-                          ? 'neobrutal-paper'
-                          : 'prism-crystal-light'
+                selectedPageId === 'photo-lab'
+                  ? 'swiss-grid-paper'
+                  : selectedPageId === 'music-battle'
+                    ? 'y2k-chrome'
+                    : selectedPageId === 'anime'
+                      ? 'bossa-nova-lounge'
+                      : selectedPageId === 'converter'
+                        ? 'cassette-putty'
+                        : selectedPageId === 'magazines'
+                          ? 'minimal-retro-paper'
+                          : selectedPageId === 'chat' || selectedPageId === 'art'
+                            ? 'neobrutal-paper'
+                            : 'prism-crystal-light'
               }
               overrideEntry={previewEntry}
               previewMode

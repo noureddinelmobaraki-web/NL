@@ -174,6 +174,9 @@ export default function LauncherPage() {
         case 'openAiImages':
           app.openAiImages();
           break;
+        case 'openPhotoLab':
+          app.openPhotoLab();
+          break;
         case 'openChat':
           app.openChat();
           break;
