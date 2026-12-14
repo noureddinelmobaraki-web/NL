@@ -59,7 +59,7 @@ jobs:
       - name: Install prebuilt trunk
         uses: taiki-e/install-action@v2
         with:
-          tool: trunk
+          tool: trunk@0.21.14
 
       - name: Install trunk and matching wasm-bindgen-cli
         run: |
