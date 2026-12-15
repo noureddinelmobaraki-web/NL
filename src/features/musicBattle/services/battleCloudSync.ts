@@ -1,14 +1,65 @@
 import { isSupabaseConfigured, supabase } from '../../../config/supabase';
-import { computeBattleRankTier } from '../engine/ratingEngine';
 import type {
   BattleChampionshipRunSummary,
   BattleChampionshipSession,
+  BattleCompetitor,
+  BattleCompetitorScope,
   BattlePathMatchRecord,
+  BattleRankTier,
   BattleUserStats,
 } from '../types/battleTypes';
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+export interface MusicBattlePlayerProfileRow {
+  user_id: string;
+  display_name: string;
+  avatar_url: string | null;
+  battle_xp: number;
+  rank_tier: string;
+  total_duels: number;
+  championships_completed: number;
+  blind_duels: number;
+  upset_picks: number;
+  current_streak: number;
+  best_streak: number;
+  recent_runs: BattleChampionshipRunSummary[];
+  updated_at: string;
+}
+
+export interface MusicBattleCompetitorRatingRow {
+  competitor_id: string;
+  competitor_type: BattleCompetitorScope;
+  title: string;
+  artist_name: string;
+  cover_url: string | null;
+  country_code: string;
+  primary_genre: string;
+  elo_rating: number;
+  wins: number;
+  losses: number;
+  matches_played: number;
+  championships_won: number;
+  updated_at: string;
+}
+
+export interface VoteCloudSyncContext {
+  winner: BattleCompetitor;
+  loser: BattleCompetitor;
+  competitorType: BattleCompetitorScope;
+  countryCode: string;
+  genreId: string;
+  blindMode: boolean;
+  isUpset: boolean;
+}
+
+function resolveRankTierForXp(xp: number): BattleRankTier {
+  if (xp >= 10000) return 'Hall of Fame';
+  if (xp >= 5000) return 'Oracle';
+  if (xp >= 2500) return 'Tastemaker';
+  if (xp >= 1200) return 'Critic';
+  if (xp >= 500) return 'Selector';
+  if (xp >= 150) return 'Listener';
+  return 'Rookie';
+}
 
 export function computeNextLocalStats(
   prev: BattleUserStats,
@@ -16,70 +67,259 @@ export function computeNextLocalStats(
   updatedSession: BattleChampionshipSession,
 ): BattleUserStats {
   const today = new Date().toISOString().slice(0, 10);
-  const gainedXp =
-    20 + (record.isUpset ? 15 : 0) + (updatedSession.isComplete ? 50 : 0);
-  const nextXp = prev.battleXp + gainedXp;
+  const sameDay = prev.lastActiveDate === today;
+  const baseXp = 25 + (updatedSession.config.blindMode ? 10 : 0) + (record.isUpset ? 10 : 0);
+  const bonusXp = updatedSession.isComplete ? 150 : 0;
+  const nextXp = prev.battleXp + baseXp + bonusXp;
   const nextStreak = prev.currentStreak + 1;
-  const dailyCount =
-    prev.lastActiveDate === today ? prev.dailyDuelsCount + 1 : 1;
 
   return {
     ...prev,
     battleXp: nextXp,
-    rankTier: computeBattleRankTier(nextXp),
+    rankTier: resolveRankTierForXp(nextXp),
     totalDuels: prev.totalDuels + 1,
-    championshipsCompleted:
-      prev.championshipsCompleted + (updatedSession.isComplete ? 1 : 0),
+    championshipsCompleted: prev.championshipsCompleted + (updatedSession.isComplete ? 1 : 0),
     upsetHits: prev.upsetHits + (record.isUpset ? 1 : 0),
     currentStreak: nextStreak,
     bestStreak: Math.max(prev.bestStreak, nextStreak),
-    favoriteCountry: updatedSession.config.countryCode,
-    favoriteGenre: updatedSession.config.genreId,
-    crownedChampion: updatedSession.champion ?? prev.crownedChampion,
-    dailyDuelsCount: dailyCount,
+    favoriteCountry: updatedSession.config.countryCode || prev.favoriteCountry,
+    favoriteGenre: updatedSession.config.genreId || prev.favoriteGenre,
+    crownedChampion: updatedSession.isComplete && updatedSession.champion
+      ? updatedSession.champion
+      : prev.crownedChampion,
+    dailyDuelsCount: sameDay ? prev.dailyDuelsCount + 1 : 1,
     lastActiveDate: today,
   };
 }
 
+function sanitizeHttpsUrl(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  return trimmed.startsWith('https://') ? trimmed : null;
+}
+
+function extractUserProfileMeta(user: {
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+}): { displayName: string; avatarUrl: string | null } {
+  const meta = user.user_metadata ?? {};
+  const rawName =
+    (typeof meta.display_name === 'string' && meta.display_name.trim()) ||
+    (typeof meta.full_name === 'string' && meta.full_name.trim()) ||
+    (typeof meta.name === 'string' && meta.name.trim()) ||
+    (typeof user.email === 'string' && user.email.includes('@')
+      ? user.email.split('@')[0]
+      : 'Challenger');
+  const rawAvatar =
+    (typeof meta.avatar_url === 'string' && meta.avatar_url) ||
+    (typeof meta.picture === 'string' && meta.picture) ||
+    null;
+
+  return {
+    displayName: rawName.slice(0, 60),
+    avatarUrl: sanitizeHttpsUrl(rawAvatar),
+  };
+}
+
+/**
+ * Persists a completed duel vote to Supabase via atomic `record_atlas_battle_vote` RPC.
+ * Supports all Atlas/iTunes/Deezer competitor IDs (no UUID restriction).
+ */
 export async function syncVoteToSupabaseIfEligible(
   record: BattlePathMatchRecord,
-): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  if (!UUID_REGEX.test(record.winnerId) || !UUID_REGEX.test(record.loserId)) {
-    return;
-  }
+  context?: VoteCloudSyncContext,
+): Promise<boolean> {
+  if (!isSupabaseConfigured || !context) return false;
   try {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session?.user?.id) return;
-    await supabase.rpc('record_battle_vote', {
-      p_winner_id: record.winnerId,
-      p_loser_id: record.loserId,
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user) return false;
+
+    const { displayName, avatarUrl } = extractUserProfileMeta(user);
+    const winnerCover = sanitizeHttpsUrl(
+      context.winner.competitorType === 'artist'
+        ? context.winner.artistPortraitUrl || context.winner.coverUrl
+        : context.winner.coverUrl,
+    );
+    const loserCover = sanitizeHttpsUrl(
+      context.loser.competitorType === 'artist'
+        ? context.loser.artistPortraitUrl || context.loser.coverUrl
+        : context.loser.coverUrl,
+    );
+
+    const { error } = await supabase.rpc('record_atlas_battle_vote', {
+      p_winner_id: context.winner.id,
+      p_winner_title: context.winner.title,
+      p_winner_artist: context.winner.artistName,
+      p_winner_cover_url: winnerCover,
+      p_winner_country: context.winner.countryCode || context.countryCode || 'ALL',
+      p_winner_genre: context.winner.primaryGenre || context.genreId || 'all',
+      p_loser_id: context.loser.id,
+      p_loser_title: context.loser.title,
+      p_loser_artist: context.loser.artistName,
+      p_loser_cover_url: loserCover,
+      p_loser_country: context.loser.countryCode || context.countryCode || 'ALL',
+      p_loser_genre: context.loser.primaryGenre || context.genreId || 'all',
+      p_competitor_type: context.competitorType,
       p_duration_tier_sec: record.durationTierSec,
-      p_listen_a_ms: Math.round(record.listenAMs),
-      p_listen_b_ms: Math.round(record.listenBMs),
+      p_blind_mode: context.blindMode,
+      p_is_upset: context.isUpset,
+      p_display_name: displayName,
+      p_avatar_url: avatarUrl,
     });
+    return !error;
   } catch {
-    // Non-blocking cloud sync — never interrupt instant local duel flow
+    return false;
   }
 }
 
+/**
+ * Persists a finished championship run to Supabase via atomic `complete_atlas_championship_run` RPC.
+ */
 export async function syncRunToSupabaseIfEligible(
-  summary: BattleChampionshipRunSummary,
-): Promise<void> {
-  if (!isSupabaseConfigured) return;
-  if (!UUID_REGEX.test(summary.championId)) return;
+  run: BattleChampionshipRunSummary,
+  context?: { countryCode?: string; genreId?: string },
+): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
   try {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session?.user?.id) return;
-    await supabase.rpc('complete_championship_run', {
-      p_league_slug: summary.leagueSlug,
-      p_format: summary.format,
-      p_duration_tier_sec: summary.durationTierSec,
-      p_champion_id: summary.championId,
-      p_champion_snapshot: summary.champion,
-      p_path_summary: summary.pathSummary,
+    const { data: sessionData } = await supabase.auth.getSession();
+    const user = sessionData.session?.user;
+    if (!user) return false;
+
+    const { displayName, avatarUrl } = extractUserProfileMeta(user);
+    const champ = run.champion;
+    const championCover = sanitizeHttpsUrl(
+      champ.competitorType === 'artist'
+        ? champ.artistPortraitUrl || champ.coverUrl
+        : champ.coverUrl,
+    );
+
+    const { error } = await supabase.rpc('complete_atlas_championship_run', {
+      p_champion_id: champ.id || run.championId,
+      p_champion_title: champ.title,
+      p_champion_artist: champ.artistName,
+      p_champion_cover_url: championCover,
+      p_competitor_type: champ.competitorType || 'track',
+      p_country_code: context?.countryCode || champ.countryCode || 'ALL',
+      p_genre_id: context?.genreId || champ.primaryGenre || 'all',
+      p_run_summary: run,
+      p_display_name: displayName,
+      p_avatar_url: avatarUrl,
     });
+    return !error;
   } catch {
-    // Non-blocking cloud sync
+    return false;
   }
+}
+
+export async function fetchMyBattleProfile(
+  userId: string,
+): Promise<MusicBattlePlayerProfileRow | null> {
+  if (!isSupabaseConfigured || !userId) return null;
+  try {
+    const { data, error } = await supabase
+      .from('music_battle_player_profiles')
+      .select(
+        'user_id, display_name, avatar_url, battle_xp, rank_tier, total_duels, championships_completed, blind_duels, upset_picks, current_streak, best_streak, recent_runs, updated_at',
+      )
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    const row = data as MusicBattlePlayerProfileRow;
+    return {
+      ...row,
+      recent_runs: Array.isArray(row.recent_runs) ? row.recent_runs : [],
+    };
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchLivePlayerLeaderboard(
+  limit = 25,
+): Promise<MusicBattlePlayerProfileRow[]> {
+  if (!isSupabaseConfigured) return [];
+  try {
+    const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
+    const { data, error } = await supabase
+      .from('music_battle_player_profiles')
+      .select(
+        'user_id, display_name, avatar_url, battle_xp, rank_tier, total_duels, championships_completed, blind_duels, upset_picks, current_streak, best_streak, recent_runs, updated_at',
+      )
+      .order('battle_xp', { ascending: false })
+      .order('total_duels', { ascending: false })
+      .limit(safeLimit);
+
+    if (error || !Array.isArray(data)) return [];
+    return (data as MusicBattlePlayerProfileRow[]).map((row) => ({
+      ...row,
+      recent_runs: Array.isArray(row.recent_runs) ? row.recent_runs : [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function fetchLiveCompetitorStandings(
+  scope?: BattleCompetitorScope | 'all',
+  countryCode?: string,
+  genreId?: string,
+  limit = 40,
+): Promise<MusicBattleCompetitorRatingRow[]> {
+  if (!isSupabaseConfigured) return [];
+  try {
+    const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
+    let query = supabase
+      .from('music_battle_competitor_ratings')
+      .select(
+        'competitor_id, competitor_type, title, artist_name, cover_url, country_code, primary_genre, elo_rating, wins, losses, matches_played, championships_won, updated_at',
+      )
+      .order('elo_rating', { ascending: false })
+      .order('wins', { ascending: false })
+      .limit(safeLimit);
+
+    if (scope && scope !== 'all') {
+      query = query.eq('competitor_type', scope);
+    }
+    if (countryCode && countryCode !== 'ALL') {
+      query = query.eq('country_code', countryCode);
+    }
+    if (genreId && genreId !== 'all') {
+      query = query.eq('primary_genre', genreId);
+    }
+
+    const { data, error } = await query;
+    if (error || !Array.isArray(data)) return [];
+    return (data as MusicBattleCompetitorRatingRow[]).map((row) => ({
+      ...row,
+      elo_rating: Number(row.elo_rating) || 1500,
+    }));
+  } catch {
+    return [];
+  }
+}
+
+export async function adminAdjustMusicBattlePlayer(
+  targetUserId: string,
+  deltaXp: number,
+  rankTier?: string | null,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured) return { ok: false, error: 'Supabase not configured' };
+  const { error } = await supabase.rpc('admin_music_battle_adjust_player', {
+    p_target_user_id: targetUserId,
+    p_delta_xp: Math.round(deltaXp),
+    p_rank_tier: rankTier?.trim() || null,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
+}
+
+export async function adminResetMusicBattleSeason(
+  confirmPhrase: string,
+): Promise<{ ok: boolean; error?: string }> {
+  if (!isSupabaseConfigured) return { ok: false, error: 'Supabase not configured' };
+  const { error } = await supabase.rpc('admin_music_battle_reset_season', {
+    p_confirm_phrase: confirmPhrase,
+  });
+  return error ? { ok: false, error: error.message } : { ok: true };
 }

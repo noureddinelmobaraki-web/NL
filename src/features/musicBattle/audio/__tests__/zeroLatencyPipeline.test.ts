@@ -1192,4 +1192,53 @@ describe('Music Battle Stage 04 — Lookahead Prewarm, Dual Deck & Zero-Emoji', 
 
     cleanup();
   });
+
+  it('rebinds audioA, starts playback, and advances listenAMs when ensureMatchupLoaded runs after resetForNewSession', async () => {
+    vi.useFakeTimers();
+    try {
+      const playSpy = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {});
+
+      const compA = makeCompetitor(130);
+      const compB = makeCompetitor(131);
+      const matchup = {
+        matchId: 'ensure-rebind-1',
+        roundNumber: 1,
+        roundLabel: 'Quarterfinals',
+        slotIndex: 0,
+        competitorA: compA,
+        competitorB: compB,
+      };
+
+      const deck = new DualBattleAudioDeck({
+        durationTierSec: 5,
+        blindMode: false,
+      });
+
+      deck.loadMatchup(matchup);
+      // Simulate a reset wiping matchup/audioA/audioB while keeping the same matchup reference
+      deck.resetForNewSession();
+
+      // Calling ensureMatchupLoaded restores matchup + audioA/audioB before playSide
+      deck.ensureMatchupLoaded(matchup);
+      const elA = battleAudioPrewarmer.acquireAudioElement(compA);
+      Object.defineProperty(elA, 'readyState', { value: 4, configurable: true });
+      Object.defineProperty(elA, 'paused', { value: false, configurable: true });
+
+      await deck.playSide('A');
+      await vi.advanceTimersByTimeAsync(1100);
+
+      const snap = deck.getSnapshot();
+      expect(playSpy).toHaveBeenCalled();
+      expect(elA.src).toBe(compA.previewUrl);
+      expect(snap.isPlaying).toBe(true);
+      expect(snap.activeSide).toBe('A');
+      expect(snap.listenAMs).toBeGreaterThan(0);
+
+      deck.dispose();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });
+

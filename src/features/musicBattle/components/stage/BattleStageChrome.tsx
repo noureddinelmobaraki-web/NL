@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pause, Play, SpeakerHigh, Sword } from '@phosphor-icons/react';
+import { Pause, Play, SpeakerHigh } from '@phosphor-icons/react';
 import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import type { BattleChampionshipSession } from '../../types/battleTypes';
@@ -268,18 +268,5 @@ export const BattleAudioDeckBar: React.FC<{
       <SpeakerHigh size={14} weight="duotone" aria-hidden="true" />
       <span>30s Preview</span>
     </button>
-
-    <span className="hidden md:inline-flex items-center gap-1.5 pl-2 text-[11px] font-mono text-[#C0C0C0]">
-      <Sword size={13} weight="duotone" className="text-[#C0C0C0]" aria-hidden="true" />
-      <kbd className="px-1.5 py-0.5 rounded bg-[#101013] border border-[#C0C0C0]/25 text-[#F5F5F5]">
-        Space
-      </kbd>
-      <kbd className="px-1.5 py-0.5 rounded bg-[#101013] border border-[#C0C0C0]/25 text-[#F5F5F5]">
-        A / B
-      </kbd>
-      <kbd className="px-1.5 py-0.5 rounded bg-[#101013] border border-[#C0C0C0]/25 text-[#F5F5F5]">
-        1 / 2
-      </kbd>
-    </span>
   </div>
 );

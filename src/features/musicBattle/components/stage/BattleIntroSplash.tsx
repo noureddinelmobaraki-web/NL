@@ -27,7 +27,6 @@ import type {
   BattleDurationTierSec,
   BattleSessionConfig,
 } from '../../types/battleTypes';
-import { CountryFlagBadge } from '../common/CountryFlagBadge';
 import { CountrySelectorMenu } from '../topbar/CountrySelectorMenu';
 import { EraSelectorMenu } from '../topbar/EraSelectorMenu';
 import { GenreSelectorMenu } from '../topbar/GenreSelectorMenu';
@@ -53,17 +52,13 @@ interface LobbyArtistCardEntry {
   portraitUrl?: string;
 }
 
-interface DoubleBufferedOrbitalSlot {
+interface UniqueOrbitalPortrait {
   key: string;
-  layers: [string, string];
-  activeLayer: 0 | 1;
+  url: string;
 }
 
 const ORBITAL_SLOT_COUNT = 10;
 const MIN_ORBITAL_PORTRAITS_TO_RENDER = 4;
-const MIN_ORBITAL_PORTRAITS_FOR_WAVE = 6;
-const ORBITAL_WAVE_INTERVAL_MS = 2200;
-const ORBITAL_WAVE_STAGGER_MS = 130;
 const ATLAS_REFRESH_INTERVAL_MS = 120_000;
 const PORTRAIT_BATCH_CHUNK_SIZE = 12;
 
@@ -73,28 +68,76 @@ const SPRING_TRANSITION = {
   damping: 20,
 };
 
-const GLOBAL_ICONIC_ARTISTS: readonly LobbyArtistCardEntry[] = [
-  { artistName: 'ElGrandeToto', countryCode: 'MA' },
-  { artistName: 'Kendrick Lamar', countryCode: 'US' },
-  { artistName: 'Dua Lipa', countryCode: 'GB' },
-  { artistName: 'Aya Nakamura', countryCode: 'FR' },
-  { artistName: 'Amr Diab', countryCode: 'EG' },
-  { artistName: 'YOASOBI', countryCode: 'JP' },
-  { artistName: 'Saad Lamjarred', countryCode: 'MA' },
-  { artistName: 'BTS', countryCode: 'KR' },
-  { artistName: 'Anitta', countryCode: 'BR' },
-  { artistName: 'Burna Boy', countryCode: 'NG' },
-  { artistName: 'Manal', countryCode: 'MA' },
-  { artistName: 'SZA', countryCode: 'US' },
-  { artistName: 'Wegz', countryCode: 'EG' },
-  { artistName: 'Stromae', countryCode: 'FR' },
-  { artistName: 'Dizzy DROS', countryCode: 'MA' },
-  { artistName: 'Rosalia', countryCode: 'ES' },
-  { artistName: 'The Weeknd', countryCode: 'CA' },
-  { artistName: 'Bad Bunny', countryCode: 'PR' },
-  { artistName: 'Draganov', countryCode: 'MA' },
-  { artistName: 'Tems', countryCode: 'NG' },
+/**
+ * Evenly balanced multi-genre roster across 8 distinct Global Atlas genres
+ * (Hip-Hop, Pop, Arab/Oriental, Rock, Electronic, R&B, Afrobeats, Latin)
+ * interleaved round-robin so the 10 orbital cards showcase true global diversity.
+ */
+const MULTI_GENRE_BUCKETS: ReadonlyArray<ReadonlyArray<LobbyArtistCardEntry>> = [
+  // Hip-Hop
+  [
+    { artistName: 'Kendrick Lamar', countryCode: 'US' },
+    { artistName: 'ElGrandeToto', countryCode: 'MA' },
+    { artistName: 'Dizzy DROS', countryCode: 'MA' },
+  ],
+  // Pop
+  [
+    { artistName: 'Dua Lipa', countryCode: 'GB' },
+    { artistName: 'The Weeknd', countryCode: 'CA' },
+    { artistName: 'Billie Eilish', countryCode: 'US' },
+  ],
+  // Arab / Oriental
+  [
+    { artistName: 'Amr Diab', countryCode: 'EG' },
+    { artistName: 'Saad Lamjarred', countryCode: 'MA' },
+    { artistName: 'Manal', countryCode: 'MA' },
+  ],
+  // Rock
+  [
+    { artistName: 'Arctic Monkeys', countryCode: 'GB' },
+    { artistName: 'Radiohead', countryCode: 'GB' },
+    { artistName: 'Linkin Park', countryCode: 'US' },
+  ],
+  // Electronic
+  [
+    { artistName: 'Daft Punk', countryCode: 'FR' },
+    { artistName: 'Stromae', countryCode: 'BE' },
+    { artistName: 'Calvin Harris', countryCode: 'GB' },
+  ],
+  // R&B
+  [
+    { artistName: 'SZA', countryCode: 'US' },
+    { artistName: 'Frank Ocean', countryCode: 'US' },
+    { artistName: 'Beyonce', countryCode: 'US' },
+  ],
+  // Afrobeats
+  [
+    { artistName: 'Burna Boy', countryCode: 'NG' },
+    { artistName: 'Tems', countryCode: 'NG' },
+    { artistName: 'Wizkid', countryCode: 'NG' },
+  ],
+  // Latin
+  [
+    { artistName: 'Bad Bunny', countryCode: 'PR' },
+    { artistName: 'Rosalia', countryCode: 'ES' },
+    { artistName: 'Anitta', countryCode: 'BR' },
+  ],
 ];
+
+function buildInterleavedMultiGenreRoster(): LobbyArtistCardEntry[] {
+  const out: LobbyArtistCardEntry[] = [];
+  const maxLen = Math.max(...MULTI_GENRE_BUCKETS.map((b) => b.length));
+  for (let row = 0; row < maxLen; row += 1) {
+    for (const bucket of MULTI_GENRE_BUCKETS) {
+      const entry = bucket[row];
+      if (entry) out.push(entry);
+    }
+  }
+  return out;
+}
+
+const GLOBAL_MULTI_GENRE_ARTISTS: readonly LobbyArtistCardEntry[] =
+  buildInterleavedMultiGenreRoster();
 
 const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
@@ -102,8 +145,6 @@ const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
 const FAN_MODE_CARDS: readonly {
   value: BattleCompetitorScope;
   label: string;
-  tagline: string;
-  statLabel: string;
   nounPlural: string;
   rotationDeg: number;
   offsetYPx: number;
@@ -111,8 +152,6 @@ const FAN_MODE_CARDS: readonly {
   {
     value: 'artist',
     label: 'Artists',
-    tagline: 'Catalog vs. Catalog',
-    statLabel: 'ARTISTS',
     nounPlural: 'artists',
     rotationDeg: -7,
     offsetYPx: 8,
@@ -120,8 +159,6 @@ const FAN_MODE_CARDS: readonly {
   {
     value: 'track',
     label: 'Tracks',
-    tagline: 'Anthem vs. Anthem',
-    statLabel: 'TRACKS',
     nounPlural: 'tracks',
     rotationDeg: 0,
     offsetYPx: 0,
@@ -129,8 +166,6 @@ const FAN_MODE_CARDS: readonly {
   {
     value: 'album',
     label: 'Albums',
-    tagline: 'Record vs. Record',
-    statLabel: 'ALBUMS',
     nounPlural: 'studio albums',
     rotationDeg: 7,
     offsetYPx: 8,
@@ -139,7 +174,18 @@ const FAN_MODE_CARDS: readonly {
 
 const NUMBER_FMT = new Intl.NumberFormat();
 
-function renderModeIcon(scope: BattleCompetitorScope, size = 40) {
+function normalizePortraitUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    return `${parsed.origin.toLowerCase()}${parsed.pathname}`;
+  } catch {
+    return trimmed.toLowerCase();
+  }
+}
+
+function renderModeIcon(scope: BattleCompetitorScope, size = 34) {
   if (scope === 'artist') {
     return <MicrophoneStage size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
   }
@@ -187,44 +233,15 @@ function preloadAndVerifyPortrait(url: string): Promise<boolean> {
   });
 }
 
-function createInitialOrbitalSlots(): Array<DoubleBufferedOrbitalSlot | null> {
-  return Array.from({ length: ORBITAL_SLOT_COUNT }, () => null);
-}
-
-function applySlotPortrait(
-  currentSlot: DoubleBufferedOrbitalSlot | null,
-  replacement: { key: string; url: string },
-): DoubleBufferedOrbitalSlot {
-  if (!currentSlot) {
-    return {
-      key: replacement.key,
-      layers: [replacement.url, ''],
-      activeLayer: 0,
-    };
-  }
-  const activeUrl = currentSlot.layers[currentSlot.activeLayer];
-  if (currentSlot.key === replacement.key && activeUrl === replacement.url) {
-    return currentSlot;
-  }
-  const nextLayer: 0 | 1 = currentSlot.activeLayer === 0 ? 1 : 0;
-  const nextLayers: [string, string] = [
-    nextLayer === 0 ? replacement.url : currentSlot.layers[0],
-    nextLayer === 1 ? replacement.url : currentSlot.layers[1],
-  ];
-  return {
-    key: replacement.key,
-    layers: nextLayers,
-    activeLayer: nextLayer,
-  };
-}
-
 const OrbitalArtistRing: React.FC<{
   layer: 'back' | 'front';
-  slots: ReadonlyArray<DoubleBufferedOrbitalSlot | null>;
+  slots: ReadonlyArray<UniqueOrbitalPortrait>;
   visible: boolean;
   dimmed?: boolean;
 }> = ({ layer, slots, visible, dimmed = false }) => {
-  if (!visible) return null;
+  if (!visible || slots.length === 0) return null;
+  const quantity = slots.length;
+
   return (
     <div
       className={`gm-orbital-layer gm-orbital-layer--${layer}`}
@@ -234,43 +251,23 @@ const OrbitalArtistRing: React.FC<{
     >
       <div
         className="gm-orbital-ring"
-        style={{ '--quantity': ORBITAL_SLOT_COUNT } as React.CSSProperties}
+        style={{ '--quantity': quantity } as React.CSSProperties}
       >
         {slots.map((slot, slotIndex) => (
           <div
-            key={`orbital-${layer}-slot-${slotIndex}`}
+            key={`orbital-${layer}-${slot.key}`}
             className="gm-orbital-card"
             data-slot-index={slotIndex}
             style={{ '--index': slotIndex } as React.CSSProperties}
           >
-            {slot ? (
-              <>
-                {slot.layers[0] ? (
-                  <img
-                    src={slot.layers[0]}
-                    alt=""
-                    loading="eager"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="gm-orbital-img-layer"
-                    style={{ opacity: slot.activeLayer === 0 ? 1 : 0 }}
-                  />
-                ) : null}
-                {slot.layers[1] ? (
-                  <img
-                    src={slot.layers[1]}
-                    alt=""
-                    loading="eager"
-                    decoding="async"
-                    referrerPolicy="no-referrer"
-                    className="gm-orbital-img-layer"
-                    style={{ opacity: slot.activeLayer === 1 ? 1 : 0 }}
-                  />
-                ) : null}
-              </>
-            ) : (
-              <div className="absolute inset-0 bg-gradient-to-b from-[#1e1e24] via-[#141418] to-[#0e0e11]" />
-            )}
+            <img
+              src={slot.url}
+              alt=""
+              loading="eager"
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="gm-orbital-img-layer"
+            />
           </div>
         ))}
       </div>
@@ -296,9 +293,6 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const [liveManifest, setLiveManifest] = useState<AtlasManifest | null>(atlasManifest);
   const [candidatePortraits, setCandidatePortraits] = useState<Record<string, string>>({});
   const [verifiedPortraits, setVerifiedPortraits] = useState<Record<string, string>>({});
-  const [orbitalSlots, setOrbitalSlots] = useState<Array<DoubleBufferedOrbitalSlot | null>>(
-    createInitialOrbitalSlots,
-  );
   const verifyingUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
@@ -329,9 +323,6 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     };
   }, []);
 
-  const effectiveSize = session?.roster.length || config.bracketSize;
-  const roundsCount = Math.max(1, Math.round(Math.log2(Math.max(2, effectiveSize))));
-  const totalDuels = Math.max(1, effectiveSize - 1);
   const canEnter = status === 'ready' && Boolean(session);
 
   const activeMode =
@@ -340,14 +331,22 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const selectedCountry = countries.find((c) => c.code === config.countryCode);
   const selectedCountryLabel = selectedCountry?.nameEn ?? config.countryCode;
 
+  // Build strictly unique showcase pool:
+  // - Default Lobby (mode step or Global + All Genres): balanced across 8 Global Atlas genres
+  // - Explicit Country or Genre filter: prioritize matching session roster + country seeds
   const showcasePool = useMemo<LobbyArtistCardEntry[]>(() => {
     const out: LobbyArtistCardEntry[] = [];
-    const seen = new Set<string>();
+    const seenNames = new Set<string>();
+    const seenUrls = new Set<string>();
+
     const pushUnique = (artistName: string, countryCode: string, portraitUrl?: string): void => {
       const cleanName = extractPrimaryArtistName(artistName) || artistName.trim();
-      const key = cleanName.toLowerCase();
-      if (!cleanName || seen.has(key)) return;
-      seen.add(key);
+      const nameKey = cleanName.toLowerCase();
+      if (!cleanName || seenNames.has(nameKey)) return;
+      const normUrl = portraitUrl ? normalizePortraitUrl(portraitUrl) : '';
+      if (normUrl && seenUrls.has(normUrl)) return;
+      seenNames.add(nameKey);
+      if (normUrl) seenUrls.add(normUrl);
       out.push({
         artistName: cleanName,
         countryCode: countryCode && countryCode !== 'ALL' ? countryCode : 'ALL',
@@ -355,13 +354,25 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       });
     };
 
-    const sessionMatchesCountry =
-      Boolean(session?.roster.length) &&
-      session?.config.countryCode === config.countryCode;
+    const isDefaultGlobalLobby =
+      lobbyStep === 'mode' || (config.countryCode === 'ALL' && config.genreId === 'all');
 
-    if (sessionMatchesCountry && session) {
+    if (isDefaultGlobalLobby) {
+      for (const entry of GLOBAL_MULTI_GENRE_ARTISTS) {
+        if (out.length >= 24) break;
+        pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
+      }
+      return out;
+    }
+
+    const sessionMatchesFilters =
+      Boolean(session?.roster.length) &&
+      session?.config.countryCode === config.countryCode &&
+      session?.config.genreId === config.genreId;
+
+    if (sessionMatchesFilters && session) {
       for (const comp of session.roster) {
-        if (out.length >= 28) break;
+        if (out.length >= 24) break;
         pushUnique(
           comp.artistName,
           comp.countryCode === 'ALL' ? config.countryCode : comp.countryCode,
@@ -370,27 +381,23 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       }
     }
 
-    if (config.countryCode === 'ALL') {
-      for (const entry of GLOBAL_ICONIC_ARTISTS) {
-        if (out.length >= 28) break;
-        pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
-      }
-    } else {
+    if (config.countryCode !== 'ALL') {
       const seeded = getAllSeededArtistsForCountry(config.countryCode);
       for (const artistName of seeded) {
-        if (out.length >= 28) break;
+        if (out.length >= 24) break;
         pushUnique(artistName, config.countryCode);
       }
-      if (out.length < 16) {
-        for (const entry of GLOBAL_ICONIC_ARTISTS) {
-          if (out.length >= 16) break;
-          pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
-        }
+    }
+
+    if (out.length < 16) {
+      for (const entry of GLOBAL_MULTI_GENRE_ARTISTS) {
+        if (out.length >= 24) break;
+        pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
       }
     }
 
     return out;
-  }, [config.countryCode, session]);
+  }, [lobbyStep, config.countryCode, config.genreId, session]);
 
   // 1. Fetch candidate portrait URLs in parallel chunks
   useEffect(() => {
@@ -464,137 +471,31 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     };
   }, [showcasePool, candidatePortraits, verifiedPortraits]);
 
-  const verifiedList = useMemo(
-    () =>
-      showcasePool
-        .map((entry) => {
-          const key = entry.artistName.toLowerCase();
-          const url = verifiedPortraits[key];
-          return url ? { key, url } : null;
-        })
-        .filter((item): item is { key: string; url: string } => item !== null),
-    [showcasePool, verifiedPortraits],
-  );
+  // 3. Strictly deduplicate verified portraits by BOTH artistName.toLowerCase() AND normalized URL.
+  //    Never duplicate via modulo — render only unique verified portraits (up to 10), stable with zero interval swapping.
+  const uniqueOrbitalSlots = useMemo<UniqueOrbitalPortrait[]>(() => {
+    const out: UniqueOrbitalPortrait[] = [];
+    const seenArtistKeys = new Set<string>();
+    const seenNormalizedUrls = new Set<string>();
 
-  const hasEnoughOrbitalPortraits = verifiedList.length >= MIN_ORBITAL_PORTRAITS_TO_RENDER;
-
-  // Fill and strictly deduplicate orbital ring slots as pre-decoded portraits arrive
-  useEffect(() => {
-    if (verifiedList.length < MIN_ORBITAL_PORTRAITS_TO_RENDER) return;
-    setOrbitalSlots((prev) => {
-      const validByKey = new Map(verifiedList.map((item) => [item.key, item]));
-      const next = [...prev];
-      const keptKeys = new Set<string>();
-      const slotsNeedingAssignment: number[] = [];
-
-      for (let idx = 0; idx < ORBITAL_SLOT_COUNT; idx += 1) {
-        const current = next[idx];
-        if (current && validByKey.has(current.key) && !keptKeys.has(current.key)) {
-          keptKeys.add(current.key);
-        } else {
-          slotsNeedingAssignment.push(idx);
-        }
-      }
-
-      if (slotsNeedingAssignment.length === 0) return prev;
-
-      const unusedPool = verifiedList.filter((item) => !keptKeys.has(item.key));
-      let unusedCursor = 0;
-      let changed = false;
-
-      for (const idx of slotsNeedingAssignment) {
-        let pick: { key: string; url: string } | undefined;
-        if (unusedCursor < unusedPool.length) {
-          pick = unusedPool[unusedCursor];
-          unusedCursor += 1;
-          keptKeys.add(pick.key);
-        } else if (!next[idx]) {
-          pick = verifiedList[idx % verifiedList.length];
-        }
-
-        if (!pick) continue;
-        const updated = applySlotPortrait(next[idx], pick);
-        if (updated !== next[idx]) {
-          next[idx] = updated;
-          changed = true;
-        }
-      }
-
-      return changed ? next : prev;
-    });
-  }, [verifiedList]);
-
-  // Reset ring when country changes so country portraits populate immediately
-  useEffect(() => {
-    setOrbitalSlots(createInitialOrbitalSlots());
-  }, [config.countryCode]);
-
-  // 3. Guaranteed cascading right-to-left double-buffered wave swap every 2.2s (130ms stagger)
-  useEffect(() => {
-    if (verifiedList.length < MIN_ORBITAL_PORTRAITS_FOR_WAVE || typeof window === 'undefined') {
-      return;
+    for (const entry of showcasePool) {
+      if (out.length >= ORBITAL_SLOT_COUNT) break;
+      const artistKey = entry.artistName.toLowerCase();
+      if (seenArtistKeys.has(artistKey)) continue;
+      const url = verifiedPortraits[artistKey];
+      if (!url) continue;
+      const normUrl = normalizePortraitUrl(url);
+      if (!normUrl || seenNormalizedUrls.has(normUrl)) continue;
+      seenArtistKeys.add(artistKey);
+      seenNormalizedUrls.add(normUrl);
+      out.push({ key: artistKey, url });
     }
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
 
-    let waveStartSlot = ORBITAL_SLOT_COUNT - 1;
-    let poolCursor = ORBITAL_SLOT_COUNT % verifiedList.length;
-    let rotationStep = 0;
-    const staggerTimers: number[] = [];
+    return out;
+  }, [showcasePool, verifiedPortraits]);
 
-    const runWave = (): void => {
-      const waveBatchSize = 3;
-      rotationStep = (rotationStep + 1) % verifiedList.length;
-      const currentRotation = rotationStep;
-
-      for (let step = 0; step < waveBatchSize; step += 1) {
-        const targetSlot =
-          (waveStartSlot - step + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
-        const timerId = window.setTimeout(() => {
-          setOrbitalSlots((prev) => {
-            const currentSlot = prev[targetSlot];
-
-            if (verifiedList.length > ORBITAL_SLOT_COUNT) {
-              const activeKeys = new Set(prev.filter(Boolean).map((s) => s!.key));
-              let replacement: { key: string; url: string } | null = null;
-
-              for (let tries = 0; tries < verifiedList.length; tries += 1) {
-                const cand = verifiedList[(poolCursor + tries) % verifiedList.length];
-                if (!activeKeys.has(cand.key)) {
-                  replacement = cand;
-                  poolCursor = (poolCursor + tries + 1) % verifiedList.length;
-                  break;
-                }
-              }
-              if (!replacement) return prev;
-              const next = [...prev];
-              next[targetSlot] = applySlotPortrait(currentSlot, replacement);
-              return next;
-            }
-
-            // 6..10 verified portraits: smoothly rotate portraits right-to-left across slots
-            const rotatedPick =
-              verifiedList[(targetSlot + currentRotation) % verifiedList.length];
-            if (!rotatedPick) return prev;
-            const updated = applySlotPortrait(currentSlot, rotatedPick);
-            if (updated === currentSlot) return prev;
-            const next = [...prev];
-            next[targetSlot] = updated;
-            return next;
-          });
-        }, step * ORBITAL_WAVE_STAGGER_MS);
-        staggerTimers.push(timerId);
-      }
-
-      waveStartSlot =
-        (waveStartSlot - waveBatchSize + ORBITAL_SLOT_COUNT * 4) % ORBITAL_SLOT_COUNT;
-    };
-
-    const intervalId = window.setInterval(runWave, ORBITAL_WAVE_INTERVAL_MS);
-    return () => {
-      window.clearInterval(intervalId);
-      for (const tid of staggerTimers) window.clearTimeout(tid);
-    };
-  }, [verifiedList, config.countryCode]);
+  const hasEnoughOrbitalPortraits =
+    uniqueOrbitalSlots.length >= MIN_ORBITAL_PORTRAITS_TO_RENDER;
 
   const activeAtlasCounts = useMemo(() => {
     if (!liveManifest) return null;
@@ -630,24 +531,17 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       aria-label="Music Battle Tournament Intro"
       className="gm-lobby-stage"
     >
-      {/* Full-Viewport Soft Smoked Radial Scrim (zero dark box edges) */}
+      {/* Full-Viewport Soft Smoked Radial Scrim */}
       <div className="gm-lobby-vignette" aria-hidden="true" />
 
-      {/* Top Hero Header Block (z-index: 15, flex: 0 0 auto — orbital ring stays strictly below) */}
-      <div className="gm-lobby-header relative z-[15] flex-none w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-2.5 sm:gap-3">
-        <header className="flex flex-col items-center gap-1">
-          <span className="gm-eyebrow text-[10px] sm:text-[11px] font-semibold">
-            NOCTURNAL KNOCKOUT TOURNAMENT
-          </span>
+      {/* Top Hero Header Block: Dramatic Title + Compact Live Atlas Counter */}
+      <div className="gm-lobby-header relative z-[15] flex-none w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-2.5">
+        <header className="flex flex-col items-center">
           <h1 className="gm-display-title text-4xl sm:text-5xl xl:text-[68px]">
             MUSIC BATTLE
           </h1>
-          <p className="text-xs sm:text-[13px] text-[#C0C0C0] max-w-lg leading-relaxed">
-            Step into the obsidian arena. Audition both contenders, unlock the verdict, and crown a single champion.
-          </p>
         </header>
 
-        {/* Live Atlas Catalog Counter */}
         {activeAtlasCounts ? (
           <div
             aria-label="Live Atlas Catalog Counter"
@@ -684,16 +578,14 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
         ) : null}
       </div>
 
-      {/* 3-Layer Concentric 3D Orbital Stage: Back (z:1) + Interactive Glass Hub (z:2) + Front Ghosted (z:3) */}
+      {/* 3-Layer Concentric 3D Orbital Stage: Back (z:1) + Interactive Royal Gold Hub (z:2) + Front 85% Ghosted (z:3) */}
       <div className="gm-orbit-stage">
-        {/* Layer 1 (z-index: 1): Back arc and flanks orbiting behind the 3 Glass Choice Cards */}
         <OrbitalArtistRing
           layer="back"
-          slots={orbitalSlots}
+          slots={uniqueOrbitalSlots}
           visible={hasEnoughOrbitalPortraits}
         />
 
-        {/* Layer 2 (z-index: 2): Interactive Glass Hub (3 Choice Cards or Step 2 Setup Console) */}
         <div className="gm-glass-hub">
           <AnimatePresence mode="wait">
             {lobbyStep === 'mode' ? (
@@ -703,11 +595,8 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -10, scale: 0.97 }}
                 transition={SPRING_TRANSITION}
-                className="w-full flex flex-col items-center gap-2.5"
+                className="w-full flex flex-col items-center"
               >
-                <span className="gm-eyebrow text-[10px] font-semibold">
-                  SELECT YOUR DISCIPLINE
-                </span>
                 <div
                   className="gm-glass-fan"
                   role="group"
@@ -727,20 +616,14 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                       className="gm-glass-card group"
                       aria-label={`Select ${card.label} mode`}
                     >
-                      <span className="font-mono text-[10px] tracking-[0.2em] uppercase text-[#C0C0C0] hidden sm:inline">
-                        {card.statLabel}
-                      </span>
-                      <span className="inline-flex items-center justify-center w-14 h-14 sm:w-16 sm:h-16 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/25 text-[#F5F5F5] group-hover:border-[#8B0000] transition-colors shrink-0">
+                      <span className="gm-glass-card-medallion shrink-0">
                         {renderModeIcon(card.value, 32)}
                       </span>
-                      <div className="flex-1 sm:flex-none flex flex-col items-start sm:items-center gap-0.5 min-w-0">
-                        <span className="text-base sm:text-lg font-semibold text-[#F5F5F5] tracking-tight">
-                          {card.label}
-                        </span>
-                        <span className="text-xs text-[#C0C0C0]">{card.tagline}</span>
-                      </div>
+                      <span className="flex-1 sm:flex-none text-lg sm:text-xl font-semibold text-[#F5F5F5] tracking-tight">
+                        {card.label}
+                      </span>
                       <span className="gm-glass-card-footer">
-                        Enter {card.label}
+                        {card.label}
                       </span>
                     </button>
                   ))}
@@ -756,30 +639,24 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                 aria-label="Pre-battle tournament setup"
                 className="gm-glass-panel w-full max-w-2xl p-4 sm:p-5 flex flex-col gap-3.5 text-left"
               >
-                {/* Header Row: Active Mode + Change Mode */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#C0C0C0]/18">
-                  <div className="inline-flex items-center gap-2.5">
-                    <span className="w-9 h-9 rounded-lg bg-[#8B0000]/35 border border-[#C0C0C0]/28 inline-flex items-center justify-center text-[#F5F5F5]">
-                      {renderModeIcon(activeMode.value, 20)}
-                    </span>
-                    <div>
-                      <div className="text-sm font-semibold text-[#F5F5F5] leading-tight">
-                        {activeMode.label} Championship
-                      </div>
-                      <div className="text-[11px] font-mono text-[#C0C0C0]">
-                        {activeMode.tagline}
-                      </div>
-                    </div>
-                  </div>
-
+                {/* Header Row: Back + Active Mode Pill */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#D4AF37]/25">
                   <button
                     type="button"
+                    aria-label="Change Mode"
                     onClick={() => setLobbyStep('mode')}
                     className="gm-hud-btn text-xs"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Change Mode</span>
+                    <span>Back</span>
                   </button>
+
+                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#18140d]/90 border border-[#D4AF37]/40 text-[#F3DF9C]">
+                    {renderModeIcon(activeMode.value, 18)}
+                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#F5F5F5]">
+                      {activeMode.label}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Portal Selectors: Country / Genre / Era */}
@@ -824,14 +701,9 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
                 {/* Bracket Size (8 / 16 / 32 / 64 / 128) */}
                 <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[10px] font-mono">
-                    <span className="font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
-                      Bracket Size
-                    </span>
-                    <span className="text-[#F5F5F5] tabular-nums">
-                      {config.bracketSize} Contenders
-                    </span>
-                  </div>
+                  <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
+                    Bracket Size
+                  </span>
                   <div
                     className="grid grid-cols-5 gap-1.5"
                     role="group"
@@ -900,23 +772,6 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                   </button>
                 </div>
 
-                {/* Inline Telemetry Bar */}
-                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#101013]/85 border border-[#C0C0C0]/16 gm-mono-stat text-[11px] text-[#C0C0C0]">
-                  <span className="inline-flex items-center gap-1.5 text-[#F5F5F5]">
-                    <CountryFlagBadge code={config.countryCode} size="sm" />
-                    <span>{selectedCountryLabel}</span>
-                  </span>
-                  <span>
-                    <strong className="text-[#F5F5F5]">{effectiveSize}</strong> {activeMode.statLabel}
-                    {' · '}
-                    <strong className="text-[#F5F5F5]">{roundsCount}</strong> ROUNDS
-                    {' · '}
-                    <strong className="text-[#F5F5F5]">{totalDuels}</strong> DUELS
-                    {' · '}
-                    <strong className="text-[#F5F5F5]">1</strong> CROWN
-                  </span>
-                </div>
-
                 {eraExpandedNotice ? (
                   <p
                     role="status"
@@ -940,7 +795,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                       {insufficientPool ? (
                         <p className="text-xs font-mono text-[#C0C0C0]">
                           Found {insufficientPool.foundCount} verified {activeMode.nounPlural} (need at least{' '}
-                          {insufficientPool.requiredCount}) — foreign storefront tracks are strictly blocked.
+                          {insufficientPool.requiredCount}).
                         </p>
                       ) : null}
                     </div>
@@ -952,7 +807,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                           className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
                         >
                           <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
-                          <span>Widen Era (All-Time)</span>
+                          <span>Widen Era</span>
                         </button>
                       ) : null}
                       {showAllGenresInCountry ? (
@@ -979,7 +834,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                         className="gm-hud-btn text-xs"
                       >
                         <Globe className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
-                        <span>Switch to Global Arena</span>
+                        <span>Global Arena</span>
                       </button>
                     </div>
                   </div>
@@ -999,10 +854,10 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
           </AnimatePresence>
         </div>
 
-        {/* Layer 3 (z-index: 3): Front arc ghosting to 95% transparency (0.05 opacity), 100% click-through */}
+        {/* Layer 3 (z-index: 3): Front arc ghosting to 85% transparency (0.15 opacity), 100% click-through */}
         <OrbitalArtistRing
           layer="front"
-          slots={orbitalSlots}
+          slots={uniqueOrbitalSlots}
           visible={hasEnoughOrbitalPortraits}
           dimmed={lobbyStep === 'configure'}
         />

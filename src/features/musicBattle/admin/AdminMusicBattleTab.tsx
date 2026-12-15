@@ -21,6 +21,7 @@ import {
   AdminRosterInspectorSection,
   AdminXpAdjustmentSection,
 } from './AdminBattleSections';
+import { AdminLiveSeasonModerationSection } from './AdminLiveSeasonModerationSection';
 import { BattleHealthCheckerPanel } from './BattleHealthCheckerPanel';
 
 const STATUS_ACTIONS: readonly {
@@ -47,6 +48,8 @@ export const AdminMusicBattleTab: React.FC = () => {
           <span>{ctrl.errorBanner}</span>
         </div>
       ) : null}
+
+      <AdminLiveSeasonModerationSection />
 
       <section className="nl-studio-glass-panel rounded-3xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -2,6 +2,7 @@ import React, { Suspense, useState } from 'react';
 import { NlStagLoader } from '../../components/common/NlStagLoader';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { BattleAuthGate } from './components/auth/BattleAuthGate';
 import { BattleArenaStage } from './components/stage/BattleArenaStage';
 import { BattleTopControlBar } from './components/topbar/BattleTopControlBar';
 import { getBattleGenreById } from './data/battleGenres';
@@ -103,6 +104,7 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
         style={{ '--mb-scene-accent': activeGenre.accentHex } as React.CSSProperties}
       >
         <PageSkinBackdrop pageId="music-battle" variant="obsidian-studio" />
+        <BattleAuthGate>
         <div
           className={`mb-shell relative z-10 w-full mx-auto flex flex-col ${
             isIntroLobby ? 'gap-2' : 'gap-4'
@@ -205,6 +207,7 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
             </Suspense>
           ) : null}
         </div>
+        </BattleAuthGate>
       </div>
     </StudioGlassShell>
   );

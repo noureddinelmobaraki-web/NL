@@ -712,6 +712,13 @@ export class DualBattleAudioDeck {
     }
   }
 
+  ensureMatchupLoaded(matchup: BattleMatchup | null): void {
+    if (this.disposed || !matchup) return;
+    if (!this.matchup || !this.audioA || !this.audioB) {
+      this.loadMatchup(matchup);
+    }
+  }
+
   async playSide(side: BattleSide): Promise<void> {
     if (this.disposed || !this.matchup) return;
     const gen = this.loadGeneration;
@@ -968,11 +975,26 @@ export function useDualBattleAudioDeck(matchup: BattleMatchup | null, options: D
     if (deckRef.current) setSnapshot(deckRef.current.getSnapshot());
   }, [matchup]);
 
-  const playSide = useCallback((side: BattleSide) => void deckRef.current?.playSide(side), []);
-  const toggleSide = useCallback((side: BattleSide) => deckRef.current?.toggleSide(side), []);
+  const playSide = useCallback(
+    (side: BattleSide) => {
+      deckRef.current?.ensureMatchupLoaded(matchup);
+      void deckRef.current?.playSide(side);
+    },
+    [matchup],
+  );
+  const toggleSide = useCallback(
+    (side: BattleSide) => {
+      deckRef.current?.ensureMatchupLoaded(matchup);
+      deckRef.current?.toggleSide(side);
+    },
+    [matchup],
+  );
   const switchSidePreview = useCallback(
-    (side: BattleSide, previewUrl: string) => deckRef.current?.switchSidePreview(side, previewUrl),
-    [],
+    (side: BattleSide, previewUrl: string) => {
+      deckRef.current?.ensureMatchupLoaded(matchup);
+      return deckRef.current?.switchSidePreview(side, previewUrl);
+    },
+    [matchup],
   );
   const pause = useCallback(() => deckRef.current?.pause(), []);
   const stopAll = useCallback(() => deckRef.current?.stopAll(), []);

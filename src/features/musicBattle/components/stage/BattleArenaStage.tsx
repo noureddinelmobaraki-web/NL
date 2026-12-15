@@ -481,13 +481,6 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A]/90 text-[#F5F5F5] border border-[#C0C0C0]/24 font-semibold">
           {session.config.durationTierSec}s Gate
         </span>
-        <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A]/90 text-[#C0C0C0] border border-[#C0C0C0]/20 uppercase">
-          {session.config.scope === 'artist'
-            ? 'Artist Mode'
-            : session.config.scope === 'album'
-              ? 'Album Mode'
-              : 'Track Mode'}
-        </span>
         {session.config.blindMode ? (
           <span className="px-2.5 py-1 rounded-md bg-[#480048]/45 text-[#F5F5F5] border border-[#C0C0C0]/25 font-semibold">
             Blind Audio

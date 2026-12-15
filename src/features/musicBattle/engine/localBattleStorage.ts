@@ -4,14 +4,34 @@ import type {
   BattleUserStats,
 } from '../types/battleTypes';
 
-const STORAGE_PREFIX = 'nl_music_battle_v1:';
-const STATS_KEY = `${STORAGE_PREFIX}stats`;
-const RUNS_KEY = `${STORAGE_PREFIX}runs`;
-const COOLDOWNS_KEY = `${STORAGE_PREFIX}pair_cooldowns`;
-const ACTIVE_SESSION_KEY = `${STORAGE_PREFIX}active_session`;
+const LEGACY_V1_PREFIX = 'nl_music_battle_v1:';
+const STATS_KEY = 'nl_mb_stats_v2';
+const RUNS_KEY = 'nl_mb_runs_v2';
+const COOLDOWNS_KEY = 'nl_mb_pair_cooldowns_v2';
+const ACTIVE_SESSION_KEY = 'nl_mb_active_session_v2';
 
 const MAX_LOCAL_RUNS = 20;
 const PAIR_COOLDOWN_TTL_MS = 24 * 60 * 60 * 1000;
+let legacyV1Purged = false;
+
+function purgeLegacyV1Storage(storage: Storage): void {
+  if (legacyV1Purged) return;
+  legacyV1Purged = true;
+  try {
+    const keysToRemove: string[] = [];
+    for (let i = 0; i < storage.length; i += 1) {
+      const key = storage.key(i);
+      if (key && key.startsWith(LEGACY_V1_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      storage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage purge errors
+  }
+}
 
 export function createDefaultBattleStats(): BattleUserStats {
   return {
@@ -35,9 +55,11 @@ export function createDefaultBattleStats(): BattleUserStats {
 function getSafeStorage(): Storage | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
+      purgeLegacyV1Storage(window.localStorage);
       return window.localStorage;
     }
     if (typeof globalThis !== 'undefined' && 'localStorage' in globalThis) {
+      purgeLegacyV1Storage(globalThis.localStorage);
       return globalThis.localStorage;
     }
   } catch {

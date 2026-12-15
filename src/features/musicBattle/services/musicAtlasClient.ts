@@ -399,7 +399,7 @@ async function lookupItunesPreviewsDirectBatch(
         const url = `https://itunes.apple.com/lookup?id=${chunk.join(',')}&country=${encodeURIComponent(storefront)}`;
         const { status, data } = await fetchJsonWithTimeout<DirectItunesLookupResponse>(
           url,
-          4200,
+          2400,
           signal,
         );
         if (status !== 200 || !Array.isArray(data?.results)) return;
@@ -450,26 +450,33 @@ export async function hydratePairIdsViaWorker(
     return out;
   }
 
-  // Map all it:<numericId> tokens in `missing` back to their pairKeys for parallel browser batch lookup
+  // Separate direct-lookup-eligible it:<id> keys from dz-only keys
   const itunesIdToPairKeys = new Map<string, string[]>();
   const itunesIds: string[] = [];
+  const dzOnlyKeys: string[] = [];
+
   for (const key of missing) {
     const itunesId = extractItunesIdFromPairKey(key);
-    if (!itunesId) continue;
-    const list = itunesIdToPairKeys.get(itunesId);
-    if (list) {
-      list.push(key);
-    } else {
-      itunesIdToPairKeys.set(itunesId, [key]);
-      itunesIds.push(itunesId);
+    if (itunesId) {
+      const list = itunesIdToPairKeys.get(itunesId);
+      if (list) {
+        list.push(key);
+      } else {
+        itunesIdToPairKeys.set(itunesId, [key]);
+        itunesIds.push(itunesId);
+      }
+    } else if (/(?:^|\|)dz:\d+(?:$|\|)/.test(key)) {
+      dzOnlyKeys.push(key);
     }
   }
 
-  const workerHydratePromise = (async (): Promise<Record<string, HydratedPreviewEntry>> => {
+  const runWorkerHydrate = async (
+    keysToHydrate: readonly string[],
+  ): Promise<Record<string, HydratedPreviewEntry>> => {
     const workerOut: Record<string, HydratedPreviewEntry> = {};
-    for (let i = 0; i < missing.length; i += 16) {
+    for (let i = 0; i < keysToHydrate.length; i += 16) {
       if (signal?.aborted) break;
-      const chunk = missing.slice(i, i + 16);
+      const chunk = keysToHydrate.slice(i, i + 16);
       const countryParam = validCountry ? `&country=${encodeURIComponent(validCountry)}` : '';
       const url = `${BATTLE_WORKER_BASE}/battle/hydrate?ids=${encodeURIComponent(chunk.join(','))}${countryParam}`;
       const { status, data } = await fetchJsonWithTimeout<HydrateWorkerResponse>(
@@ -491,55 +498,72 @@ export async function hydratePairIdsViaWorker(
       }
     }
     return workerOut;
-  })();
+  };
 
-  const directItunesPromise =
+  // Start Worker immediately ONLY for dz-only keys (never block fast ~150ms direct iTunes results)
+  const dzWorkerPromise =
+    dzOnlyKeys.length > 0
+      ? runWorkerHydrate(dzOnlyKeys)
+      : Promise.resolve<Record<string, HydratedPreviewEntry>>({});
+
+  // Run fast direct browser iTunes batch lookup (~150ms, 2.4s timeout per storefront)
+  const directItunesResolved =
     itunesIds.length > 0
-      ? lookupItunesPreviewsDirectBatch(itunesIds, validCountry || 'MA', signal)
-      : Promise.resolve<Record<string, string>>({});
+      ? await lookupItunesPreviewsDirectBatch(itunesIds, validCountry || 'MA', signal)
+      : {};
 
-  const [workerResolved, directItunesResolved] = await Promise.all([
-    workerHydratePromise,
-    directItunesPromise,
-  ]);
-
-  // Apply Worker results first
-  for (const [k, entry] of Object.entries(workerResolved)) {
-    out[k] = { ...entry };
-    const ttl =
-      entry.provider === 'itunes'
-        ? ITUNES_PREVIEW_CACHE_TTL_MS
-        : DEEZER_PREVIEW_CACHE_TTL_MS;
-    previewMemoryCache.set(k, { expiresAt: Date.now() + ttl, entry: out[k] });
-  }
-
-  // Merge Direct Browser iTunes results (instant recovery when Worker returns {} for it:<id>)
+  // Apply Direct Browser iTunes results immediately
   for (const [itunesId, previewUrl] of Object.entries(directItunesResolved)) {
     const mappedKeys = itunesIdToPairKeys.get(itunesId);
     if (!mappedKeys) continue;
     for (const pairKey of mappedKeys) {
-      const existing = out[pairKey];
-      const merged: HydratedPreviewEntry = existing
-        ? {
-            previewUrl: existing.previewUrl.startsWith('https://')
-              ? existing.previewUrl
-              : previewUrl,
-            provider: existing.provider,
-            itunesPreviewUrl: previewUrl,
-            deezerPreviewUrl:
-              existing.deezerPreviewUrl ??
-              (existing.provider === 'deezer' ? existing.previewUrl : undefined),
-          }
-        : {
-            previewUrl,
-            provider: 'itunes',
-            itunesPreviewUrl: previewUrl,
-          };
-      out[pairKey] = merged;
+      const entry: HydratedPreviewEntry = {
+        previewUrl,
+        provider: 'itunes',
+        itunesPreviewUrl: previewUrl,
+      };
+      out[pairKey] = entry;
       previewMemoryCache.set(pairKey, {
         expiresAt: Date.now() + ITUNES_PREVIEW_CACHE_TTL_MS,
-        entry: merged,
+        entry,
       });
+    }
+  }
+
+  // Only invoke Worker /battle/hydrate for it:<id> keys that direct iTunes lookup did not resolve
+  const unresolvedItunesKeys = missing.filter(
+    (key) => !out[key] && !dzOnlyKeys.includes(key),
+  );
+
+  const [dzWorkerResolved, fallbackWorkerResolved] = await Promise.all([
+    dzWorkerPromise,
+    unresolvedItunesKeys.length > 0
+      ? runWorkerHydrate(unresolvedItunesKeys)
+      : Promise.resolve<Record<string, HydratedPreviewEntry>>({}),
+  ]);
+
+  for (const resolvedMap of [dzWorkerResolved, fallbackWorkerResolved]) {
+    for (const [k, entry] of Object.entries(resolvedMap)) {
+      if (out[k]?.previewUrl?.startsWith('https://')) {
+        const merged: HydratedPreviewEntry = {
+          ...out[k],
+          deezerPreviewUrl:
+            out[k].deezerPreviewUrl ??
+            (entry.provider === 'deezer' ? entry.previewUrl : entry.deezerPreviewUrl),
+        };
+        out[k] = merged;
+        previewMemoryCache.set(k, {
+          expiresAt: Date.now() + ITUNES_PREVIEW_CACHE_TTL_MS,
+          entry: merged,
+        });
+      } else {
+        out[k] = { ...entry };
+        const ttl =
+          entry.provider === 'itunes'
+            ? ITUNES_PREVIEW_CACHE_TTL_MS
+            : DEEZER_PREVIEW_CACHE_TTL_MS;
+        previewMemoryCache.set(k, { expiresAt: Date.now() + ttl, entry: out[k] });
+      }
     }
   }
 

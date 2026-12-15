@@ -6,8 +6,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   Trophy,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import type { BattleArenaView, BattleStageFlow } from '../../hooks/useMusicBattleArena';
 import type { AtlasManifest } from '../../services/musicAtlasClient';
@@ -70,7 +68,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
       aria-label="Music Battle Navigation"
       className="mb-topbar gm-top-hud relative z-30 w-full flex flex-wrap items-center justify-between gap-2 px-0.5 py-1"
     >
-      {/* Left Cluster: Exit (when in tournament), Bracket, Audio/SFX, Compact Filters */}
+      {/* Left Cluster: Lobby = Bracket; Tournament = Exit, Bracket, compact Filters icon */}
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
         {!isIntro ? (
           <button
@@ -80,7 +78,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
             className="gm-hud-btn"
           >
             <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">Exit to Lobby</span>
+            <span className="hidden sm:inline">Exit</span>
           </button>
         ) : null}
 
@@ -93,22 +91,6 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
         >
           <GitBranch className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Bracket</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleSfxMuted}
-          data-active={!sfxMuted ? 'true' : 'false'}
-          aria-pressed={!sfxMuted}
-          aria-label={sfxMuted ? 'Unmute arena sound effects' : 'Mute arena sound effects'}
-          className="gm-hud-btn"
-        >
-          {sfxMuted ? (
-            <VolumeX className="w-4 h-4 shrink-0 text-[#C0C0C0]" aria-hidden="true" />
-          ) : (
-            <Volume2 className="w-4 h-4 shrink-0 text-[#F5F5F5]" aria-hidden="true" />
-          )}
-          <span className="hidden md:inline">{sfxMuted ? 'SFX Off' : 'SFX On'}</span>
         </button>
 
         {!isIntro ? (
@@ -124,7 +106,6 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
               className="gm-hud-btn"
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">Filters</span>
             </button>
 
             <BattleMenuPortal

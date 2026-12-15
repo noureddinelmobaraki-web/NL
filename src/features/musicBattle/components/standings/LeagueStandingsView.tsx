@@ -1,15 +1,22 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ArrowLeft,
   BarChart3,
   Crown,
   Disc3,
+  Globe,
   Swords,
   TrendingUp,
 } from 'lucide-react';
+import { isSupabaseConfigured, supabase } from '../../../../config/supabase';
 import { computeStandings } from '../../engine/championshipEngine';
+import {
+  fetchLiveCompetitorStandings,
+  type MusicBattleCompetitorRatingRow,
+} from '../../services/battleCloudSync';
 import type {
   BattleChampionshipSession,
+  BattleCompetitor,
   BattleStandingRow,
 } from '../../types/battleTypes';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
@@ -21,6 +28,7 @@ export interface LeagueStandingsViewProps {
 
 type StandingsFilter = 'all' | 'promotion' | 'undefeated' | 'relegation';
 type StandingsSort = 'points' | 'elo';
+type StandingsSourceMode = 'live' | 'session';
 
 const FILTER_OPTIONS: readonly { id: StandingsFilter; label: string }[] = [
   { id: 'all', label: 'All' },
@@ -28,6 +36,60 @@ const FILTER_OPTIONS: readonly { id: StandingsFilter; label: string }[] = [
   { id: 'undefeated', label: 'Undefeated' },
   { id: 'relegation', label: 'Relegation Risk' },
 ];
+
+function mapRatingRowToCompetitor(row: MusicBattleCompetitorRatingRow): BattleCompetitor {
+  const isArtist = row.competitor_type === 'artist';
+  return {
+    id: row.competitor_id,
+    provider: 'itunes',
+    externalId: row.competitor_id,
+    backupSources: [],
+    competitorType: row.competitor_type,
+    title: row.title,
+    artistName: row.artist_name,
+    countryCode: row.country_code || 'ALL',
+    primaryGenre: row.primary_genre || 'all',
+    previewUrl: '',
+    coverUrl: row.cover_url || undefined,
+    artistPortraitUrl: isArtist ? row.cover_url || undefined : undefined,
+    eloRating: Number(row.elo_rating) || 1500,
+    rd: 150,
+    matchesPlayed: row.matches_played,
+    wins: row.wins,
+    draws: 0,
+    losses: row.losses,
+    votesFor: row.wins,
+    votesAgainst: row.losses,
+    division: 1,
+    recentForm: [],
+    isActive: true,
+    isPinned: false,
+  };
+}
+
+function buildLiveStandingsRows(
+  liveRows: readonly MusicBattleCompetitorRatingRow[],
+  sessionRoster?: readonly BattleCompetitor[],
+): BattleStandingRow[] {
+  const byId = new Map<string, BattleCompetitor>();
+  for (const row of liveRows) {
+    byId.set(row.competitor_id, mapRatingRowToCompetitor(row));
+  }
+  if (sessionRoster) {
+    for (const comp of sessionRoster) {
+      const existing = byId.get(comp.id);
+      if (existing) {
+        byId.set(comp.id, {
+          ...existing,
+          coverUrl: existing.coverUrl || comp.coverUrl,
+          artistPortraitUrl: existing.artistPortraitUrl || comp.artistPortraitUrl,
+          recentForm: comp.recentForm,
+        });
+      }
+    }
+  }
+  return computeStandings(Array.from(byId.values()));
+}
 
 const StandingsRowCover: React.FC<{
   coverUrl?: string;
@@ -195,7 +257,7 @@ const OlympicPodium: React.FC<{ topThree: readonly BattleStandingRow[] }> = ({ t
         const isThird = place === 3;
         const stepHeight = isFirst ? 'h-16 sm:h-20' : place === 2 ? 'h-12 sm:h-14' : 'h-10 sm:h-12';
         const stepTone = isFirst
-          ? 'bg-gradient-to-b from-[#8B0000]/55 to-[#141418] border-[#C0C0C0]/42'
+          ? 'bg-gradient-to-b from-[#D4AF37]/45 to-[#141418] border-[#D4AF37]/55'
           : isThird
             ? 'bg-gradient-to-b from-[#480048]/55 to-[#141418] border-[#C0C0C0]/24'
             : 'bg-gradient-to-b from-[#2a2a32]/80 to-[#141418] border-[#C0C0C0]/34';
@@ -212,7 +274,7 @@ const OlympicPodium: React.FC<{ topThree: readonly BattleStandingRow[] }> = ({ t
           >
             <div className="gm-glass-panel w-full p-2.5 sm:p-3 flex flex-col items-center gap-1.5 min-w-0">
               {isFirst ? (
-                <Crown className="w-4 h-4 text-[#C0C0C0]" aria-hidden="true" />
+                <Crown className="w-4 h-4 text-[#F3DF9C]" aria-hidden="true" />
               ) : null}
               <StandingsRowCover
                 coverUrl={
@@ -233,7 +295,7 @@ const OlympicPodium: React.FC<{ topThree: readonly BattleStandingRow[] }> = ({ t
                 <CountryFlagBadge code={row.competitor.countryCode} size="sm" />
                 <span className="truncate">{row.competitor.artistName}</span>
               </div>
-              <div className="gm-mono-stat text-[11px] font-bold text-[#F5F5F5]">
+              <div className="gm-mono-stat text-[11px] font-bold text-[#F3DF9C]">
                 {Math.round(row.competitor.eloRating)} ELO
               </div>
             </div>
@@ -254,18 +316,64 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
   onReturnToArena,
 }) => {
   const [filter, setFilter] = useState<StandingsFilter>('all');
-  const [sortBy, setSortBy] = useState<StandingsSort>('points');
+  const [sortBy, setSortBy] = useState<StandingsSort>('elo');
+  const [sourceMode, setSourceMode] = useState<StandingsSourceMode>('live');
+  const [liveRatings, setLiveRatings] = useState<MusicBattleCompetitorRatingRow[]>([]);
 
-  const baseStandings = useMemo(
+  const refreshLiveRatings = useCallback(async (): Promise<void> => {
+    if (!isSupabaseConfigured) return;
+    const rows = await fetchLiveCompetitorStandings(
+      session?.config.scope ?? 'all',
+      session?.config.countryCode ?? 'ALL',
+      session?.config.genreId ?? 'all',
+      50,
+    );
+    setLiveRatings(rows);
+  }, [session?.config.scope, session?.config.countryCode, session?.config.genreId]);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured) return;
+    let active = true;
+    void refreshLiveRatings();
+
+    const channel = supabase
+      .channel('mb-live-competitor-ratings')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'music_battle_competitor_ratings' },
+        () => {
+          if (active) {
+            void refreshLiveRatings();
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      active = false;
+      void supabase.removeChannel(channel);
+    };
+  }, [refreshLiveRatings]);
+
+  const sessionStandings = useMemo(
     () => (session ? computeStandings(session.roster) : []),
     [session],
   );
+
+  const liveStandings = useMemo(
+    () => buildLiveStandingsRows(liveRatings, session?.roster),
+    [liveRatings, session?.roster],
+  );
+
+  const showingLive = isSupabaseConfigured && liveStandings.length > 0 && sourceMode === 'live';
+  const baseStandings = showingLive ? liveStandings : sessionStandings;
+
   const visibleRows = useMemo(
     () => applyStandingsFilterAndSort(baseStandings, filter, sortBy),
     [baseStandings, filter, sortBy],
   );
 
-  if (!session) {
+  if (!session && liveStandings.length === 0) {
     return (
       <section className="max-w-xl mx-auto px-4 pt-12 pb-14">
         <div className="gm-glass-panel flex flex-col items-center text-center gap-4 py-10 px-6">
@@ -292,22 +400,56 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
       <div className="gm-glass-panel px-4 sm:px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h2 className="text-lg sm:text-xl font-bold text-[#F5F5F5] flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#C0C0C0]" aria-hidden="true" />
+            <BarChart3 className="w-5 h-5 text-[#F3DF9C]" aria-hidden="true" />
             <span>League Standings</span>
+            {showingLive ? (
+              <span className="inline-flex items-center gap-1.5 ml-1 text-[10px] font-mono uppercase tracking-wider text-[#F3DF9C]">
+                <span className="gm-live-dot" aria-hidden="true" />
+                <span>Live</span>
+              </span>
+            ) : null}
           </h2>
           <p className="text-xs text-[#C0C0C0] gm-mono-stat">
-            {session.roster.length} Contenders · {session.history.length} Recorded Duels
+            {showingLive
+              ? `${liveStandings.length} Ranked Contenders · Global Supabase Ratings`
+              : `${session?.roster.length ?? 0} Contenders · ${session?.history.length ?? 0} Recorded Duels`}
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onReturnToArena}
-          className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
-        >
-          <Swords className="w-4 h-4" aria-hidden="true" />
-          <span>Return to Arena</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {isSupabaseConfigured && liveStandings.length > 0 && session ? (
+            <div className="gm-glass-panel inline-flex items-center gap-1 p-1" role="group" aria-label="Standings source">
+              <button
+                type="button"
+                aria-pressed={sourceMode === 'live'}
+                data-active={sourceMode === 'live' ? 'true' : 'false'}
+                onClick={() => setSourceMode('live')}
+                className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+              >
+                <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Global</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={sourceMode === 'session'}
+                data-active={sourceMode === 'session' ? 'true' : 'false'}
+                onClick={() => setSourceMode('session')}
+                className="nl-mb-chrome-chip min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+              >
+                Session
+              </button>
+            </div>
+          ) : null}
+
+          <button
+            type="button"
+            onClick={onReturnToArena}
+            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
+          >
+            <Swords className="w-4 h-4" aria-hidden="true" />
+            <span>Return to Arena</span>
+          </button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3">

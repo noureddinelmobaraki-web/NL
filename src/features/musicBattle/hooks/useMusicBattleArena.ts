@@ -557,7 +557,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const enterArenaFromIntro = useCallback(() => {
     if (status !== 'ready' || !session) return;
-    deckResetForNewSession();
+    deckStopAll();
     const opening = getCurrentMatchup(session);
     if (opening) {
       void eagerlyResolveMatchupAudio([opening.competitorA, opening.competitorB]);
@@ -565,7 +565,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     syncSessionLookahead(session);
     setActiveView('arena');
     setStageFlow('bracket_draw');
-  }, [deckResetForNewSession, session, status]);
+  }, [deckStopAll, session, status]);
 
   const beginTournamentFromDraw = useCallback(() => {
     if (!session) return;
@@ -644,7 +644,10 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
         clearActiveBattleSession();
         const runSummary = buildChampionshipRunSummary(updatedSession);
         appendLocalBattleRun(runSummary);
-        void syncRunToSupabaseIfEligible(runSummary);
+        void syncRunToSupabaseIfEligible(runSummary, {
+          countryCode: updatedSession.config.countryCode,
+          genreId: updatedSession.config.genreId,
+        });
       } else {
         saveActiveBattleSession(updatedSession);
       }
@@ -658,6 +661,10 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
       const resolvedWinner =
         updatedSession.roster.find((c) => c.id === winnerId) ??
         (currentMatchup.competitorA.id === winnerId ? currentMatchup.competitorA : currentMatchup.competitorB);
+      const resolvedLoser =
+        currentMatchup.competitorA.id === winnerId
+          ? currentMatchup.competitorB
+          : currentMatchup.competitorA;
       const completedRound = updatedSession.rounds.find((r) => r.roundNumber === prevRoundNumber);
       const playedInRound = completedRound?.matches.length ?? 1;
       const totalInRound = completedRound?.totalSlots ?? session.roundMatchups.length;
@@ -689,7 +696,15 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
       setSession(updatedSession);
       setStageFlow(updatedSession.isComplete ? 'champion' : 'bracket_advance');
-      void syncVoteToSupabaseIfEligible(record);
+      void syncVoteToSupabaseIfEligible(record, {
+        winner: resolvedWinner,
+        loser: resolvedLoser,
+        competitorType: updatedSession.config.scope,
+        countryCode: updatedSession.config.countryCode,
+        genreId: updatedSession.config.genreId,
+        blindMode: updatedSession.config.blindMode,
+        isUpset: ratingUpdate.isUpset,
+      });
     },
     [session, currentMatchup, deckGateStatus.valid, deckListenAMs, deckListenBMs, deckStopAll, config.blindMode],
   );
