@@ -1,5 +1,5 @@
 import React from 'react';
-import { Pause, Play, SpeakerHigh } from '@phosphor-icons/react';
+import { Pause, Play } from '@phosphor-icons/react';
 import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import type { BattleChampionshipSession } from '../../types/battleTypes';
@@ -213,11 +213,9 @@ export const BattleVsCore: React.FC<{
 
 export const BattleAudioDeckBar: React.FC<{
   deck: DualDeckSnapshot;
-  fullPreviewEnabled: boolean;
-  onToggleFullPreview: () => void;
   onToggleSide: (side: BattleSide) => void;
   onPauseAudio: () => void;
-}> = ({ deck, fullPreviewEnabled, onToggleFullPreview, onToggleSide, onPauseAudio }) => (
+}> = ({ deck, onToggleSide, onPauseAudio }) => (
   <div
     className="gm-playback-dock inline-flex flex-wrap items-center justify-center gap-2 px-3 py-2"
     role="toolbar"
@@ -257,16 +255,5 @@ export const BattleAudioDeckBar: React.FC<{
         B
       </button>
     </div>
-
-    <button
-      type="button"
-      aria-pressed={fullPreviewEnabled}
-      data-active={fullPreviewEnabled ? 'true' : 'false'}
-      onClick={onToggleFullPreview}
-      className="nl-mb-chrome-chip inline-flex items-center gap-1.5 min-h-[38px] px-3 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
-    >
-      <SpeakerHigh size={14} weight="duotone" aria-hidden="true" />
-      <span>30s Preview</span>
-    </button>
   </div>
 );

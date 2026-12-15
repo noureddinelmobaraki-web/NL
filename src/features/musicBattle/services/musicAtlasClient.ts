@@ -26,6 +26,13 @@ export interface AtlasManifestCountryStats {
   updatedAt?: string;
 }
 
+export interface AtlasManifestTotals {
+  countries: number;
+  artists: number;
+  albums: number;
+  tracks: number;
+}
+
 export interface AtlasManifest {
   v: number;
   dataset?: string;
@@ -33,6 +40,40 @@ export interface AtlasManifest {
   countries: Record<string, AtlasManifestCountryStats>;
   genres: Record<string, { artists: number; albums: number; tracks: number }>;
   global: { artists: number; albums: number; tracks: number };
+  totals?: AtlasManifestTotals;
+}
+
+export function computeAtlasGlobalTotals(manifest: AtlasManifest): AtlasManifestTotals {
+  if (manifest.totals && manifest.totals.artists > 0) {
+    return manifest.totals;
+  }
+
+  const countryEntries = Object.values(manifest.countries ?? {});
+  if (countryEntries.length > 0) {
+    let artists = 0;
+    let albums = 0;
+    let tracks = 0;
+    for (const stats of countryEntries) {
+      artists += Number(stats.artists) || 0;
+      albums += Number(stats.albums) || 0;
+      tracks += Number(stats.tracks) || 0;
+    }
+    if (artists > 0 || tracks > 0) {
+      return {
+        countries: countryEntries.length,
+        artists,
+        albums,
+        tracks,
+      };
+    }
+  }
+
+  return {
+    countries: countryEntries.length,
+    artists: Number(manifest.global?.artists) || 0,
+    albums: Number(manifest.global?.albums) || 0,
+    tracks: Number(manifest.global?.tracks) || 0,
+  };
 }
 
 export interface AtlasArtistNode {
@@ -123,7 +164,7 @@ interface ArtistPortraitsWorkerResponse {
 }
 
 const DEEZER_PLACEHOLDER_HASH = 'd41d8cd98f00b204e9800998ecf8427e';
-const MANIFEST_TTL_MS = 10 * 60 * 1000;
+const MANIFEST_TTL_MS = 2 * 60 * 1000;
 const SHARD_TTL_MS = 30 * 60 * 1000;
 const ITUNES_PREVIEW_CACHE_TTL_MS = 20 * 60 * 1000;
 const DEEZER_PREVIEW_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -283,7 +324,8 @@ export async function fetchAtlasManifest(
     return manifestInFlight;
   }
 
-  const url = `${BATTLE_WORKER_BASE}/battle/manifest`;
+  const cacheBust = forceRefresh ? `?_t=${Math.floor(now / 60_000)}` : '';
+  const url = `${BATTLE_WORKER_BASE}/battle/manifest${cacheBust}`;
   manifestInFlight = fetchJsonWithTimeout<AtlasManifest>(url, 4500, signal)
     .then(({ status, data }) => {
       const valid =

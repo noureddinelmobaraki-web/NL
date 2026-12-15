@@ -321,10 +321,10 @@
   --orbit-duration: 28s;
   --quantity: 10;
   --rotate-x: -9deg;
-  --orbit-r: clamp(340px, 34vw, 510px);
-  --card-w: clamp(144px, 12vw, 188px);
-  --card-h: clamp(198px, 24dvh, 260px);
-  --orbit-perspective: 1350px;
+  --orbit-r: clamp(410px, 40vw, 620px);
+  --card-w: clamp(168px, 14vw, 224px);
+  --card-h: clamp(232px, 28dvh, 308px);
+  --orbit-perspective: 1550px;
 
   position: relative;
   z-index: 5;
@@ -333,7 +333,7 @@
   isolation: isolate;
   width: 100%;
   flex: 1 1 auto;
-  min-height: clamp(348px, 52dvh, 520px);
+  min-height: clamp(410px, 60dvh, 610px);
   overflow: clip;
   padding: 0.5rem 0.5rem 0.75rem;
 }
@@ -511,7 +511,8 @@
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
-    width: clamp(152px, 18.5vw, 212px);
+    width: clamp(156px, 19vw, 212px);
+    min-height: clamp(210px, 28dvh, 280px);
   }
 }
 
@@ -545,8 +546,21 @@
   height: 100%;
   object-fit: cover;
   object-position: top center;
-  transition: opacity 220ms ease-out;
+  transition: opacity 180ms ease;
   will-change: opacity;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer--entering {
+  animation: gmOrbitalFadeIn 180ms ease forwards;
+}
+
+@keyframes gmOrbitalFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
 /* ==========================================================================
@@ -603,23 +617,35 @@
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
   position: relative;
-  width: clamp(168px, 18.5vw, 220px);
-  min-height: clamp(192px, 23dvh, 236px);
-  padding: 1.3rem 1.15rem 1.05rem;
-  border-radius: 10px;
-  background: linear-gradient(165deg, rgba(38, 31, 18, 0.86) 0%, rgba(18, 16, 14, 0.92) 100%);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  border: 1px solid rgba(212, 175, 55, 0.45);
-  box-shadow: 0 24px 52px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(243, 223, 156, 0.28);
+  width: clamp(176px, 19vw, 228px);
+  min-height: clamp(236px, 31dvh, 304px);
+  padding: 0;
+  border-radius: 14px;
+  background: #090705;
+  border: 1.5px solid rgba(232, 193, 90, 0.58);
+  box-shadow:
+    0 24px 56px rgba(0, 0, 0, 0.82),
+    0 0 28px rgba(212, 175, 55, 0.22),
+    inset 0 1px 0 rgba(255, 243, 196, 0.3);
+  overflow: hidden;
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   text-align: center;
   transform: rotate(calc(var(--r, 0) * 1deg)) translateY(calc(var(--ty, 0) * 1px));
-  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease, background 200ms ease;
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease, box-shadow 200ms ease;
   cursor: pointer;
+  z-index: 1;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-glass-card::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 46%;
+  background: linear-gradient(180deg, rgba(9, 7, 5, 0) 0%, rgba(9, 7, 5, 0.72) 55%, rgba(9, 7, 5, 0.94) 100%);
+  pointer-events: none;
   z-index: 1;
 }
 
@@ -632,12 +658,12 @@
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
   z-index: 5;
   transform: rotate(0deg) translateY(-8px) scale(1.03);
-  border-color: rgba(243, 223, 156, 0.85);
-  background: linear-gradient(165deg, rgba(54, 42, 20, 0.92) 0%, rgba(22, 19, 14, 0.96) 100%);
+  border-color: rgba(255, 243, 196, 0.92);
+  background: #090705;
   box-shadow:
-    0 28px 60px rgba(0, 0, 0, 0.78),
-    0 0 30px rgba(212, 175, 55, 0.30),
-    inset 0 1px 0 rgba(243, 223, 156, 0.45);
+    0 28px 64px rgba(0, 0, 0, 0.88),
+    0 0 38px rgba(232, 193, 90, 0.42),
+    inset 0 1px 0 rgba(255, 243, 196, 0.48);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
@@ -649,37 +675,11 @@
   transform: rotate(0deg) translateY(-4px) scale(0.99);
 }
 
-[data-nl-skin="gotico-moderno-arena"] .gm-glass-card-medallion {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 3.75rem;
-  height: 3.75rem;
-  border-radius: 10px;
-  background: radial-gradient(circle at 30% 25%, rgba(44, 35, 18, 0.94), rgba(14, 13, 12, 0.96));
-  border: 1px solid rgba(212, 175, 55, 0.48);
-  color: var(--gm-gold-bright);
-  box-shadow: inset 0 1px 0 rgba(243, 223, 156, 0.25), 0 8px 20px rgba(0, 0, 0, 0.45);
-  transition: border-color 200ms ease, box-shadow 200ms ease, transform 200ms ease;
-}
-
-[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover .gm-glass-card-medallion,
-[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible .gm-glass-card-medallion {
-  border-color: rgba(243, 223, 156, 0.85);
-  box-shadow: 0 0 18px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(243, 223, 156, 0.4);
-  transform: scale(1.04);
-}
-
-[data-nl-skin="gotico-moderno-arena"] .gm-glass-card-footer {
-  width: 100%;
-  padding-top: 0.65rem;
-  border-top: 1px solid rgba(212, 175, 55, 0.28);
-  font-family: var(--gm-font-mono);
-  font-size: 0.72rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--gm-gold-bright);
+[data-nl-skin="gotico-moderno-arena"] .gm-card-art-label {
+  font-family: var(--gm-font-sans);
+  color: #fff3c4;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.95), 0 0 18px rgba(232, 193, 90, 0.35);
+  letter-spacing: 0.12em;
 }
 
 @media (max-width: 640px) {
@@ -692,25 +692,20 @@
 
   [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
     width: 100%;
-    max-width: 340px;
-    min-height: 88px;
+    max-width: 300px;
+    min-height: 156px;
     margin: 0 !important;
     transform: none !important;
-    flex-direction: row;
-    text-align: left;
-    padding: 0.95rem 1.1rem;
-    gap: 0.9rem;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+    text-align: center;
+    padding: 0;
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover,
   [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
     transform: scale(1.02) !important;
-  }
-
-  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card-footer {
-    width: auto;
-    border-top: none;
-    padding-top: 0;
   }
 }
 
@@ -756,6 +751,48 @@
   border: 1px solid rgba(192, 192, 192, 0.38);
   border-radius: 8px;
   box-shadow: 0 0 32px rgba(139, 0, 0, 0.22), inset 0 1px 0 rgba(245, 245, 245, 0.16);
+}
+
+[data-nl-skin="gotico-moderno-arena"] [data-bracket-mode="advance"] [data-state="just_won"] {
+  border-color: rgba(243, 223, 156, 0.88);
+  box-shadow: 0 0 20px rgba(34, 139, 34, 0.52), 0 0 28px rgba(212, 175, 55, 0.34);
+  animation: gmWinnerStampPulse 1100ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes gmWinnerStampPulse {
+  0% {
+    transform: scale(1.08);
+    box-shadow: 0 0 32px rgba(243, 223, 156, 0.72), 0 0 42px rgba(34, 139, 34, 0.6);
+  }
+  55% {
+    transform: scale(1);
+    box-shadow: 0 0 22px rgba(34, 139, 34, 0.55), 0 0 28px rgba(212, 175, 55, 0.38);
+  }
+  100% {
+    transform: scale(1);
+    box-shadow: 0 0 18px rgba(34, 139, 34, 0.44), 0 0 22px rgba(212, 175, 55, 0.28);
+  }
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-auto-advance-bar {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  width: 100%;
+  background: linear-gradient(90deg, #fff3c4, #e5bc52);
+  transform-origin: left center;
+  animation: gmAutoAdvanceDrain 2100ms linear forwards;
+  pointer-events: none;
+}
+
+@keyframes gmAutoAdvanceDrain {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 /* ==========================================================================
@@ -935,13 +972,151 @@
 }
 
 /* ==========================================================================
+   Arena Dual Side-Portal Backdrops & Expanding +30s Split Vote Bar
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-wing {
+  position: absolute;
+  top: 0;
+  width: 50%;
+  height: 100%;
+  opacity: 0;
+  transition: transform 650ms cubic-bezier(0.22, 1, 0.36, 1), opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, opacity;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-wing--left {
+  left: 0;
+  transform: translateX(-7%);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-wing--right {
+  right: 0;
+  transform: translateX(7%);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-wing[data-ready="true"] {
+  transform: translateX(0);
+  opacity: 0.72;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-wing[data-ready="true"][data-active-side="true"] {
+  opacity: 0.86;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-vertical-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    rgba(10, 10, 14, 0.76) 0%,
+    rgba(10, 10, 14, 0.12) 18%,
+    rgba(10, 10, 14, 0.08) 76%,
+    rgba(10, 10, 14, 0.84) 100%
+  );
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-progress-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: linear-gradient(90deg, rgba(139, 0, 0, 0.68), rgba(212, 175, 55, 0.45));
+  transition: width 150ms linear;
+  pointer-events: none;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing {
+  flex: 0 0 auto;
+  max-width: 0;
+  min-width: 0;
+  opacity: 0;
+  padding: 0;
+  margin: 0;
+  border-width: 0;
+  border-style: solid;
+  border-color: rgba(229, 188, 82, 0.55);
+  border-radius: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  font-family: var(--gm-font-mono);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #fff3c2;
+  background: linear-gradient(180deg, #3b280d 0%, #241a0b 100%);
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 243, 196, 0.24);
+  pointer-events: none;
+  cursor: pointer;
+  transition:
+    max-width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    min-width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    opacity 260ms ease,
+    padding 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-width 220ms ease,
+    transform 180ms ease,
+    box-shadow 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"] {
+  max-width: 86px;
+  min-width: 68px;
+  opacity: 1;
+  padding: 0 0.85rem;
+  border-width: 1px;
+  pointer-events: auto;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing--left[data-expanded="true"] {
+  margin-right: 8px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing--right[data-expanded="true"] {
+  margin-left: 8px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:hover:not(:disabled) {
+  border-color: rgba(255, 243, 196, 0.85);
+  box-shadow: 0 10px 26px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(255, 243, 196, 0.36);
+  transform: scale(1.03);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:focus-visible {
+  outline: 2px solid var(--gm-gold-bright);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-active="true"] {
+  background: linear-gradient(180deg, #5a3c12 0%, #33220a 100%);
+  border-color: rgba(255, 243, 196, 0.9);
+  color: #fff3c4;
+  box-shadow: 0 0 20px rgba(212, 175, 55, 0.38), inset 0 1px 0 rgba(255, 243, 196, 0.45);
+}
+
+/* ==========================================================================
    Reduced Motion Compliance
    ========================================================================== */
 
 @media (prefers-reduced-motion: reduce) {
   [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card,
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer--entering,
   [data-nl-skin="gotico-moderno-arena"] .gm-live-dot,
-  [data-nl-skin="gotico-moderno-arena"] .gm-freq-bar {
+  [data-nl-skin="gotico-moderno-arena"] .gm-freq-bar,
+  [data-nl-skin="gotico-moderno-arena"] [data-bracket-mode="advance"] [data-state="just_won"],
+  [data-nl-skin="gotico-moderno-arena"] .gm-auto-advance-bar {
     animation: none !important;
   }
 
@@ -964,7 +1139,11 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card,
   [data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson,
   [data-nl-skin="gotico-moderno-arena"] .gm-cta-forest,
-  [data-nl-skin="gotico-moderno-arena"] .gm-cta-gold {
+  [data-nl-skin="gotico-moderno-arena"] .gm-cta-gold,
+  [data-nl-skin="gotico-moderno-arena"] .gm-portal-wing,
+  [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing,
+  [data-nl-skin="gotico-moderno-arena"] .gm-vote-progress-fill,
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer {
     transition: none !important;
     transform: none !important;
   }

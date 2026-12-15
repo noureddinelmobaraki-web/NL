@@ -37,10 +37,12 @@ export interface BattleContenderCardProps {
   blindMode: boolean;
   isRevealed?: boolean;
   voteUnlocked?: boolean;
+  fullPreviewEnabled?: boolean;
   spotlightState?: FighterSpotlightState;
   onSelectSignatureTrack?: (previewUrl: string) => void;
   onSelectAuditionTrack?: (source: BattleBackupSource) => Promise<void> | void;
   onRevealCorner?: () => void;
+  onExtendTo30s?: () => void;
   onTogglePlay: () => void;
   onVote: () => void;
 }
@@ -86,41 +88,6 @@ function buildVoteCtaLabel(
   return `Waiting for ${otherSide} (${formatSeconds(remainingOtherMs)}s)`;
 }
 
-const ArtistPortraitBadgeOverlay: React.FC<{
-  portraitUrl?: string;
-  artistName: string;
-}> = ({ portraitUrl, artistName }) => {
-  const [portraitFailed, setPortraitFailed] = useState(false);
-
-  useEffect(() => {
-    setPortraitFailed(false);
-  }, [portraitUrl]);
-
-  return (
-    <span
-      className="absolute bottom-3 left-3 z-10 w-10 h-10 rounded-md overflow-hidden border border-[#C0C0C0]/40 bg-[#141418] shadow-lg inline-flex items-center justify-center"
-      title={artistName}
-      aria-hidden="true"
-    >
-      {portraitUrl && !portraitFailed ? (
-        <img
-          src={portraitUrl}
-          alt=""
-          loading="eager"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setPortraitFailed(true)}
-          className="w-full h-full object-cover object-top"
-        />
-      ) : (
-        <span className="font-mono text-xs font-bold text-[#F5F5F5]">
-          {getArtistMonogram(artistName)}
-        </span>
-      )}
-    </span>
-  );
-};
-
 const ContenderArtworkStage: React.FC<{
   side: BattleSide;
   competitor: BattleCompetitor;
@@ -163,7 +130,6 @@ const ContenderArtworkStage: React.FC<{
   const accentPillClass = isSideA
     ? 'bg-[#8B0000]/85 border-[#F5F5F5]/30'
     : 'bg-[#480048]/88 border-[#F5F5F5]/30';
-  const showPortraitOverlay = !blindMode && !isArtistMode;
 
   if (!isRevealed) {
     return (
@@ -274,13 +240,6 @@ const ContenderArtworkStage: React.FC<{
         </span>
       ) : null}
 
-      {showPortraitOverlay ? (
-        <ArtistPortraitBadgeOverlay
-          portraitUrl={competitor.artistPortraitUrl}
-          artistName={competitor.artistName}
-        />
-      ) : null}
-
       {/* Center / Bottom-Right Play Control */}
       <span
         className={`absolute bottom-3.5 right-3.5 z-10 w-12 h-12 rounded-lg bg-[#101013]/90 border text-[#F5F5F5] inline-flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 ${
@@ -360,10 +319,12 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   blindMode,
   isRevealed = true,
   voteUnlocked,
+  fullPreviewEnabled = false,
   spotlightState,
   onSelectSignatureTrack,
   onSelectAuditionTrack,
   onRevealCorner,
+  onExtendTo30s,
   onTogglePlay,
   onVote,
 }) => {
@@ -372,6 +333,8 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const remainingOtherMs = isSideA ? gateStatus.remainingBMs : gateStatus.remainingAMs;
   const sideGateMet = remainingSelfMs === 0;
   const canVote = isRevealed && Boolean(voteUnlocked ?? gateStatus.valid);
+  const extraSecondsTo30 = Math.max(0, 30 - durationTierSec);
+  const clampedProgressPct = Math.max(0, Math.min(100, progressPct));
   const resolvedState: FighterSpotlightState =
     spotlightState ?? (isPlaying ? 'playing' : 'idle');
 
@@ -571,27 +534,72 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         ) : null}
       </div>
 
-      {/* Verdict Vote CTA */}
-      <button
-        type="button"
-        disabled={!isRevealed ? false : !canVote}
-        data-unlocked={canVote ? 'true' : 'false'}
-        onClick={!isRevealed ? (onRevealCorner ?? onTogglePlay) : onVote}
-        className={`mb-btn-pick w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
-          !isRevealed
-            ? 'gm-cta-crimson cursor-pointer'
-            : canVote
-              ? 'gm-cta-forest cursor-pointer'
-              : 'gm-cta-locked'
-        }`}
-      >
-        {canVote ? (
-          <PhosphorCrown size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
-        ) : (
+      {/* Progressive Expanding Split Vote Bar */}
+      {!isRevealed ? (
+        <button
+          type="button"
+          data-unlocked="false"
+          onClick={onRevealCorner ?? onTogglePlay}
+          className="mb-btn-pick gm-cta-crimson w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
+        >
           <LockKey size={15} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
-        )}
-        <span className="truncate">{ctaLabel}</span>
-      </button>
+          <span className="truncate">{ctaLabel}</span>
+        </button>
+      ) : (
+        <div
+          className="gm-vote-split-bar flex items-stretch w-full"
+          data-unlocked={canVote ? 'true' : 'false'}
+        >
+          <button
+            type="button"
+            disabled={!canVote}
+            data-unlocked={canVote ? 'true' : 'false'}
+            onClick={onVote}
+            className={`mb-btn-pick relative overflow-hidden flex-1 min-w-0 min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+              canVote ? 'gm-cta-forest cursor-pointer' : 'gm-cta-locked'
+            }`}
+          >
+            {!canVote ? (
+              <span
+                className="gm-vote-progress-fill"
+                style={{ width: `${clampedProgressPct}%` }}
+                aria-hidden="true"
+              />
+            ) : null}
+            <span className="relative z-10 inline-flex items-center justify-center gap-2 min-w-0">
+              {canVote ? (
+                <PhosphorCrown size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+              ) : (
+                <LockKey size={15} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
+              )}
+              <span className="truncate">{ctaLabel}</span>
+            </span>
+          </button>
+
+          {extraSecondsTo30 > 0 ? (
+            <button
+              type="button"
+              onClick={onExtendTo30s}
+              disabled={!canVote || !onExtendTo30s}
+              tabIndex={canVote ? 0 : -1}
+              aria-hidden={!canVote}
+              aria-pressed={fullPreviewEnabled}
+              data-expanded={canVote ? 'true' : 'false'}
+              data-active={fullPreviewEnabled ? 'true' : 'false'}
+              aria-label={
+                fullPreviewEnabled
+                  ? `30 second preview active for Contender ${side}`
+                  : `Extend Contender ${side} audio preview by ${extraSecondsTo30} seconds to 30 seconds`
+              }
+              className={`gm-extend-30-wing ${
+                isSideA ? 'order-first gm-extend-30-wing--left' : 'order-last gm-extend-30-wing--right'
+              }`}
+            >
+              <span>{fullPreviewEnabled ? '30s' : `+${extraSecondsTo30}s`}</span>
+            </button>
+          ) : null}
+        </div>
+      )}
     </article>
   );
 };

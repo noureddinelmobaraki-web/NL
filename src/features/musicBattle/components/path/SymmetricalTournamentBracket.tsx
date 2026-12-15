@@ -336,7 +336,22 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
   const [zoom, setZoom] = useState<number>(1);
   const [pan, setPan] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isDragging, setIsDragging] = useState(false);
+  const [cinematicTransition, setCinematicTransition] = useState(false);
+  const [autoAdvanceActive, setAutoAdvanceActive] = useState(false);
   const manualOverrideRef = useRef(false);
+  const cinematicActiveRef = useRef(false);
+  const autoAdvanceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onContinueRef = useRef(onContinue);
+  onContinueRef.current = onContinue;
+
+  const cancelAutoAdvance = useCallback(() => {
+    if (autoAdvanceTimerRef.current) {
+      clearTimeout(autoAdvanceTimerRef.current);
+      autoAdvanceTimerRef.current = null;
+    }
+    cinematicActiveRef.current = false;
+    setAutoAdvanceActive(false);
+  }, []);
 
   const computeAndApplyFit = useCallback(() => {
     const vp = viewportRef.current;
@@ -365,11 +380,72 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
 
   useEffect(() => {
     manualOverrideRef.current = false;
+    cinematicActiveRef.current = false;
+    setCinematicTransition(false);
+
+    if (mode === 'advance' && onContinueRef.current) {
+      const targetScale = 1.48;
+      let innerRaf = 0;
+
+      const rafId = window.requestAnimationFrame(() => {
+        computeAndApplyFit();
+
+        innerRaf = window.requestAnimationFrame(() => {
+          const vp = viewportRef.current;
+          const content = treeContentRef.current;
+          if (!vp || !content || manualOverrideRef.current) return;
+
+          const winnerNode = content.querySelector<HTMLElement>('[data-state="just_won"]');
+          if (!winnerNode) return;
+
+          let cx = winnerNode.offsetWidth / 2;
+          let cy = winnerNode.offsetHeight / 2;
+          let cur: HTMLElement | null = winnerNode;
+          while (cur && cur !== content) {
+            cx += cur.offsetLeft;
+            cy += cur.offsetTop;
+            cur = cur.offsetParent as HTMLElement | null;
+          }
+
+          const vpW = vp.clientWidth;
+          const vpH = vp.clientHeight;
+          if (vpW <= 0 || vpH <= 0) return;
+
+          const targetX = Math.round(vpW / 2 - cx * targetScale);
+          const targetY = Math.round(vpH / 2 - cy * targetScale);
+
+          cinematicActiveRef.current = true;
+          setCinematicTransition(true);
+          setZoom(targetScale);
+          setPan({ x: targetX, y: targetY });
+        });
+      });
+
+      setAutoAdvanceActive(true);
+      autoAdvanceTimerRef.current = setTimeout(() => {
+        autoAdvanceTimerRef.current = null;
+        if (!manualOverrideRef.current) {
+          onContinueRef.current?.();
+        }
+      }, 2100);
+
+      return () => {
+        window.cancelAnimationFrame(rafId);
+        if (innerRaf) window.cancelAnimationFrame(innerRaf);
+        if (autoAdvanceTimerRef.current) {
+          clearTimeout(autoAdvanceTimerRef.current);
+          autoAdvanceTimerRef.current = null;
+        }
+        setAutoAdvanceActive(false);
+      };
+    }
+
+    setAutoAdvanceActive(false);
     const rafId = window.requestAnimationFrame(() => {
       computeAndApplyFit();
     });
     return () => window.cancelAnimationFrame(rafId);
-  }, [tree.bracketSize, mode, computeAndApplyFit]);
+  }, [tree.bracketSize, mode, advanceSummary?.matchId, computeAndApplyFit]);
 
   useEffect(() => {
     const vp = viewportRef.current;
@@ -377,7 +453,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     if (!vp || !content || typeof ResizeObserver === 'undefined') return;
 
     const ro = new ResizeObserver(() => {
-      if (!manualOverrideRef.current) {
+      if (!manualOverrideRef.current && !cinematicActiveRef.current) {
         computeAndApplyFit();
       }
     });
@@ -408,22 +484,30 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
 
   const handleZoomOut = (): void => {
     manualOverrideRef.current = true;
+    cancelAutoAdvance();
+    setCinematicTransition(false);
     setZoom((prev) => Math.max(0.24, Math.round((prev - 0.14) * 100) / 100));
   };
 
   const handleZoomIn = (): void => {
     manualOverrideRef.current = true;
+    cancelAutoAdvance();
+    setCinematicTransition(false);
     setZoom((prev) => Math.min(1.5, Math.round((prev + 0.14) * 100) / 100));
   };
 
   const handleZoomFit = (): void => {
     manualOverrideRef.current = false;
+    cancelAutoAdvance();
+    setCinematicTransition(false);
     computeAndApplyFit();
   };
 
   const handlePointerDown = (event: React.PointerEvent<HTMLDivElement>): void => {
     if (event.button !== 0) return;
     manualOverrideRef.current = true;
+    cancelAutoAdvance();
+    setCinematicTransition(false);
     dragStateRef.current = {
       active: true,
       pointerId: event.pointerId,
@@ -575,13 +659,18 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
           isDragging ? 'cursor-grabbing' : 'cursor-grab'
         }`}
         data-bracket-size={String(tree.bracketSize)}
+        data-bracket-mode={mode}
       >
         <div
           ref={treeContentRef}
-          className="inline-flex items-stretch justify-between gap-4 p-4 min-w-max will-change-transform"
+          className="relative inline-flex items-stretch justify-between gap-4 p-4 min-w-max will-change-transform"
           style={{
             transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
             transformOrigin: 'top left',
+            transition:
+              cinematicTransition && !isDragging
+                ? 'transform 750ms cubic-bezier(0.22, 1, 0.36, 1)'
+                : undefined,
           }}
         >
           {/* Left Half — Blood Red Crimson Edge */}
@@ -644,11 +733,21 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
           >
             <button
               type="button"
-              onClick={onContinue}
-              className="pointer-events-auto gm-cta-crimson min-h-[48px] px-7 py-3 inline-flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer shadow-[0_14px_38px_rgba(0,0,0,0.72)]"
+              onClick={() => {
+                cancelAutoAdvance();
+                onContinue();
+              }}
+              className="pointer-events-auto relative overflow-hidden gm-cta-crimson min-h-[48px] px-7 py-3 inline-flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer shadow-[0_14px_38px_rgba(0,0,0,0.72)]"
             >
               <Play className="w-4 h-4 fill-current shrink-0" aria-hidden="true" />
               <span>{mode === 'draw' ? 'LET THE BATTLE BEGIN' : 'NEXT DUEL'}</span>
+              {mode === 'advance' && autoAdvanceActive ? (
+                <span
+                  key={`auto-bar-${advanceSummary?.matchId ?? 'next'}`}
+                  aria-hidden="true"
+                  className="gm-auto-advance-bar"
+                />
+              ) : null}
             </button>
           </div>
         ) : null}

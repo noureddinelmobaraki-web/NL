@@ -616,6 +616,7 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const toggleAutoHandoff = useCallback(() => setAutoHandoff((prev) => !prev), []);
   const toggleFullPreview = useCallback(() => setFullPreviewEnabled((prev) => !prev), []);
+  const enableFullPreview = useCallback(() => setFullPreviewEnabled(true), []);
 
   const voteWinner = useCallback(
     (winnerId: string, options?: VoteWinnerOptions) => {
@@ -756,6 +757,6 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
     updateConfig, submitSearch, restartChampionship, exitToIntro,
     enterArenaFromIntro, beginTournamentFromDraw, completeRoundSplash, advanceToNextDuel,
     playSide, toggleSide, selectAuditionTrack, pauseAudio, voteWinner,
-    toggleSfxMuted, toggleAutoHandoff, toggleFullPreview, setActiveView, setStageFlow,
+    toggleSfxMuted, toggleAutoHandoff, toggleFullPreview, enableFullPreview, setActiveView, setStageFlow,
   };
 }

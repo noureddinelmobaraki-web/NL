@@ -157,6 +157,7 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
                 onCompleteRoundSplash={arena.completeRoundSplash}
                 onAdvanceToNextDuel={arena.advanceToNextDuel}
                 onToggleFullPreview={arena.toggleFullPreview}
+                onEnableFullPreview={arena.enableFullPreview}
                 onPlaySide={arena.playSide}
                 onToggleSide={arena.toggleSide}
                 onPauseAudio={arena.pauseAudio}

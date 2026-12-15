@@ -39,10 +39,19 @@ describe('NL Music Battle Arena — Stage 06 Views & Champion Exporter', () => {
       'src/features/musicBattle/components/stage/BattleContenderCard.tsx',
       'src/features/musicBattle/components/stage/BattleStageChrome.tsx',
       'src/features/musicBattle/components/stage/BattleArenaStage.tsx',
+      'src/features/musicBattle/components/stage/ArenaDualPortalBackdrop.tsx',
+      'src/features/musicBattle/components/stage/art/ArtistsCardArt.tsx',
+      'src/features/musicBattle/components/stage/art/TracksCardArt.tsx',
+      'src/features/musicBattle/components/stage/art/AlbumsCardArt.tsx',
       'src/features/musicBattle/components/topbar/BattleTopControlBar.tsx',
+      'src/features/musicBattle/preload/OrbitalPortraitCache.ts',
+      'src/features/musicBattle/hooks/useOrbitalPortraitRelay.ts',
+      'src/features/musicBattle/hooks/useArenaPortalBackdrop.ts',
       'src/features/musicBattle/hooks/useMusicBattleArena.ts',
+      'src/features/musicBattle/services/musicAtlasClient.ts',
       'src/features/musicBattle/MusicBattlePage.tsx',
       'src/features/musicBattle/components/__tests__/stage06Views.test.ts',
+      'src/features/musicBattle/components/__tests__/phase4Features.test.ts',
     ];
 
     const emojiRegex = /\p{Extended_Pictographic}/u;

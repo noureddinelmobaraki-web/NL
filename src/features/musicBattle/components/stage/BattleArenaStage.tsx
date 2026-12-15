@@ -3,6 +3,7 @@ import { CalendarRange, Globe, Layers, RotateCcw, SkipForward, Swords } from 'lu
 import { NlStagLoader } from '../../../../components/common/NlStagLoader';
 import type { BattleSide, DualDeckSnapshot } from '../../audio/DualBattleAudioDeck';
 import { getBattleGenreById } from '../../data/battleGenres';
+import { useArenaPortalBackdrop } from '../../hooks/useArenaPortalBackdrop';
 import type {
   BattleAdvanceSummary,
   BattleArenaStatus,
@@ -23,6 +24,7 @@ import type {
   BattleSessionConfig,
 } from '../../types/battleTypes';
 import { SymmetricalTournamentBracket } from '../path/SymmetricalTournamentBracket';
+import { ArenaDualPortalBackdrop } from './ArenaDualPortalBackdrop';
 import {
   BattleContenderCard,
   type FighterSpotlightState,
@@ -75,6 +77,7 @@ export interface BattleArenaStageProps {
   eraExpandedNotice?: string | null;
   fullPreviewEnabled?: boolean;
   onToggleFullPreview?: () => void;
+  onEnableFullPreview?: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -254,17 +257,29 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   eraExpandedNotice = null,
   fullPreviewEnabled: controlledFullPreview,
   onToggleFullPreview: controlledToggleFullPreview,
+  onEnableFullPreview: controlledEnableFullPreview,
 }) => {
   const [showVerdictFlash, setShowVerdictFlash] = useState(false);
   const [localFullPreview, setLocalFullPreview] = useState(false);
   const [revealPhase, setRevealPhase] = useState<DuelRevealPhase>('red');
   const [voteUnlockedBySkip, setVoteUnlockedBySkip] = useState(false);
+  const [activeTrackCoverA, setActiveTrackCoverA] = useState<string | null>(null);
+  const [activeTrackCoverB, setActiveTrackCoverB] = useState<string | null>(null);
   const lastAutoPlayedMatchRef = useRef<string>('');
   const autoRevealedBlueMatchRef = useRef<string>('');
 
   const fullPreviewEnabled = controlledFullPreview ?? localFullPreview;
-  const handleToggleFullPreview =
-    controlledToggleFullPreview ?? (() => setLocalFullPreview((prev) => !prev));
+  const handleEnableFullPreview = useCallback(() => {
+    if (controlledEnableFullPreview) {
+      controlledEnableFullPreview();
+      return;
+    }
+    if (controlledToggleFullPreview) {
+      if (!controlledFullPreview) controlledToggleFullPreview();
+      return;
+    }
+    setLocalFullPreview(true);
+  }, [controlledEnableFullPreview, controlledToggleFullPreview, controlledFullPreview]);
 
   useEffect(() => {
     if (!lastVoteFeedback) return;
@@ -279,11 +294,15 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     if (!activeMatchId) {
       lastAutoPlayedMatchRef.current = '';
       autoRevealedBlueMatchRef.current = '';
+      setActiveTrackCoverA(null);
+      setActiveTrackCoverB(null);
       return;
     }
     if (lastAutoPlayedMatchRef.current === activeMatchId) return;
     lastAutoPlayedMatchRef.current = activeMatchId;
     autoRevealedBlueMatchRef.current = '';
+    setActiveTrackCoverA(null);
+    setActiveTrackCoverB(null);
     setRevealPhase('red');
     setVoteUnlockedBySkip(false);
     onPlaySide('A');
@@ -329,6 +348,38 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   }, [currentMatchup]);
 
   const voteUnlocked = deck.gateStatus.valid || voteUnlockedBySkip;
+
+  const portalBackdrop = useArenaPortalBackdrop({
+    scope: session?.config.scope ?? config.scope,
+    competitorA: stageFlow === 'duel' ? currentMatchup?.competitorA ?? null : null,
+    competitorB: stageFlow === 'duel' ? currentMatchup?.competitorB ?? null : null,
+    activeTrackCoverA,
+    activeTrackCoverB,
+    blindMode: session?.config.blindMode ?? config.blindMode,
+  });
+
+  const handleSelectAuditionWithBackdrop = useCallback(
+    async (side: BattleSide, source: BattleBackupSource) => {
+      if (source.coverUrl) {
+        if (side === 'A') setActiveTrackCoverA(source.coverUrl);
+        else setActiveTrackCoverB(source.coverUrl);
+      }
+      if (onSelectAuditionTrack) {
+        await onSelectAuditionTrack(side, source);
+      }
+    },
+    [onSelectAuditionTrack],
+  );
+
+  const handleExtendTo30s = useCallback(
+    (side: BattleSide) => {
+      handleEnableFullPreview();
+      if (!(deck.isPlaying && deck.activeSide === side)) {
+        onPlaySide(side);
+      }
+    },
+    [handleEnableFullPreview, deck.isPlaying, deck.activeSide, onPlaySide],
+  );
 
   useArenaKeyboardShortcuts(
     status === 'ready' && stageFlow === 'duel',
@@ -470,120 +521,134 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   return (
     <section
       aria-label="Active Music Duel"
-      className="max-w-[1080px] mx-auto w-full flex flex-col items-center gap-4 pt-1.5 sm:pt-2"
+      className="relative max-w-[1080px] mx-auto w-full flex flex-col items-center gap-4 pt-1.5 sm:pt-2"
       data-final={isFinalRound ? 'true' : 'false'}
     >
+      <ArenaDualPortalBackdrop
+        leftUrl={portalBackdrop.leftUrl}
+        rightUrl={portalBackdrop.rightUrl}
+        ready={portalBackdrop.ready}
+        isPortraitMode={portalBackdrop.isPortraitMode}
+        activeSide={deck.activeSide}
+        isPlaying={deck.isPlaying}
+        backdropKey={portalBackdrop.backdropKey}
+      />
+
       {showVerdictFlash ? <div className="mb-flash" aria-hidden="true" /> : null}
 
-      <RoundProgressRibbon session={session} onViewPath={onViewPath} />
+      <div className="relative z-10 w-full flex flex-col items-center gap-4">
+        <RoundProgressRibbon session={session} onViewPath={onViewPath} />
 
-      <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-[#C0C0C0]">
-        <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A]/90 text-[#F5F5F5] border border-[#C0C0C0]/24 font-semibold">
-          {session.config.durationTierSec}s Gate
-        </span>
-        {session.config.blindMode ? (
-          <span className="px-2.5 py-1 rounded-md bg-[#480048]/45 text-[#F5F5F5] border border-[#C0C0C0]/25 font-semibold">
-            Blind Audio
+        <div className="flex flex-wrap items-center justify-center gap-2 text-[11px] font-mono text-[#C0C0C0]">
+          <span className="px-2.5 py-1 rounded-md bg-[#1A1A1A]/90 text-[#F5F5F5] border border-[#C0C0C0]/24 font-semibold">
+            {session.config.durationTierSec}s Gate
           </span>
-        ) : null}
-        {eraExpandedNotice ? (
-          <span role="status" className="text-[#F5F5F5] font-semibold">
-            {eraExpandedNotice}
-          </span>
-        ) : null}
-      </div>
+          {session.config.blindMode ? (
+            <span className="px-2.5 py-1 rounded-md bg-[#480048]/45 text-[#F5F5F5] border border-[#C0C0C0]/25 font-semibold">
+              Blind Audio
+            </span>
+          ) : null}
+          {eraExpandedNotice ? (
+            <span role="status" className="text-[#F5F5F5] font-semibold">
+              {eraExpandedNotice}
+            </span>
+          ) : null}
+        </div>
 
-      {/* Standalone Sculpted Obsidian Monolith Cards + Center Gothic VS Medallion */}
-      <div className="w-full grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-5 lg:gap-7">
-        <BattleContenderCard
-          side="A"
-          competitor={currentMatchup.competitorA}
-          isActive={deck.activeSide === 'A'}
-          isPlaying={deck.activeSide === 'A' && deck.isPlaying}
-          isBuffering={deck.activeSide === 'A' && deck.isBuffering}
-          hasError={deck.errorSide === 'A'}
-          needsGestureRetry={deck.needsGestureSide === 'A'}
-          warmStatus={readiness.audioA}
-          listenMs={deck.listenAMs}
-          progressPct={deck.progressA}
-          durationTierSec={session.config.durationTierSec}
-          gateStatus={deck.gateStatus}
-          blindMode={session.config.blindMode}
-          isRevealed={true}
-          voteUnlocked={voteUnlocked}
-          spotlightState={stateA}
-          onSelectAuditionTrack={
-            onSelectAuditionTrack
-              ? (source) => onSelectAuditionTrack('A', source)
-              : undefined
-          }
-          onTogglePlay={() => onToggleSide('A')}
-          onVote={() =>
-            onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
-          }
-        />
+        {/* Standalone Sculpted Obsidian Monolith Cards + Center Gothic VS Medallion */}
+        <div className="w-full grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-5 lg:gap-7">
+          <BattleContenderCard
+            side="A"
+            competitor={currentMatchup.competitorA}
+            isActive={deck.activeSide === 'A'}
+            isPlaying={deck.activeSide === 'A' && deck.isPlaying}
+            isBuffering={deck.activeSide === 'A' && deck.isBuffering}
+            hasError={deck.errorSide === 'A'}
+            needsGestureRetry={deck.needsGestureSide === 'A'}
+            warmStatus={readiness.audioA}
+            listenMs={deck.listenAMs}
+            progressPct={deck.progressA}
+            durationTierSec={session.config.durationTierSec}
+            gateStatus={deck.gateStatus}
+            blindMode={session.config.blindMode}
+            isRevealed={true}
+            voteUnlocked={voteUnlocked}
+            fullPreviewEnabled={fullPreviewEnabled}
+            spotlightState={stateA}
+            onSelectAuditionTrack={
+              onSelectAuditionTrack
+                ? (source) => handleSelectAuditionWithBackdrop('A', source)
+                : undefined
+            }
+            onExtendTo30s={() => handleExtendTo30s('A')}
+            onTogglePlay={() => onToggleSide('A')}
+            onVote={() =>
+              onVoteWinner(currentMatchup.competitorA.id, { bypassGate: voteUnlockedBySkip })
+            }
+          />
 
-        <BattleVsCore
-          deck={deck}
-          durationTierSec={session.config.durationTierSec}
-          voteUnlocked={voteUnlocked}
-        />
+          <BattleVsCore
+            deck={deck}
+            durationTierSec={session.config.durationTierSec}
+            voteUnlocked={voteUnlocked}
+          />
 
-        <BattleContenderCard
-          side="B"
-          competitor={currentMatchup.competitorB}
-          isActive={deck.activeSide === 'B'}
-          isPlaying={deck.activeSide === 'B' && deck.isPlaying}
-          isBuffering={deck.activeSide === 'B' && deck.isBuffering}
-          hasError={deck.errorSide === 'B'}
-          needsGestureRetry={deck.needsGestureSide === 'B'}
-          warmStatus={readiness.audioB}
-          listenMs={deck.listenBMs}
-          progressPct={deck.progressB}
-          durationTierSec={session.config.durationTierSec}
-          gateStatus={deck.gateStatus}
-          blindMode={session.config.blindMode}
-          isRevealed={blueRevealed}
-          voteUnlocked={voteUnlocked}
-          spotlightState={stateB}
-          onRevealCorner={handleRevealBlue}
-          onSelectAuditionTrack={
-            onSelectAuditionTrack
-              ? (source) => onSelectAuditionTrack('B', source)
-              : undefined
-          }
-          onTogglePlay={() => {
-            if (!blueRevealed) handleRevealBlue();
-            else onToggleSide('B');
-          }}
-          onVote={() =>
-            onVoteWinner(currentMatchup.competitorB.id, { bypassGate: voteUnlockedBySkip })
-          }
-        />
-      </div>
+          <BattleContenderCard
+            side="B"
+            competitor={currentMatchup.competitorB}
+            isActive={deck.activeSide === 'B'}
+            isPlaying={deck.activeSide === 'B' && deck.isPlaying}
+            isBuffering={deck.activeSide === 'B' && deck.isBuffering}
+            hasError={deck.errorSide === 'B'}
+            needsGestureRetry={deck.needsGestureSide === 'B'}
+            warmStatus={readiness.audioB}
+            listenMs={deck.listenBMs}
+            progressPct={deck.progressB}
+            durationTierSec={session.config.durationTierSec}
+            gateStatus={deck.gateStatus}
+            blindMode={session.config.blindMode}
+            isRevealed={blueRevealed}
+            voteUnlocked={voteUnlocked}
+            fullPreviewEnabled={fullPreviewEnabled}
+            spotlightState={stateB}
+            onRevealCorner={handleRevealBlue}
+            onSelectAuditionTrack={
+              onSelectAuditionTrack
+                ? (source) => handleSelectAuditionWithBackdrop('B', source)
+                : undefined
+            }
+            onExtendTo30s={() => handleExtendTo30s('B')}
+            onTogglePlay={() => {
+              if (!blueRevealed) handleRevealBlue();
+              else onToggleSide('B');
+            }}
+            onVote={() =>
+              onVoteWinner(currentMatchup.competitorB.id, { bypassGate: voteUnlockedBySkip })
+            }
+          />
+        </div>
 
-      <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-        {!voteUnlocked ? (
-          <button
-            type="button"
-            onClick={handleSkipToVote}
-            className="gm-hud-btn px-4 py-2 text-xs sm:text-sm"
-          >
-            <SkipForward className="w-4 h-4 text-[#C0C0C0]" strokeWidth={1.75} aria-hidden="true" />
-            <span>Skip to the vote</span>
-          </button>
-        ) : null}
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          {!voteUnlocked ? (
+            <button
+              type="button"
+              onClick={handleSkipToVote}
+              className="gm-hud-btn px-4 py-2 text-xs sm:text-sm"
+            >
+              <SkipForward className="w-4 h-4 text-[#C0C0C0]" strokeWidth={1.75} aria-hidden="true" />
+              <span>Skip to the vote</span>
+            </button>
+          ) : null}
 
-        <BattleAudioDeckBar
-          deck={deck}
-          fullPreviewEnabled={fullPreviewEnabled}
-          onToggleFullPreview={handleToggleFullPreview}
-          onToggleSide={(side) => {
-            if (side === 'B' && !blueRevealed) handleRevealBlue();
-            else onToggleSide(side);
-          }}
-          onPauseAudio={onPauseAudio}
-        />
+          <BattleAudioDeckBar
+            deck={deck}
+            onToggleSide={(side) => {
+              if (side === 'B' && !blueRevealed) handleRevealBlue();
+              else onToggleSide(side);
+            }}
+            onPauseAudio={onPauseAudio}
+          />
+        </div>
       </div>
     </section>
   );

@@ -40,8 +40,8 @@ DEEZER_PLACEHOLDER_HASH = "d41d8cd98f00b204e9800998ecf8427e"
 MAX_ARTISTS_PER_COUNTRY = 500
 MAX_TRACKS_PER_COUNTRY = 2000
 MAX_ALBUMS_PER_COUNTRY = 750
-MAX_GLOBAL_ARTISTS = 480
-MAX_GLOBAL_TRACKS = 1800
+MAX_GLOBAL_ARTISTS = 1500
+MAX_GLOBAL_TRACKS = 5000
 MAX_GENRE_ARTISTS = 420
 MAX_GENRE_TRACKS = 1600
 
@@ -1503,12 +1503,49 @@ LIMIT {limit}
             encoding="utf-8",
         )
 
+        total_artists_seen: set[str] = set()
+        total_albums_seen: set[str] = set()
+        total_tracks_seen: set[str] = set()
+        for shard in all_country_shards:
+            shard_artists = shard.get("artists", {})
+            for artist in shard_artists.values():
+                if artist.get("dz"):
+                    total_artists_seen.add(f"dz:{artist['dz']}")
+                elif artist.get("it"):
+                    total_artists_seen.add(f"it:{artist['it']}")
+                else:
+                    total_artists_seen.add(f"name:{normalize_text(artist.get('n', ''))}")
+            for al in shard.get("albums", {}).values():
+                if al.get("dz"):
+                    total_albums_seen.add(f"dz:{al['dz']}")
+                elif al.get("it"):
+                    total_albums_seen.add(f"it:{al['it']}")
+                else:
+                    artist_name = (shard_artists.get(al.get("a", "")) or {}).get("n", "")
+                    total_albums_seen.add(canonical_album_key(artist_name, al.get("t", "")))
+            for tr in shard.get("tracks", {}).values():
+                if tr.get("isrc"):
+                    total_tracks_seen.add(f"isrc:{tr['isrc']}")
+                elif tr.get("dz"):
+                    total_tracks_seen.add(f"dz:{tr['dz']}")
+                elif tr.get("it"):
+                    total_tracks_seen.add(f"it:{tr['it']}")
+                else:
+                    artist_name = (shard_artists.get(tr.get("a", "")) or {}).get("n", "")
+                    total_tracks_seen.add(canonical_track_key(artist_name, tr.get("t", "")))
+
         manifest = {
             "v": version_int,
             "dataset": self.dataset_id,
             "generatedAt": now_iso,
             "countries": country_stats,
             "genres": genre_stats,
+            "totals": {
+                "countries": len(country_stats),
+                "artists": len(total_artists_seen),
+                "albums": len(total_albums_seen),
+                "tracks": len(total_tracks_seen),
+            },
             "global": {
                 "artists": len(global_shard["artists"]),
                 "albums": len(global_shard["albums"]),

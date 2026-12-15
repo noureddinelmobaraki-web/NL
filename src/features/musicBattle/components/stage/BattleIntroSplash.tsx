@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Eye,
@@ -10,12 +10,14 @@ import {
   VinylRecord,
 } from '@phosphor-icons/react';
 import { ArrowLeft, CalendarRange, Globe, Layers, RotateCcw } from 'lucide-react';
-import { getAllSeededArtistsForCountry } from '../../data/countryArtistSeeds';
+import {
+  useOrbitalPortraitRelay,
+  type UniqueOrbitalPortrait,
+} from '../../hooks/useOrbitalPortraitRelay';
 import type { BattleArenaStatus } from '../../hooks/useMusicBattleArena';
-import { extractPrimaryArtistName } from '../../selection/normalizeArtistName';
 import type { InsufficientVerifiedPoolInfo } from '../../services/battleCatalogTypes';
 import {
-  fetchArtistPortraitsBatch,
+  computeAtlasGlobalTotals,
   fetchAtlasManifest,
   type AtlasManifest,
 } from '../../services/musicAtlasClient';
@@ -30,6 +32,9 @@ import type {
 import { CountrySelectorMenu } from '../topbar/CountrySelectorMenu';
 import { EraSelectorMenu } from '../topbar/EraSelectorMenu';
 import { GenreSelectorMenu } from '../topbar/GenreSelectorMenu';
+import { AlbumsCardArt } from './art/AlbumsCardArt';
+import { ArtistsCardArt } from './art/ArtistsCardArt';
+import { TracksCardArt } from './art/TracksCardArt';
 
 export interface BattleIntroSplashProps {
   countries: readonly BattleCountryEntry[];
@@ -46,98 +51,13 @@ export interface BattleIntroSplashProps {
   onBroadenFilters: () => void;
 }
 
-interface LobbyArtistCardEntry {
-  artistName: string;
-  countryCode: string;
-  portraitUrl?: string;
-}
-
-interface UniqueOrbitalPortrait {
-  key: string;
-  url: string;
-}
-
-const ORBITAL_SLOT_COUNT = 10;
-const MIN_ORBITAL_PORTRAITS_TO_RENDER = 4;
-const ATLAS_REFRESH_INTERVAL_MS = 120_000;
-const PORTRAIT_BATCH_CHUNK_SIZE = 12;
+const ATLAS_REFRESH_INTERVAL_MS = 180_000;
 
 const SPRING_TRANSITION = {
   type: 'spring' as const,
   stiffness: 120,
   damping: 20,
 };
-
-/**
- * Evenly balanced multi-genre roster across 8 distinct Global Atlas genres
- * (Hip-Hop, Pop, Arab/Oriental, Rock, Electronic, R&B, Afrobeats, Latin)
- * interleaved round-robin so the 10 orbital cards showcase true global diversity.
- */
-const MULTI_GENRE_BUCKETS: ReadonlyArray<ReadonlyArray<LobbyArtistCardEntry>> = [
-  // Hip-Hop
-  [
-    { artistName: 'Kendrick Lamar', countryCode: 'US' },
-    { artistName: 'ElGrandeToto', countryCode: 'MA' },
-    { artistName: 'Dizzy DROS', countryCode: 'MA' },
-  ],
-  // Pop
-  [
-    { artistName: 'Dua Lipa', countryCode: 'GB' },
-    { artistName: 'The Weeknd', countryCode: 'CA' },
-    { artistName: 'Billie Eilish', countryCode: 'US' },
-  ],
-  // Arab / Oriental
-  [
-    { artistName: 'Amr Diab', countryCode: 'EG' },
-    { artistName: 'Saad Lamjarred', countryCode: 'MA' },
-    { artistName: 'Manal', countryCode: 'MA' },
-  ],
-  // Rock
-  [
-    { artistName: 'Arctic Monkeys', countryCode: 'GB' },
-    { artistName: 'Radiohead', countryCode: 'GB' },
-    { artistName: 'Linkin Park', countryCode: 'US' },
-  ],
-  // Electronic
-  [
-    { artistName: 'Daft Punk', countryCode: 'FR' },
-    { artistName: 'Stromae', countryCode: 'BE' },
-    { artistName: 'Calvin Harris', countryCode: 'GB' },
-  ],
-  // R&B
-  [
-    { artistName: 'SZA', countryCode: 'US' },
-    { artistName: 'Frank Ocean', countryCode: 'US' },
-    { artistName: 'Beyonce', countryCode: 'US' },
-  ],
-  // Afrobeats
-  [
-    { artistName: 'Burna Boy', countryCode: 'NG' },
-    { artistName: 'Tems', countryCode: 'NG' },
-    { artistName: 'Wizkid', countryCode: 'NG' },
-  ],
-  // Latin
-  [
-    { artistName: 'Bad Bunny', countryCode: 'PR' },
-    { artistName: 'Rosalia', countryCode: 'ES' },
-    { artistName: 'Anitta', countryCode: 'BR' },
-  ],
-];
-
-function buildInterleavedMultiGenreRoster(): LobbyArtistCardEntry[] {
-  const out: LobbyArtistCardEntry[] = [];
-  const maxLen = Math.max(...MULTI_GENRE_BUCKETS.map((b) => b.length));
-  for (let row = 0; row < maxLen; row += 1) {
-    for (const bucket of MULTI_GENRE_BUCKETS) {
-      const entry = bucket[row];
-      if (entry) out.push(entry);
-    }
-  }
-  return out;
-}
-
-const GLOBAL_MULTI_GENRE_ARTISTS: readonly LobbyArtistCardEntry[] =
-  buildInterleavedMultiGenreRoster();
 
 const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
@@ -174,18 +94,7 @@ const FAN_MODE_CARDS: readonly {
 
 const NUMBER_FMT = new Intl.NumberFormat();
 
-function normalizePortraitUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  if (!trimmed) return '';
-  try {
-    const parsed = new URL(trimmed);
-    return `${parsed.origin.toLowerCase()}${parsed.pathname}`;
-  } catch {
-    return trimmed.toLowerCase();
-  }
-}
-
-function renderModeIcon(scope: BattleCompetitorScope, size = 34) {
+function renderModeIcon(scope: BattleCompetitorScope, size = 18) {
   if (scope === 'artist') {
     return <MicrophoneStage size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
   }
@@ -195,42 +104,14 @@ function renderModeIcon(scope: BattleCompetitorScope, size = 34) {
   return <MusicNotes size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
 }
 
-function preloadAndVerifyPortrait(url: string): Promise<boolean> {
-  if (typeof window === 'undefined' || typeof Image === 'undefined') {
-    return Promise.resolve(false);
+function renderCardArtwork(scope: BattleCompetitorScope) {
+  if (scope === 'artist') {
+    return <ArtistsCardArt className="w-full h-full object-cover" />;
   }
-  const trimmed = url.trim();
-  if (!trimmed) return Promise.resolve(false);
-
-  return new Promise<boolean>((resolve) => {
-    const img = new Image();
-    img.referrerPolicy = 'no-referrer';
-    img.decoding = 'async';
-
-    let settled = false;
-    const finish = (ok: boolean): void => {
-      if (settled) return;
-      settled = true;
-      resolve(ok);
-    };
-
-    img.onload = () => {
-      if (img.naturalWidth === 0) {
-        finish(false);
-        return;
-      }
-      if (typeof img.decode === 'function') {
-        img
-          .decode()
-          .then(() => finish(true))
-          .catch(() => finish(img.naturalWidth > 0));
-      } else {
-        finish(true);
-      }
-    };
-    img.onerror = () => finish(false);
-    img.src = trimmed;
-  });
+  if (scope === 'album') {
+    return <AlbumsCardArt className="w-full h-full object-cover" />;
+  }
+  return <TracksCardArt className="w-full h-full object-cover" />;
 }
 
 const OrbitalArtistRing: React.FC<{
@@ -255,18 +136,32 @@ const OrbitalArtistRing: React.FC<{
       >
         {slots.map((slot, slotIndex) => (
           <div
-            key={`orbital-${layer}-${slot.key}`}
+            key={`orbital-${layer}-slot-${slotIndex}`}
             className="gm-orbital-card"
             data-slot-index={slotIndex}
+            data-artist-key={slot.key}
             style={{ '--index': slotIndex } as React.CSSProperties}
           >
+            {slot.prevUrl && slot.prevUrl !== slot.url ? (
+              <img
+                src={slot.prevUrl}
+                alt=""
+                loading="eager"
+                decoding="async"
+                referrerPolicy="no-referrer"
+                className="gm-orbital-img-layer"
+              />
+            ) : null}
             <img
+              key={`incoming-${slot.swapId}`}
               src={slot.url}
               alt=""
               loading="eager"
               decoding="async"
               referrerPolicy="no-referrer"
-              className="gm-orbital-img-layer"
+              className={`gm-orbital-img-layer ${
+                slot.prevUrl && slot.prevUrl !== slot.url ? 'gm-orbital-img-layer--entering' : ''
+              }`}
             />
           </div>
         ))}
@@ -291,9 +186,6 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 }) => {
   const [lobbyStep, setLobbyStep] = useState<'mode' | 'configure'>('mode');
   const [liveManifest, setLiveManifest] = useState<AtlasManifest | null>(atlasManifest);
-  const [candidatePortraits, setCandidatePortraits] = useState<Record<string, string>>({});
-  const [verifiedPortraits, setVerifiedPortraits] = useState<Record<string, string>>({});
-  const verifyingUrlsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     if (atlasManifest) {
@@ -301,7 +193,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     }
   }, [atlasManifest]);
 
-  // Auto-refresh Live Atlas Catalog Counter every 120s
+  // Auto-refresh Live Atlas Catalog Counter on visibilitychange & every 3 minutes
   useEffect(() => {
     if (typeof window === 'undefined') return;
     let active = true;
@@ -316,12 +208,29 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     if (!liveManifest) {
       pollManifest(false);
     }
+
+    const handleVisibility = (): void => {
+      if (document.visibilityState === 'visible') {
+        pollManifest(true);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
     const timer = window.setInterval(() => pollManifest(true), ATLAS_REFRESH_INTERVAL_MS);
     return () => {
       active = false;
+      document.removeEventListener('visibilitychange', handleVisibility);
       window.clearInterval(timer);
     };
   }, []);
+
+  const { slots: uniqueOrbitalSlots, hasEnoughOrbitalPortraits } = useOrbitalPortraitRelay({
+    lobbyStep,
+    countryCode: config.countryCode,
+    genreId: config.genreId,
+    session,
+    liveManifest,
+  });
 
   const canEnter = status === 'ready' && Boolean(session);
 
@@ -331,172 +240,6 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const selectedCountry = countries.find((c) => c.code === config.countryCode);
   const selectedCountryLabel = selectedCountry?.nameEn ?? config.countryCode;
 
-  // Build strictly unique showcase pool:
-  // - Default Lobby (mode step or Global + All Genres): balanced across 8 Global Atlas genres
-  // - Explicit Country or Genre filter: prioritize matching session roster + country seeds
-  const showcasePool = useMemo<LobbyArtistCardEntry[]>(() => {
-    const out: LobbyArtistCardEntry[] = [];
-    const seenNames = new Set<string>();
-    const seenUrls = new Set<string>();
-
-    const pushUnique = (artistName: string, countryCode: string, portraitUrl?: string): void => {
-      const cleanName = extractPrimaryArtistName(artistName) || artistName.trim();
-      const nameKey = cleanName.toLowerCase();
-      if (!cleanName || seenNames.has(nameKey)) return;
-      const normUrl = portraitUrl ? normalizePortraitUrl(portraitUrl) : '';
-      if (normUrl && seenUrls.has(normUrl)) return;
-      seenNames.add(nameKey);
-      if (normUrl) seenUrls.add(normUrl);
-      out.push({
-        artistName: cleanName,
-        countryCode: countryCode && countryCode !== 'ALL' ? countryCode : 'ALL',
-        portraitUrl,
-      });
-    };
-
-    const isDefaultGlobalLobby =
-      lobbyStep === 'mode' || (config.countryCode === 'ALL' && config.genreId === 'all');
-
-    if (isDefaultGlobalLobby) {
-      for (const entry of GLOBAL_MULTI_GENRE_ARTISTS) {
-        if (out.length >= 24) break;
-        pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
-      }
-      return out;
-    }
-
-    const sessionMatchesFilters =
-      Boolean(session?.roster.length) &&
-      session?.config.countryCode === config.countryCode &&
-      session?.config.genreId === config.genreId;
-
-    if (sessionMatchesFilters && session) {
-      for (const comp of session.roster) {
-        if (out.length >= 24) break;
-        pushUnique(
-          comp.artistName,
-          comp.countryCode === 'ALL' ? config.countryCode : comp.countryCode,
-          comp.artistPortraitUrl,
-        );
-      }
-    }
-
-    if (config.countryCode !== 'ALL') {
-      const seeded = getAllSeededArtistsForCountry(config.countryCode);
-      for (const artistName of seeded) {
-        if (out.length >= 24) break;
-        pushUnique(artistName, config.countryCode);
-      }
-    }
-
-    if (out.length < 16) {
-      for (const entry of GLOBAL_MULTI_GENRE_ARTISTS) {
-        if (out.length >= 24) break;
-        pushUnique(entry.artistName, entry.countryCode, entry.portraitUrl);
-      }
-    }
-
-    return out;
-  }, [lobbyStep, config.countryCode, config.genreId, session]);
-
-  // 1. Fetch candidate portrait URLs in parallel chunks
-  useEffect(() => {
-    const missingNames = showcasePool
-      .filter((entry) => {
-        const key = entry.artistName.toLowerCase();
-        return !entry.portraitUrl && !candidatePortraits[key] && !verifiedPortraits[key];
-      })
-      .map((entry) => entry.artistName);
-
-    if (missingNames.length === 0) return;
-
-    const controller = new AbortController();
-    const chunks: string[][] = [];
-    for (let i = 0; i < missingNames.length; i += PORTRAIT_BATCH_CHUNK_SIZE) {
-      chunks.push(missingNames.slice(i, i + PORTRAIT_BATCH_CHUNK_SIZE));
-    }
-
-    void Promise.allSettled(
-      chunks.map(async (chunk) => {
-        const fetched = await fetchArtistPortraitsBatch(chunk, controller.signal);
-        if (controller.signal.aborted || Object.keys(fetched).length === 0) return;
-        setCandidatePortraits((prev) => {
-          const next = { ...prev };
-          let changed = false;
-          for (const [name, url] of Object.entries(fetched)) {
-            const key = name.toLowerCase();
-            if (url && next[key] !== url) {
-              next[key] = url;
-              changed = true;
-            }
-          }
-          return changed ? next : prev;
-        });
-      }),
-    );
-
-    return () => controller.abort();
-  }, [showcasePool]);
-
-  // 2. Pre-decode verification gate — zero blank cards or initials ever enter the ring
-  useEffect(() => {
-    let cancelled = false;
-    const toVerify: Array<{ key: string; url: string }> = [];
-
-    for (const entry of showcasePool) {
-      const key = entry.artistName.toLowerCase();
-      if (verifiedPortraits[key]) continue;
-      const candidateUrl = entry.portraitUrl || candidatePortraits[key];
-      if (!candidateUrl) continue;
-      const cacheToken = `${key}|${candidateUrl}`;
-      if (verifyingUrlsRef.current.has(cacheToken)) continue;
-      verifyingUrlsRef.current.add(cacheToken);
-      toVerify.push({ key, url: candidateUrl });
-    }
-
-    if (toVerify.length === 0) return;
-
-    for (const item of toVerify) {
-      void preloadAndVerifyPortrait(item.url).then((ok) => {
-        if (cancelled || !ok) return;
-        setVerifiedPortraits((prev) => {
-          if (prev[item.key] === item.url) return prev;
-          return { ...prev, [item.key]: item.url };
-        });
-      });
-    }
-
-    return () => {
-      cancelled = true;
-    };
-  }, [showcasePool, candidatePortraits, verifiedPortraits]);
-
-  // 3. Strictly deduplicate verified portraits by BOTH artistName.toLowerCase() AND normalized URL.
-  //    Never duplicate via modulo — render only unique verified portraits (up to 10), stable with zero interval swapping.
-  const uniqueOrbitalSlots = useMemo<UniqueOrbitalPortrait[]>(() => {
-    const out: UniqueOrbitalPortrait[] = [];
-    const seenArtistKeys = new Set<string>();
-    const seenNormalizedUrls = new Set<string>();
-
-    for (const entry of showcasePool) {
-      if (out.length >= ORBITAL_SLOT_COUNT) break;
-      const artistKey = entry.artistName.toLowerCase();
-      if (seenArtistKeys.has(artistKey)) continue;
-      const url = verifiedPortraits[artistKey];
-      if (!url) continue;
-      const normUrl = normalizePortraitUrl(url);
-      if (!normUrl || seenNormalizedUrls.has(normUrl)) continue;
-      seenArtistKeys.add(artistKey);
-      seenNormalizedUrls.add(normUrl);
-      out.push({ key: artistKey, url });
-    }
-
-    return out;
-  }, [showcasePool, verifiedPortraits]);
-
-  const hasEnoughOrbitalPortraits =
-    uniqueOrbitalSlots.length >= MIN_ORBITAL_PORTRAITS_TO_RENDER;
-
   const activeAtlasCounts = useMemo(() => {
     if (!liveManifest) return null;
     const countryStats =
@@ -504,16 +247,19 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     if (countryStats && countryStats.artists > 0) {
       return {
         scopeLabel: selectedCountryLabel,
+        countries: 0,
         artists: countryStats.artists,
         tracks: countryStats.tracks,
         albums: countryStats.albums,
       };
     }
+    const totals = computeAtlasGlobalTotals(liveManifest);
     return {
       scopeLabel: 'Global Atlas',
-      artists: liveManifest.global.artists,
-      tracks: liveManifest.global.tracks,
-      albums: liveManifest.global.albums,
+      countries: totals.countries,
+      artists: totals.artists,
+      tracks: totals.tracks,
+      albums: totals.albums,
     };
   }, [liveManifest, config.countryCode, selectedCountryLabel]);
 
@@ -555,6 +301,14 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
               /
             </span>
             <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-4 gm-mono-stat">
+              {activeAtlasCounts.countries > 0 ? (
+                <span className="text-[#C0C0C0]">
+                  <strong className="text-[#F5F5F5] font-semibold">
+                    {NUMBER_FMT.format(activeAtlasCounts.countries)}
+                  </strong>{' '}
+                  Countries
+                </span>
+              ) : null}
               <span className="text-[#C0C0C0]">
                 <strong className="text-[#F5F5F5] font-semibold">
                   {NUMBER_FMT.format(activeAtlasCounts.artists)}
@@ -616,14 +370,16 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                       className="gm-glass-card group"
                       aria-label={`Select ${card.label} mode`}
                     >
-                      <span className="gm-glass-card-medallion shrink-0">
-                        {renderModeIcon(card.value, 32)}
+                      <span
+                        className="absolute inset-0 overflow-hidden rounded-[14px] pointer-events-none"
+                        aria-hidden="true"
+                      >
+                        {renderCardArtwork(card.value)}
                       </span>
-                      <span className="flex-1 sm:flex-none text-lg sm:text-xl font-semibold text-[#F5F5F5] tracking-tight">
-                        {card.label}
-                      </span>
-                      <span className="gm-glass-card-footer">
-                        {card.label}
+                      <span className="relative z-10 mt-auto w-full px-3 pb-5 pt-4 text-center flex flex-col items-center gap-1">
+                        <span className="gm-card-art-label text-lg sm:text-xl font-semibold tracking-[0.06em] uppercase">
+                          {card.label}
+                        </span>
                       </span>
                     </button>
                   ))}
