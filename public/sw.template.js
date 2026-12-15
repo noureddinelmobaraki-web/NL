@@ -27,6 +27,7 @@ const CACHE_MOBILE_META = 'nl-mobile-meta-v1';
 
 const PRECACHE_URLS = [
   '/',
+  '/index.html',
   '/offline.html',
 ];
 
@@ -539,7 +540,8 @@ self.addEventListener('fetch', (event) => {
     }
   }
 
-  // Navigation requests: network-first, updating CACHE_SHELL on success, with cached shell fallback
+  // Navigation requests: network-first, caching clean non-redirected HTML per route
+  // without overwriting root shell `/` with deep-link responses.
   if (request.mode === 'navigate') {
     const navUrl = new URL(request.url);
     if (navUrl.origin !== self.location.origin) {
@@ -548,20 +550,30 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(request)
         .then(async (response) => {
-          if (response && response.ok) {
-            try {
-              const cache = await caches.open(CACHE_SHELL);
-              await cache.put('/', response.clone());
-            } catch {}
+          if (response && response.ok && !response.redirected) {
+            const contentType = response.headers.get('content-type') || '';
+            if (contentType.includes('text/html')) {
+              try {
+                const cache = await caches.open(CACHE_SHELL);
+                if (navUrl.pathname === '/' || navUrl.pathname === '/index.html') {
+                  await cache.put('/index.html', response.clone());
+                  await cache.put('/', response.clone());
+                } else {
+                  await cache.put(request, response.clone());
+                }
+              } catch {}
+            }
           }
           return response;
         })
         .catch(async () => {
           const cache = await caches.open(CACHE_SHELL);
-          // Try cached app shell first (better UX if user navigates while online cache exists)
-          const cachedShell = await cache.match('/');
-          if (cachedShell) return cachedShell;
-          // Fall back to branded offline page
+          const exactHit = await cache.match(request);
+          if (exactHit) return exactHit;
+          const indexShell = await cache.match('/index.html');
+          if (indexShell) return indexShell;
+          const rootShell = await cache.match('/');
+          if (rootShell) return rootShell;
           const offline = await cache.match('/offline.html');
           if (offline) return offline;
           return new Response('Offline', { status: 503 });

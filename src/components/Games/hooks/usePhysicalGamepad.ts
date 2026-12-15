@@ -9,6 +9,7 @@
  */
 
 import { useState, useEffect, useRef } from 'react';
+import { useIsTimeFrozen } from '../../../hooks/useTimeFreeze';
 
 interface KeyMapping {
   key: string;
@@ -72,8 +73,10 @@ export function usePhysicalGamepad(
     };
   }, []);
 
+  const timeFrozen = useIsTimeFrozen();
+
   useEffect(() => {
-    if (!enabled || typeof navigator.getGamepads !== 'function') return;
+    if (!enabled || timeFrozen || typeof navigator.getGamepads !== 'function') return;
 
     let rafId = 0;
     const poll = () => {
@@ -128,7 +131,7 @@ export function usePhysicalGamepad(
 
     rafId = requestAnimationFrame(poll);
     return () => cancelAnimationFrame(rafId);
-  }, [enabled, gamepadConnected, getTargetElement]);
+  }, [enabled, timeFrozen, gamepadConnected, getTargetElement]);
 
   return {
     gamepadConnected,

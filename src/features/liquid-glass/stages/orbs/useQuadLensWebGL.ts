@@ -5,6 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isTimeFrozen, subscribeTimeFreeze } from '../../../../utils/timeFreezeController';
 import { GLASS_CONFIG, initQuadLensGlContext } from './portalShaders';
 
 export type LiquidGlassMode = 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks';
@@ -288,14 +289,34 @@ export function useQuadLensWebGL({
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
+      if (isTimeFrozen()) {
+        rafId = 0;
+        return;
+      }
+
       rafId = requestAnimationFrame(renderFrame);
     };
 
-    rafId = requestAnimationFrame(renderFrame);
+    if (!isTimeFrozen()) {
+      rafId = requestAnimationFrame(renderFrame);
+    }
+
+    const unsubFreeze = subscribeTimeFreeze((snap) => {
+      if (disposed) return;
+      if (snap.frozen) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(renderFrame);
+      }
+    });
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
+      unsubFreeze();
+      if (rafId) cancelAnimationFrame(rafId);
       delete (canvas as HTMLCanvasElement & { __lgCtx?: unknown }).__lgCtx;
       gl.deleteTexture(texture);
       gl.deleteBuffer(vbo);

@@ -91,12 +91,13 @@ export const ITEM_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
 
 /** Slice-level representative skin map for the outer radial wheel wedges & world headers */
 export const SLICE_SKIN_MAP: Readonly<Record<string, WorldSkinPreviewId>> = {
-  'ai-tools': 'prism-crystal',
-  art: 'neobrutal-gallery',
-  read: 'minimal-retro',
-  'browser-tools': 'cassette-retro',
-  listen: 'y2k-chrome',
   watch: 'bossa-nova',
+  listen: 'y2k-chrome',
+  read: 'minimal-retro',
+  labs: 'neobrutal-gallery',
+  utilities: 'cassette-retro',
+  ai: 'prism-crystal',
+  worlds: 'neobrutal-tactical',
 };
 
 export function resolveItemSkin(itemId: string): WorldSkinPreviewId {

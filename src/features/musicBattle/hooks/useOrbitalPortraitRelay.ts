@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isTimeFrozen } from '../../../utils/timeFreezeController';
 import { getAllSeededArtistsForCountry } from '../data/countryArtistSeeds';
 import {
   preloadAndVerifyPortraitCached,
@@ -464,7 +465,7 @@ export function useOrbitalPortraitRelay({
     const waveTimers = new Set<ReturnType<typeof setTimeout>>();
 
     const runBeat = (): void => {
-      if (document.visibilityState !== 'visible') return;
+      if (document.visibilityState !== 'visible' || isTimeFrozen()) return;
       const currentLogical = logicalRingRef.current;
       const queue = deckQueueRef.current;
       if (currentLogical.length < ORBITAL_SLOT_COUNT || queue.length === 0) return;
@@ -506,7 +507,7 @@ export function useOrbitalPortraitRelay({
       nextLogical.forEach((targetSlot, slotIndex) => {
         const timer = setTimeout(() => {
           waveTimers.delete(timer);
-          if (!mountedRef.current) return;
+          if (!mountedRef.current || isTimeFrozen()) return;
           const nextSwapId = ++swapSeqRef.current;
           setRelaySlots((prev) => {
             if (prev.length <= slotIndex) return prev;

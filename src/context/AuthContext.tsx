@@ -43,16 +43,41 @@ const isConfigured: boolean = Boolean(
       import.meta.env.VITE_SUPABASE_URL === 'https://example.supabase.co'),
 )
 
-const AUTH_RETURN_PATH_KEY = 'nl_auth_return_path'
+const AUTH_RETURN_PATH_KEY = 'nl_post_auth_redirect'
+const LEGACY_AUTH_RETURN_PATH_KEY = 'nl_auth_return_path'
+const OAUTH_NOISE_PARAMS = new Set([
+  'code',
+  'state',
+  'error',
+  'error_code',
+  'error_description',
+  'access_token',
+  'refresh_token',
+  'expires_in',
+  'token_type',
+])
 
 function isSafeRelativePath(path: string): boolean {
   return path.startsWith('/') && !path.startsWith('//')
 }
 
+function getCleanCurrentRelativeUrl(): string {
+  if (typeof window === 'undefined') return '/'
+  const pathname = window.location.pathname || '/'
+  const params = new URLSearchParams(window.location.search)
+  for (const key of Array.from(params.keys())) {
+    if (OAUTH_NOISE_PARAMS.has(key.toLowerCase())) {
+      params.delete(key)
+    }
+  }
+  const qs = params.toString()
+  return qs ? `${pathname}?${qs}` : pathname
+}
+
 function saveAuthReturnPath(): void {
   if (typeof window === 'undefined') return
   try {
-    const path = `${window.location.pathname}${window.location.search}`
+    const path = getCleanCurrentRelativeUrl()
     if (path && isSafeRelativePath(path) && path !== '/' && path !== '/NL' && path !== '/NL/') {
       window.sessionStorage.setItem(AUTH_RETURN_PATH_KEY, path)
     }
@@ -64,8 +89,8 @@ function saveAuthReturnPath(): void {
 function getRedirectTo(): string {
   if (typeof window === 'undefined') return ''
   const origin = window.location.origin
-  const pathname = window.location.pathname || (import.meta.env.BASE_URL ?? '/')
-  return `${origin}${pathname}`
+  const relative = getCleanCurrentRelativeUrl() || (import.meta.env.BASE_URL ?? '/')
+  return `${origin}${relative}`
 }
 
 export type OAuthProvider = 'google' | 'github'
@@ -199,9 +224,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setAuthModalOpen(false)
     if (typeof window !== 'undefined') {
       try {
-        const pendingReturn = window.sessionStorage.getItem(AUTH_RETURN_PATH_KEY)
+        const pendingReturn =
+          window.sessionStorage.getItem(AUTH_RETURN_PATH_KEY) ||
+          window.sessionStorage.getItem(LEGACY_AUTH_RETURN_PATH_KEY)
         if (pendingReturn) {
           window.sessionStorage.removeItem(AUTH_RETURN_PATH_KEY)
+          window.sessionStorage.removeItem(LEGACY_AUTH_RETURN_PATH_KEY)
           const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
           if (currentPath === '/' && pendingReturn !== '/' && isSafeRelativePath(pendingReturn)) {
             window.history.replaceState(window.history.state, '', pendingReturn)
@@ -245,7 +273,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [user])
 
-  const openAuthModal = useCallback(() => setAuthModalOpen(true), [])
+  const openAuthModal = useCallback(() => {
+    saveAuthReturnPath()
+    setAuthModalOpen(true)
+  }, [])
   const closeAuthModal = useCallback(() => setAuthModalOpen(false), [])
 
   const openProfile = useCallback(() => {
@@ -491,6 +522,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string): Promise<AuthResult> => {
       const client = await getClient()
       if (!client) return NOT_CONFIGURED
+      saveAuthReturnPath()
       const { error } = await client.auth.signInWithPassword({ email, password })
       return error ? { ok: false, error: error.message } : { ok: true }
     },
@@ -501,6 +533,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string, password: string, displayName?: string): Promise<AuthResult> => {
       const client = await getClient()
       if (!client) return NOT_CONFIGURED
+      saveAuthReturnPath()
       const trimmedName = (displayName ?? '').trim().slice(0, 48)
       const { data, error } = await client.auth.signUp({
         email,
@@ -529,6 +562,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string): Promise<AuthResult> => {
       const client = await getClient()
       if (!client) return NOT_CONFIGURED
+      saveAuthReturnPath()
       const { error } = await client.auth.signInWithOtp({
         email,
         options: { shouldCreateUser: true, emailRedirectTo: getRedirectTo() },
@@ -566,6 +600,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (email: string): Promise<AuthResult> => {
       const client = await getClient()
       if (!client) return NOT_CONFIGURED
+      saveAuthReturnPath()
       const { error } = await client.auth.resetPasswordForEmail(email, {
         redirectTo: getRedirectTo(),
       })

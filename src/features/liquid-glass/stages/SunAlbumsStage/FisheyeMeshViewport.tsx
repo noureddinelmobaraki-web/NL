@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useRef } from 'react';
+import { isTimeFrozen, subscribeTimeFreeze } from '../../../../utils/timeFreezeController';
 import type { LiquidGlassAlbum } from '../../albumsData';
 import {
   albumTextureVersion,
@@ -315,11 +316,32 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
 
       ctx.restore();
       hitRegionsRef.current = newHitRegions;
+      if (isTimeFrozen()) {
+        rafId = 0;
+        return;
+      }
       rafId = requestAnimationFrame(renderMeshFrame);
     };
 
-    rafId = requestAnimationFrame(renderMeshFrame);
-    return () => cancelAnimationFrame(rafId);
+    if (!isTimeFrozen()) {
+      rafId = requestAnimationFrame(renderMeshFrame);
+    }
+
+    const unsubFreeze = subscribeTimeFreeze((snap) => {
+      if (snap.frozen) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(renderMeshFrame);
+      }
+    });
+
+    return () => {
+      unsubFreeze();
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [albums, fisheyeFocusRef, gridConfig, hitRegionsRef, panRef, viewportWidth, viewportHeight]);
 
   return (

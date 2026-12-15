@@ -1,6 +1,6 @@
 /* ==========================================================================
-   NL GTA Time-Freeze Radial Wheel Switcher & Conditional Active Call Pill
-   Zero backdrop-filter over live pages on mobile. Pure GPU transforms & opacity.
+   NL GTA Time-Freeze Radial Wheel Switcher & Dynamic Island Dock
+   Top-layer portal stacking, two-stage warp + deep-freeze, keep-warm mount.
    ========================================================================== */
 
 /* Floating top-center trigger dock */
@@ -9,11 +9,39 @@
   top: max(10px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 99980;
+  z-index: 2147483001;
   display: inline-flex;
   align-items: center;
   gap: 8px;
   pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.nl-wheel-dock-bar.is-overlay-open {
+  z-index: 2147482999;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.nl-wheel-pill-cluster {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 0;
+  border-radius: 999px;
+  padding: 2px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(11, 13, 21, 0.88);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.44);
+  transition: border-color 160ms ease, background-color 160ms ease, gap 160ms ease;
+}
+
+.nl-wheel-dock-bar.is-expanded .nl-wheel-pill-cluster,
+.nl-wheel-pill-cluster:hover,
+.nl-wheel-pill-cluster:focus-within {
+  border-color: rgba(255, 255, 255, 0.32);
+  background: rgba(16, 19, 31, 0.94);
+  gap: 4px;
 }
 
 .nl-wheel-trigger-pill {
@@ -21,30 +49,61 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  height: 34px;
-  padding: 0 13px;
+  height: 30px;
+  padding: 0 12px;
   border-radius: 999px;
-  border: 1px solid rgba(255, 255, 255, 0.16);
-  background: rgba(11, 13, 21, 0.88);
+  border: none;
+  background: transparent;
   color: #f8fafc;
   font-family: 'Plus Jakarta Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
   font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   cursor: pointer;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease,
-    background-color 150ms ease;
+  transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), background-color 150ms ease;
 }
 
 .nl-wheel-trigger-pill:hover {
-  border-color: rgba(255, 255, 255, 0.34);
-  background: rgba(18, 21, 34, 0.94);
-  transform: translateY(-1px);
+  background: rgba(255, 255, 255, 0.08);
 }
 
 .nl-wheel-trigger-pill:active {
   transform: scale(0.94);
+}
+
+/* Compact Quick Home action revealed on hover / focus / mobile long-press */
+.nl-wheel-quick-home-btn {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 0;
+  height: 28px;
+  padding: 0;
+  overflow: hidden;
+  opacity: 0;
+  border-radius: 999px;
+  border: none;
+  background: rgba(255, 255, 255, 0.1);
+  color: #f8fafc;
+  cursor: pointer;
+  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease,
+    background-color 140ms ease, transform 140ms ease;
+}
+
+.nl-wheel-dock-bar.is-expanded .nl-wheel-quick-home-btn,
+.nl-wheel-pill-cluster:hover .nl-wheel-quick-home-btn,
+.nl-wheel-pill-cluster:focus-within .nl-wheel-quick-home-btn {
+  width: 28px;
+  opacity: 1;
+}
+
+.nl-wheel-quick-home-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.nl-wheel-quick-home-btn:active {
+  transform: scale(0.92);
 }
 
 /* Conditional AI Call Bubble (only mounted when a call is active) */
@@ -114,15 +173,19 @@
   color: #fecaca;
 }
 
-/* GTA Time-Freeze Stage: freezes underlying page without display:none */
+/* ==========================================================================
+   Two-Stage GTA Time-Freeze Stage
+   Stage 1 (0-180ms): GPU warp + slow/pause Web Animations & <video>
+   Stage 2 (180ms+): Deep freeze skips background layout/paint/compositing
+   ========================================================================== */
 .nl-time-freeze-stage {
-  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease;
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
   will-change: auto;
 }
 
 html[data-nl-time-freeze='true'] .nl-time-freeze-stage {
-  transform: scale(0.965);
-  opacity: 0.34;
+  transform: scale(0.962);
+  filter: saturate(0.32) blur(4px);
   pointer-events: none !important;
   user-select: none !important;
   touch-action: none !important;
@@ -134,22 +197,189 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
   animation-play-state: paused !important;
 }
 
-/* Fullscreen GTA Radial Wheel Overlay (zero backdrop-filter for 60fps mobile) */
+.nl-time-freeze-stage[data-nl-deep-freeze='true'] {
+  contain: strict;
+  content-visibility: hidden;
+}
+
+/* ==========================================================================
+   Top-Layer Fullscreen World Wheel Overlay (Keep-Warm Mounted)
+   ========================================================================== */
 .nl-gta-wheel-overlay {
   position: fixed;
   inset: 0;
-  z-index: 99990;
+  z-index: 2147483000;
   background: radial-gradient(
-    circle at 50% 50%,
-    rgba(9, 11, 19, 0.78) 0%,
-    rgba(5, 6, 12, 0.9) 70%,
-    rgba(3, 4, 8, 0.96) 100%
+    circle at 50% 48%,
+    rgba(10, 12, 22, 0.86) 0%,
+    rgba(6, 8, 15, 0.95) 68%,
+    rgba(3, 4, 9, 0.99) 100%
   );
-  animation: nlWheelOverlayIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 160ms cubic-bezier(0.16, 1, 0.3, 1), visibility 160ms linear;
+}
+
+.nl-gta-wheel-overlay--opening,
+.nl-gta-wheel-overlay--open {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1);
+  pointer-events: auto;
+}
+
+.nl-gta-wheel-overlay--closing {
+  opacity: 0;
+  visibility: visible;
+  transform: scale(0.975);
+  pointer-events: none;
+}
+
+.nl-gta-wheel-overlay--closed {
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.975);
+  pointer-events: none;
+}
+
+/* Outer-shell emergency close button (always interactive even if inner wheel errors) */
+.nl-wheel-emergency-close {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+  z-index: 2147483002;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 113, 113, 0.38);
+  background: rgba(15, 17, 28, 0.9);
+  color: #fecaca;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.46);
+  transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
+}
+
+.nl-wheel-emergency-close:hover {
+  background: rgba(127, 29, 29, 0.42);
+  border-color: rgba(248, 113, 113, 0.65);
+  transform: scale(1.04);
+}
+
+.nl-wheel-emergency-close:active {
+  transform: scale(0.93);
+}
+
+/* Suspense Loading Pulse */
+.nl-wheel-loading-pulse {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.nl-wheel-loading-ring {
+  position: absolute;
+  width: 96px;
+  height: 96px;
+  border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.24);
+  border-top-color: #ef4444;
+  animation: nlWheelSpinPulse 0.9s linear infinite;
+}
+
+.nl-wheel-loading-label {
+  font-family: 'Plus Jakarta Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #f8fafc;
+}
+
+@keyframes nlWheelSpinPulse {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ErrorBoundary Recovery Card */
+.nl-wheel-fallback-card {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(380px, calc(100vw - 32px));
+  padding: 24px;
+  border-radius: 20px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(14, 17, 27, 0.96);
+  color: #f8fafc;
+  text-align: center;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.65);
+  font-family: 'Plus Jakarta Sans', 'Manrope', -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+.nl-wheel-fallback-title {
+  margin: 0 0 8px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+}
+
+.nl-wheel-fallback-sub {
+  margin: 0 0 18px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: rgba(248, 250, 252, 0.72);
+}
+
+.nl-wheel-fallback-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.nl-wheel-fallback-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+  color: #f8fafc;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 140ms ease, transform 140ms ease;
+}
+
+.nl-wheel-fallback-btn--primary {
+  background: #dc2626;
+  border-color: #ef4444;
+  color: #ffffff;
+}
+
+.nl-wheel-fallback-btn:hover {
+  filter: brightness(1.08);
+}
+
+.nl-wheel-fallback-btn:active {
+  transform: scale(0.95);
 }
 
 .nl-gta-wheel-overlay .mwh-root {
   background: transparent;
+}
+
+/* Reserve right padding inside overlay topbar so inner actions never overlap outer Close */
+.nl-gta-wheel-overlay .mwh-topbar {
+  padding-right: 60px;
 }
 
 .nl-gta-wheel-overlay .mwh-overlay-left {
@@ -189,12 +419,18 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
   min-width: 0;
 }
 
-.nl-gta-wheel-overlay .mwh-overlay-close-btn {
-  border-color: rgba(248, 113, 113, 0.34);
-  color: #fecaca;
-}
-
 @media (max-width: 480px) {
+  .nl-gta-wheel-overlay .mwh-topbar {
+    padding-right: 54px;
+  }
+
+  .nl-wheel-emergency-close {
+    width: 36px;
+    height: 36px;
+    top: max(10px, env(safe-area-inset-top));
+    right: max(10px, env(safe-area-inset-right));
+  }
+
   .nl-gta-wheel-overlay .mwh-top-actions {
     gap: 5px;
   }
@@ -212,21 +448,14 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
   }
 }
 
-@keyframes nlWheelOverlayIn {
-  from {
-    opacity: 0;
-    transform: scale(0.97);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-
 @media (max-width: 767px) {
   .nl-wheel-dock-bar {
     top: max(6px, env(safe-area-inset-top));
     gap: 5px;
+  }
+
+  .nl-wheel-pill-cluster {
+    padding: 1px;
   }
 
   .nl-wheel-trigger-pill {
@@ -237,11 +466,20 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
     border-radius: 999px !important;
     font-size: 11px;
     gap: 4px;
-    opacity: 0.92;
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.36);
+    opacity: 0.94;
     overflow: clip;
     -webkit-mask-image: -webkit-radial-gradient(white, black);
     backface-visibility: hidden;
+  }
+
+  .nl-wheel-quick-home-btn {
+    height: 26px !important;
+    min-height: 26px !important;
+    min-width: 0 !important;
+  }
+
+  .nl-wheel-dock-bar.is-expanded .nl-wheel-quick-home-btn {
+    width: 26px !important;
   }
 
   .nl-wheel-trigger-pill:active {
@@ -253,7 +491,8 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
 @media (prefers-reduced-motion: reduce) {
   .nl-time-freeze-stage,
   .nl-gta-wheel-overlay,
-  .nl-active-call-dot {
+  .nl-active-call-dot,
+  .nl-wheel-loading-ring {
     animation: none !important;
     transition: none !important;
   }

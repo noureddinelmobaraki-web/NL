@@ -8,6 +8,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { isTimeFrozen } from '../../../utils/timeFreezeController';
 import {
   STATIC_CHOKEPOINTS,
   fetchCablesAndChokepoints,
@@ -114,6 +115,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     setSolarTerminator(buildSolarTerminatorGeoJson(new Date()));
     setLayerCount('solar_terminator', 1);
     const id = window.setInterval(() => {
+      if (isTimeFrozen()) return;
       setSolarTerminator(buildSolarTerminatorGeoJson(new Date()));
     }, 60_000);
     return () => window.clearInterval(id);
@@ -141,7 +143,10 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     };
 
     void load();
-    const id = window.setInterval(() => void load(), 180_000);
+    const id = window.setInterval(() => {
+      if (isTimeFrozen()) return;
+      void load();
+    }, 180_000);
     return () => {
       cancelled = true;
       controller.abort();
@@ -194,10 +199,12 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     void fetchNow(viewportRef.current.lat, viewportRef.current.lon, viewportRef.current.zoom);
 
     const pollId = window.setInterval(() => {
+      if (isTimeFrozen()) return;
       void fetchNow(viewportRef.current.lat, viewportRef.current.lon, viewportRef.current.zoom);
     }, 20_000);
 
     const drId = window.setInterval(() => {
+      if (isTimeFrozen()) return;
       if (rawFlightsRef.current.length > 0) {
         setFlights(extrapolateFlightsDeadReckoning(rawFlightsRef.current, Date.now()));
       }
@@ -306,6 +313,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     void ensureCatalogAndPropagate();
 
     const tickId = window.setInterval(() => {
+      if (isTimeFrozen()) return;
       if (compiledSatsRef.current.length > 0) {
         const pts = propagateSatellites(compiledSatsRef.current, new Date());
         setSatellites(pts);

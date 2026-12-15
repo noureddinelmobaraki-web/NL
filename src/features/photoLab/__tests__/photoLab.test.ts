@@ -74,8 +74,8 @@ describe('NL PhotoLab (/photo-lab) integration & Swiss UI', () => {
     expect(solarOrb?.tethers).toContain('browser-tools');
     expect(getSolarActionHref({ kind: 'open', handler: 'openPhotoLab' })).toBe('/photo-lab');
 
-    const aiSlice = MOBILE_WHEEL_SLICES.find((slice) => slice.id === 'ai-tools');
-    expect(aiSlice?.items.some((item) => item.id === 'photo-lab')).toBe(true);
+    const labsSlice = MOBILE_WHEEL_SLICES.find((slice) => slice.id === 'labs');
+    expect(labsSlice?.items.some((item) => item.id === 'photo-lab')).toBe(true);
 
     expect(SITE_BACKGROUND_PAGES.some((page) => page.id === 'photo-lab')).toBe(true);
     expect(ORB_ID_TO_PAGE_ID['photo-lab']).toBe('photoLab');

@@ -2,52 +2,35 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * React hook subscribing to the centralized Time-Freeze controller so
- * heavy RAF loops, WebGL renderers, audio visualizers, and polling timers
- * immediately suspend while the World Switcher overlay is active.
+ * React hook subscribing to the centralized GTA/Red Dead Time-Freeze controller.
+ * Use in heavy RAF, WebGL, Three.js, MapLibre, and media loops so background CPU/GPU
+ * usage drops to ~0% while the NL World Switcher is open.
  */
 
 import { useSyncExternalStore } from 'react';
 import {
   getTimeFreezeSnapshot,
   subscribeTimeFreeze,
-  type TimeFreezePhase,
   type TimeFreezeSnapshot,
 } from '../utils/timeFreezeController';
 
 const SERVER_SNAPSHOT: TimeFreezeSnapshot = Object.freeze({
   frozen: false,
-  phase: 'idle' as TimeFreezePhase,
+  phase: 'idle',
 });
 
 function getServerSnapshot(): TimeFreezeSnapshot {
   return SERVER_SNAPSHOT;
 }
 
-export interface UseTimeFreezeResult {
-  frozen: boolean;
-  phase: TimeFreezePhase;
-  isDeepFrozen: boolean;
-}
-
-export function useTimeFreeze(): UseTimeFreezeResult {
-  const snapshot = useSyncExternalStore(
+export function useTimeFreeze(): TimeFreezeSnapshot {
+  return useSyncExternalStore(
     subscribeTimeFreeze,
     getTimeFreezeSnapshot,
     getServerSnapshot,
   );
-  return {
-    frozen: snapshot.frozen,
-    phase: snapshot.phase,
-    isDeepFrozen: snapshot.phase === 'deep',
-  };
 }
 
 export function useIsTimeFrozen(): boolean {
-  const snapshot = useSyncExternalStore(
-    subscribeTimeFreeze,
-    getTimeFreezeSnapshot,
-    getServerSnapshot,
-  );
-  return snapshot.frozen;
+  return useTimeFreeze().frozen;
 }

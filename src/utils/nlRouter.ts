@@ -14,6 +14,7 @@ import { CRAFT_SUITE_APPS, type CraftSuitePageId } from '../features/craftSuite/
 import type { LiquidGlassMode } from '../features/liquid-glass/stages/orbs/useQuadLensWebGL';
 
 export const VALID_ROUTE_ROOTS = [
+  'home',
   'movies',
   'series',
   'anime',
@@ -30,9 +31,11 @@ export const VALID_ROUTE_ROOTS = [
   'games',
   'music',
   'music-battle',
+  'musicbattle',
   'radio',
   'earth',
   'globe',
+  'gods-eye',
   'room',
   'song',
   'portal',
@@ -48,27 +51,51 @@ export const VALID_ROUTE_ROOTS = [
   'profile',
   'portrait',
   'sub',
+  'subtitles',
   'txt-to-audio',
+  'txttoaudio',
+  'tts',
   'bg-re',
+  'bgre',
+  'bg-remover',
   'ai-images',
+  'aiimages',
   'photo-lab',
   'photolab',
   'photocraft',
   'chat',
+  'ai-chat',
   'vid-edit',
+  'videdit',
+  'video-editor',
   'audio-edit',
+  'audioedit',
+  'audio-editor',
+  'audio-studio',
   'design',
   'video-lab',
+  'videolab',
   'audio-lab',
+  'audiolab',
   'design-lab',
+  'designlab',
   'motion-lab',
+  'motionlab',
   'vector-lab',
+  'vectorlab',
   'pdf-lab',
+  'pdflab',
   'deck-lab',
+  'decklab',
   'sheet-lab',
+  'sheetlab',
   'word-lab',
+  'wordlab',
   'cad-lab',
+  'cadlab',
   '3d-lab',
+  '3dlab',
+  'three-d-lab',
   'filmcraft',
   'soundcraft',
   'figcraft',
@@ -81,11 +108,20 @@ export const VALID_ROUTE_ROOTS = [
   'cadcraft',
   'texturecraft',
   'converter',
+  'convert',
   'call',
+  'voice-call',
   'ai-video',
+  'aivideo',
+  'video-ai',
   'voice-cloning',
+  'voicecloning',
+  'voice-clone',
   'ai-music',
+  'aimusic',
+  'music-ai',
   'ai-style-lab',
+  'aistylelab',
   'style-lab',
   'admin',
 ] as const;
@@ -94,6 +130,8 @@ export type ValidRouteRoot = (typeof VALID_ROUTE_ROOTS)[number];
 
 export interface ParsedNlRoute {
   page: PageId;
+  /** True when the route explicitly targets Classic MainHomeScreen (`/home`) rather than the bare World Wheel (`/`). */
+  explicitHome?: boolean;
   cinemaTab?: CinemaTab;
   liquidGlassMode?: LiquidGlassMode;
   artTab?: ArtTabId;
@@ -327,6 +365,10 @@ export function parseNlLocation(
   if (segs.length > 0) {
     const root = segs[0].toLowerCase();
 
+    if (root === 'home') {
+      return { page: 'home', explicitHome: true };
+    }
+
     if (root === 'movies') {
       const itemId = segs[1] || params.get('id') || params.get('movie') || undefined;
       const watching = segs[2]?.toLowerCase() === 'watch';
@@ -488,7 +530,7 @@ export function parseNlLocation(
       };
     }
 
-    if (root === 'music-battle') {
+    if (root === 'music-battle' || root === 'musicbattle') {
       return {
         page: 'musicBattle',
         leagueSlug: segs[1] || undefined,
@@ -504,7 +546,7 @@ export function parseNlLocation(
       };
     }
 
-    if (root === 'earth' || root === 'globe') {
+    if (root === 'earth' || root === 'globe' || root === 'gods-eye') {
       return {
         page: 'earth',
         itemId: segs[1] || undefined,
@@ -582,14 +624,14 @@ export function parseNlLocation(
       return { page: 'home', profileOpen: true };
     }
     if (root === 'portrait') return { page: 'portrait' };
-    if (root === 'sub') return { page: 'sub' };
-    if (root === 'txt-to-audio') return { page: 'txtToAudio' };
-    if (root === 'bg-re') return { page: 'bgRe' };
-    if (root === 'ai-images') return { page: 'aiImages' };
+    if (root === 'sub' || root === 'subtitles') return { page: 'sub' };
+    if (root === 'txt-to-audio' || root === 'txttoaudio' || root === 'tts') return { page: 'txtToAudio' };
+    if (root === 'bg-re' || root === 'bgre' || root === 'bg-remover') return { page: 'bgRe' };
+    if (root === 'ai-images' || root === 'aiimages') return { page: 'aiImages' };
     if (root === 'photo-lab' || root === 'photolab' || root === 'photocraft') {
       return { page: 'photoLab' };
     }
-    if (root === 'chat') return { page: 'chat' };
+    if (root === 'chat' || root === 'ai-chat') return { page: 'chat' };
     // NL Craft Suite (11 full-screen WASM labs + legacy redirects /vid-edit, /audio-edit, /design)
     const craftDirectMatch = CRAFT_SUITE_APPS.find(
       (app) =>
@@ -607,11 +649,11 @@ export function parseNlLocation(
     if (root === 'audioedit' || root === 'audio-editor' || root === 'audio-studio') {
       return { page: 'audioLab' };
     }
-    if (root === 'three-d-lab') {
+    if (root === 'three-d-lab' || root === '3dlab') {
       return { page: 'threeDLab' };
     }
-    if (root === 'converter') return { page: 'converter' };
-    if (root === 'call') return { page: 'call' };
+    if (root === 'converter' || root === 'convert') return { page: 'converter' };
+    if (root === 'call' || root === 'voice-call') return { page: 'call' };
     if (root === 'ai-video' || root === 'aivideo' || root === 'video-ai') {
       return { page: 'aiVideo' };
     }
@@ -812,7 +854,7 @@ export function buildNlUrl(route: NlRouteInput): string {
   const page = route.page || 'home';
 
   if (page === 'home') {
-    return rootPrefix;
+    return route.explicitHome ? `${rootPrefix}home` : rootPrefix;
   }
 
   if (page === 'cinema') {

@@ -77,15 +77,18 @@ function applyWheelSpringTransforms(
   stageH: number,
   refs: SpringDomRefs,
   isDesktop: boolean,
+  anchorWheel: boolean,
 ): void {
-  const p = Math.max(0, Math.min(1.06, s.exp));
-  const pClamped = Math.max(0, Math.min(1, s.exp));
+  const p = anchorWheel ? 0 : Math.max(0, Math.min(1.06, s.exp));
+  const pClamped = anchorWheel ? 0 : Math.max(0, Math.min(1, s.exp));
 
   const scale = isDesktop ? 1 + 0.48 * p : 1 + 0.42 * p;
   const dockY = stageH * (isDesktop ? 0.505 : 0.485) * p;
 
   if (refs.wheelMoverRef.current) {
-    refs.wheelMoverRef.current.style.transform = `translate3d(0, ${dockY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
+    refs.wheelMoverRef.current.style.transform = anchorWheel
+      ? 'translate3d(0, 0, 0) scale(1)'
+      : `translate3d(0, ${dockY.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
   }
 
   if (refs.wheelRotatorRef.current) {
@@ -130,6 +133,7 @@ export interface UseMobileWheelSpringParams {
   onActiveSliceChange: (index: number) => void;
   onWedgeTap: (index: number, origin?: { clientX?: number; clientY?: number }) => void;
   isDesktop?: boolean;
+  anchorWheel?: boolean;
 }
 
 export function useMobileWheelSpring({
@@ -139,6 +143,7 @@ export function useMobileWheelSpring({
   onActiveSliceChange,
   onWedgeTap,
   isDesktop = false,
+  anchorWheel = false,
 }: UseMobileWheelSpringParams) {
   const wheelStageRef = useRef<HTMLDivElement | null>(null);
   const wheelMoverRef = useRef<HTMLDivElement | null>(null);
@@ -190,8 +195,9 @@ export function useMobileWheelSpring({
       stageHeightRef.current,
       domRefsRef.current,
       Boolean(isDesktop),
+      Boolean(anchorWheel),
     );
-  }, [isDesktop]);
+  }, [anchorWheel, isDesktop]);
 
   const ensureSpringLoop = useCallback(() => {
     const s = springRef.current;

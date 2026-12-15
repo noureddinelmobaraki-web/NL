@@ -21,6 +21,8 @@ import type {
 } from '../types/roomTypes';
 import { computeRoomWallLayout } from '../utils/roomLayoutMath';
 import { useRoomLightingCanvas } from './useRoomLightingCanvas';
+import { useIsTimeFrozen } from '../../../hooks/useTimeFreeze';
+import { isTimeFrozen } from '../../../utils/timeFreezeController';
 
 export interface UseRoomVirtualWallOptions {
   items: readonly RoomItem[];
@@ -220,25 +222,30 @@ export function useRoomVirtualWall({
     paintLightingNow();
   }, [initialWallHeight, layout, lightsOn, resizeCanvases, syncViewportSlice, paintLightingNow]);
 
+  const frozen = useIsTimeFrozen();
+
   useEffect(() => {
-    if (typeof window === 'undefined') return;
+    if (typeof window === 'undefined' || frozen) return;
 
     let rafId = 0;
     let resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
     const handleScroll = () => {
-      if (rafPendingRef.current) return;
+      if (isTimeFrozen() || rafPendingRef.current) return;
       rafPendingRef.current = true;
       rafId = window.requestAnimationFrame(() => {
         rafPendingRef.current = false;
+        if (isTimeFrozen()) return;
         syncViewportSlice();
         paintLightingNow();
       });
     };
 
     const handleResize = () => {
+      if (isTimeFrozen()) return;
       if (resizeTimer !== null) clearTimeout(resizeTimer);
       resizeTimer = setTimeout(() => {
+        if (isTimeFrozen()) return;
         setViewportWidth(window.innerWidth);
         resizeCanvases();
         syncViewportSlice();
@@ -249,6 +256,10 @@ export function useRoomVirtualWall({
     window.addEventListener('scroll', handleScroll, { passive: true });
     window.addEventListener('resize', handleResize, { passive: true });
 
+    // Resync once when unfreezing so scroll/lighting are crisp
+    syncViewportSlice();
+    paintLightingNow();
+
     return () => {
       window.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
@@ -256,7 +267,7 @@ export function useRoomVirtualWall({
       if (resizeTimer !== null) clearTimeout(resizeTimer);
       rafPendingRef.current = false;
     };
-  }, [syncViewportSlice, resizeCanvases, paintLightingNow]);
+  }, [frozen, syncViewportSlice, resizeCanvases, paintLightingNow]);
 
   return {
     viewportWidth,

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { audioManager } from '../../../audio/audioManager';
 import { nowPlayingBus } from '../../../audio/nowPlayingBus';
+import { subscribeTimeFreeze } from '../../../utils/timeFreezeController';
 import { validateListenGate, type ListenGateResult } from '../engine/ratingEngine';
 import { battleAudioPrewarmer } from '../preload/BattleAudioPrewarmer';
 import { resolveBackupPreviewUrl } from '../services/battleCatalogOrchestrator';
@@ -165,6 +166,8 @@ export class DualBattleAudioDeck {
   private listeners = new Set<() => void>();
   private unsubExternal: (() => void) | null = null;
   private unsubMuted: (() => void) | null = null;
+  private unsubTimeFreeze: (() => void) | null = null;
+  private pausedByTimeFreezeSide: BattleSide | null = null;
   private disposed = false;
 
   constructor(options: DualDeckOptions) {
@@ -177,6 +180,21 @@ export class DualBattleAudioDeck {
       },
     });
     this.unsubMuted = audioManager.subscribeMuted(() => this.syncMutedToElements());
+    this.unsubTimeFreeze = subscribeTimeFreeze((snap) => {
+      if (this.disposed) return;
+      if (snap.frozen) {
+        if (this.playing && this.activeSide) {
+          this.pausedByTimeFreezeSide = this.activeSide;
+          this.pause();
+        }
+      } else if (this.pausedByTimeFreezeSide) {
+        const sideToResume = this.pausedByTimeFreezeSide;
+        this.pausedByTimeFreezeSide = null;
+        if (!this.playing && this.activeSide === sideToResume) {
+          void this.playSide(sideToResume);
+        }
+      }
+    });
   }
 
   subscribe(listener: () => void): () => void {
@@ -943,6 +961,9 @@ export class DualBattleAudioDeck {
     this.unsubExternal = null;
     this.unsubMuted?.();
     this.unsubMuted = null;
+    this.unsubTimeFreeze?.();
+    this.unsubTimeFreeze = null;
+    this.pausedByTimeFreezeSide = null;
     this.listeners.clear();
   }
 }

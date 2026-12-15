@@ -23,8 +23,10 @@ interface AppContextType {
   setActiveSong: (song: ActiveSong | null) => void;
   loaded: boolean;
   setLoaded: (loaded: boolean) => void;
+  activePage: PageId;
   currentPage: string;
   setCurrentPage: (page: string) => void;
+  openMainHome: () => void;
   returnToWelcome: () => void;
   navigateTo: (page: PageId, cinemaTab?: CinemaTab) => void;
   endTransition: () => void;
@@ -275,6 +277,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     !forceLauncherParam &&
       (isAutomatedCtx ||
         initialRoute.page !== 'home' ||
+        Boolean(initialRoute.explicitHome) ||
         Boolean(initialRoute.profileOpen) ||
         Boolean(initialRoute.adminCommandCenter) ||
         Boolean(initialRoute.adminArchiveScope) ||
@@ -485,6 +488,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         liquidGlassMode?: LiquidMode;
         artTab?: 'photos' | 'drawings' | 'avatars';
         leagueSlug?: string;
+        explicitHome?: boolean;
       },
     ) => {
       const prevPage = activePageRef.current;
@@ -500,6 +504,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
             ? overrides.leagueSlug
             : musicBattleLeagueSlugRef.current
           : undefined;
+      const nextExplicitHome =
+        page === 'home'
+          ? overrides && 'explicitHome' in overrides
+            ? overrides.explicitHome
+            : loadedRef.current
+          : undefined;
 
       const isPageChanged = page !== prevPage;
       const isCinemaTabChanged =
@@ -508,7 +518,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         page === 'liquidGlass' && prevPage === 'liquidGlass' && nextLiquidMode !== prevLiquidMode;
       const isArtTabChanged =
         page === 'art' && prevPage === 'art' && nextArtTab !== prevArtTab;
-      const isEnteringFromWelcome = !loadedRef.current && page !== 'home';
+      const isEnteringFromWelcome =
+        !loadedRef.current && (page !== 'home' || Boolean(nextExplicitHome));
 
       if (
         !isBootHydratingRef.current &&
@@ -539,7 +550,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!isPopStateNavRef.current) {
         historyLayerManager.clearAllLayersForRouteChange();
       }
-      if (page !== 'home') {
+      if (page !== 'home' || nextExplicitHome) {
         setLoaded(true);
       }
       activePageRef.current = page;
@@ -559,6 +570,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
       const nextRoute: Partial<ParsedNlRoute> = {
         page,
+        explicitHome: page === 'home' ? nextExplicitHome : undefined,
         cinemaTab: page === 'cinema' ? cinemaTab ?? 'movies' : undefined,
         liquidGlassMode: page === 'liquidGlass' ? nextLiquidMode : undefined,
         artTab: page === 'art' ? overrides?.artTab ?? artTab : undefined,
@@ -568,6 +580,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [artTab, pushRouteUrl, setLoaded],
   );
+
+  const openMainHome = useCallback(() => {
+    setLoaded(true);
+    navigateWithRoute('home', undefined, { explicitHome: true });
+  }, [navigateWithRoute, setLoaded]);
 
   const navigateTo = useCallback(
     (page: PageId, cinemaTab?: CinemaTab) => {
@@ -758,8 +775,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
         musicBattleLeagueSlugRef.current = undefined;
         setMusicBattleLeagueSlug(undefined);
       }
-      if (parsed.page !== 'home') {
+      if (parsed.page !== 'home' || parsed.explicitHome) {
         setLoaded(true);
+      } else if (!isAutomatedCtx) {
+        setLoaded(false);
       }
       activePageRef.current = parsed.page;
       cinemaTabRef.current = nextCinemaTab;
@@ -768,7 +787,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         isPopStateNavRef.current = false;
       }, 0);
     });
-  }, [endTransition, setLoaded]);
+  }, [endTransition, isAutomatedCtx, setLoaded]);
 
   useEffect(() => {
     if (!nav.transitioning) return undefined;
@@ -1089,7 +1108,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       ambientColor, setAmbientColor,
       activeSong, setActiveSong,
       loaded, setLoaded,
+      activePage: nav.activePage,
       currentPage, setCurrentPage,
+      openMainHome,
       returnToWelcome,
       navigateTo, endTransition, isTransitioning: nav.transitioning,
       isGamesOpen, openGames, closeGames,
@@ -1154,8 +1175,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isAdminPageOpen, openAdminCommandCenter, closeAdminCommandCenter,
     }),
     [
-      theme, setTheme, audioIntent, ambientColor, activeSong, loaded, currentPage,
-      returnToWelcome, navigateTo, endTransition, nav.transitioning,
+      theme, setTheme, audioIntent, ambientColor, activeSong, loaded, nav.activePage, currentPage,
+      openMainHome, returnToWelcome, navigateTo, endTransition, nav.transitioning,
       isGamesOpen, openGames, closeGames, isGameActive, registerGameBack, callGameBack,
       isMoviesOpen, openMovies, closeMovies, isMovieActive, registerMovieBack, callMovieBack,
       isSeriesOpen, openSeries, closeSeries, isSeriesActive, registerSeriesBack, callSeriesBack,

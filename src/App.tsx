@@ -16,6 +16,7 @@ import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { useRouteSeo } from './hooks/useRouteSeo';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
 import { useDeviceType } from './hooks/useDeviceType';
+import { isTimeFrozen } from './utils/timeFreezeController';
 import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
 import { useCloudProgressHydrator } from './features/account/useCloudProgress';
 import { LuminousFlashOverlay } from './transitions/luminousFlash';
@@ -346,7 +347,7 @@ function AppStageRouter() {
       syncInert(frozen);
     };
 
-    syncInert(document.documentElement.hasAttribute('data-nl-time-freeze'));
+    syncInert(isTimeFrozen() || document.documentElement.hasAttribute('data-nl-time-freeze'));
     window.addEventListener('nl:time-freeze', handleTimeFreeze);
     return () => {
       window.removeEventListener('nl:time-freeze', handleTimeFreeze);
@@ -507,11 +508,9 @@ function AppStageRouter() {
       )}
       {loaded && !showGlobalMaintenance && (
         <>
-          {!(isMobile && !isAnyPageActive) && (
-            <Suspense fallback={null}>
-              <LazyNotchIsland />
-            </Suspense>
-          )}
+          <Suspense fallback={null}>
+            <LazyNotchIsland />
+          </Suspense>
           <NowPlayingBridge />
           <Suspense fallback={null}>
             <LazyMusicEngineHost />
@@ -569,9 +568,11 @@ function AppStageRouter() {
         </div>
       ) : (
         <div className="nl-time-freeze-stage">
-          <SectionErrorBoundary sectionName={isMobile ? 'MobileWheelHome' : 'MainHomeScreen'}>
+          <SectionErrorBoundary
+            sectionName={isMobile && !loaded ? 'MobileWheelHome' : 'MainHomeScreen'}
+          >
             <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
-              {isMobile ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
+              {isMobile && !loaded ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
             </Suspense>
           </SectionErrorBoundary>
         </div>

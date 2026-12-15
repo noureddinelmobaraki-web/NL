@@ -50,7 +50,8 @@ export function playWheelNote(sliceIdx: number, enabled: boolean): void {
     clickOsc.stop(now + 0.028);
 
     // Layer 2: warm sine pentatonic musical note (smooth 115ms decay)
-    const noteFreq = SLICE_NOTES[((sliceIdx % 8) + 8) % 8];
+    const noteCount = SLICE_NOTES.length;
+    const noteFreq = SLICE_NOTES[((sliceIdx % noteCount) + noteCount) % noteCount];
     const toneOsc = ctx.createOscillator();
     const toneGain = ctx.createGain();
     toneOsc.type = 'sine';
@@ -116,6 +117,61 @@ export function playLaunchChord(enabled: boolean): void {
       osc.start(start);
       osc.stop(start + 0.23);
     });
+  } catch {
+    /* ignore audio errors */
+  }
+}
+
+/**
+ * Subtle GTA / Red Dead style low-pass slow-mo whoosh for Time-Freeze engage/release.
+ */
+export function playTimeFreezeWhoosh(freezing: boolean, enabled: boolean): void {
+  if (!enabled) return;
+  try {
+    const ctx = getAudioContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const duration = freezing ? 0.21 : 0.16;
+
+    const osc = ctx.createOscillator();
+    const subOsc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+
+    osc.type = 'sawtooth';
+    subOsc.type = 'sine';
+    filter.type = 'lowpass';
+    filter.Q.setValueAtTime(2.4, now);
+
+    if (freezing) {
+      osc.frequency.setValueAtTime(170, now);
+      osc.frequency.exponentialRampToValueAtTime(52, now + duration);
+      subOsc.frequency.setValueAtTime(98, now);
+      subOsc.frequency.exponentialRampToValueAtTime(38, now + duration);
+      filter.frequency.setValueAtTime(640, now);
+      filter.frequency.exponentialRampToValueAtTime(125, now + duration);
+    } else {
+      osc.frequency.setValueAtTime(60, now);
+      osc.frequency.exponentialRampToValueAtTime(165, now + duration);
+      subOsc.frequency.setValueAtTime(42, now);
+      subOsc.frequency.exponentialRampToValueAtTime(96, now + duration);
+      filter.frequency.setValueAtTime(150, now);
+      filter.frequency.exponentialRampToValueAtTime(580, now + duration);
+    }
+
+    gain.gain.setValueAtTime(0.0008, now);
+    gain.gain.linearRampToValueAtTime(freezing ? 0.042 : 0.032, now + 0.03);
+    gain.gain.exponentialRampToValueAtTime(0.0006, now + duration);
+
+    osc.connect(filter);
+    subOsc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+
+    osc.start(now);
+    subOsc.start(now);
+    osc.stop(now + duration + 0.015);
+    subOsc.stop(now + duration + 0.015);
   } catch {
     /* ignore audio errors */
   }

@@ -1,0 +1,168 @@
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { ArrowUpRight, Search, X } from 'lucide-react';
+import { MobileWheelIcon } from './MobileWheelIcon';
+import type { MobileWheelItem, MobileWheelSlice } from './mobileWheelCatalog';
+import { resolveItemSkin } from './worldSkinPreviews';
+
+export interface MobileWheelAllWorldsSheetProps {
+  slices: readonly MobileWheelSlice[];
+  onClose: () => void;
+  isAdminUser: boolean;
+  hiddenOrbSet: ReadonlySet<string>;
+  onWarmItem: (item: MobileWheelItem) => void;
+  onLaunchItem: (item: MobileWheelItem, origin?: { clientX?: number; clientY?: number }) => void;
+}
+
+export function MobileWheelAllWorldsSheet({
+  slices,
+  onClose,
+  isAdminUser,
+  hiddenOrbSet,
+  onWarmItem,
+  onLaunchItem,
+}: MobileWheelAllWorldsSheetProps) {
+  const [filter, setFilter] = useState('');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
+  }, [onClose]);
+
+  const totalCount = useMemo(
+    () => slices.reduce((sum, slice) => sum + slice.items.length, 0),
+    [slices],
+  );
+
+  const filteredSlices = useMemo(() => {
+    const q = filter.trim().toLowerCase();
+    if (!q) return slices;
+    return slices
+      .map((slice) => {
+        const sliceMatches =
+          slice.title.toLowerCase().includes(q) || slice.tagline.toLowerCase().includes(q);
+        const items = sliceMatches
+          ? slice.items
+          : slice.items.filter(
+              (item) =>
+                item.label.toLowerCase().includes(q) ||
+                item.sub.toLowerCase().includes(q) ||
+                item.route.toLowerCase().includes(q),
+            );
+        return { ...slice, items };
+      })
+      .filter((slice) => slice.items.length > 0);
+  }, [filter, slices]);
+
+  const handleCardClick = (item: MobileWheelItem, e: MouseEvent<HTMLButtonElement>) => {
+    onClose();
+    onLaunchItem(item, { clientX: e.clientX, clientY: e.clientY });
+  };
+
+  return (
+    <div
+      className="mwh-allworlds-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-label="All NL Worlds Directory"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div className="mwh-allworlds-panel">
+        <div className="mwh-allworlds-header">
+          <div className="mwh-allworlds-title-wrap">
+            <span className="mwh-allworlds-eyebrow">ALL WORLDS MAP</span>
+            <h2 className="mwh-allworlds-title">{totalCount} Destinations across 7 Worlds</h2>
+          </div>
+
+          <div className="mwh-allworlds-controls">
+            <label className="mwh-allworlds-search-box">
+              <Search size={15} strokeWidth={2.2} aria-hidden="true" />
+              <input
+                ref={inputRef}
+                type="search"
+                className="mwh-allworlds-search-input"
+                placeholder="Filter worlds, labs, or routes..."
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                aria-label="Filter all NL worlds"
+              />
+            </label>
+
+            <button
+              type="button"
+              className="mwh-allworlds-close"
+              aria-label="Close All Worlds map"
+              onClick={onClose}
+            >
+              <X size={18} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        <div className="mwh-allworlds-scroll">
+          {filteredSlices.length === 0 ? (
+            <div className="mwh-allworlds-empty">No matching destinations found.</div>
+          ) : (
+            <div className="mwh-allworlds-grid">
+              {filteredSlices.map((slice) => (
+                <section key={slice.id} className="mwh-allworlds-group">
+                  <div className="mwh-allworlds-group-head">
+                    <span className="mwh-allworlds-group-icon">
+                      <MobileWheelIcon name={slice.icon} size={17} active />
+                    </span>
+                    <div className="mwh-allworlds-group-meta">
+                      <h3 className="mwh-allworlds-group-title">{slice.title}</h3>
+                      <span className="mwh-allworlds-group-count">{slice.items.length}</span>
+                    </div>
+                  </div>
+
+                  <div className="mwh-allworlds-items">
+                    {slice.items.map((item) => {
+                      const isHidden = isAdminUser && hiddenOrbSet.has(item.id);
+                      return (
+                        <button
+                          key={item.id}
+                          type="button"
+                          className="mwh-allworlds-card"
+                          data-skin-preview={resolveItemSkin(item.id)}
+                          onPointerEnter={() => onWarmItem(item)}
+                          onFocus={() => onWarmItem(item)}
+                          onClick={(e) => handleCardClick(item, e)}
+                        >
+                          <span className="mwh-allworlds-card-icon">
+                            <MobileWheelIcon name={item.icon} size={18} />
+                          </span>
+                          <span className="mwh-allworlds-card-body">
+                            <span className="mwh-allworlds-card-label">
+                              {item.label}
+                              {isHidden && <span className="mwh-admin-hidden-tag"> (Hidden)</span>}
+                            </span>
+                            <span className="mwh-allworlds-card-sub">{item.sub}</span>
+                          </span>
+                          <span className="mwh-allworlds-card-route">
+                            <span>{item.route}</span>
+                            <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

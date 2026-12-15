@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
+import { useIsTimeFrozen } from '../../../hooks/useTimeFreeze';
 import { useEarthStore } from '../store/useEarthStore';
 import { getEarthSprites } from '../utils/earthSprites';
 import { computeSubsolarPoint } from '../utils/solarTerminator';
@@ -1445,9 +1446,11 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
   }, [mapLoaded, activeLayers, selectedEntity, userLocation, data, drawOverlay]);
 
   // Lightweight pulse animation loop ONLY while «موقعي» beacon or YouTube Live webcams are active (0% idle CPU otherwise)
+  const isTimeFrozen = useIsTimeFrozen();
   const hasYoutubeLiveCams =
     activeLayers.webcams && data.webcams.some((w) => w.provider === 'youtube_live');
-  const shouldAnimatePulses = mapLoaded && (Boolean(userLocation) || hasYoutubeLiveCams);
+  const shouldAnimatePulses =
+    !isTimeFrozen && mapLoaded && (Boolean(userLocation) || hasYoutubeLiveCams);
 
   useEffect(() => {
     if (!shouldAnimatePulses) return;

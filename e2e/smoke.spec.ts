@@ -55,10 +55,10 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     const switcherDialog = page.locator('div[role="dialog"][aria-label="NL World Switcher"]');
     await expect(switcherDialog).toBeVisible({ timeout: 15000 });
 
-    const toolsSlice = switcherDialog.locator('[role="menuitem"][aria-label^="Tools"]').first();
-    await expect(toolsSlice).toBeVisible({ timeout: 15000 });
-    await toolsSlice.focus();
-    await toolsSlice.press('Enter');
+    const utilitiesSlice = switcherDialog.locator('[role="menuitem"][aria-label^="Office & Utilities"]').first();
+    await expect(utilitiesSlice).toBeVisible({ timeout: 15000 });
+    await utilitiesSlice.focus();
+    await utilitiesSlice.press('Enter');
 
     const converterLink = switcherDialog.locator('a[href$="/converter/"], button:has-text("Converter")').first();
     await expect(converterLink).toBeVisible({ timeout: 15000 });

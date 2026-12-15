@@ -14,6 +14,7 @@
  */
 
 import { playTimeFreezeWhoosh } from '../features/mobileWheelHome/wheelAudioEngine';
+import { loadPrefs } from './userPrefs';
 
 export type TimeFreezePhase = 'idle' | 'warping' | 'deep';
 
@@ -21,6 +22,8 @@ export interface TimeFreezeSnapshot {
   readonly frozen: boolean;
   readonly phase: TimeFreezePhase;
 }
+
+export type TimeFreezeListener = (snapshot: TimeFreezeSnapshot) => void;
 
 interface SavedAnimation {
   anim: Animation;
@@ -40,17 +43,34 @@ let currentSnapshot: TimeFreezeSnapshot = Object.freeze({
   phase: 'idle',
 });
 
-const listeners = new Set<() => void>();
+const listeners = new Set<TimeFreezeListener>();
 let savedAnimations: SavedAnimation[] = [];
 let savedVideos: SavedVideo[] = [];
 let trackedVideos = new WeakSet<HTMLVideoElement>();
 let pauseTimer: number | null = null;
 let deepFreezeTimer: number | null = null;
 
+function isWhooshAllowed(playAudio?: boolean): boolean {
+  if (playAudio === false) return false;
+  try {
+    const prefs = loadPrefs();
+    if (prefs.audioIntent === 'user-paused' || prefs.lastVolume <= 0) {
+      return false;
+    }
+    const wheelMuted = localStorage.getItem('nl_wheel_sound_v1');
+    if (wheelMuted === 'off' || wheelMuted === '0' || wheelMuted === 'false') {
+      return false;
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return true;
+}
+
 function notifySubscribers(): void {
   listeners.forEach((listener) => {
     try {
-      listener();
+      listener(currentSnapshot);
     } catch {
       /* isolate subscriber errors */
     }
@@ -106,7 +126,7 @@ export function getTimeFreezeSnapshot(): TimeFreezeSnapshot {
   return currentSnapshot;
 }
 
-export function subscribeTimeFreeze(listener: () => void): () => void {
+export function subscribeTimeFreeze(listener: TimeFreezeListener): () => void {
   listeners.add(listener);
   return () => {
     listeners.delete(listener);
@@ -190,7 +210,7 @@ export function beginTimeFreeze(options: BeginTimeFreezeOptions = {}): void {
     }
   }
 
-  if (options.playAudio) {
+  if (isWhooshAllowed(options.playAudio)) {
     playTimeFreezeWhoosh(true, true);
   }
 
@@ -299,7 +319,7 @@ export function endTimeFreeze(options: EndTimeFreezeOptions = {}): void {
     }
   }
 
-  if (wasFrozen && options.playAudio && !options.navigated) {
+  if (wasFrozen && !options.navigated && isWhooshAllowed(options.playAudio)) {
     playTimeFreezeWhoosh(false, true);
   }
 
