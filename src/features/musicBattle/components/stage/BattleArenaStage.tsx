@@ -531,6 +531,8 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         isPortraitMode={portalBackdrop.isPortraitMode}
         activeSide={deck.activeSide}
         isPlaying={deck.isPlaying}
+        leftRevealed={!session.config.blindMode}
+        rightRevealed={blueRevealed && !session.config.blindMode}
         backdropKey={portalBackdrop.backdropKey}
       />
 

@@ -4,6 +4,116 @@ export interface TracksCardArtProps {
   className?: string;
 }
 
+const TRACKS_ART_STYLES = `
+  .art-tracks-orb-halo,
+  .art-tracks-orb-core,
+  .art-tracks-orbit-cw,
+  .art-tracks-orbit-ccw,
+  .art-tracks-tuning-crest,
+  .art-tracks-sparks {
+    transform-box: view-box;
+    transform-origin: 160px 158px;
+    transition-property: transform, opacity;
+    transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .art-tracks-orb-halo {
+    opacity: 0.78;
+    transform: scale(1);
+    transition-duration: 560ms;
+  }
+
+  .art-tracks-orb-core {
+    transform: scale(1);
+    transition-duration: 520ms;
+  }
+
+  .art-tracks-orbit-cw,
+  .art-tracks-orbit-ccw {
+    opacity: 0.86;
+    transform: rotate(0deg);
+    transition-duration: 700ms;
+  }
+
+  .art-tracks-tuning-crest {
+    transform: translateY(0px) scale(1);
+    transition-duration: 460ms;
+  }
+
+  .art-tracks-sparks {
+    opacity: 0.82;
+    transform: translateY(0px);
+    transition-duration: 620ms;
+  }
+
+  .gm-glass-card:hover .art-tracks-orb-halo,
+  .gm-glass-card:focus-visible .art-tracks-orb-halo {
+    opacity: 1;
+    transform: scale(1.16);
+    will-change: transform, opacity;
+  }
+
+  .gm-glass-card:hover .art-tracks-orb-core,
+  .gm-glass-card:focus-visible .art-tracks-orb-core {
+    transform: scale(1.08);
+    will-change: transform;
+  }
+
+  .gm-glass-card:hover .art-tracks-orbits .art-tracks-orbit-cw,
+  .gm-glass-card:focus-visible .art-tracks-orbits .art-tracks-orbit-cw {
+    opacity: 1;
+    transform: rotate(8deg);
+    will-change: transform, opacity;
+  }
+
+  .gm-glass-card:hover .art-tracks-orbits .art-tracks-orbit-ccw,
+  .gm-glass-card:focus-visible .art-tracks-orbits .art-tracks-orbit-ccw {
+    opacity: 1;
+    transform: rotate(-6deg);
+    will-change: transform, opacity;
+  }
+
+  .gm-glass-card:hover .art-tracks-tuning-crest,
+  .gm-glass-card:focus-visible .art-tracks-tuning-crest {
+    transform: translateY(-4px) scale(1.03);
+    will-change: transform;
+  }
+
+  .gm-glass-card:hover .art-tracks-sparks,
+  .gm-glass-card:focus-visible .art-tracks-sparks {
+    opacity: 1;
+    transform: translateY(-7px);
+    will-change: transform, opacity;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .art-tracks-orb-halo,
+    .art-tracks-orb-core,
+    .art-tracks-orbit-cw,
+    .art-tracks-orbit-ccw,
+    .art-tracks-tuning-crest,
+    .art-tracks-sparks {
+      transition: none !important;
+      will-change: auto !important;
+    }
+
+    .gm-glass-card:hover .art-tracks-orb-halo,
+    .gm-glass-card:focus-visible .art-tracks-orb-halo,
+    .gm-glass-card:hover .art-tracks-orb-core,
+    .gm-glass-card:focus-visible .art-tracks-orb-core,
+    .gm-glass-card:hover .art-tracks-orbits .art-tracks-orbit-cw,
+    .gm-glass-card:focus-visible .art-tracks-orbits .art-tracks-orbit-cw,
+    .gm-glass-card:hover .art-tracks-orbits .art-tracks-orbit-ccw,
+    .gm-glass-card:focus-visible .art-tracks-orbits .art-tracks-orbit-ccw,
+    .gm-glass-card:hover .art-tracks-tuning-crest,
+    .gm-glass-card:focus-visible .art-tracks-tuning-crest,
+    .gm-glass-card:hover .art-tracks-sparks,
+    .gm-glass-card:focus-visible .art-tracks-sparks {
+      transform: none !important;
+    }
+  }
+`;
+
 const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => {
   return (
     <svg
@@ -15,6 +125,8 @@ const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => 
       className={className}
       style={{ width: '100%', height: '100%', display: 'block' }}
     >
+      <style>{TRACKS_ART_STYLES}</style>
+
       <defs>
         <radialGradient id="art-tracks-bg-obsidian" cx="50%" cy="36%" r="72%" fx="50%" fy="34%">
           <stop offset="0%" stopColor="#261A0A" />
@@ -25,6 +137,11 @@ const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => 
         <radialGradient id="art-tracks-crimson-ember" cx="50%" cy="40%" r="48%">
           <stop offset="0%" stopColor="#6A141E" stopOpacity="0.46" />
           <stop offset="45%" stopColor="#4A0D15" stopOpacity="0.22" />
+          <stop offset="100%" stopColor="#090705" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id="art-tracks-oil-glaze" cx="50%" cy="32%" r="64%">
+          <stop offset="0%" stopColor="#E6BD54" stopOpacity="0.06" />
+          <stop offset="48%" stopColor="#734D0E" stopOpacity="0.03" />
           <stop offset="100%" stopColor="#090705" stopOpacity="0" />
         </radialGradient>
         <radialGradient id="art-tracks-orb-halo" cx="50%" cy="50%" r="50%">
@@ -98,24 +215,32 @@ const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => 
           <stop offset="100%" stopColor="#060403" stopOpacity="0.88" />
         </radialGradient>
         <filter id="art-tracks-glow" x="-28%" y="-28%" width="156%" height="156%" colorInterpolationFilters="sRGB">
-          <feGaussianBlur stdDeviation="3.2" result="art-tracks-blur" />
+          <feGaussianBlur stdDeviation="2.8" result="art-tracks-blur" />
           <feMerge>
             <feMergeNode in="art-tracks-blur" />
             <feMergeNode in="SourceGraphic" />
           </feMerge>
-        </filter>
-        <filter id="art-tracks-canvas-grain" x="0%" y="0%" width="100%" height="100%" colorInterpolationFilters="sRGB">
-          <feTurbulence type="fractalNoise" baseFrequency="0.72 0.42" numOctaves="2" seed="14" stitchTiles="stitch" result="art-tracks-noise" />
-          <feColorMatrix type="matrix" in="art-tracks-noise" values="0.95 0 0 0 0.08  0 0.78 0 0 0.04  0 0 0.45 0 0.01  0 0 0 0.14 0" />
         </filter>
       </defs>
 
       <g id="art-tracks-layer-ground">
         <rect width="320" height="420" fill="url(#art-tracks-bg-obsidian)" />
         <ellipse cx="160" cy="168" rx="145" ry="130" fill="url(#art-tracks-crimson-ember)" />
-        <path d="M -15 92 C 58 58, 128 118, 206 78 C 254 54, 294 74, 336 46 L 336 122 C 282 146, 232 118, 174 148 C 102 184, 38 142, -15 170 Z" fill="#2A1D0B" fillOpacity="0.34" />
-        <path d="M -20 220 C 46 188, 114 236, 184 198 C 242 166, 286 196, 338 172 L 338 256 C 276 280, 212 246, 148 276 C 82 308, 30 272, -20 294 Z" fill="#1F120A" fillOpacity="0.48" />
-        <path d="M 42 28 C 104 82, 142 130, 160 160 C 178 130, 218 82, 278 28 L 224 12 C 188 68, 170 112, 160 138 C 150 112, 132 68, 96 12 Z" fill="#E6BD54" fillOpacity="0.045" />
+        <path
+          d="M -15 92 C 58 58, 128 118, 206 78 C 254 54, 294 74, 336 46 L 336 122 C 282 146, 232 118, 174 148 C 102 184, 38 142, -15 170 Z"
+          fill="#2A1D0B"
+          fillOpacity="0.34"
+        />
+        <path
+          d="M -20 220 C 46 188, 114 236, 184 198 C 242 166, 286 196, 338 172 L 338 256 C 276 280, 212 246, 148 276 C 82 308, 30 272, -20 294 Z"
+          fill="#1F120A"
+          fillOpacity="0.48"
+        />
+        <path
+          d="M 42 28 C 104 82, 142 130, 160 160 C 178 130, 218 82, 278 28 L 224 12 C 188 68, 170 112, 160 138 C 150 112, 132 68, 96 12 Z"
+          fill="#E6BD54"
+          fillOpacity="0.045"
+        />
       </g>
 
       <g id="art-tracks-layer-gothic-arch" fill="none">
@@ -135,8 +260,14 @@ const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => 
         <circle cx="160" cy="158" r="94" stroke="url(#art-tracks-gold-foil)" strokeWidth="0.85" strokeOpacity="0.34" />
         <circle cx="160" cy="158" r="72" stroke="#E6BD54" strokeWidth="0.7" strokeOpacity="0.42" strokeDasharray="16 6 2 6" />
         <circle cx="160" cy="158" r="52" stroke="#FFF4CA" strokeWidth="0.8" strokeOpacity="0.48" />
-        <ellipse cx="160" cy="158" rx="118" ry="44" transform="rotate(-24 160 158)" stroke="url(#art-tracks-stave-fade)" strokeWidth="1.05" strokeOpacity="0.62" />
-        <ellipse cx="160" cy="158" rx="108" ry="36" transform="rotate(21 160 158)" stroke="url(#art-tracks-stave-fade)" strokeWidth="0.85" strokeOpacity="0.48" />
+        <g id="art-tracks-orbits-group" className="art-tracks-orbits">
+          <g className="art-tracks-orbit-cw">
+            <ellipse cx="160" cy="158" rx="118" ry="44" transform="rotate(-24 160 158)" stroke="url(#art-tracks-stave-fade)" strokeWidth="1.05" strokeOpacity="0.62" />
+          </g>
+          <g className="art-tracks-orbit-ccw">
+            <ellipse cx="160" cy="158" rx="108" ry="36" transform="rotate(21 160 158)" stroke="url(#art-tracks-stave-fade)" strokeWidth="0.85" strokeOpacity="0.48" />
+          </g>
+        </g>
       </g>
 
       <g id="art-tracks-layer-staves" fill="none" stroke="url(#art-tracks-stave-fade)" strokeLinecap="round">
@@ -165,21 +296,32 @@ const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => 
       </g>
 
       <g id="art-tracks-layer-sound-orb">
-        <circle cx="160" cy="158" r="68" fill="url(#art-tracks-orb-halo)" />
-        <g filter="url(#art-tracks-glow)">
-          <path d="M 142 156 C 134 134, 134 102, 146 76 C 149 70, 152 72, 150 80 C 142 104, 144 130, 150 148 Z" fill="url(#art-tracks-gold-foil)" stroke="#FFF4CA" strokeWidth="0.6" />
-          <path d="M 178 156 C 186 134, 186 102, 174 76 C 171 70, 168 72, 170 80 C 178 104, 176 130, 170 148 Z" fill="url(#art-tracks-gold-foil)" stroke="#FFF4CA" strokeWidth="0.6" />
-          <path d="M 160 184 L 164 218 L 160 242 L 156 218 Z" fill="url(#art-tracks-gold-foil)" stroke="#FFF4CA" strokeWidth="0.55" />
+        <circle cx="160" cy="158" r="68" fill="url(#art-tracks-orb-halo)" className="art-tracks-orb-halo" />
+
+        <g id="art-tracks-tuning-crest-group" className="art-tracks-tuning-crest">
+          <path d="M 142 156 C 134 134, 134 102, 146 76 C 149 70, 152 72, 150 80 C 142 104, 144 130, 150 148 Z" fill="url(#art-tracks-gold-foil)" stroke="#FFF4CA" strokeWidth="0.65" />
+          <path d="M 178 156 C 186 134, 186 102, 174 76 C 171 70, 168 72, 170 80 C 178 104, 176 130, 170 148 Z" fill="url(#art-tracks-gold-foil)" stroke="#FFF4CA" strokeWidth="0.65" />
+          <path d="M 160 184 L 164 218 L 160 242 L 156 218 Z" fill="url(#art-tracks-gold-foil)" stroke="#FFF4CA" strokeWidth="0.6" />
           <path d="M 160 54 L 163 66 L 174 69 L 163 72 L 160 84 L 157 72 L 146 69 L 157 66 Z" fill="#FFF4CA" />
         </g>
-        <circle cx="160" cy="158" r="28" fill="#1B1408" stroke="url(#art-tracks-gold-foil)" strokeWidth="2.4" />
-        <circle cx="160" cy="158" r="22.5" fill="url(#art-tracks-orb-core)" />
-        <circle cx="160" cy="158" r="16.5" fill="none" stroke="#6A141E" strokeWidth="1.1" strokeOpacity="0.65" />
-        <path d="M 140 158 C 145 158, 147 148, 151 148 C 155 148, 156 170, 160 170 C 164 170, 165 144, 169 144 C 173 144, 175 158, 180 158" fill="none" stroke="#FFF9E2" strokeWidth="2" strokeLinecap="round" filter="url(#art-tracks-glow)" />
-        <path d="M 144 146 C 149 138, 160 135, 169 139" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeOpacity="0.72" />
+
+        <g id="art-tracks-orb-core-group" className="art-tracks-orb-core">
+          <circle cx="160" cy="158" r="28" fill="#1B1408" stroke="url(#art-tracks-gold-foil)" strokeWidth="2.4" />
+          <circle cx="160" cy="158" r="22.5" fill="url(#art-tracks-orb-core)" />
+          <circle cx="160" cy="158" r="16.5" fill="none" stroke="#6A141E" strokeWidth="1.1" strokeOpacity="0.65" />
+          <path
+            d="M 140 158 C 145 158, 147 148, 151 148 C 155 148, 156 170, 160 170 C 164 170, 165 144, 169 144 C 173 144, 175 158, 180 158"
+            fill="none"
+            stroke="#FFF9E2"
+            strokeWidth="2"
+            strokeLinecap="round"
+            filter="url(#art-tracks-glow)"
+          />
+          <path d="M 144 146 C 149 138, 160 135, 169 139" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" strokeOpacity="0.72" />
+        </g>
       </g>
 
-      <g id="art-tracks-layer-sparks">
+      <g id="art-tracks-layer-sparks" className="art-tracks-sparks">
         <path d="M 86 84 L 88 90 L 94 92 L 88 94 L 86 100 L 84 94 L 78 92 L 84 90 Z" fill="#FFF4CA" fillOpacity="0.9" />
         <path d="M 244 102 L 245.8 107 L 251 108.8 L 245.8 110.6 L 244 116 L 242.2 110.6 L 237 108.8 L 242.2 107 Z" fill="#FFF4CA" fillOpacity="0.88" />
         <path d="M 64 206 L 65.5 210 L 69.5 211.5 L 65.5 213 L 64 217 L 62.5 213 L 58.5 211.5 L 62.5 210 Z" fill="#E6BD54" fillOpacity="0.85" />
@@ -192,11 +334,11 @@ const TracksCardArtComponent: React.FC<TracksCardArtProps> = ({ className }) => 
       </g>
 
       <g id="art-tracks-layer-finish">
+        <rect width="320" height="420" fill="url(#art-tracks-oil-glaze)" style={{ pointerEvents: 'none' }} />
         <rect x="0" y="235" width="320" height="185" fill="url(#art-tracks-bottom-fade)" />
         <path d="M 74 294 C 110 294, 138 291, 160 286 C 182 291, 210 294, 246 294" fill="none" stroke="url(#art-tracks-stave-fade)" strokeWidth="0.85" strokeOpacity="0.48" />
         <path d="M 160 282 L 163 286 L 160 290 L 157 286 Z" fill="#E6BD54" fillOpacity="0.55" />
-        <rect width="320" height="420" fill="url(#art-tracks-vignette)" />
-        <rect width="320" height="420" filter="url(#art-tracks-canvas-grain)" style={{ mixBlendMode: 'overlay', pointerEvents: 'none' }} opacity="0.45" />
+        <rect width="320" height="420" fill="url(#art-tracks-vignette)" style={{ pointerEvents: 'none' }} />
       </g>
     </svg>
   );

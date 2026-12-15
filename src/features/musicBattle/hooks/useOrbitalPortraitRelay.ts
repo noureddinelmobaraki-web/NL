@@ -190,16 +190,20 @@ export function useOrbitalPortraitRelay({
     const version = liveManifest?.v;
 
     const loadShard = async (): Promise<void> => {
-      let shard: AtlasShardPayload | null = null;
-      if (!isDefaultGlobalLobby && countryCode !== 'ALL' && countryCode.length === 2) {
-        shard = await fetchAtlasShard('country', countryCode, version, controller.signal);
-      } else if (!isDefaultGlobalLobby && genreId !== 'all') {
-        shard = await fetchAtlasShard('genre', genreId, version, controller.signal);
-      } else {
-        shard = await fetchAtlasShard('global', 'all', version, controller.signal);
+      try {
+        let shard: AtlasShardPayload | null = null;
+        if (!isDefaultGlobalLobby && countryCode !== 'ALL' && countryCode.length === 2) {
+          shard = await fetchAtlasShard('country', countryCode, version, controller.signal);
+        } else if (!isDefaultGlobalLobby && genreId !== 'all') {
+          shard = await fetchAtlasShard('genre', genreId, version, controller.signal);
+        } else {
+          shard = await fetchAtlasShard('global', 'all', version, controller.signal);
+        }
+        if (!mountedRef.current || controller.signal.aborted) return;
+        setAtlasShardEntries(extractEntriesFromShard(shard, 64));
+      } catch {
+        // Ignore AbortError or transient fetch failure when leaving the Lobby
       }
-      if (controller.signal.aborted || !mountedRef.current) return;
-      setAtlasShardEntries(extractEntriesFromShard(shard, 64));
     };
 
     void loadShard();

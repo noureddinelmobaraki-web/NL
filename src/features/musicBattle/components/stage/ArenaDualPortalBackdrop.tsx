@@ -8,6 +8,8 @@ export interface ArenaDualPortalBackdropProps {
   isPortraitMode: boolean;
   activeSide: BattleSide | null;
   isPlaying: boolean;
+  leftRevealed?: boolean;
+  rightRevealed?: boolean;
   backdropKey: string;
 }
 
@@ -25,6 +27,8 @@ export const ArenaDualPortalBackdrop: React.FC<ArenaDualPortalBackdropProps> = R
     isPortraitMode,
     activeSide,
     isPlaying,
+    leftRevealed = true,
+    rightRevealed = true,
     backdropKey,
   }) => {
     if (!leftUrl && !rightUrl) return null;
@@ -46,6 +50,7 @@ export const ArenaDualPortalBackdrop: React.FC<ArenaDualPortalBackdropProps> = R
             className="gm-portal-wing gm-portal-wing--left"
             data-ready={ready ? 'true' : 'false'}
             data-active-side={leftActive ? 'true' : 'false'}
+            data-cloaked={leftRevealed ? 'false' : 'true'}
             style={{
               maskImage: LEFT_PORTAL_MASK,
               WebkitMaskImage: LEFT_PORTAL_MASK,
@@ -57,8 +62,9 @@ export const ArenaDualPortalBackdrop: React.FC<ArenaDualPortalBackdropProps> = R
               loading="eager"
               decoding="async"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${imgPositionClass}`}
+              className={`gm-portal-img w-full h-full object-cover ${imgPositionClass}`}
             />
+            <div className="gm-portal-mystery-veil" aria-hidden="true" />
           </div>
         ) : null}
 
@@ -69,6 +75,7 @@ export const ArenaDualPortalBackdrop: React.FC<ArenaDualPortalBackdropProps> = R
             className="gm-portal-wing gm-portal-wing--right"
             data-ready={ready ? 'true' : 'false'}
             data-active-side={rightActive ? 'true' : 'false'}
+            data-cloaked={rightRevealed ? 'false' : 'true'}
             style={{
               maskImage: RIGHT_PORTAL_MASK,
               WebkitMaskImage: RIGHT_PORTAL_MASK,
@@ -80,8 +87,9 @@ export const ArenaDualPortalBackdrop: React.FC<ArenaDualPortalBackdropProps> = R
               loading="eager"
               decoding="async"
               referrerPolicy="no-referrer"
-              className={`w-full h-full object-cover ${imgPositionClass}`}
+              className={`gm-portal-img w-full h-full object-cover ${imgPositionClass}`}
             />
+            <div className="gm-portal-mystery-veil" aria-hidden="true" />
           </div>
         ) : null}
 

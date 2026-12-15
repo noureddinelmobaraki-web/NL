@@ -2,12 +2,11 @@ import React, { useEffect, useState } from 'react';
 import {
   Crown as PhosphorCrown,
   Disc,
-  EyeSlash,
   LockKey,
   Pause as PhosphorPause,
   Play as PhosphorPlay,
 } from '@phosphor-icons/react';
-import { Check, Loader2 } from 'lucide-react';
+import { Check, Loader2, Plus } from 'lucide-react';
 import type { BattleSide } from '../../audio/DualBattleAudioDeck';
 import { getBattleGenreById } from '../../data/battleGenres';
 import type { ListenGateResult } from '../../engine/ratingEngine';
@@ -18,6 +17,7 @@ import type {
   BattleDurationTierSec,
 } from '../../types/battleTypes';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
+import { BlindContenderArt } from './art/BlindContenderArt';
 
 export type FighterSpotlightState = 'playing' | 'waiting' | 'winner' | 'loser' | 'idle';
 
@@ -136,21 +136,12 @@ const ContenderArtworkStage: React.FC<{
       <button
         type="button"
         onClick={onRevealCorner ?? onTogglePlay}
-        aria-label="Reveal Contender B"
-        className="relative w-full aspect-square rounded-lg overflow-hidden bg-[#101013] border border-[#C0C0C0]/24 flex flex-col items-center justify-center gap-3 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
+        aria-label={`Reveal Contender ${cornerLabel}`}
+        className="relative w-full aspect-square rounded-lg overflow-hidden bg-[#09060B] border border-[#D4AF37]/35 flex flex-col items-center justify-end pb-5 px-4 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
       >
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at 50% 45%, rgba(72, 0, 72, 0.34), rgba(16, 16, 19, 0.96) 70%)',
-          }}
-        />
-        <span className="relative z-10 gm-display-title text-6xl text-[#F5F5F5]/90" aria-hidden="true">
-          ?
-        </span>
-        <span className="relative z-10 font-mono text-xs font-bold tracking-[0.22em] uppercase text-[#C0C0C0] group-hover:text-[#F5F5F5] transition-colors">
-          REVEAL B
+        <BlindContenderArt variant={side} className="absolute inset-0 w-full h-full" />
+        <span className="relative z-10 font-mono text-xs font-bold tracking-[0.22em] uppercase text-[#FFF3C4] group-hover:text-white transition-colors drop-shadow">
+          REVEAL {side}
         </span>
         <span
           className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
@@ -169,21 +160,12 @@ const ContenderArtworkStage: React.FC<{
       className="relative w-full aspect-square rounded-lg overflow-hidden bg-[#101013] border border-[#C0C0C0]/22 group cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
     >
       {blindMode ? (
-        <div className="gm-blind-shield absolute inset-0 flex flex-col items-center justify-center gap-2.5 px-4">
-          <svg
-            viewBox="0 0 120 120"
-            className="w-24 h-24 text-[#C0C0C0]/25 absolute pointer-events-none"
-            aria-hidden="true"
-          >
-            <circle cx="60" cy="60" r="52" fill="none" stroke="currentColor" strokeWidth="1" />
-            <circle cx="60" cy="60" r="36" fill="none" stroke="currentColor" strokeWidth="1" strokeDasharray="3 4" />
-            <polygon points="60,14 96,60 60,106 24,60" fill="none" stroke="currentColor" strokeWidth="1" />
-          </svg>
-          <EyeSlash size={36} weight="duotone" className="relative z-10 text-[#F5F5F5]" aria-hidden="true" />
-          <span className="relative z-10 text-sm font-semibold tracking-wide text-[#F5F5F5] text-center">
+        <div className="gm-blind-shield absolute inset-0 flex flex-col items-center justify-end pb-5 px-4">
+          <BlindContenderArt variant={side} className="absolute inset-0 w-full h-full" />
+          <span className="relative z-10 text-sm font-semibold tracking-wide text-[#FFF3C4] text-center drop-shadow">
             Blind Contender {side}
           </span>
-          <span className="relative z-10 text-xs font-mono text-[#C0C0C0]">
+          <span className="relative z-10 text-[11px] font-mono text-[#E8C15A]/90">
             Revealed after voting
           </span>
         </div>
@@ -549,13 +531,14 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
         <div
           className="gm-vote-split-bar flex items-stretch w-full"
           data-unlocked={canVote ? 'true' : 'false'}
+          data-side={side}
         >
           <button
             type="button"
             disabled={!canVote}
             data-unlocked={canVote ? 'true' : 'false'}
             onClick={onVote}
-            className={`mb-btn-pick relative overflow-hidden flex-1 min-w-0 min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+            className={`mb-btn-pick gm-vote-main-segment relative overflow-hidden flex-1 min-w-0 min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
               canVote ? 'gm-cta-forest cursor-pointer' : 'gm-cta-locked'
             }`}
           >
@@ -595,7 +578,15 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
                 isSideA ? 'order-first gm-extend-30-wing--left' : 'order-last gm-extend-30-wing--right'
               }`}
             >
-              <span>{fullPreviewEnabled ? '30s' : `+${extraSecondsTo30}s`}</span>
+              <span className="inline-flex items-center gap-1">
+                {!fullPreviewEnabled ? (
+                  <>
+                    <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+                    <span className="sr-only">+</span>
+                  </>
+                ) : null}
+                <span>{fullPreviewEnabled ? '30s' : `${extraSecondsTo30}s`}</span>
+              </span>
             </button>
           ) : null}
         </div>

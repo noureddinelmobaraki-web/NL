@@ -284,15 +284,15 @@ async function fetchJsonWithTimeout<T>(
   timeoutMs: number,
   signal?: AbortSignal,
 ): Promise<{ status: number; data: T | null }> {
+  if (signal?.aborted) {
+    return { status: 0, data: null };
+  }
+
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   const onParentAbort = () => ctrl.abort();
 
   if (signal) {
-    if (signal.aborted) {
-      clearTimeout(timer);
-      throw new DOMException('Aborted', 'AbortError');
-    }
     signal.addEventListener('abort', onParentAbort, { once: true });
   }
 
@@ -303,8 +303,8 @@ async function fetchJsonWithTimeout<T>(
     }
     const data = (await res.json()) as T;
     return { status: res.status, data };
-  } catch (err) {
-    if (signal?.aborted) throw err;
+  } catch {
+    // Never propagate AbortError or network errors as unhandled rejections on unmount
     return { status: 0, data: null };
   } finally {
     clearTimeout(timer);

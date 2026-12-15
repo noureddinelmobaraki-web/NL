@@ -4,6 +4,115 @@ export interface ArtistsCardArtProps {
   className?: string;
 }
 
+const ART_STYLES = `
+  .art-artists-beams {
+    transform-box: view-box;
+    transform-origin: 166px 0px;
+    transform: scaleX(1) translateY(0px);
+    opacity: 0.84;
+    transition:
+      transform 650ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+  }
+
+  .art-artists-mic-waves {
+    transform-box: view-box;
+    transform-origin: 114px 158px;
+    transform: scale(1);
+    opacity: 0.72;
+    transition:
+      transform 560ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+  }
+
+  .art-artists-ribbons {
+    transform: translate3d(0px, 0px, 0px);
+    transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform;
+  }
+
+  .art-artists-embers {
+    transform: translate3d(0px, 0px, 0px);
+    opacity: 0.78;
+    transition:
+      transform 750ms cubic-bezier(0.22, 1, 0.36, 1),
+      opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
+    will-change: transform, opacity;
+  }
+
+  @keyframes art-artists-mic-live {
+    0%,
+    100% {
+      transform: scale(1.12);
+      opacity: 1;
+    }
+    50% {
+      transform: scale(1.16);
+      opacity: 0.76;
+    }
+  }
+
+  @keyframes art-artists-ember-shimmer {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    50% {
+      opacity: 0.72;
+    }
+  }
+
+  .gm-glass-card:hover .art-artists-beams,
+  .gm-glass-card:focus-visible .art-artists-beams {
+    transform: scaleX(1.06) translateY(-4px);
+    opacity: 1;
+  }
+
+  .gm-glass-card:hover .art-artists-mic-waves,
+  .gm-glass-card:focus-visible .art-artists-mic-waves {
+    transform: scale(1.12);
+    opacity: 1;
+    animation: art-artists-mic-live 2.2s cubic-bezier(0.4, 0, 0.2, 1) 420ms infinite;
+  }
+
+  .gm-glass-card:hover .art-artists-ribbons,
+  .gm-glass-card:focus-visible .art-artists-ribbons {
+    transform: translate3d(4px, -3px, 0px);
+  }
+
+  .gm-glass-card:hover .art-artists-embers,
+  .gm-glass-card:focus-visible .art-artists-embers {
+    transform: translate3d(0px, -8px, 0px);
+    opacity: 1;
+    animation: art-artists-ember-shimmer 2.6s ease-in-out 500ms infinite;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .art-artists-beams,
+    .art-artists-mic-waves,
+    .art-artists-ribbons,
+    .art-artists-embers {
+      transition: none !important;
+      animation: none !important;
+      will-change: auto;
+    }
+
+    .gm-glass-card:hover .art-artists-beams,
+    .gm-glass-card:focus-visible .art-artists-beams,
+    .gm-glass-card:hover .art-artists-mic-waves,
+    .gm-glass-card:focus-visible .art-artists-mic-waves,
+    .gm-glass-card:hover .art-artists-ribbons,
+    .gm-glass-card:focus-visible .art-artists-ribbons,
+    .gm-glass-card:hover .art-artists-embers,
+    .gm-glass-card:focus-visible .art-artists-embers {
+      transform: none !important;
+      animation: none !important;
+    }
+  }
+`;
+
 export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
   ({ className = '' }) => {
     const mergedClassName = className
@@ -19,6 +128,7 @@ export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
         className={mergedClassName}
         xmlns="http://www.w3.org/2000/svg"
       >
+        <style>{ART_STYLES}</style>
         <defs>
           <radialGradient id="art-artists-bg-obsidian" cx="50%" cy="34%" r="72%" fx="50%" fy="28%">
             <stop offset="0%" stopColor="#261B0B" />
@@ -37,17 +147,22 @@ export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
             <stop offset="100%" stopColor="#5E121B" stopOpacity="0" />
           </radialGradient>
           <linearGradient id="art-artists-beam-main" x1="50%" y1="0%" x2="50%" y2="100%">
-            <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.36" />
-            <stop offset="28%" stopColor="#E8C15A" stopOpacity="0.18" />
-            <stop offset="64%" stopColor="#C9972E" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.32" />
+            <stop offset="28%" stopColor="#E8C15A" stopOpacity="0.15" />
+            <stop offset="64%" stopColor="#C9972E" stopOpacity="0.05" />
             <stop offset="100%" stopColor="#090705" stopOpacity="0" />
           </linearGradient>
           <linearGradient id="art-artists-beam-core" x1="48%" y1="0%" x2="52%" y2="100%">
-            <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.52" />
-            <stop offset="38%" stopColor="#E8C15A" stopOpacity="0.22" />
-            <stop offset="76%" stopColor="#7C5613" stopOpacity="0.04" />
+            <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.46" />
+            <stop offset="38%" stopColor="#E8C15A" stopOpacity="0.18" />
+            <stop offset="76%" stopColor="#7C5613" stopOpacity="0.03" />
             <stop offset="100%" stopColor="#090705" stopOpacity="0" />
           </linearGradient>
+          <radialGradient id="art-artists-beam-feather" cx="50%" cy="6%" r="64%">
+            <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.28" />
+            <stop offset="42%" stopColor="#E8C15A" stopOpacity="0.1" />
+            <stop offset="100%" stopColor="#090705" stopOpacity="0" />
+          </radialGradient>
           <radialGradient id="art-artists-halo-radial" cx="50%" cy="50%" r="50%">
             <stop offset="0%" stopColor="#FFF3C4" stopOpacity="0.46" />
             <stop offset="30%" stopColor="#E8C15A" stopOpacity="0.24" />
@@ -111,31 +226,21 @@ export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
             <stop offset="84%" stopColor="#090705" stopOpacity="0.48" />
             <stop offset="100%" stopColor="#090705" stopOpacity="0.86" />
           </radialGradient>
-          <pattern id="art-artists-engraving-hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(32)">
+          <pattern
+            id="art-artists-engraving-hatch"
+            width="6"
+            height="6"
+            patternUnits="userSpaceOnUse"
+            patternTransform="rotate(32)"
+          >
             <line x1="0" y1="0" x2="0" y2="6" stroke="#E8C15A" strokeWidth="0.55" strokeOpacity="0.16" />
           </pattern>
-          <filter id="art-artists-canvas-grain" x="0%" y="0%" width="100%" height="100%">
-            <feTurbulence type="fractalNoise" baseFrequency="0.65" numOctaves="2" seed="17" result="noise" />
-            <feColorMatrix
-              type="matrix"
-              values="0.95 0 0 0 0.08  0 0.78 0 0 0.04  0 0 0.35 0 0  0 0 0 0.14 0"
-              in="noise"
-              result="tintedNoise"
-            />
-          </filter>
-          <filter id="art-artists-impasto" x="-6%" y="-6%" width="112%" height="112%">
-            <feTurbulence type="turbulence" baseFrequency="0.032 0.075" numOctaves="2" seed="11" result="brushNoise" />
-            <feDisplacementMap in="SourceGraphic" in2="brushNoise" scale="2.4" xChannelSelector="R" yChannelSelector="G" />
-          </filter>
           <filter id="art-artists-glow" x="-25%" y="-25%" width="150%" height="150%">
-            <feGaussianBlur stdDeviation="3.6" result="blur" />
+            <feGaussianBlur stdDeviation="2.8" result="blur" />
             <feMerge>
               <feMergeNode in="blur" />
               <feMergeNode in="SourceGraphic" />
             </feMerge>
-          </filter>
-          <filter id="art-artists-soft-blur" x="-15%" y="-15%" width="130%" height="130%">
-            <feGaussianBlur stdDeviation="8" />
           </filter>
         </defs>
 
@@ -148,25 +253,27 @@ export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
           opacity="0.7"
         />
 
-        <g filter="url(#art-artists-soft-blur)">
-          <path d="M 118 -8 L 202 -8 L 296 322 L 24 322 Z" fill="url(#art-artists-beam-main)" />
+        <g className="art-artists-beams">
+          <ellipse cx="166" cy="54" rx="136" ry="158" fill="url(#art-artists-beam-feather)" />
+          <path d="M 108 -8 L 214 -8 L 306 322 L 16 322 Z" fill="url(#art-artists-beam-main)" opacity="0.55" />
+          <path d="M 122 -8 L 200 -8 L 288 320 L 34 320 Z" fill="url(#art-artists-beam-main)" />
           <path d="M 140 -8 L 184 -8 L 248 310 L 82 310 Z" fill="url(#art-artists-beam-core)" />
-          <path d="M 74 -10 L 122 -10 L 244 272 L 154 294 Z" fill="url(#art-artists-beam-main)" opacity="0.58" />
+          <path d="M 74 -10 L 122 -10 L 244 272 L 154 294 Z" fill="url(#art-artists-beam-main)" opacity="0.52" />
+
+          <circle cx="166" cy="148" r="102" fill="url(#art-artists-halo-radial)" />
+
+          <g opacity="0.44" stroke="url(#art-artists-gold-rim)" strokeLinecap="round">
+            <path d="M 166 56 L 166 84" strokeWidth="1.2" />
+            <path d="M 124 68 L 138 92" strokeWidth="0.9" />
+            <path d="M 208 68 L 194 92" strokeWidth="0.9" />
+            <path d="M 92 96 L 116 112" strokeWidth="0.8" />
+            <path d="M 240 96 L 216 112" strokeWidth="0.8" />
+            <path d="M 74 136 L 104 140" strokeWidth="0.7" />
+            <path d="M 258 136 L 228 140" strokeWidth="0.7" />
+          </g>
         </g>
 
-        <circle cx="166" cy="148" r="102" fill="url(#art-artists-halo-radial)" />
-
-        <g opacity="0.42" stroke="url(#art-artists-gold-rim)" strokeLinecap="round">
-          <path d="M 166 56 L 166 84" strokeWidth="1.2" />
-          <path d="M 124 68 L 138 92" strokeWidth="0.9" />
-          <path d="M 208 68 L 194 92" strokeWidth="0.9" />
-          <path d="M 92 96 L 116 112" strokeWidth="0.8" />
-          <path d="M 240 96 L 216 112" strokeWidth="0.8" />
-          <path d="M 74 136 L 104 140" strokeWidth="0.7" />
-          <path d="M 258 136 L 228 140" strokeWidth="0.7" />
-        </g>
-
-        <g filter="url(#art-artists-impasto)">
+        <g className="art-artists-ribbons">
           <path d="M -12 248 C 46 184 114 92 214 82 C 266 76 306 106 332 138 C 296 116 254 96 206 102 C 122 112 62 198 6 266 Z" fill="url(#art-artists-gold-ribbon-soft)" />
           <path d="M 332 234 C 276 174 202 128 112 138 C 62 144 24 176 -8 214 C 28 188 70 162 118 158 C 198 150 264 192 322 252 Z" fill="url(#art-artists-gold-ribbon-soft)" opacity="0.85" />
           <path d="M 14 292 C 74 236 146 218 228 242 C 264 252 292 272 316 294 C 280 282 248 268 214 262 C 142 248 80 262 32 308 Z" fill="#5E121B" fillOpacity="0.34" />
@@ -204,11 +311,11 @@ export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
 
         <g>
           <circle cx="114" cy="158" r="46" fill="url(#art-artists-mic-aura)" />
-          <g fill="none" stroke="url(#art-artists-gold-rim)" strokeLinecap="round">
-            <path d="M 96 136 C 84 148 84 168 96 180" strokeWidth="1.15" strokeOpacity="0.62" />
-            <path d="M 88 128 C 72 146 72 170 88 188" strokeWidth="0.85" strokeOpacity="0.38" />
-            <path d="M 131 138 C 142 150 142 166 131 178" strokeWidth="1.25" strokeOpacity="0.72" />
-            <path d="M 139 130 C 154 147 154 169 139 186" strokeWidth="0.85" strokeOpacity="0.42" />
+          <g className="art-artists-mic-waves" fill="none" stroke="url(#art-artists-gold-rim)" strokeLinecap="round">
+            <path d="M 96 136 C 84 148 84 168 96 180" strokeWidth="1.15" strokeOpacity="0.68" />
+            <path d="M 88 128 C 72 146 72 170 88 188" strokeWidth="0.85" strokeOpacity="0.44" />
+            <path d="M 131 138 C 142 150 142 166 131 178" strokeWidth="1.25" strokeOpacity="0.78" />
+            <path d="M 139 130 C 154 147 154 169 139 186" strokeWidth="0.85" strokeOpacity="0.48" />
           </g>
           <path d="M 112 192 L 116 192 L 118 318 L 110 318 Z" fill="url(#art-artists-gold-antique)" opacity="0.88" />
           <line x1="113" y1="194" x2="113" y2="306" stroke="#FFF3C4" strokeWidth="0.75" strokeOpacity="0.65" />
@@ -246,22 +353,23 @@ export const ArtistsCardArt: React.FC<ArtistsCardArtProps> = React.memo(
           </g>
         </g>
 
-        <g filter="url(#art-artists-glow)">
-          <path d="M 86 92 L 88 98 L 94 100 L 88 102 L 86 108 L 84 102 L 78 100 L 84 98 Z" fill="#FFF3C4" opacity="0.88" />
-          <path d="M 238 112 L 239.5 116.5 L 244 118 L 239.5 119.5 L 238 124 L 236.5 119.5 L 232 118 L 236.5 116.5 Z" fill="#FFF3C4" opacity="0.82" />
-          <path d="M 148 70 L 149.2 73.8 L 153 75 L 149.2 76.2 L 148 80 L 146.8 76.2 L 143 75 L 146.8 73.8 Z" fill="#E8C15A" opacity="0.78" />
-          <path d="M 74 206 L 75.2 209.5 L 78.5 210.5 L 75.2 211.5 L 74 215 L 72.8 211.5 L 69.5 210.5 L 72.8 209.5 Z" fill="#FFF3C4" opacity="0.72" />
-          <circle cx="102" cy="78" r="1.5" fill="#FFF3C4" opacity="0.84" />
-          <circle cx="128" cy="108" r="1.2" fill="#E8C15A" opacity="0.78" />
-          <circle cx="198" cy="74" r="1.6" fill="#FFF3C4" opacity="0.8" />
-          <circle cx="222" cy="96" r="1.1" fill="#E8C15A" opacity="0.74" />
-          <circle cx="254" cy="154" r="1.4" fill="#FFF3C4" opacity="0.7" />
+        <g className="art-artists-embers">
+          <g filter="url(#art-artists-glow)">
+            <path d="M 86 92 L 88 98 L 94 100 L 88 102 L 86 108 L 84 102 L 78 100 L 84 98 Z" fill="#FFF3C4" opacity="0.9" />
+            <path d="M 238 112 L 239.5 116.5 L 244 118 L 239.5 119.5 L 238 124 L 236.5 119.5 L 232 118 L 236.5 116.5 Z" fill="#FFF3C4" opacity="0.84" />
+            <path d="M 148 70 L 149.2 73.8 L 153 75 L 149.2 76.2 L 148 80 L 146.8 76.2 L 143 75 L 146.8 73.8 Z" fill="#E8C15A" opacity="0.8" />
+            <path d="M 74 206 L 75.2 209.5 L 78.5 210.5 L 75.2 211.5 L 74 215 L 72.8 211.5 L 69.5 210.5 L 72.8 209.5 Z" fill="#FFF3C4" opacity="0.74" />
+          </g>
+          <circle cx="102" cy="78" r="1.5" fill="#FFF3C4" opacity="0.86" />
+          <circle cx="128" cy="108" r="1.2" fill="#E8C15A" opacity="0.8" />
+          <circle cx="198" cy="74" r="1.6" fill="#FFF3C4" opacity="0.82" />
+          <circle cx="222" cy="96" r="1.1" fill="#E8C15A" opacity="0.76" />
+          <circle cx="254" cy="154" r="1.4" fill="#FFF3C4" opacity="0.72" />
         </g>
 
         <rect x="0" y="235" width="320" height="185" fill="url(#art-artists-bottom-fade)" />
         <line x1="56" y1="302" x2="264" y2="302" stroke="url(#art-artists-gold-foil)" strokeWidth="0.7" opacity="0.38" />
         <rect width="320" height="420" fill="url(#art-artists-vignette)" />
-        <rect width="320" height="420" filter="url(#art-artists-canvas-grain)" opacity="0.55" style={{ mixBlendMode: 'overlay', pointerEvents: 'none' }} />
       </svg>
     );
   },

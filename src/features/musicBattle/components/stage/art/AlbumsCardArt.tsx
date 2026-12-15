@@ -16,6 +16,89 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
       className={className}
       xmlns="http://www.w3.org/2000/svg"
     >
+      <style>{`
+        .art-albums-vinyl-disc {
+          transform-box: view-box;
+          transform-origin: 190px 182px;
+          transform: translateX(0px) rotate(0deg);
+          transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform;
+        }
+        .art-albums-rose-medallion {
+          transform-box: fill-box;
+          transform-origin: center;
+          transform: rotate(0deg) scale(1);
+          transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform;
+        }
+        .art-albums-rose-sheen {
+          opacity: 0.22;
+          transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: opacity;
+        }
+        .art-albums-aura-arcs {
+          opacity: 0.82;
+          transform: translateY(0px);
+          transition:
+            transform 640ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform, opacity;
+        }
+        .art-albums-flecks {
+          opacity: 0.84;
+          transform: translateY(0px);
+          transition:
+            transform 760ms cubic-bezier(0.22, 1, 0.36, 1),
+            opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
+          will-change: transform, opacity;
+        }
+
+        .gm-glass-card:hover .art-albums-vinyl-disc,
+        .gm-glass-card:focus-visible .art-albums-vinyl-disc {
+          transform: translateX(11px) rotate(18deg);
+        }
+        .gm-glass-card:hover .art-albums-rose-medallion,
+        .gm-glass-card:focus-visible .art-albums-rose-medallion {
+          transform: rotate(-15deg) scale(1.06);
+        }
+        .gm-glass-card:hover .art-albums-rose-sheen,
+        .gm-glass-card:focus-visible .art-albums-rose-sheen {
+          opacity: 0.72;
+        }
+        .gm-glass-card:hover .art-albums-aura-arcs,
+        .gm-glass-card:focus-visible .art-albums-aura-arcs,
+        .gm-glass-card:hover .art-albums-flecks,
+        .gm-glass-card:focus-visible .art-albums-flecks {
+          transform: translateY(-5px);
+          opacity: 0.95;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+          .art-albums-vinyl-disc,
+          .art-albums-rose-medallion,
+          .art-albums-rose-sheen,
+          .art-albums-aura-arcs,
+          .art-albums-flecks {
+            transition: none !important;
+            will-change: auto;
+          }
+          .gm-glass-card:hover .art-albums-vinyl-disc,
+          .gm-glass-card:focus-visible .art-albums-vinyl-disc,
+          .gm-glass-card:hover .art-albums-rose-medallion,
+          .gm-glass-card:focus-visible .art-albums-rose-medallion,
+          .gm-glass-card:hover .art-albums-aura-arcs,
+          .gm-glass-card:focus-visible .art-albums-aura-arcs,
+          .gm-glass-card:hover .art-albums-flecks,
+          .gm-glass-card:focus-visible .art-albums-flecks {
+            transform: none !important;
+          }
+          .gm-glass-card:hover .art-albums-rose-sheen,
+          .gm-glass-card:focus-visible .art-albums-rose-sheen {
+            opacity: 0.45;
+          }
+        }
+      `}</style>
+
       <defs>
         <linearGradient id="art-albums-bg-canvas" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#090705" />
@@ -77,9 +160,9 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           <stop offset="100%" stopColor="#211505" stopOpacity="0" />
         </linearGradient>
         <linearGradient id="art-albums-sleeve-velvet" x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#24150D" />
+          <stop offset="0%" stopColor="#26160E" />
           <stop offset="28%" stopColor="#190C0B" />
-          <stop offset="58%" stopColor="#320E14" />
+          <stop offset="58%" stopColor="#350F15" />
           <stop offset="86%" stopColor="#140C07" />
           <stop offset="100%" stopColor="#0B0705" />
         </linearGradient>
@@ -95,6 +178,11 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           <stop offset="52%" stopColor="#64131D" />
           <stop offset="84%" stopColor="#34090E" />
           <stop offset="100%" stopColor="#1A0608" />
+        </radialGradient>
+        <radialGradient id="art-albums-medallion-sheen" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stopColor="#FFF8DC" stopOpacity="0.95" />
+          <stop offset="42%" stopColor="#E5BC52" stopOpacity="0.52" />
+          <stop offset="100%" stopColor="#E5BC52" stopOpacity="0" />
         </radialGradient>
         <linearGradient id="art-albums-brush-arc" x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#FFF3C2" stopOpacity="0" />
@@ -114,12 +202,8 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           <stop offset="84%" stopColor="#090705" stopOpacity="0.56" />
           <stop offset="100%" stopColor="#050403" stopOpacity="0.92" />
         </radialGradient>
-        <filter id="art-albums-canvas-grain" x="0%" y="0%" width="100%" height="100%">
-          <feTurbulence type="fractalNoise" baseFrequency="0.78" numOctaves="2" seed="17" stitchTiles="stitch" result="noise" />
-          <feColorMatrix type="matrix" values="0.38 0 0 0 0.08  0 0.30 0 0 0.05  0 0 0.16 0 0.02  0 0 0 0.11 0" />
-        </filter>
         <filter id="art-albums-glow" x="-25%" y="-25%" width="150%" height="150%">
-          <feGaussianBlur stdDeviation="3.5" result="blur" />
+          <feGaussianBlur stdDeviation="2.8" result="blur" />
           <feMerge>
             <feMergeNode in="blur" />
             <feMergeNode in="SourceGraphic" />
@@ -139,14 +223,14 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
         <path d="M -18 264 C 78 214, 210 154, 340 124 L 340 156 C 216 188, 92 248, -18 302 Z" fill="url(#art-albums-crimson-flare)" />
       </g>
 
-      <g fill="none" strokeLinecap="round">
+      <g className="art-albums-aura-arcs" fill="none" strokeLinecap="round">
         <path d="M 102 82 C 154 44, 246 52, 286 116 C 314 162, 304 228, 258 268" stroke="url(#art-albums-brush-arc)" strokeWidth="9.5" opacity="0.44" />
         <path d="M 118 72 C 174 38, 258 56, 294 126" stroke="#FFF3C2" strokeWidth="1.6" opacity="0.48" filter="url(#art-albums-glow)" />
         <path d="M 78 258 C 122 308, 224 316, 278 264 C 306 238, 314 196, 304 156" stroke="url(#art-albums-brush-arc)" strokeWidth="6.5" opacity="0.34" />
         <path d="M 136 62 C 194 34, 274 62, 302 134" stroke="#64131D" strokeWidth="13" opacity="0.32" />
       </g>
 
-      <g>
+      <g className="art-albums-vinyl-disc">
         <circle cx="195" cy="189" r="97" fill="#050302" opacity="0.78" />
         <circle cx="190" cy="182" r="96.5" fill="url(#art-albums-vinyl-body)" stroke="url(#art-albums-gold-rim)" strokeWidth="2.2" />
         <g fill="none">
@@ -192,12 +276,17 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
         </g>
         <path d="M 52 98 L 148 98 L 148 162 C 142 169, 142 195, 148 202 L 148 266 L 52 266 Z" fill="none" stroke="url(#art-albums-gold-rim)" strokeWidth="1.1" opacity="0.82" />
         <path d="M 66 248 L 66 154 C 66 130, 82 114, 100 109 C 118 114, 134 130, 134 154 L 134 248 Z" fill="#140908" fillOpacity="0.66" stroke="url(#art-albums-gold-foil)" strokeWidth="1.15" />
+
         <g transform="translate(100, 166)">
-          <circle r="21" fill="#64131D" fillOpacity="0.34" stroke="url(#art-albums-gold-foil)" strokeWidth="1.1" />
-          <circle r="14" fill="none" stroke="#E5BC52" strokeWidth="0.7" opacity="0.75" />
-          <path d="M 0 -20 L 4 -5 L 20 0 L 4 5 L 0 20 L -4 5 L -20 0 L -4 -5 Z" fill="url(#art-albums-gold-foil)" opacity="0.92" />
-          <circle r="3.6" fill="#FFF3C2" />
+          <g className="art-albums-rose-medallion">
+            <circle r="22" fill="url(#art-albums-medallion-sheen)" className="art-albums-rose-sheen" />
+            <circle r="21" fill="#64131D" fillOpacity="0.34" stroke="url(#art-albums-gold-foil)" strokeWidth="1.1" />
+            <circle r="14" fill="none" stroke="#E5BC52" strokeWidth="0.7" opacity="0.75" />
+            <path d="M 0 -20 L 4 -5 L 20 0 L 4 5 L 0 20 L -4 5 L -20 0 L -4 -5 Z" fill="url(#art-albums-gold-foil)" opacity="0.92" />
+            <circle r="3.6" fill="#FFF3C2" />
+          </g>
         </g>
+
         <path d="M 76 218 C 86 210, 94 210, 100 218 C 106 210, 114 210, 124 218 M 84 230 L 116 230" fill="none" stroke="url(#art-albums-gold-foil)" strokeWidth="1.1" strokeLinecap="round" />
       </g>
 
@@ -211,7 +300,7 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
         <path d="M 18 356 C 18 382, 36 398, 64 402 M 302 356 C 302 382, 284 398, 256 402" stroke="url(#art-albums-gold-foil)" strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
       </g>
 
-      <g>
+      <g className="art-albums-flecks">
         <path d="M 74 52 L 80 49 L 78 55 L 72 56 Z" fill="#FFF3C2" opacity="0.86" />
         <path d="M 252 64 L 258 60 L 257 67 L 251 68 Z" fill="#E5BC52" opacity="0.82" />
         <path d="M 278 96 L 283 94 L 281 100 L 276 99 Z" fill="#FFF3C2" opacity="0.72" />
@@ -222,7 +311,6 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
       <rect x="0" y="272" width="320" height="148" fill="url(#art-albums-bottom-fade)" />
       <line x1="44" y1="306" x2="276" y2="306" stroke="url(#art-albums-gold-foil)" strokeWidth="0.65" opacity="0.34" />
       <rect width="320" height="420" fill="url(#art-albums-vignette)" />
-      <rect width="320" height="420" filter="url(#art-albums-canvas-grain)" opacity="0.75" style={{ mixBlendMode: 'overlay', pointerEvents: 'none' }} />
     </svg>
   );
 });

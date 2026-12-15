@@ -170,6 +170,46 @@ const OrbitalArtistRing: React.FC<{
   );
 };
 
+interface OrbitalLobbyStageProps {
+  lobbyStep: 'mode' | 'configure';
+  countryCode: string;
+  genreId: string;
+  session: BattleChampionshipSession | null;
+  liveManifest: AtlasManifest | null;
+  children: React.ReactNode;
+}
+
+const OrbitalLobbyStage: React.FC<OrbitalLobbyStageProps> = React.memo(
+  ({ lobbyStep, countryCode, genreId, session, liveManifest, children }) => {
+    const { slots: uniqueOrbitalSlots, hasEnoughOrbitalPortraits } =
+      useOrbitalPortraitRelay({
+        lobbyStep,
+        countryCode,
+        genreId,
+        session,
+        liveManifest,
+      });
+
+    return (
+      <div className="gm-orbit-stage">
+        <OrbitalArtistRing
+          layer="back"
+          slots={uniqueOrbitalSlots}
+          visible={hasEnoughOrbitalPortraits}
+        />
+        {children}
+        <OrbitalArtistRing
+          layer="front"
+          slots={uniqueOrbitalSlots}
+          visible={hasEnoughOrbitalPortraits}
+          dimmed={lobbyStep === 'configure'}
+        />
+      </div>
+    );
+  },
+);
+OrbitalLobbyStage.displayName = 'OrbitalLobbyStage';
+
 export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   countries,
   config,
@@ -198,11 +238,15 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     if (typeof window === 'undefined') return;
     let active = true;
     const pollManifest = (force: boolean): void => {
-      void fetchAtlasManifest(undefined, force).then((manifest) => {
-        if (active && manifest) {
-          setLiveManifest(manifest);
-        }
-      });
+      void fetchAtlasManifest(undefined, force)
+        .then((manifest) => {
+          if (active && manifest) {
+            setLiveManifest(manifest);
+          }
+        })
+        .catch(() => {
+          // Silently ignore aborted or offline manifest refresh
+        });
     };
 
     if (!liveManifest) {
@@ -223,14 +267,6 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       window.clearInterval(timer);
     };
   }, []);
-
-  const { slots: uniqueOrbitalSlots, hasEnoughOrbitalPortraits } = useOrbitalPortraitRelay({
-    lobbyStep,
-    countryCode: config.countryCode,
-    genreId: config.genreId,
-    session,
-    liveManifest,
-  });
 
   const canEnter = status === 'ready' && Boolean(session);
 
@@ -283,7 +319,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       {/* Top Hero Header Block: Dramatic Title + Compact Live Atlas Counter */}
       <div className="gm-lobby-header relative z-[15] flex-none w-full max-w-3xl mx-auto flex flex-col items-center text-center gap-2.5">
         <header className="flex flex-col items-center">
-          <h1 className="gm-display-title text-4xl sm:text-5xl xl:text-[68px]">
+          <h1 className="gm-display-title gm-display-title--lobby text-4xl sm:text-5xl xl:text-[68px]">
             MUSIC BATTLE
           </h1>
         </header>
@@ -333,13 +369,13 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       </div>
 
       {/* 3-Layer Concentric 3D Orbital Stage: Back (z:1) + Interactive Royal Gold Hub (z:2) + Front 85% Ghosted (z:3) */}
-      <div className="gm-orbit-stage">
-        <OrbitalArtistRing
-          layer="back"
-          slots={uniqueOrbitalSlots}
-          visible={hasEnoughOrbitalPortraits}
-        />
-
+      <OrbitalLobbyStage
+        lobbyStep={lobbyStep}
+        countryCode={config.countryCode}
+        genreId={config.genreId}
+        session={session}
+        liveManifest={liveManifest}
+      >
         <div className="gm-glass-hub">
           <AnimatePresence mode="wait">
             {lobbyStep === 'mode' ? (
@@ -609,15 +645,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             )}
           </AnimatePresence>
         </div>
-
-        {/* Layer 3 (z-index: 3): Front arc ghosting to 85% transparency (0.15 opacity), 100% click-through */}
-        <OrbitalArtistRing
-          layer="front"
-          slots={uniqueOrbitalSlots}
-          visible={hasEnoughOrbitalPortraits}
-          dimmed={lobbyStep === 'configure'}
-        />
-      </div>
+      </OrbitalLobbyStage>
     </section>
   );
 };
