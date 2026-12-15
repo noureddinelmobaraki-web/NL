@@ -103,13 +103,14 @@ export default defineConfig(({ mode }) => {
       // لا توجد أداة تتبّع أخطاء تستهلك الخرائط، ولا خطوة ترفعها ثم تحذفها.
     // 'hidden' كان ينتج 7MB خرائط تُنشر للعموم على GitHub Pages.
     sourcemap: false,
-      reportCompressedSize: true,
+      reportCompressedSize: false,
       chunkSizeWarningLimit: 800,
       assetsInlineLimit: 2048,
       modulePreload: {
         polyfill: false
       },
       rollupOptions: {
+        maxParallelFileOps: 8,
         input: {
           main: path.resolve(__dirname, 'index.html'),
         },

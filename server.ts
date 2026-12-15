@@ -128,8 +128,15 @@ async function startServer() {
 
   if (process.env.NODE_ENV !== 'production') {
     const vitePromise = createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR !== 'true',
+      },
       appType: 'spa',
+    });
+
+    vitePromise.catch((err) => {
+      console.error('[server] Vite middleware failed to initialize:', err);
     });
 
     app.use((req, res, next) => {
