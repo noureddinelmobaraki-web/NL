@@ -144,7 +144,7 @@ const ContenderArtworkStage: React.FC<{
           REVEAL {side}
         </span>
         <span
-          className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
+          className={`absolute top-1.5 left-1.5 sm:top-3 sm:left-3 z-10 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md border text-[9px] sm:text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
         >
           {cornerLabel}
         </span>
@@ -208,7 +208,7 @@ const ContenderArtworkStage: React.FC<{
 
       {/* Corner Seed Badge */}
       <span
-        className={`absolute top-3 left-3 z-10 px-2.5 py-1 rounded-md border text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
+        className={`absolute top-1.5 left-1.5 sm:top-3 sm:left-3 z-10 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md border text-[9px] sm:text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
       >
         {cornerLabel}
         {competitor.seed ? ` · #${competitor.seed}` : ''}
@@ -216,7 +216,7 @@ const ContenderArtworkStage: React.FC<{
 
       {/* Country Badge */}
       {!blindMode ? (
-        <span className="absolute top-3 right-3 z-10 inline-flex items-center gap-1.5 px-2 py-1 rounded-md bg-[#101013]/82 border border-[#C0C0C0]/24 text-[11px] font-mono font-semibold text-[#F5F5F5] backdrop-blur-sm">
+        <span className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 z-10 inline-flex items-center gap-1 sm:gap-1.5 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md bg-[#101013]/82 border border-[#C0C0C0]/24 text-[9px] sm:text-[11px] font-mono font-semibold text-[#F5F5F5] backdrop-blur-sm">
           <CountryFlagBadge code={competitor.countryCode} size="sm" />
           <span>{competitor.countryCode}</span>
         </span>
@@ -224,7 +224,7 @@ const ContenderArtworkStage: React.FC<{
 
       {/* Center / Bottom-Right Play Control */}
       <span
-        className={`absolute bottom-3.5 right-3.5 z-10 w-12 h-12 rounded-lg bg-[#101013]/90 border text-[#F5F5F5] inline-flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 ${
+        className={`absolute bottom-2 right-2 sm:bottom-3.5 sm:right-3.5 z-10 w-8 h-8 sm:w-12 sm:h-12 rounded-lg bg-[#101013]/90 border text-[#F5F5F5] inline-flex items-center justify-center shadow-lg transition-transform group-hover:scale-105 ${
           needsGestureRetry
             ? 'border-[#b31212] ring-2 ring-[#8B0000]/65 shadow-[0_0_20px_rgba(139,0,0,0.55)]'
             : 'border-[#C0C0C0]/42'
@@ -232,9 +232,9 @@ const ContenderArtworkStage: React.FC<{
         aria-hidden="true"
       >
         {isPlaying ? (
-          <PhosphorPause size={20} weight="fill" />
+          <PhosphorPause size={18} weight="fill" className="w-4 h-4 sm:w-5 sm:h-5" />
         ) : (
-          <PhosphorPlay size={20} weight="fill" className="translate-x-[1px]" />
+          <PhosphorPlay size={18} weight="fill" className="w-4 h-4 sm:w-5 sm:h-5 translate-x-[1px]" />
         )}
       </span>
 
@@ -316,6 +316,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
   const sideGateMet = remainingSelfMs === 0;
   const canVote = isRevealed && Boolean(voteUnlocked ?? gateStatus.valid);
   const extraSecondsTo30 = Math.max(0, 30 - durationTierSec);
+  const canExtend = isRevealed && (sideGateMet || canVote) && extraSecondsTo30 > 0;
   const clampedProgressPct = Math.max(0, Math.min(100, progressPct));
   const resolvedState: FighterSpotlightState =
     spotlightState ?? (isPlaying ? 'playing' : 'idle');
@@ -386,13 +387,13 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
     <article
       className={`mb-fighter gm-monolith-card ${isSideA ? 'gm-monolith-card--a' : 'gm-monolith-card--b'} ${
         isDimmed ? 'gm-monolith-card--dimmed' : ''
-      } p-4 sm:p-5 flex flex-col justify-between gap-4`}
+      } p-2 sm:p-4 lg:p-5 flex flex-col justify-between gap-2 sm:gap-4`}
       data-side={isSideA ? 'a' : 'b'}
       data-playing={isPlaying ? 'true' : 'false'}
       data-state={resolvedState}
       data-mode={competitor.competitorType}
     >
-      <div className="space-y-3.5">
+      <div className="space-y-2 sm:space-y-3.5">
         <ContenderArtworkStage
           side={side}
           competitor={competitor}
@@ -407,15 +408,15 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
           onTogglePlay={onTogglePlay}
         />
 
-        <div className="space-y-1.5 text-left min-w-0">
+        <div className="space-y-1 sm:space-y-1.5 text-left min-w-0">
           <h2
             title={headingTitle}
-            className="text-lg sm:text-xl font-semibold text-[#F5F5F5] tracking-tight truncate"
+            className="text-xs sm:text-lg lg:text-xl font-semibold text-[#F5F5F5] tracking-tight leading-tight truncate"
           >
             {headingTitle}
           </h2>
 
-          <p className="text-xs sm:text-sm text-[#C0C0C0] flex items-center gap-1.5 min-w-0">
+          <p className="text-[10px] sm:text-sm text-[#C0C0C0] flex items-center gap-1 sm:gap-1.5 min-w-0">
             {!isRevealed ? (
               <span className="truncate">Waiting for Contender A...</span>
             ) : blindMode ? (
@@ -447,7 +448,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
             )}
           </p>
 
-          <div className="flex items-center justify-between gap-2 pt-1 text-[11px] gm-mono-stat text-[#C0C0C0]">
+          <div className="flex items-center justify-between gap-1 sm:gap-2 pt-0.5 sm:pt-1 text-[10px] sm:text-xs gm-mono-stat text-[#C0C0C0]">
             <span className="truncate">
               {!isRevealed
                 ? 'Contender B'
@@ -498,7 +499,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
                 <button
                   key={`${track.provider}-${track.externalId}-${idx}`}
                   type="button"
-                  className="gm-audition-pill px-2 py-1.5 text-[11px] font-medium inline-flex items-center justify-center gap-1 cursor-pointer truncate"
+                  className="gm-audition-pill px-1.5 sm:px-2 py-1 sm:py-1.5 text-[10px] sm:text-xs font-medium inline-flex items-center justify-center gap-1 cursor-pointer truncate"
                   data-active={activePill ? 'true' : 'false'}
                   aria-pressed={activePill}
                   disabled={isHydrating}
@@ -522,15 +523,16 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
           type="button"
           data-unlocked="false"
           onClick={onRevealCorner ?? onTogglePlay}
-          className="mb-btn-pick gm-cta-crimson w-full min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
+          className="mb-btn-pick gm-cta-crimson w-full min-h-[40px] sm:min-h-[46px] px-2.5 sm:px-4 py-2 sm:py-2.5 text-[10px] sm:text-sm font-mono font-bold tracking-[0.08em] sm:tracking-[0.12em] uppercase inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
         >
-          <LockKey size={15} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
+          <LockKey size={14} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
           <span className="truncate">{ctaLabel}</span>
         </button>
       ) : (
         <div
-          className="gm-vote-split-bar flex items-stretch w-full"
+          className="gm-vote-split-bar"
           data-unlocked={canVote ? 'true' : 'false'}
+          data-extend-open={canExtend ? 'true' : 'false'}
           data-side={side}
         >
           <button
@@ -538,7 +540,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
             disabled={!canVote}
             data-unlocked={canVote ? 'true' : 'false'}
             onClick={onVote}
-            className={`mb-btn-pick gm-vote-main-segment relative overflow-hidden flex-1 min-w-0 min-h-[46px] px-4 py-2.5 text-xs sm:text-sm font-mono font-bold tracking-[0.12em] uppercase inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+            className={`mb-btn-pick gm-vote-main-segment relative overflow-hidden min-w-0 min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-4 py-2 text-[11px] sm:text-sm font-mono font-bold tracking-[0.08em] sm:tracking-[0.12em] uppercase inline-flex items-center justify-center gap-1.5 sm:gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
               canVote ? 'gm-cta-forest cursor-pointer' : 'gm-cta-locked'
             }`}
           >
@@ -549,11 +551,11 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
                 aria-hidden="true"
               />
             ) : null}
-            <span className="relative z-10 inline-flex items-center justify-center gap-2 min-w-0">
+            <span className="relative z-10 inline-flex items-center justify-center gap-1.5 min-w-0">
               {canVote ? (
-                <PhosphorCrown size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+                <PhosphorCrown size={15} weight="duotone" className="shrink-0" aria-hidden="true" />
               ) : (
-                <LockKey size={15} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
+                <LockKey size={14} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
               )}
               <span className="truncate">{ctaLabel}</span>
             </span>
@@ -563,11 +565,11 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
             <button
               type="button"
               onClick={onExtendTo30s}
-              disabled={!canVote || !onExtendTo30s}
-              tabIndex={canVote ? 0 : -1}
-              aria-hidden={!canVote}
+              disabled={!canExtend || !onExtendTo30s}
+              tabIndex={canExtend ? 0 : -1}
+              aria-hidden={!canExtend}
               aria-pressed={fullPreviewEnabled}
-              data-expanded={canVote ? 'true' : 'false'}
+              data-expanded={canExtend ? 'true' : 'false'}
               data-active={fullPreviewEnabled ? 'true' : 'false'}
               aria-label={
                 fullPreviewEnabled
@@ -575,13 +577,13 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
                   : `Extend Contender ${side} audio preview by ${extraSecondsTo30} seconds to 30 seconds`
               }
               className={`gm-extend-30-wing ${
-                isSideA ? 'order-first gm-extend-30-wing--left' : 'order-last gm-extend-30-wing--right'
+                isSideA ? 'gm-extend-30-wing--left' : 'gm-extend-30-wing--right'
               }`}
             >
-              <span className="inline-flex items-center gap-1">
+              <span className="gm-extend-30-inner inline-flex items-center justify-center gap-0.5 sm:gap-1">
                 {!fullPreviewEnabled ? (
                   <>
-                    <Plus className="w-3.5 h-3.5 shrink-0" strokeWidth={2.4} aria-hidden="true" />
+                    <Plus className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" strokeWidth={2.6} aria-hidden="true" />
                     <span className="sr-only">+</span>
                   </>
                 ) : null}

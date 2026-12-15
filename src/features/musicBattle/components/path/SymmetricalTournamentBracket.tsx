@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Disc3, Maximize2, Move, Play, Trophy, ZoomIn, ZoomOut } from 'lucide-react';
+import { Maximize2, Move, Play, Trophy, ZoomIn, ZoomOut } from 'lucide-react';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import { getKnockoutRoundLabel } from '../../engine/championshipEngine';
 import type { BattleAdvanceSummary } from '../../hooks/useMusicBattleArena';
@@ -55,37 +55,21 @@ function resolveRoundShortTitle(remainingCompetitors: number): string {
   return 'FINAL';
 }
 
-const MiniSlotCover: React.FC<{ competitor: BattleCompetitor }> = ({ competitor }) => {
-  const [failed, setFailed] = useState(false);
-  const isArtist = competitor.competitorType === 'artist';
-  const imgUrl = isArtist
-    ? competitor.artistPortraitUrl || competitor.coverUrl
-    : competitor.coverUrl;
-
-  if (!imgUrl || failed) {
-    return (
-      <span className="w-5 h-5 rounded bg-[#101013] border border-[#C0C0C0]/20 inline-flex items-center justify-center shrink-0 text-[#C0C0C0]">
-        <Disc3 className="w-3 h-3" aria-hidden="true" />
-      </span>
-    );
-  }
-
-  return (
-    <img
-      src={imgUrl}
-      alt={competitor.artistName}
-      loading="lazy"
-      decoding="async"
-      referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
-      className={`w-5 h-5 rounded object-cover shrink-0 border border-[#C0C0C0]/25 ${
-        isArtist ? 'object-top' : ''
-      }`}
-    />
-  );
-};
-
 const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
+  const [imgFailed, setImgFailed] = useState(false);
+
+  const competitor = slot.competitor;
+  const isArtist = competitor?.competitorType === 'artist';
+  const artworkUrl = competitor
+    ? isArtist
+      ? competitor.artistPortraitUrl || competitor.coverUrl
+      : competitor.coverUrl
+    : null;
+
+  useEffect(() => {
+    setImgFailed(false);
+  }, [artworkUrl]);
+
   const accentEdgeClass =
     slot.tone === 'left'
       ? 'gm-bracket-plate--left'
@@ -93,10 +77,10 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
         ? 'gm-bracket-plate--right'
         : 'border-[#C0C0C0]/35';
 
-  if (slot.state === 'mystery' || (!slot.competitor && !slot.fallbackName)) {
+  if (slot.state === 'mystery' || (!competitor && !slot.fallbackName)) {
     return (
       <div
-        className={`gm-bracket-plate ${accentEdgeClass} flex items-center justify-center h-8 px-2.5 text-xs font-mono text-[#C0C0C0]/55`}
+        className={`gm-bracket-plate ${accentEdgeClass} flex items-center justify-center h-9 px-2.5 text-xs font-mono text-[#C0C0C0]/55`}
         data-tone={slot.tone}
         data-state="mystery"
       >
@@ -106,28 +90,64 @@ const BracketSlotPill: React.FC<{ slot: BracketNodeSlot }> = ({ slot }) => {
   }
 
   const label =
-    slot.competitor?.competitorType === 'album'
-      ? slot.competitor.title
-      : slot.competitor?.artistName ?? slot.fallbackName ?? 'Contender';
+    competitor?.competitorType === 'album'
+      ? competitor.title
+      : competitor?.artistName ?? slot.fallbackName ?? 'Contender';
 
-  const stateClass =
-    slot.state === 'just_won'
-      ? 'border-[#228B22] bg-[#228B22]/22 text-[#F5F5F5] shadow-[0_0_14px_rgba(34,139,34,0.28)]'
-      : slot.state === 'eliminated'
-        ? 'opacity-45 line-through text-[#C0C0C0]'
-        : 'text-[#F5F5F5]';
+  const isEliminated = slot.state === 'eliminated';
+  const isJustWon = slot.state === 'just_won';
+
+  const stateClass = isJustWon
+    ? 'border-[#228B22] ring-1 ring-[#E8C15A]/55 shadow-[0_0_16px_rgba(34,139,34,0.38)]'
+    : isEliminated
+      ? 'opacity-55 border-[#C0C0C0]/15'
+      : 'border-[#D4AF37]/30';
 
   return (
     <div
-      className={`gm-bracket-plate ${accentEdgeClass} ${stateClass} flex items-center gap-2 min-h-[34px] min-w-0 px-2.5 py-1 text-xs font-medium`}
+      className={`gm-bracket-plate relative overflow-hidden ${accentEdgeClass} ${stateClass} flex items-center justify-between gap-2 min-h-[42px] min-w-0 px-2.5 py-1.5 text-xs font-semibold`}
       data-tone={slot.tone}
       data-state={slot.state}
-      title={slot.competitor ? `${slot.competitor.artistName} — ${slot.competitor.title}` : label}
+      title={competitor ? `${competitor.artistName} — ${competitor.title}` : label}
     >
-      {slot.competitor ? <MiniSlotCover competitor={slot.competitor} /> : null}
-      <span className="truncate flex-1 min-w-0">{label}</span>
-      {slot.competitor?.countryCode ? (
-        <CountryFlagBadge code={slot.competitor.countryCode} size="sm" />
+      {/* Full-bleed contender artwork filling the entire bracket slot */}
+      {artworkUrl && !imgFailed ? (
+        <img
+          src={artworkUrl}
+          alt=""
+          aria-hidden="true"
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          onError={() => setImgFailed(true)}
+          className={`pointer-events-none absolute inset-0 w-full h-full object-cover ${
+            isArtist ? 'object-[50%_22%]' : 'object-center'
+          } ${isEliminated ? 'grayscale brightness-50' : 'brightness-[0.82]'}`}
+        />
+      ) : null}
+
+      {/* Cinematic legibility scrim so text stays crystal-clear over any artwork */}
+      <span
+        aria-hidden="true"
+        className={`pointer-events-none absolute inset-0 ${
+          isJustWon
+            ? 'bg-gradient-to-r from-[#08150b]/88 via-[#0c1c10]/65 to-[#0b100d]/45'
+            : 'bg-gradient-to-r from-[#09090d]/90 via-[#09090d]/62 to-[#09090d]/35'
+        }`}
+      />
+
+      {/* Overlaid Name & Flag */}
+      <span
+        className={`relative z-10 truncate flex-1 min-w-0 drop-shadow-[0_1px_4px_rgba(0,0,0,0.95)] ${
+          isEliminated ? 'line-through text-[#C0C0C0]/80' : 'text-[#FFFDF5]'
+        }`}
+      >
+        {label}
+      </span>
+      {competitor?.countryCode ? (
+        <span className="relative z-10 shrink-0 drop-shadow-[0_1px_3px_rgba(0,0,0,0.85)]">
+          <CountryFlagBadge code={competitor.countryCode} size="sm" />
+        </span>
       ) : null}
     </div>
   );

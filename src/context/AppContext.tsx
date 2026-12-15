@@ -672,8 +672,15 @@ export function AppProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    // Preserve site-search query URLs (`/?q=...`) so SearchOverlay remains open
-    if (params.has('q')) return;
+    // Preserve site-search query URLs (`/?q=...`) and OAuth callback parameters
+    if (
+      params.has('q') ||
+      params.has('code') ||
+      params.has('error') ||
+      window.location.hash.includes('access_token=')
+    ) {
+      return;
+    }
     const parsed = initialRouteRef.current ?? parseNlLocation();
     const canonicalUrl = buildNlUrl(parsed);
     const currentUrl = `${window.location.pathname}${window.location.search}`;

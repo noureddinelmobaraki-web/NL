@@ -89,43 +89,45 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
         align="left"
         maxHeightPx={360}
       >
-        <div
-          role="listbox"
-          aria-label="Select battle genre"
-          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-2 space-y-1"
-        >
-          {BATTLE_GENRES.map((genre) => {
-            const isSelected = genre.id === activeGenre.id;
-            return (
-              <button
-                key={genre.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-selected={isSelected ? 'true' : 'false'}
-                onClick={() => {
-                  onSelect(genre.id);
-                  setOpen(false);
-                }}
-                className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <span className="w-7 h-7 rounded-md inline-flex items-center justify-center border border-[#C0C0C0]/25 bg-[#101013] text-[#F5F5F5] shrink-0">
-                    {renderGenreIcon(genre.lucideIcon, 'w-3.5 h-3.5')}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#F5F5F5] truncate">{genre.labelEn}</div>
-                    <div className="text-[10px] text-[#C0C0C0]/80 truncate">
-                      {genre.subGenres.slice(0, 3).join(' · ')}
+        <div className="nl-mb-popover nl-mb-chrome-popover w-full max-h-full overflow-hidden flex flex-col p-2">
+          <div
+            role="listbox"
+            aria-label="Select battle genre"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1"
+          >
+            {BATTLE_GENRES.map((genre) => {
+              const isSelected = genre.id === activeGenre.id;
+              return (
+                <button
+                  key={genre.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-selected={isSelected ? 'true' : 'false'}
+                  onClick={() => {
+                    onSelect(genre.id);
+                    setOpen(false);
+                  }}
+                  className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <span className="w-7 h-7 rounded-md inline-flex items-center justify-center border border-[#C0C0C0]/25 bg-[#101013] text-[#F5F5F5] shrink-0">
+                      {renderGenreIcon(genre.lucideIcon, 'w-3.5 h-3.5')}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[#F5F5F5] truncate">{genre.labelEn}</div>
+                      <div className="text-[10px] text-[#C0C0C0]/80 truncate">
+                        {genre.subGenres.slice(0, 3).join(' · ')}
+                      </div>
                     </div>
                   </div>
-                </div>
-                {isSelected ? (
-                  <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
-                ) : null}
-              </button>
-            );
-          })}
+                  {isSelected ? (
+                    <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BattleMenuPortal>
     </div>

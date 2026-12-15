@@ -53,41 +53,43 @@ export const EraSelectorMenu: React.FC<EraSelectorMenuProps> = ({
         align="right"
         maxHeightPx={360}
       >
-        <div
-          role="listbox"
-          aria-label="Select generation or decade"
-          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-2 space-y-1"
-        >
-          {BATTLE_ERA_PRESETS.map((era) => {
-            const isSelected = era.id === activeEra.id;
-            const rangeLabel = era.yearFilter
-              ? `${era.yearFilter.from}-${era.yearFilter.to}`
-              : 'All-Time';
-            return (
-              <button
-                key={era.id}
-                type="button"
-                role="option"
-                aria-selected={isSelected}
-                data-selected={isSelected ? 'true' : 'false'}
-                onClick={() => {
-                  onSelect(era);
-                  setOpen(false);
-                }}
-                className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
-              >
-                <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#F5F5F5] truncate">{era.labelEn}</div>
-                  <div className="font-mono text-[10px] text-[#C0C0C0]/80 tabular-nums">
-                    {rangeLabel}
+        <div className="nl-mb-popover nl-mb-chrome-popover w-full max-h-full overflow-hidden flex flex-col p-2">
+          <div
+            role="listbox"
+            aria-label="Select generation or decade"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1"
+          >
+            {BATTLE_ERA_PRESETS.map((era) => {
+              const isSelected = era.id === activeEra.id;
+              const rangeLabel = era.yearFilter
+                ? `${era.yearFilter.from}-${era.yearFilter.to}`
+                : 'All-Time';
+              return (
+                <button
+                  key={era.id}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  data-selected={isSelected ? 'true' : 'false'}
+                  onClick={() => {
+                    onSelect(era);
+                    setOpen(false);
+                  }}
+                  className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#F5F5F5] truncate">{era.labelEn}</div>
+                    <div className="font-mono text-[10px] text-[#C0C0C0]/80 tabular-nums">
+                      {rangeLabel}
+                    </div>
                   </div>
-                </div>
-                {isSelected ? (
-                  <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
-                ) : null}
-              </button>
-            );
-          })}
+                  {isSelected ? (
+                    <Check className="w-4 h-4 text-[#F5F5F5] shrink-0" strokeWidth={2.2} aria-hidden="true" />
+                  ) : null}
+                </button>
+              );
+            })}
+          </div>
         </div>
       </BattleMenuPortal>
     </div>

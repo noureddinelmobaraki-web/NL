@@ -38,7 +38,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
 
   if (auth.loading) {
     return (
-      <div className="min-h-[60dvh] flex items-center justify-center px-4">
+      <div className="relative z-20 min-h-[60dvh] flex items-center justify-center px-4">
         <NlStagLoader variant="compact" label="Verifying NL account..." />
       </div>
     );
@@ -92,7 +92,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
   return (
     <section
       aria-label="Music Battle Sign In Gate"
-      className="min-h-[calc(100dvh-116px)] w-full flex items-center justify-center px-4 py-10"
+      className="relative z-20 min-h-[calc(100dvh-116px)] w-full flex items-center justify-center px-3 sm:px-4 py-6 sm:py-10"
     >
       <div className="gm-auth-gate-card w-full max-w-md p-6 sm:p-8 flex flex-col items-center text-center gap-5">
         <div className="flex flex-col items-center gap-2">

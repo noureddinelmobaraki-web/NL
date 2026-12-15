@@ -530,15 +530,6 @@
   }
 }
 
-@media (max-width: 640px) {
-  [data-nl-skin="gotico-moderno-arena"] .gm-orbit-stage {
-    --orbit-r: clamp(148px, 42vw, 204px);
-    --card-w: clamp(78px, 21vw, 102px);
-    --card-h: clamp(108px, 16dvh, 142px);
-    --orbit-perspective: 820px;
-    min-height: 320px;
-  }
-}
 
 [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card::after {
   content: '';
@@ -701,32 +692,6 @@
   letter-spacing: 0.12em;
 }
 
-@media (max-width: 640px) {
-  [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan {
-    flex-direction: column;
-    gap: 0.85rem;
-    padding: 0.75rem 0;
-    width: 100%;
-  }
-
-  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
-    width: 100%;
-    max-width: 300px;
-    min-height: 156px;
-    margin: 0 !important;
-    transform: none !important;
-    flex-direction: column;
-    justify-content: flex-end;
-    align-items: center;
-    text-align: center;
-    padding: 0;
-  }
-
-  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover,
-  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
-    transform: scale(1.02) !important;
-  }
-}
 
 /* ==========================================================================
    Draw Screen & Bracket Plates
@@ -1093,33 +1058,75 @@
 
 [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar {
   position: relative;
-  display: flex;
-  align-items: stretch;
+  display: grid;
   width: 100%;
   border-radius: 10px;
   overflow: hidden;
-  border: 1px solid rgba(192, 192, 192, 0.24);
-  background: #121216;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
-  transition: border-color 320ms ease, box-shadow 320ms ease;
+  border: 1px solid rgba(212, 175, 55, 0.24);
+  background: #111014;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 243, 196, 0.08);
+  transition:
+    grid-template-columns 180ms cubic-bezier(0.2, 0.9, 0.25, 1),
+    border-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+/* Side A: Extend wing on LEFT, Vote on RIGHT */
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="A"] {
+  grid-template-columns: 0px minmax(0, 1fr);
+}
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="A"][data-extend-open="true"] {
+  grid-template-columns: 74px minmax(0, 1fr);
+}
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="A"] .gm-extend-30-wing {
+  grid-column: 1;
+  grid-row: 1;
+}
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="A"] .gm-vote-main-segment {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+/* Side B: Vote on LEFT, Extend wing on RIGHT */
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="B"] {
+  grid-template-columns: minmax(0, 1fr) 0px;
+}
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="B"][data-extend-open="true"] {
+  grid-template-columns: minmax(0, 1fr) 74px;
+}
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="B"] .gm-vote-main-segment {
+  grid-column: 1;
+  grid-row: 1;
+}
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="B"] .gm-extend-30-wing {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-extend-open="true"] {
+  border-color: rgba(232, 193, 90, 0.52);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-unlocked="true"] {
-  border-color: rgba(232, 193, 90, 0.62);
-  box-shadow: 0 10px 28px rgba(18, 92, 34, 0.34), 0 0 0 1px rgba(232, 193, 90, 0.16);
+  border-color: rgba(232, 193, 90, 0.72);
+  box-shadow: 0 10px 26px rgba(18, 92, 34, 0.36), inset 0 1px 0 rgba(255, 243, 196, 0.22);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar .gm-vote-main-segment {
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
+  transition: filter 140ms ease, transform 120ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar .gm-vote-main-segment:active:not(:disabled) {
+  filter: brightness(0.94);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing {
-  flex: 0 0 auto;
-  max-width: 0;
+  width: 100%;
   min-width: 0;
-  opacity: 0;
+  min-height: 44px;
   padding: 0;
   margin: 0;
   border: 0;
@@ -1129,44 +1136,34 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 46px;
   font-family: var(--gm-font-mono);
-  font-size: 0.78rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-size: 0.75rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #fff3c2;
-  background: linear-gradient(180deg, #3b280d 0%, #241a0b 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 243, 196, 0.22);
+  color: #fff3c4;
+  background: linear-gradient(180deg, #3c290c 0%, #201608 100%);
+  opacity: 0;
   pointer-events: none;
   cursor: pointer;
-  transition:
-    max-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    min-width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 280ms ease,
-    padding 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    background-color 200ms ease,
-    color 200ms ease;
+  transition: opacity 150ms ease, background 150ms ease, color 150ms ease;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"] {
-  max-width: 92px;
-  min-width: 72px;
   opacity: 1;
-  padding: 0 0.9rem;
   pointer-events: auto;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing--left[data-expanded="true"] {
-  border-right: 1px solid rgba(255, 243, 196, 0.28);
+  border-right: 1px solid rgba(232, 193, 90, 0.42);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing--right[data-expanded="true"] {
-  border-left: 1px solid rgba(255, 243, 196, 0.28);
+  border-left: 1px solid rgba(232, 193, 90, 0.42);
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:hover:not(:disabled) {
-  background: linear-gradient(180deg, #523711 0%, #312109 100%);
+  background: linear-gradient(180deg, #573a11 0%, #2f1f09 100%);
   color: #ffffff;
 }
 
@@ -1175,10 +1172,143 @@
   outline-offset: -2px;
 }
 
+[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:active:not(:disabled) {
+  background: linear-gradient(180deg, #694614 0%, #3d280b 100%);
+}
+
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-active="true"] {
-  background: linear-gradient(180deg, #644214 0%, #3c270b 100%);
-  color: #fff3c4;
-  box-shadow: inset 0 0 14px rgba(232, 193, 90, 0.28);
+  background: linear-gradient(180deg, #744e16 0%, #442d0c 100%);
+  color: #fff7dc;
+  box-shadow: inset 0 0 12px rgba(232, 193, 90, 0.35);
+}
+
+/* ==========================================================================
+   Comprehensive Mobile Architecture (< 768px) — Desktop >= 768px Untouched
+   ========================================================================== */
+@media (max-width: 767px) {
+  /* Safe clearance below global (NL) Notch Island pill */
+  [data-nl-skin="gotico-moderno-arena"].nl-mb-root {
+    padding-top: 62px !important;
+    padding-left: 10px !important;
+    padding-right: 10px !important;
+  }
+
+  /* Compact single-row Top HUD on Mobile */
+  [data-nl-skin="gotico-moderno-arena"] .gm-top-hud {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 2px 0;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn {
+    min-height: 36px;
+    padding: 0 9px;
+    font-size: 11px;
+    gap: 5px;
+  }
+
+  /* Mobile Lobby: Compact 3-Column Horizontal Royal Gold Triptych (Fits 100% in Viewport) */
+  [data-nl-skin="gotico-moderno-arena"] .gm-lobby-stage {
+    min-height: calc(100dvh - 118px);
+    justify-content: flex-start;
+    gap: 12px;
+    padding-top: 6px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-display-title--lobby {
+    font-size: clamp(1.9rem, 9.2vw, 2.5rem) !important;
+    line-height: 1.05;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-atlas-counter {
+    padding: 6px 10px;
+    gap: 6px;
+    font-size: 10px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbit-stage {
+    --orbit-r: clamp(136px, 40vw, 184px);
+    --card-w: 68px;
+    --card-h: 92px;
+    min-height: clamp(230px, 46dvh, 320px);
+    width: 100%;
+    overflow: hidden;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-orbital-card {
+    width: 68px;
+    height: 92px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-hub {
+    width: 100%;
+    max-width: 100%;
+    padding: 0 2px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    flex-direction: unset !important;
+    gap: 8px !important;
+    width: 100% !important;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card {
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    aspect-ratio: 3 / 4.25;
+    transform: none !important;
+    padding: 8px 6px !important;
+    border-radius: 12px !important;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card h2,
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card span {
+    font-size: clamp(10px, 2.9vw, 13px) !important;
+    letter-spacing: 0.08em !important;
+  }
+
+  /* Side-by-Side 2-Column Mobile Duel Arena + Floating Center VS Badge */
+  [data-nl-skin="gotico-moderno-arena"] .gm-duel-grid .gm-vs-slot {
+    position: absolute;
+    left: 50%;
+    top: clamp(72px, 21vw, 118px);
+    transform: translate(-50%, -50%) scale(0.72);
+    z-index: 25;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="A"][data-extend-open="true"] {
+    grid-template-columns: 48px minmax(0, 1fr);
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="B"][data-extend-open="true"] {
+    grid-template-columns: minmax(0, 1fr) 48px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing {
+    font-size: 10px;
+    letter-spacing: 0.02em;
+    min-height: 40px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar .gm-vote-main-segment {
+    min-height: 40px;
+    font-size: 10px;
+    letter-spacing: 0.04em;
+    padding-left: 6px;
+    padding-right: 6px;
+  }
+
+  /* Mobile Auth Gate Card */
+  [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
+    padding: 20px 16px;
+    max-width: 100%;
+  }
 }
 
 /* ==========================================================================
@@ -1216,6 +1346,7 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-cta-forest,
   [data-nl-skin="gotico-moderno-arena"] .gm-cta-gold,
   [data-nl-skin="gotico-moderno-arena"] .gm-portal-wing,
+  [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar,
   [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing,
   [data-nl-skin="gotico-moderno-arena"] .gm-vote-progress-fill,
   [data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer {

@@ -260,7 +260,10 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   onEnableFullPreview: controlledEnableFullPreview,
 }) => {
   const [showVerdictFlash, setShowVerdictFlash] = useState(false);
-  const [localFullPreview, setLocalFullPreview] = useState(false);
+  const [extendedSides, setExtendedSides] = useState<{ A: boolean; B: boolean }>({
+    A: false,
+    B: false,
+  });
   const [revealPhase, setRevealPhase] = useState<DuelRevealPhase>('red');
   const [voteUnlockedBySkip, setVoteUnlockedBySkip] = useState(false);
   const [activeTrackCoverA, setActiveTrackCoverA] = useState<string | null>(null);
@@ -268,17 +271,14 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   const lastAutoPlayedMatchRef = useRef<string>('');
   const autoRevealedBlueMatchRef = useRef<string>('');
 
-  const fullPreviewEnabled = controlledFullPreview ?? localFullPreview;
   const handleEnableFullPreview = useCallback(() => {
     if (controlledEnableFullPreview) {
       controlledEnableFullPreview();
       return;
     }
-    if (controlledToggleFullPreview) {
-      if (!controlledFullPreview) controlledToggleFullPreview();
-      return;
+    if (controlledToggleFullPreview && !controlledFullPreview) {
+      controlledToggleFullPreview();
     }
-    setLocalFullPreview(true);
   }, [controlledEnableFullPreview, controlledToggleFullPreview, controlledFullPreview]);
 
   useEffect(() => {
@@ -296,6 +296,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
       autoRevealedBlueMatchRef.current = '';
       setActiveTrackCoverA(null);
       setActiveTrackCoverB(null);
+      setExtendedSides({ A: false, B: false });
       return;
     }
     if (lastAutoPlayedMatchRef.current === activeMatchId) return;
@@ -303,6 +304,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
     autoRevealedBlueMatchRef.current = '';
     setActiveTrackCoverA(null);
     setActiveTrackCoverB(null);
+    setExtendedSides({ A: false, B: false });
     setRevealPhase('red');
     setVoteUnlockedBySkip(false);
     onPlaySide('A');
@@ -311,6 +313,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
   // Auto-advance A -> B when Contender A reaches gate duration
   useEffect(() => {
     if (stageFlow !== 'duel' || !currentMatchup) return;
+    if (extendedSides.A) return;
     if (
       revealPhase === 'red' &&
       deck.gateStatus.requiredMs > 0 &&
@@ -321,7 +324,15 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
       setRevealPhase('blue');
       onPlaySide('B');
     }
-  }, [stageFlow, currentMatchup, revealPhase, deck.listenAMs, deck.gateStatus.requiredMs, onPlaySide]);
+  }, [
+    stageFlow,
+    currentMatchup,
+    extendedSides.A,
+    revealPhase,
+    deck.listenAMs,
+    deck.gateStatus.requiredMs,
+    onPlaySide,
+  ]);
 
   // Auto-advance B -> Vote when listen gate is met
   useEffect(() => {
@@ -373,6 +384,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
 
   const handleExtendTo30s = useCallback(
     (side: BattleSide) => {
+      setExtendedSides((prev) => ({ ...prev, [side]: true }));
       handleEnableFullPreview();
       if (!(deck.isPlaying && deck.activeSide === side)) {
         onPlaySide(side);
@@ -558,7 +570,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
         </div>
 
         {/* Standalone Sculpted Obsidian Monolith Cards + Center Gothic VS Medallion */}
-        <div className="w-full grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-5 lg:gap-7">
+        <div className="gm-duel-grid relative w-full grid grid-cols-2 md:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-2 sm:gap-4 md:gap-5 lg:gap-7">
           <BattleContenderCard
             side="A"
             competitor={currentMatchup.competitorA}
@@ -575,7 +587,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
             blindMode={session.config.blindMode}
             isRevealed={true}
             voteUnlocked={voteUnlocked}
-            fullPreviewEnabled={fullPreviewEnabled}
+            fullPreviewEnabled={extendedSides.A}
             spotlightState={stateA}
             onSelectAuditionTrack={
               onSelectAuditionTrack
@@ -589,11 +601,13 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
             }
           />
 
-          <BattleVsCore
-            deck={deck}
-            durationTierSec={session.config.durationTierSec}
-            voteUnlocked={voteUnlocked}
-          />
+          <div className="gm-vs-slot pointer-events-none md:pointer-events-auto">
+            <BattleVsCore
+              deck={deck}
+              durationTierSec={session.config.durationTierSec}
+              voteUnlocked={voteUnlocked}
+            />
+          </div>
 
           <BattleContenderCard
             side="B"
@@ -611,7 +625,7 @@ export const BattleArenaStage: React.FC<BattleArenaStageProps> = ({
             blindMode={session.config.blindMode}
             isRevealed={blueRevealed}
             voteUnlocked={voteUnlocked}
-            fullPreviewEnabled={fullPreviewEnabled}
+            fullPreviewEnabled={extendedSides.B}
             spotlightState={stateB}
             onRevealCorner={handleRevealBlue}
             onSelectAuditionTrack={

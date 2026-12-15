@@ -43,10 +43,29 @@ const isConfigured: boolean = Boolean(
       import.meta.env.VITE_SUPABASE_URL === 'https://example.supabase.co'),
 )
 
-// عنوان العودة بعد OAuth / تأكيد البريد = جذر الموقع مع مسار القاعدة (/NL/)
+const AUTH_RETURN_PATH_KEY = 'nl_auth_return_path'
+
+function isSafeRelativePath(path: string): boolean {
+  return path.startsWith('/') && !path.startsWith('//')
+}
+
+function saveAuthReturnPath(): void {
+  if (typeof window === 'undefined') return
+  try {
+    const path = `${window.location.pathname}${window.location.search}`
+    if (path && isSafeRelativePath(path) && path !== '/' && path !== '/NL' && path !== '/NL/') {
+      window.sessionStorage.setItem(AUTH_RETURN_PATH_KEY, path)
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 function getRedirectTo(): string {
   if (typeof window === 'undefined') return ''
-  return `${window.location.origin}${import.meta.env.BASE_URL ?? '/'}`
+  const origin = window.location.origin
+  const pathname = window.location.pathname || (import.meta.env.BASE_URL ?? '/')
+  return `${origin}${pathname}`
 }
 
 export type OAuthProvider = 'google' | 'github'
@@ -178,6 +197,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) return
     setAuthModalOpen(false)
+    if (typeof window !== 'undefined') {
+      try {
+        const pendingReturn = window.sessionStorage.getItem(AUTH_RETURN_PATH_KEY)
+        if (pendingReturn) {
+          window.sessionStorage.removeItem(AUTH_RETURN_PATH_KEY)
+          const currentPath = window.location.pathname.replace(/\/+$/, '') || '/'
+          if (currentPath === '/' && pendingReturn !== '/' && isSafeRelativePath(pendingReturn)) {
+            window.history.replaceState(window.history.state, '', pendingReturn)
+            window.dispatchEvent(new PopStateEvent('popstate'))
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }
     const displayName =
       typeof user.user_metadata?.full_name === 'string'
         ? user.user_metadata.full_name
@@ -518,6 +552,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (provider: OAuthProvider): Promise<AuthResult> => {
       const client = await getClient()
       if (!client) return NOT_CONFIGURED
+      saveAuthReturnPath()
       const { error } = await client.auth.signInWithOAuth({
         provider,
         options: { redirectTo: getRedirectTo() },

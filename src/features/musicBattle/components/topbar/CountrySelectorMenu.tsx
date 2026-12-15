@@ -163,7 +163,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
         <div
           role="dialog"
           aria-label="Select battle market"
-          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-3 flex flex-col"
+          className="nl-mb-popover nl-mb-chrome-popover w-full max-h-full overflow-hidden p-3 flex flex-col"
         >
           <div className="relative mb-2.5 shrink-0">
             <Search
@@ -210,7 +210,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
           <div
             role="listbox"
             aria-label="Countries"
-            className="max-h-[min(240px,38dvh)] overflow-y-auto overscroll-contain space-y-1 pr-0.5"
+            className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-1 pr-0.5"
           >
             {filteredCountries.length === 0 ? (
               <div className="text-xs text-[#C0C0C0] text-center py-6 flex flex-col items-center gap-1.5">

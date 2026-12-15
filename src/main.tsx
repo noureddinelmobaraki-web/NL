@@ -41,6 +41,33 @@ if (typeof window !== 'undefined') {
 // Restore clean SPA path from GitHub Pages 404.html redirect (?__p=...) synchronously before React mounts
 restoreSpaRedirectFromQuery();
 
+// Restore deep-link page (e.g. /music-battle) if OAuth redirected to root `/`
+try {
+  const pendingAuthReturn = window.sessionStorage.getItem('nl_auth_return_path');
+  const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
+  if (
+    pendingAuthReturn &&
+    currentPath === '/' &&
+    pendingAuthReturn !== '/' &&
+    pendingAuthReturn.startsWith('/') &&
+    !pendingAuthReturn.startsWith('//')
+  ) {
+    const authSearch = window.location.search || '';
+    const authHash = window.location.hash || '';
+    const hasAuthCallback =
+      authSearch.includes('code=') ||
+      authHash.includes('access_token=') ||
+      authHash.includes('refresh_token=');
+    if (hasAuthCallback) {
+      const targetBase = pendingAuthReturn.split('?')[0] || '/music-battle';
+      window.history.replaceState(null, '', `${targetBase}${authSearch}${authHash}`);
+      window.sessionStorage.removeItem('nl_auth_return_path');
+    }
+  }
+} catch {
+  /* ignore */
+}
+
 // Dynamic preconnect to Supabase endpoint
 try {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
