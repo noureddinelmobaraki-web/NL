@@ -78,6 +78,10 @@ export interface AdminProfileUpdateInput {
   avatar_url?: string | null;
   avatar_archive_path?: string | null;
   clear_avatar?: boolean;
+  clear_role?: boolean;
+  clear_badge?: boolean;
+  clear_bio?: boolean;
+  clear_admin_note?: boolean;
   frame?: string | null;
   role?: string | null;
   badge?: string | null;

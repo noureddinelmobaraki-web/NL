@@ -118,7 +118,7 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
                 users={cc.users}
                 loading={cc.usersLoading}
                 error={cc.usersError}
-                onRefresh={() => void cc.refreshUsers()}
+                onRefresh={() => cc.refreshUsers()}
                 onOpenUserArchive={cc.openUserInHfArchive}
               />
             )}

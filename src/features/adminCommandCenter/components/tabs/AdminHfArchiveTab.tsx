@@ -24,7 +24,7 @@ import {
   type UniversalVaultCategory,
   type UniversalVaultRecord,
 } from '../../../universalVault/universalVaultTypes';
-import { updateAdminUserProfile } from '../../services/adminCommandService';
+import { setAdminUserAvatar } from '../../services/adminCommandService';
 import { useAdminHfUserArchive } from '../../hooks/useAdminHfUserArchive';
 import { ChatTranscriptViewer } from '../archiveViewers/ChatTranscriptViewer';
 import { MediaPromptGalleryCard } from '../archiveViewers/MediaPromptGalleryCard';
@@ -73,14 +73,18 @@ export const AdminHfArchiveTab: React.FC<AdminHfArchiveTabProps> = ({
     const publicAvatarUrl =
       (typeof item.payload?.publicAvatarUrl === 'string' && item.payload.publicAvatarUrl) ||
       item.fileUrl;
-    if (!publicAvatarUrl || item.isGuest) return;
+    const rawTargetId =
+      (typeof item.payload?.targetUserId === 'string' && item.payload.targetUserId.trim()) ||
+      (typeof item.payload?.userId === 'string' && item.payload.userId.trim()) ||
+      (item.userKey.startsWith('user:') ? item.userKey.slice(5).trim() : item.userKey.trim());
+    if (!publicAvatarUrl || !rawTargetId || item.isGuest) return;
     try {
-      await updateAdminUserProfile({
-        targetUserId: item.userKey,
+      await setAdminUserAvatar({
+        targetUserId: rawTargetId,
         avatar_url: publicAvatarUrl,
         avatar_archive_path: item.filePath ?? null,
       });
-      setActionToast(`تم تعيين الصورة كصورة بروفايل رسمية للمستخدم ${item.authorName || item.userKey}.`);
+      setActionToast(`تم تعيين الصورة كصورة بروفايل رسمية للمستخدم ${item.authorName || rawTargetId}.`);
       window.setTimeout(() => setActionToast(null), 3500);
     } catch (err) {
       setActionToast(err instanceof Error ? err.message : 'تعذر تعيين صورة البروفايل.');

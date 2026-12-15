@@ -61,8 +61,8 @@ class WheelOverlayErrorBoundary extends Component<
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    /* Error state is handled gracefully by the recovery card below */
+  componentDidCatch(error: Error, info: ErrorInfo): void {
+    console.warn('[WheelOverlayErrorBoundary]', error, info);
   }
 
   componentDidUpdate(prevProps: WheelErrorBoundaryProps): void {

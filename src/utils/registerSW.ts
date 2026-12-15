@@ -110,7 +110,7 @@ function attachProdUpdateListeners(
 ): void {
   let lastUpdate = Date.now();
   const onVisibility = () => {
-    if (document.visibilityState === 'visible' && Date.now() - lastUpdate >= 30 * 60 * 1000) {
+    if (document.visibilityState === 'visible' && Date.now() - lastUpdate >= 5 * 60 * 1000) {
       reg.update().catch(() => {});
       lastUpdate = Date.now();
     }
@@ -162,6 +162,13 @@ export function registerServiceWorker(): () => void {
     } catch {}
     const reg = await ensureServiceWorker();
     if (!reg) return;
+    if (reg.waiting && navigator.serviceWorker.controller) {
+      if (!isBusy()) {
+        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+      } else {
+        showUpdateToast();
+      }
+    }
     reg.update().catch(() => {});
     attachProdUpdateListeners(reg, cleanupFns);
 
@@ -200,12 +207,7 @@ export function registerServiceWorker(): () => void {
     }
   };
 
-  if (document.readyState === 'complete') void start();
-  else {
-    const onLoad = () => void start();
-    window.addEventListener('load', onLoad, { once: true });
-    cleanupFns.push(() => window.removeEventListener('load', onLoad));
-  }
+  void start();
 
   let hadController = Boolean(navigator.serviceWorker.controller);
   let refreshing = false;

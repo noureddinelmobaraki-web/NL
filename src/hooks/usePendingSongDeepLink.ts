@@ -14,6 +14,10 @@ export function readPendingSong(): string | null {
       return rootSongId;
     }
     const parsed = parseNlLocation();
+    if (parsed.page !== 'home' && parsed.page !== 'music') {
+      sessionStorage.removeItem(PENDING_SONG_KEY);
+      return null;
+    }
     if (parsed.page === 'music' && parsed.itemId) {
       sessionStorage.setItem(PENDING_SONG_KEY, parsed.itemId);
       return parsed.itemId;

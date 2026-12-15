@@ -377,7 +377,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./?launcher=1');
 
     const desktopListenSlice = page
-      .locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]')
+      .locator('[role="menuitem"][data-slice-id="listen"], [role="menuitem"][aria-label^="Music & Audio"]')
       .first();
     await expect(desktopListenSlice).toBeVisible({ timeout: 30000 });
     await desktopListenSlice.focus();
@@ -389,7 +389,7 @@ test.describe('NL Music Battle Arena E2E', () => {
     await page.goto('./?launcher=1');
 
     const mobileListenSlice = page
-      .locator('[role="menuitem"][aria-label^="Listen"], button[aria-label^="Listen"]')
+      .locator('[role="menuitem"][data-slice-id="listen"], [role="menuitem"][aria-label^="Music & Audio"]')
       .first();
     await expect(mobileListenSlice).toBeVisible({ timeout: 30000 });
     await mobileListenSlice.focus();

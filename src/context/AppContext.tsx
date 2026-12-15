@@ -699,6 +699,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     const parsed = initialRouteRef.current ?? parseNlLocation();
+    const hasLegacyNlPrefix = /^\/nl(\/|$)/i.test(window.location.pathname);
+    if (!parsed.isLegacyQuery && !hasLegacyNlPrefix) {
+      return;
+    }
     const canonicalUrl = buildNlUrl(parsed);
     const currentUrl = `${window.location.pathname}${window.location.search}`;
     const normalizedCurrent = currentUrl.replace(/\/+$/, '');

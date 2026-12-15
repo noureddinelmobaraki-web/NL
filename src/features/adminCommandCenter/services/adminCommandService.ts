@@ -180,16 +180,21 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
   const { data, error } = await supabase.rpc('admin_list_users_full');
   if (!error && Array.isArray(data)) {
     const rawRows = data as Record<string, unknown>[];
-    const missingCover =
+    const missingProfileFields =
       rawRows.length > 0 &&
-      rawRows.some((r) => !('cover_url' in r) || !('cover_playlist' in r));
-    if (missingCover) {
+      rawRows.some(
+        (r) =>
+          !('cover_url' in r) ||
+          !('cover_playlist' in r) ||
+          !('avatar_archive_path' in r),
+      );
+    if (missingProfileFields) {
       const userIds = rawRows.map((r) => String(r.id ?? '')).filter(Boolean);
       if (userIds.length > 0) {
         try {
           const { data: coverRows } = await supabase
             .from('profiles')
-            .select('id, cover_url, cover_archive_path, cover_playlist')
+            .select('id, avatar_url, avatar_archive_path, cover_url, cover_archive_path, cover_playlist')
             .in('id', userIds);
           if (Array.isArray(coverRows) && coverRows.length > 0) {
             const coverById = new Map<string, Record<string, unknown>>();
@@ -236,19 +241,52 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
   return rows;
 }
 
+export async function setAdminUserAvatar(input: {
+  targetUserId: string;
+  avatar_url: string | null;
+  avatar_archive_path?: string | null;
+  clear_avatar?: boolean;
+}): Promise<void> {
+  const shouldClear = Boolean(input.clear_avatar);
+  const { error } = await supabase.rpc('admin_set_profile_avatar', {
+    target: input.targetUserId,
+    p_avatar_url: shouldClear ? null : input.avatar_url,
+    p_avatar_archive_path: shouldClear ? null : (input.avatar_archive_path ?? null),
+    p_clear_avatar: shouldClear,
+  });
+
+  if (error) {
+    throw new Error(error.message);
+  }
+
+  invalidateProfile(input.targetUserId);
+  void logAdminAuditEvent({
+    source: 'admin_users',
+    action: shouldClear ? 'clear_avatar' : 'set_avatar',
+    message: shouldClear
+      ? `إزالة صورة البروفايل للمستخدم (${input.targetUserId})`
+      : `تحديث صورة البروفايل للمستخدم (${input.targetUserId})`,
+    targetId: input.targetUserId,
+  });
+}
+
 export async function updateAdminUserProfile(input: AdminProfileUpdateInput): Promise<void> {
   const shouldClearAvatar = Boolean(input.clear_avatar ?? input.avatar_url === '');
   const { error } = await supabase.rpc('admin_update_profile', {
     target: input.targetUserId,
     p_display_name: input.display_name ?? null,
-    p_bio: input.bio ?? null,
+    p_bio: input.clear_bio ? null : (input.bio ?? null),
     p_avatar_url: shouldClearAvatar ? null : (input.avatar_url ?? null),
     p_frame: input.frame ?? null,
-    p_role: input.role ?? null,
-    p_badge: input.badge ?? null,
-    p_admin_note: input.admin_note ?? null,
+    p_role: input.clear_role ? null : (input.role ?? null),
+    p_badge: input.clear_badge ? null : (input.badge ?? null),
+    p_admin_note: input.clear_admin_note ? null : (input.admin_note ?? null),
     p_avatar_archive_path: shouldClearAvatar ? null : (input.avatar_archive_path ?? null),
     p_clear_avatar: shouldClearAvatar,
+    p_clear_role: Boolean(input.clear_role),
+    p_clear_badge: Boolean(input.clear_badge),
+    p_clear_bio: Boolean(input.clear_bio),
+    p_clear_admin_note: Boolean(input.clear_admin_note),
   });
 
   if (error) {

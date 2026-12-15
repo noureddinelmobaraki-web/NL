@@ -132,11 +132,15 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('install', (event) => {
+  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_SHELL).then(async (cache) => {
       for (const url of PRECACHE_URLS) {
         try {
-          await cache.add(url);
+          const resp = await fetch(url, { cache: 'reload' });
+          if (resp && resp.ok && !resp.redirected) {
+            await cache.put(url, resp.clone());
+          }
         } catch (e) {
           console.warn('[SW] Precache failed for:', url);
         }
@@ -540,27 +544,50 @@ self.addEventListener('fetch', (event) => {
     }
   }
 
-  // Navigation requests: network-first, caching clean non-redirected HTML per route
-  // without overwriting root shell `/` with deep-link responses.
+  // Navigation requests: always bypass HTTP cache (no-store), neutralize stale
+  // 308 redirects to `/` on deep links, and cache only `/` + `/index.html` shell.
   if (request.mode === 'navigate') {
     const navUrl = new URL(request.url);
     if (navUrl.origin !== self.location.origin) {
       return;
     }
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: 'no-store' })
         .then(async (response) => {
+          if (response && response.redirected) {
+            try {
+              const targetUrl = new URL(response.url);
+              const isRootRedirect =
+                targetUrl.origin === self.location.origin &&
+                (targetUrl.pathname === '/' || targetUrl.pathname === '/index.html');
+              const isDeepLink =
+                navUrl.pathname !== '/' && navUrl.pathname !== '/index.html';
+              if (isRootRedirect && isDeepLink) {
+                const body = await response.arrayBuffer();
+                const cleanHeaders = new Headers(response.headers);
+                cleanHeaders.delete('location');
+                if (!cleanHeaders.has('content-type')) {
+                  cleanHeaders.set('content-type', 'text/html; charset=utf-8');
+                }
+                return new Response(body, {
+                  status: 200,
+                  statusText: 'OK',
+                  headers: cleanHeaders,
+                });
+              }
+            } catch {}
+          }
+
           if (response && response.ok && !response.redirected) {
             const contentType = response.headers.get('content-type') || '';
-            if (contentType.includes('text/html')) {
+            if (
+              contentType.includes('text/html') &&
+              (navUrl.pathname === '/' || navUrl.pathname === '/index.html')
+            ) {
               try {
                 const cache = await caches.open(CACHE_SHELL);
-                if (navUrl.pathname === '/' || navUrl.pathname === '/index.html') {
-                  await cache.put('/index.html', response.clone());
-                  await cache.put('/', response.clone());
-                } else {
-                  await cache.put(request, response.clone());
-                }
+                await cache.put('/index.html', response.clone());
+                await cache.put('/', response.clone());
               } catch {}
             }
           }
@@ -568,8 +595,6 @@ self.addEventListener('fetch', (event) => {
         })
         .catch(async () => {
           const cache = await caches.open(CACHE_SHELL);
-          const exactHit = await cache.match(request);
-          if (exactHit) return exactHit;
           const indexShell = await cache.match('/index.html');
           if (indexShell) return indexShell;
           const rootShell = await cache.match('/');
@@ -933,21 +958,32 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // 6. App Shell (JS/CSS/HTML) — network-first so redeploys self-heal,
-  //    and NEVER cache a non-OK (e.g. 404) response.
+  // 6. App Shell (JS/CSS/HTML) — let Vite hashed /assets/* use immutable HTTP cache
+  //    directly, and validate Content-Type before caching or serving any other JS/CSS/HTML.
   if (sameOrigin && (/\.(js|css|html)$/.test(url.pathname) || url.pathname === '/')) {
+    if (url.pathname.startsWith('/assets/')) {
+      return;
+    }
+    const isExpectedMime = (contentType) => {
+      const ct = (contentType || '').toLowerCase();
+      if (url.pathname.endsWith('.js')) return ct.includes('javascript') || ct.includes('ecmascript');
+      if (url.pathname.endsWith('.css')) return ct.includes('text/css');
+      return ct.includes('text/html');
+    };
     event.respondWith(
       (async () => {
         const cache = await caches.open(CACHE_SHELL);
         try {
           const response = await fetch(event.request);
-          if (response && response.ok) {
+          if (response && response.ok && !response.redirected && isExpectedMime(response.headers.get('content-type'))) {
             cache.put(event.request, response.clone());
           }
           return response;
         } catch (err) {
           const cached = await cache.match(event.request);
-          if (cached) return cached;
+          if (cached && isExpectedMime(cached.headers.get('content-type'))) {
+            return cached;
+          }
           throw err;
         }
       })()

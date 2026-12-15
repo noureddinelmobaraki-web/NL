@@ -92,7 +92,7 @@ export const MobileWheelBentoPanel = memo(function MobileWheelBentoPanel({
               style={{ clipPath: headerFrame.cssClip }}
             >
               <div className="mwh-sub-header-left">
-                <MobileWheelIcon name={activeSlice.icon} size={24} active={expanded} />
+                <MobileWheelIcon key={activeSlice.icon} name={activeSlice.icon} size={24} active={expanded} />
                 <div className="mwh-sub-header-meta">
                   <h2 className="mwh-sub-title">{activeSlice.title}</h2>
                   <p className="mwh-sub-tagline">{activeSlice.tagline}</p>

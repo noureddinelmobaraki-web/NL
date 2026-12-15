@@ -180,4 +180,85 @@ describe('timeFreezeController — Two-Stage Time-Dilation & Deep Freeze', () =>
     expect(stage.hasAttribute('data-nl-deep-freeze')).toBe(false);
     expect((stage as HTMLElement & { inert: boolean }).inert).toBe(false);
   });
+
+  it('freezes portaled body roots, pauses audio + late play events, and sends YouTube/Vimeo postMessage commands', () => {
+    const portalRoot = document.createElement('div');
+    portalRoot.className = 'nl-portal-page';
+
+    const audio = document.createElement('audio');
+    let audioPaused = false;
+    Object.defineProperty(audio, 'paused', { configurable: true, get: () => audioPaused });
+    Object.defineProperty(audio, 'ended', { configurable: true, get: () => false });
+    const audioPause = vi.spyOn(audio, 'pause').mockImplementation(() => {
+      audioPaused = true;
+    });
+    const audioPlay = vi.spyOn(audio, 'play').mockImplementation(() => {
+      audioPaused = false;
+      return Promise.resolve();
+    });
+    portalRoot.appendChild(audio);
+
+    const lateVideo = document.createElement('video');
+    const latePause = vi.spyOn(lateVideo, 'pause').mockImplementation(() => {});
+    const latePlay = vi.spyOn(lateVideo, 'play').mockImplementation(() => Promise.resolve());
+    portalRoot.appendChild(lateVideo);
+
+    const ytIframe = document.createElement('iframe');
+    ytIframe.src = 'https://www.youtube.com/embed/dQw4w9WgXcQ?enablejsapi=1';
+    const ytPostMessage = vi.fn();
+    Object.defineProperty(ytIframe, 'contentWindow', {
+      configurable: true,
+      get: () => ({ postMessage: ytPostMessage }),
+    });
+    portalRoot.appendChild(ytIframe);
+
+    const vimeoIframe = document.createElement('iframe');
+    vimeoIframe.src = 'https://player.vimeo.com/video/123456';
+    const vimeoPostMessage = vi.fn();
+    Object.defineProperty(vimeoIframe, 'contentWindow', {
+      configurable: true,
+      get: () => ({ postMessage: vimeoPostMessage }),
+    });
+    portalRoot.appendChild(vimeoIframe);
+
+    const wheelOverlay = document.createElement('div');
+    wheelOverlay.className = 'nl-gta-wheel-overlay';
+
+    document.body.append(portalRoot, wheelOverlay);
+
+    try {
+      beginTimeFreeze({ playAudio: false });
+
+      expect((portalRoot as HTMLElement & { inert: boolean }).inert).toBe(true);
+      expect((wheelOverlay as HTMLElement & { inert?: boolean }).inert).not.toBe(true);
+      expect(audioPause).toHaveBeenCalledTimes(1);
+      expect(ytPostMessage).toHaveBeenCalledWith(
+        JSON.stringify({ event: 'command', func: 'pauseVideo', args: '' }),
+        '*',
+      );
+      expect(vimeoPostMessage).toHaveBeenCalledWith(JSON.stringify({ method: 'pause' }), '*');
+
+      // Late play event while frozen is intercepted and paused immediately
+      lateVideo.dispatchEvent(new Event('play'));
+      expect(latePause).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(180);
+      expect(portalRoot.getAttribute('data-nl-deep-freeze')).toBe('true');
+
+      endTimeFreeze({ navigated: false, playAudio: false });
+
+      expect((portalRoot as HTMLElement & { inert: boolean }).inert).toBe(false);
+      expect(portalRoot.hasAttribute('data-nl-deep-freeze')).toBe(false);
+      expect(audioPlay).toHaveBeenCalledTimes(1);
+      expect(latePlay).toHaveBeenCalledTimes(1);
+      expect(ytPostMessage).toHaveBeenCalledWith(
+        JSON.stringify({ event: 'command', func: 'playVideo', args: '' }),
+        '*',
+      );
+      expect(vimeoPostMessage).toHaveBeenCalledWith(JSON.stringify({ method: 'play' }), '*');
+    } finally {
+      portalRoot.remove();
+      wheelOverlay.remove();
+    }
+  });
 });

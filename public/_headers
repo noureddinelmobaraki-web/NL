@@ -9,55 +9,97 @@
   Referrer-Policy: strict-origin-when-cross-origin
   Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
   Permissions-Policy: camera=(self), microphone=(self), geolocation=(self)
-  Cache-Control: public, max-age=0, must-revalidate
-  CDN-Cache-Control: public, max-age=300, stale-while-revalidate=86400
+  Cache-Control: no-cache, no-store, must-revalidate
+  CDN-Cache-Control: no-store
+  Cloudflare-CDN-Cache-Control: no-store
 
 /manga/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
+  CDN-Cache-Control: no-store
+  Cloudflare-CDN-Cache-Control: no-store
 
 /radio/*
   X-Content-Type-Options: nosniff
   Referrer-Policy: strict-origin-when-cross-origin
-  Cache-Control: public, max-age=0, must-revalidate
+  Cache-Control: no-cache, no-store, must-revalidate
+  CDN-Cache-Control: no-store
+  Cloudflare-CDN-Cache-Control: no-store
 
 /assets/*
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=31536000, immutable
   CDN-Cache-Control: public, max-age=31536000, immutable
+  Cloudflare-CDN-Cache-Control: public, max-age=31536000, immutable
 
 /data/*
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=300, stale-while-revalidate=86400
   CDN-Cache-Control: public, max-age=600, stale-while-revalidate=86400
 
 /lrc/*
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=3600, stale-while-revalidate=86400
   CDN-Cache-Control: public, max-age=3600, stale-while-revalidate=86400
 
 /favicon.ico
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=604800
 
 /og-image.jpg
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=604800
 
 /profile_img-*.webp
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Cache-Control: public, max-age=2592000
 
 /sw.js
-  Cache-Control: public, max-age=0, must-revalidate
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
+  Cache-Control: no-cache, no-store, must-revalidate
+  CDN-Cache-Control: no-store
+  Cloudflare-CDN-Cache-Control: no-store
+
+/404.html
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
+  Cache-Control: no-cache, no-store, must-revalidate
+  CDN-Cache-Control: no-store
+  Cloudflare-CDN-Cache-Control: no-store
 
 /manifest.webmanifest
+  ! Cache-Control
+  ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Content-Type: application/manifest+json; charset=utf-8
   Cache-Control: public, max-age=3600
 
 /sitemap.xml
   ! Cache-Control
   ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Content-Type: application/xml; charset=utf-8
   Cache-Control: public, max-age=3600
 
 /robots.txt
   ! Cache-Control
   ! CDN-Cache-Control
+  ! Cloudflare-CDN-Cache-Control
   Content-Type: text/plain; charset=utf-8
   Cache-Control: public, max-age=3600

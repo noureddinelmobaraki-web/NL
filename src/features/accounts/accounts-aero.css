@@ -518,4 +518,64 @@
   border-color: rgba(255, 60, 60, 0.45);
 }
 
+/* Desktop-only uniform Accounts directory grid (mobile max-width: 767px untouched) */
+@media (min-width: 768px) {
+  .nl-accounts .nl-accounts__grid {
+    grid-template-columns: repeat(auto-fill, minmax(196px, 1fr));
+    grid-auto-rows: 268px;
+    align-items: stretch;
+    gap: 1.15rem;
+  }
 
+  .nl-accounts .nl-acc-card,
+  .nl-accounts .nl-acct-card {
+    height: 268px;
+    min-height: 268px;
+    max-height: 268px;
+    padding: 1.15rem 0.9rem 0.95rem;
+    box-sizing: border-box;
+    justify-content: flex-start;
+  }
+
+  .nl-accounts .nl-acc-card__content {
+    height: 100%;
+    justify-content: flex-start;
+  }
+
+  .nl-accounts .nl-acc-card__name {
+    margin-top: 0.65rem;
+    min-height: 2.6em;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+
+  .nl-accounts .nl-acc-card .rb-chips {
+    width: 100%;
+    justify-content: center;
+    align-content: flex-start;
+    gap: 4px;
+    margin-top: 0.45rem;
+    max-height: 52px;
+    overflow: hidden;
+  }
+
+  .nl-accounts .nl-acc-card .rb-chip {
+    font-size: 10.5px;
+    padding: 2px 7px;
+    max-width: 100%;
+    white-space: nowrap;
+  }
+
+  .nl-accounts .nl-acc-card .rb-chip--more {
+    --rb: #cbd5e1;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .nl-accounts .nl-acc-card__stars {
+    margin-top: auto;
+    padding-top: 0.5rem;
+    flex-shrink: 0;
+  }
+}

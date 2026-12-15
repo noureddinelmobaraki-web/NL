@@ -17,6 +17,7 @@ import {
   Phone,
   Search,
   User,
+  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -459,10 +460,8 @@ export function MobileWheelHomeScreen({
       auth.openProfile();
     } else if (typeof auth?.openAuthModal === 'function') {
       auth.openAuthModal();
-    } else {
-      openAccounts();
     }
-  }, [auth, onCloseOverlay, openAccounts]);
+  }, [auth, onCloseOverlay]);
 
   const handleCloseSearch = useCallback(() => {
     setSearchOpen(false);
@@ -585,7 +584,19 @@ export function MobileWheelHomeScreen({
               <button
                 type="button"
                 className="mwh-top-btn"
-                aria-label="Open Profile"
+                aria-label="Open Accounts"
+                title="Accounts (/accounts)"
+                onPointerDown={() => warmHandlerOnce('openAccounts')}
+                onClick={handleAccountsClick}
+              >
+                <Users size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                className="mwh-top-btn"
+                aria-label={auth?.user ? 'Open Profile' : 'Sign In'}
+                title={auth?.user ? 'Profile' : 'Sign In'}
                 onClick={handleProfileAction}
               >
                 <User size={18} strokeWidth={2.2} aria-hidden="true" />
@@ -622,8 +633,19 @@ export function MobileWheelHomeScreen({
                 type="button"
                 className="mwh-top-btn"
                 aria-label="Open Accounts"
+                title="Accounts (/accounts)"
                 onPointerDown={() => warmHandlerOnce('openAccounts')}
                 onClick={handleAccountsClick}
+              >
+                <Users size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                className="mwh-top-btn"
+                aria-label={auth?.user ? 'Open Profile' : 'Sign In'}
+                title={auth?.user ? 'Profile' : 'Sign In'}
+                onClick={handleProfileAction}
               >
                 <User size={18} strokeWidth={2.2} aria-hidden="true" />
               </button>
@@ -771,7 +793,7 @@ export function MobileWheelHomeScreen({
 
                 <div className="mwh-hub-content">
                   <span className="mwh-hub-code">{activeSlice.code}</span>
-                  <MobileWheelIcon name={activeSlice.icon} size={22} active />
+                  <MobileWheelIcon key={activeSlice.icon} name={activeSlice.icon} size={22} active />
                   <span className="mwh-hub-title">{activeSlice.title}</span>
                   <span className="mwh-hub-count">
                     {activeSlice.items.length} {activeSlice.items.length === 1 ? 'world' : 'worlds'}

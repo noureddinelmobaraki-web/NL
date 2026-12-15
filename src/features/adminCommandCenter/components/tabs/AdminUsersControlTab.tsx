@@ -67,6 +67,7 @@ import { centerCropToWebp } from '../../../account/utils/imageResize';
 import {
   clearAdminUserThemeSong,
   deleteAdminUserPermanent,
+  setAdminUserAvatar,
   setAdminUserRestrictions,
   updateAdminUserProfile,
 } from '../../services/adminCommandService';
@@ -79,7 +80,7 @@ export interface AdminUsersControlTabProps {
   users: FullAdminUser[];
   loading: boolean;
   error: string | null;
-  onRefresh: () => void;
+  onRefresh: () => void | Promise<void>;
   onOpenUserArchive: (userKey: string) => void;
 }
 
@@ -210,15 +211,15 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     void loadAvatarHistory(selectedUserId);
   }, [selectedUserId, loadAvatarHistory]);
 
-  const openEditor = (u: FullAdminUser) => {
-    setSelectedUserId(u.id);
+  const pendingDrawerSyncRef = useRef(false);
+
+  const syncDrawerFromUser = useCallback((u: FullAdminUser) => {
     setDisplayName(u.display_name ?? '');
     setBio(u.bio ?? '');
     setAvatarUrl(u.avatar_url ?? null);
     setAvatarArchivePath(u.avatar_archive_path ?? null);
     setCoverUrl(u.cover_url ?? null);
     setCoverPlaylist(normalizeCoverPlaylist(u.cover_playlist));
-    setCoverPlaylistModalOpen(false);
     setFrame(u.frame || 'none');
     setRole(u.role ?? '');
     setBadgeList(parseBadges(u.badge));
@@ -227,6 +228,19 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setBanReason(u.ban_reason ?? '');
     setBannedUntil(u.banned_until ? u.banned_until.slice(0, 16) : '');
     setRestrictedFeatures({ ...(u.restricted_features || {}) });
+  }, []);
+
+  useEffect(() => {
+    if (!pendingDrawerSyncRef.current || !selectedUser) return;
+    pendingDrawerSyncRef.current = false;
+    syncDrawerFromUser(selectedUser);
+  }, [selectedUser, syncDrawerFromUser]);
+
+  const openEditor = (u: FullAdminUser) => {
+    pendingDrawerSyncRef.current = false;
+    setSelectedUserId(u.id);
+    syncDrawerFromUser(u);
+    setCoverPlaylistModalOpen(false);
     setDeleteStep(0);
     setDeleteConfirmEmail('');
     setDrawerNotice(null);
@@ -288,16 +302,11 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         email: selectedUser.email,
       });
 
-      await updateAdminUserProfile({
+      await setAdminUserAvatar({
         targetUserId: selectedUser.id,
-        display_name: displayName || null,
-        bio: bio || null,
         avatar_url: publicUrl,
         avatar_archive_path: archivePath,
-        frame,
-        role: role || null,
-        badge: badgeList.length > 0 ? badgeList.join(',') : null,
-        admin_note: adminNote || null,
+        clear_avatar: false,
       });
 
       if (prevUrl && prevUrl !== publicUrl) {
@@ -308,7 +317,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
       setAvatarArchivePath(archivePath);
       setDrawerNotice('تم رفع الصورة الجديدة وحفظ السابقة في أرشيف Hugging Face (للأدمن فقط).');
       void loadAvatarHistory(selectedUser.id);
-      onRefresh();
+      await onRefresh();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'تعذر رفع صورة البروفايل.');
     } finally {
@@ -364,22 +373,16 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setDrawerError(null);
     setDrawerNotice(null);
     try {
-      await updateAdminUserProfile({
+      await setAdminUserAvatar({
         targetUserId: selectedUser.id,
-        display_name: displayName || null,
-        bio: bio || null,
         avatar_url: entry.publicUrl,
         avatar_archive_path: entry.path,
         clear_avatar: false,
-        frame,
-        role: role || null,
-        badge: badgeList.length > 0 ? badgeList.join(',') : null,
-        admin_note: adminNote || null,
       });
       setAvatarUrl(entry.publicUrl);
       setAvatarArchivePath(entry.path);
       setDrawerNotice('تمت استعادة الصورة المؤرشفة وتعيينها كصورة حالية للبروفايل.');
-      onRefresh();
+      await onRefresh();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'تعذر تعيين الصورة المؤرشفة.');
     } finally {
@@ -400,24 +403,18 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         avatarArchivePath === entry.path || avatarUrl === entry.publicUrl;
       if (wasActive) {
         const fallback = res.history[0] ?? null;
-        await updateAdminUserProfile({
+        await setAdminUserAvatar({
           targetUserId: selectedUser.id,
-          display_name: displayName || null,
-          bio: bio || null,
           avatar_url: fallback ? fallback.publicUrl : null,
           avatar_archive_path: fallback ? fallback.path : null,
           clear_avatar: !fallback,
-          frame,
-          role: role || null,
-          badge: badgeList.length > 0 ? badgeList.join(',') : null,
-          admin_note: adminNote || null,
         });
         setAvatarUrl(fallback ? fallback.publicUrl : null);
         setAvatarArchivePath(fallback ? fallback.path : null);
       }
 
       setDrawerNotice('تم الحذف النهائي للصورة من Hugging Face وتنظيف الكاش بنجاح.');
-      onRefresh();
+      await onRefresh();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'تعذر حذف الصورة نهائياً من HF.');
     } finally {
@@ -432,17 +429,11 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setDrawerNotice(null);
     try {
       const prevUrl = avatarUrl;
-      await updateAdminUserProfile({
+      await setAdminUserAvatar({
         targetUserId: selectedUser.id,
-        display_name: displayName || null,
-        bio: bio || null,
         avatar_url: null,
         avatar_archive_path: null,
         clear_avatar: true,
-        frame,
-        role: role || null,
-        badge: badgeList.length > 0 ? badgeList.join(',') : null,
-        admin_note: adminNote || null,
       });
       if (prevUrl) {
         await deleteOldAvatarIfOwned(prevUrl);
@@ -450,7 +441,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
       setAvatarUrl(null);
       setAvatarArchivePath(null);
       setDrawerNotice('تمت إزالة صورة البروفايل بنجاح.');
-      onRefresh();
+      await onRefresh();
     } catch (err) {
       setDrawerError(err instanceof Error ? err.message : 'تعذر حذف الصورة.');
     } finally {
@@ -468,17 +459,20 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         targetUserId: selectedUser.id,
         display_name: displayName.trim() || null,
         bio: bio.trim() || null,
-        avatar_url: avatarUrl ?? null,
-        avatar_archive_path: avatarArchivePath,
-        clear_avatar: !avatarUrl,
         frame,
         role: role || null,
         badge: badgeList.length > 0 ? badgeList.join(',') : null,
         admin_note: adminNote.trim() || null,
+        clear_role: !role,
+        clear_badge: badgeList.length === 0,
+        clear_bio: !bio.trim(),
+        clear_admin_note: !adminNote.trim(),
       });
+      pendingDrawerSyncRef.current = true;
+      await onRefresh();
       setDrawerNotice('تم حفظ بيانات الهوية والإطار والرتب والرسالة الإدارية.');
-      onRefresh();
     } catch (err) {
+      pendingDrawerSyncRef.current = false;
       setDrawerError(err instanceof Error ? err.message : 'تعذر حفظ تعديلات الحساب.');
     } finally {
       setSavingIdentity(false);

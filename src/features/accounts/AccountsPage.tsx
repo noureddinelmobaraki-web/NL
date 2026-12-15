@@ -57,7 +57,7 @@ const AccountDirectoryCard = memo(function AccountDirectoryCard({
         <span className="nl-acc-card__name" title={u.display_name || 'User'}>
           {u.display_name || 'User'}
         </span>
-        <RoleBadgeChips role={u.role} badge={u.badge} />
+        <RoleBadgeChips role={u.role} badge={u.badge} maxVisible={3} />
         <span className={`nl-acc-card__stars${u.starred_by_me ? ' is-on' : ''}`}>
           <Star size={13} fill={u.starred_by_me ? 'currentColor' : 'none'} /> {u.star_count}
         </span>

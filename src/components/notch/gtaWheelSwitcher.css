@@ -178,12 +178,15 @@
    Stage 1 (0-180ms): GPU warp + slow/pause Web Animations & <video>
    Stage 2 (180ms+): Deep freeze skips background layout/paint/compositing
    ========================================================================== */
-.nl-time-freeze-stage {
+.nl-time-freeze-stage,
+body > *:not(.nl-gta-wheel-overlay):not(.nl-wheel-dock-bar):not([data-nl-agent-ignore='true']) {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), filter 180ms ease;
   will-change: auto;
 }
 
-html[data-nl-time-freeze='true'] .nl-time-freeze-stage {
+html[data-nl-time-freeze='true']
+  body
+  > *:not(.nl-gta-wheel-overlay):not(.nl-wheel-dock-bar):not([data-nl-agent-ignore='true']) {
   transform: scale(0.962);
   filter: saturate(0.32) blur(4px);
   pointer-events: none !important;
@@ -191,15 +194,24 @@ html[data-nl-time-freeze='true'] .nl-time-freeze-stage {
   touch-action: none !important;
 }
 
-html[data-nl-time-freeze='true'] .nl-time-freeze-stage *,
-html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::before,
-html[data-nl-time-freeze='true'] .nl-time-freeze-stage *::after {
+html[data-nl-time-freeze='true']
+  body
+  > *:not(.nl-gta-wheel-overlay):not(.nl-wheel-dock-bar):not([data-nl-agent-ignore='true'])
+  *,
+html[data-nl-time-freeze='true']
+  body
+  > *:not(.nl-gta-wheel-overlay):not(.nl-wheel-dock-bar):not([data-nl-agent-ignore='true'])
+  *::before,
+html[data-nl-time-freeze='true']
+  body
+  > *:not(.nl-gta-wheel-overlay):not(.nl-wheel-dock-bar):not([data-nl-agent-ignore='true'])
+  *::after {
   animation-play-state: paused !important;
 }
 
-.nl-time-freeze-stage[data-nl-deep-freeze='true'] {
-  contain: strict;
-  content-visibility: hidden;
+.nl-time-freeze-stage[data-nl-deep-freeze='true'],
+body > *[data-nl-deep-freeze='true'] {
+  contain: layout style;
 }
 
 /* ==========================================================================

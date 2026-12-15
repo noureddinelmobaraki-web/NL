@@ -75,7 +75,7 @@ export function UserDetailPanel({ userId, onClose, onDeleted }: Props) {
                 <div className="udp-name">{p.display_name || 'No Name'}</div>
                 <div className="udp-email"><Mail size={12} /> {p.email ?? '—'}</div>
                 <div className="udp-id">{p.id}</div>
-                <RoleBadgeChips role={role || p.role} badge={badge || p.badge} />
+                <RoleBadgeChips role={role || null} badge={badge || null} />
               </div>
             </section>
 

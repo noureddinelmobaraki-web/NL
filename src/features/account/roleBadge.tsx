@@ -67,25 +67,62 @@ export function parseBadges(badge?: string | null): string[] {
   return (badge ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 }
 
-export function RoleBadgeChips({ role, badge }: { role?: string | null; badge?: string | null }) {
+export function RoleBadgeChips({
+  role,
+  badge,
+  maxVisible,
+}: {
+  role?: string | null;
+  badge?: string | null;
+  maxVisible?: number;
+}) {
   const badges = parseBadges(badge);
   if (!role && badges.length === 0) return null;
-  const r = role ? ROLE_DEFS[role] : null;
+
+  const chips: Array<{ key: string; label: string; color: string; Icon?: Def['Icon'] }> = [];
+  if (role) {
+    const r = ROLE_DEFS[role];
+    chips.push({
+      key: `role:${role}`,
+      label: r?.label ?? role,
+      color: r?.color ?? '#8b909a',
+      Icon: r?.Icon,
+    });
+  }
+  for (const key of badges) {
+    const b = BADGE_DEFS[key];
+    chips.push({
+      key: `badge:${key}`,
+      label: b?.label ?? key,
+      color: b?.color ?? '#8b909a',
+      Icon: b?.Icon,
+    });
+  }
+
+  const hasOverflow = typeof maxVisible === 'number' && maxVisible >= 0 && chips.length > maxVisible;
+  const visibleChips = hasOverflow ? chips.slice(0, maxVisible) : chips;
+  const hiddenChips = hasOverflow ? chips.slice(maxVisible) : [];
+
   return (
     <span className="rb-chips">
-      {role && (
-        <span className="rb-chip" style={{ '--rb': r?.color ?? '#8b909a' } as CSSProperties}>
-          {r ? <r.Icon size={12} /> : null}{r?.label ?? role}
+      {visibleChips.map((chip) => (
+        <span
+          key={chip.key}
+          className="rb-chip"
+          style={{ '--rb': chip.color } as CSSProperties}
+        >
+          {chip.Icon ? <chip.Icon size={12} /> : null}
+          {chip.label}
+        </span>
+      ))}
+      {hiddenChips.length > 0 && (
+        <span
+          className="rb-chip rb-chip--more"
+          title={hiddenChips.map((c) => c.label).join(', ')}
+        >
+          +{hiddenChips.length}
         </span>
       )}
-      {badges.map((key) => {
-        const b = BADGE_DEFS[key];
-        return (
-          <span key={key} className="rb-chip" style={{ '--rb': b?.color ?? '#8b909a' } as CSSProperties}>
-            {b ? <b.Icon size={12} /> : null}{b?.label ?? key}
-          </span>
-        );
-      })}
     </span>
   );
 }

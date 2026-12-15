@@ -111,16 +111,17 @@ function ensureSvgNamespace(svgMarkup: string): string {
   return svgMarkup.replace(/<svg(\s|>)/i, '<svg xmlns="http://www.w3.org/2000/svg"$1');
 }
 
-function mountTrustedSvg(host: HTMLSpanElement, svgMarkup: string): void {
-  host.replaceChildren();
-  if (typeof DOMParser === 'undefined') return;
+function mountTrustedSvg(host: HTMLSpanElement, svgMarkup: string): SVGElement | null {
+  if (typeof DOMParser === 'undefined') return null;
   const normalized = ensureSvgNamespace(svgMarkup);
   const doc = new DOMParser().parseFromString(normalized, 'image/svg+xml');
   const svgEl = doc.documentElement;
   if (svgEl && svgEl.localName === 'svg' && svgEl.namespaceURI === 'http://www.w3.org/2000/svg') {
-    const imported = document.importNode(svgEl, true);
+    const imported = document.importNode(svgEl, true) as unknown as SVGElement;
     host.appendChild(imported);
+    return imported;
   }
+  return null;
 }
 
 export const AnimatedIcon = memo(function AnimatedIcon({
@@ -140,9 +141,11 @@ export const AnimatedIcon = memo(function AnimatedIcon({
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (!host || !animatedDef) return;
-    mountTrustedSvg(host, animatedDef.svg);
+    const mounted = mountTrustedSvg(host, animatedDef.svg);
     return () => {
-      host.replaceChildren();
+      if (mounted && mounted.parentNode === host) {
+        host.removeChild(mounted);
+      }
     };
   }, [animatedDef]);
 
@@ -151,6 +154,7 @@ export const AnimatedIcon = memo(function AnimatedIcon({
   if (name === 'gods-eye') {
     return (
       <span
+        key="gods-eye"
         className={cls}
         data-variant={variant}
         data-icon-name={name}
@@ -165,6 +169,7 @@ export const AnimatedIcon = memo(function AnimatedIcon({
   if (animatedDef) {
     return (
       <span
+        key="animated"
         ref={hostRef}
         className={cls}
         data-variant={variant}
@@ -192,6 +197,7 @@ export const AnimatedIcon = memo(function AnimatedIcon({
 
   return (
     <span
+      key="fallback"
       className={cls}
       data-variant={variant}
       data-icon-name={name}
