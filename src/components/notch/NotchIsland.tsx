@@ -7,13 +7,12 @@ import {
   useRef,
   useState,
   type ErrorInfo,
-  type MouseEvent,
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Compass, Home, RefreshCw, X } from 'lucide-react';
+import { Compass, RefreshCw, X } from 'lucide-react';
 import { useDeviceType } from '../../hooks/useDeviceType';
-import { useAppActions, useAppNavigation } from '../../context/AppContext';
+import { useAppNavigation } from '../../context/AppContext';
 import { ActiveCallPill } from '../../features/call/ActiveCallPill';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { beginTimeFreeze, endTimeFreeze } from '../../utils/timeFreezeController';
@@ -24,7 +23,6 @@ type OverlayState = 'closed' | 'opening' | 'open' | 'closing';
 
 const OPEN_SETTLE_MS = 180;
 const CLOSE_SETTLE_MS = 150;
-const LONG_PRESS_MS = 420;
 
 const loadWheelModule = () =>
   import('../../features/mobileWheelHome/MobileWheelHomeScreen').then((m) => ({
@@ -118,18 +116,15 @@ function WheelLoadingPulse() {
 export const NotchIsland = memo(function NotchIsland() {
   const { isMobile } = useDeviceType();
   const { activePage } = useAppNavigation();
-  const { openMainHome } = useAppActions();
 
   const [overlayState, setOverlayState] = useState<OverlayState>('closed');
   const [hasMountedWheel, setHasMountedWheel] = useState(false);
   const [wheelResetKey, setWheelResetKey] = useState(0);
-  const [dockExpanded, setDockExpanded] = useState(false);
 
   const stateRef = useRef<OverlayState>('closed');
   stateRef.current = overlayState;
 
   const transitionTimerRef = useRef<number | null>(null);
-  const longPressTimerRef = useRef<number | null>(null);
   const overlayShellRef = useRef<HTMLDivElement | null>(null);
   const prevActivePageRef = useRef(activePage);
   const navigatedCloseRef = useRef(false);
@@ -141,19 +136,11 @@ export const NotchIsland = memo(function NotchIsland() {
     }
   }, []);
 
-  const clearLongPressTimer = useCallback(() => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
-    }
-  }, []);
-
   const openOverlay = useCallback(() => {
     clearTransitionTimer();
     navigatedCloseRef.current = false;
     prefetchWheelModule();
     setHasMountedWheel(true);
-    setDockExpanded(false);
 
     if (stateRef.current === 'open' || stateRef.current === 'opening') {
       return;
@@ -221,16 +208,6 @@ export const NotchIsland = memo(function NotchIsland() {
     }
   }, [closeOverlay, openOverlay]);
 
-  const handleQuickHome = useCallback(
-    (e: MouseEvent<HTMLButtonElement>) => {
-      e.stopPropagation();
-      setDockExpanded(false);
-      closeOverlay({ navigated: true, immediate: true });
-      openMainHome();
-    },
-    [closeOverlay, openMainHome],
-  );
-
   const handleReloadWheel = useCallback(() => {
     prefetchedWheelPromise = null;
     prefetchWheelModule();
@@ -266,10 +243,9 @@ export const NotchIsland = memo(function NotchIsland() {
   useEffect(() => {
     return () => {
       clearTransitionTimer();
-      clearLongPressTimer();
       endTimeFreeze({ navigated: true, playAudio: false });
     };
-  }, [clearLongPressTimer, clearTransitionTimer]);
+  }, [clearTransitionTimer]);
 
   // Keep inert synced on the kept-warm overlay shell when closed
   const isOverlayActive = overlayState === 'opening' || overlayState === 'open';
@@ -320,21 +296,10 @@ export const NotchIsland = memo(function NotchIsland() {
   return createPortal(
     <>
       <div
-        className={`nl-wheel-dock-bar${dockExpanded ? ' is-expanded' : ''}${isOverlayVisible ? ' is-overlay-open' : ''}`}
+        className={`nl-wheel-dock-bar${isOverlayVisible ? ' is-overlay-open' : ''}`}
         data-nl-agent-ignore="true"
-        onMouseEnter={() => {
-          prefetchWheelModule();
-          if (!isMobile) setDockExpanded(true);
-        }}
-        onMouseLeave={() => {
-          if (!isMobile) setDockExpanded(false);
-        }}
-        onFocus={() => prefetchWheelModule()}
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            setDockExpanded(false);
-          }
-        }}
+        onMouseEnter={prefetchWheelModule}
+        onFocus={prefetchWheelModule}
       >
         <div className="nl-wheel-pill-cluster">
           <button
@@ -345,33 +310,11 @@ export const NotchIsland = memo(function NotchIsland() {
             aria-label="Open NL World Wheel"
             onPointerEnter={prefetchWheelModule}
             onFocus={prefetchWheelModule}
-            onPointerDown={() => {
-              prefetchWheelModule();
-              if (isMobile) {
-                clearLongPressTimer();
-                longPressTimerRef.current = window.setTimeout(() => {
-                  longPressTimerRef.current = null;
-                  setDockExpanded(true);
-                }, LONG_PRESS_MS);
-              }
-            }}
-            onPointerUp={clearLongPressTimer}
-            onPointerCancel={clearLongPressTimer}
+            onPointerDown={prefetchWheelModule}
             onClick={toggleOverlay}
           >
             <Compass size={14} strokeWidth={2.2} aria-hidden="true" />
             <span>NL</span>
-          </button>
-
-          <button
-            type="button"
-            className="nl-wheel-quick-home-btn"
-            data-compact-touch="true"
-            aria-label="Go to Classic Home"
-            title="Classic Home (/home)"
-            onClick={handleQuickHome}
-          >
-            <Home size={13} strokeWidth={2.3} aria-hidden="true" />
           </button>
         </div>
 

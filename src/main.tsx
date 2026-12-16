@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import App from './App.tsx';
-import { LazyMotion, domMax } from 'framer-motion';
+import { LazyMotion } from 'framer-motion';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import './index.css';
@@ -14,6 +14,8 @@ import { isAutomatedEnv } from './utils/env';
 import { initSentry } from './utils/sentry';
 import i18n, { applyDirection } from './i18n';
 import { restoreSpaRedirectFromQuery } from './utils/nlRouter';
+
+const loadMotionFeatures = () => import('framer-motion').then((m) => m.domMax);
 
 // Isolate errors thrown solely by injected browser extensions (e.g. extensions attempting
 // to overwrite a read-only window.fetch inside sandboxed preview iframes).
@@ -99,7 +101,7 @@ createRoot(rootElement).render(
         {/* domMax مطلوب وليس اختيارياً: domAnimation لا يحمل محرك التخطيط،
         والمشروع يستعمل layoutId في 7 مواضع (SongCard، Lens، MeBit، Movies، AeroGallery).
         قبل أي رجوع إلى domAnimation: grep -rn 'layoutId' src وتأكد أن الناتج صفر. */}
-        <LazyMotion features={domMax} strict>
+        <LazyMotion features={loadMotionFeatures} strict>
           <App />
         </LazyMotion>
       </AuthProvider>

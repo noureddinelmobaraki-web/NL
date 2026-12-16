@@ -83,6 +83,7 @@ export default defineConfig(({ mode }) => {
       },
     },
     optimizeDeps: {
+      holdUntilCrawlEnd: false,
       exclude: ['satellite.js'],
     },
     esbuild: {

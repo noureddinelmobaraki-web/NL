@@ -43,10 +43,8 @@
 @import "./styles/utilities/sections.css" layer(utilities);
 
 /* Global boot shell & active transition layers */
-@import "./styles/aero-theme.css" layer(features);
 @import "./transitions/luminousFlash/luminousFlash.css" layer(features);
 @import "./styles/page-mode-layer.css" layer(features);
-@import "./styles/aero-redesign.css" layer(liquid);
 
 /* MOBILE-ONLY GALLERY AND LENS IMMERSIVE STYLES */
 body.gallery-immersive nav[aria-label="Mobile Navigation"],

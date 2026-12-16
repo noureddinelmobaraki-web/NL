@@ -9,12 +9,12 @@
     <link rel="dns-prefetch" href="https://noureddinelmobaraki-web.github.io">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <!-- Core UI fonts on boot (Readex Pro & Cairo are self-hosted via @fontsource in main.tsx) -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+    <!-- Core Latin UI fonts deferred (CSP-safe: flipped to media="all" by main.tsx idle hook, no inline onload) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap" media="print" data-nl-defer-fonts>
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap"></noscript>
     <!-- Secondary decorative & reading fonts deferred (CSP-safe: flipped to media="all" by main.tsx idle hook, no inline onload) -->
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@1,500;1,700&family=UnifrakturMaguntia&display=swap" media="print" data-nl-defer-fonts>
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@1,500;1,700&family=UnifrakturMaguntia&display=swap"></noscript>
-    <link rel="preload" as="image" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/header_bg.webp" fetchpriority="low">
     <meta http-equiv="Permissions-Policy" content="camera=(self), microphone=(self), geolocation=(self)">
     <meta name="referrer" content="strict-origin-when-cross-origin">
     <script>
@@ -73,8 +73,6 @@
     <link rel="dns-prefetch" href="https://github.com">
     <link rel="dns-prefetch" href="https://objects.githubusercontent.com">
     <link rel="preconnect" href="https://objects.githubusercontent.com" crossorigin>
-    <link rel="preload" as="image" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp" fetchpriority="high" imagesrcset="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp" type="image/webp" crossorigin referrerpolicy="no-referrer">
-    <link rel="preload" as="image" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/hero_bg.webp" fetchpriority="low" type="image/webp" crossorigin>
   </head>
   <body style="margin:0;background:#080a14;color:#e8eaf0">
     <div id="root">

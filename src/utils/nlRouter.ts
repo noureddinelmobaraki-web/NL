@@ -1053,6 +1053,14 @@ export function restoreSpaRedirectFromQuery(): void {
   }
 }
 
+function normalizeRouteUrlForCompare(url: string): string {
+  const queryIdx = url.indexOf('?');
+  const pathPart = queryIdx >= 0 ? url.slice(0, queryIdx) : url;
+  const searchPart = queryIdx >= 0 ? url.slice(queryIdx) : '';
+  const normalizedPath = pathPart.length > 1 ? pathPart.replace(/\/+$/, '') || '/' : pathPart;
+  return `${normalizedPath}${searchPart}`;
+}
+
 /**
  * Updates browser address bar to the canonical URL while preserving `window.history.state`
  * (crucial so active layer sentinel IDs in `historyLayerManager` are never clobbered).
@@ -1064,7 +1072,7 @@ export function syncCleanUrl(
   const target = buildNlUrl(route);
   if (typeof window === 'undefined') return target;
   const current = `${window.location.pathname}${window.location.search}`;
-  if (current === target) return target;
+  if (normalizeRouteUrlForCompare(current) === normalizeRouteUrlForCompare(target)) return target;
   try {
     if (mode === 'push') {
       window.history.pushState(null, '', target);

@@ -36,7 +36,6 @@
   transition: border-color 160ms ease, background-color 160ms ease, gap 160ms ease;
 }
 
-.nl-wheel-dock-bar.is-expanded .nl-wheel-pill-cluster,
 .nl-wheel-pill-cluster:hover,
 .nl-wheel-pill-cluster:focus-within {
   border-color: rgba(255, 255, 255, 0.32);
@@ -69,41 +68,6 @@
 
 .nl-wheel-trigger-pill:active {
   transform: scale(0.94);
-}
-
-/* Compact Quick Home action revealed on hover / focus / mobile long-press */
-.nl-wheel-quick-home-btn {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 0;
-  height: 28px;
-  padding: 0;
-  overflow: hidden;
-  opacity: 0;
-  border-radius: 999px;
-  border: none;
-  background: rgba(255, 255, 255, 0.1);
-  color: #f8fafc;
-  cursor: pointer;
-  transition: width 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease,
-    background-color 140ms ease, transform 140ms ease;
-}
-
-.nl-wheel-dock-bar.is-expanded .nl-wheel-quick-home-btn,
-.nl-wheel-pill-cluster:hover .nl-wheel-quick-home-btn,
-.nl-wheel-pill-cluster:focus-within .nl-wheel-quick-home-btn {
-  width: 28px;
-  opacity: 1;
-}
-
-.nl-wheel-quick-home-btn:hover {
-  background: rgba(255, 255, 255, 0.22);
-}
-
-.nl-wheel-quick-home-btn:active {
-  transform: scale(0.92);
 }
 
 /* Conditional AI Call Bubble (only mounted when a call is active) */
@@ -251,6 +215,13 @@ body > *[data-nl-deep-freeze='true'] {
   visibility: hidden;
   transform: scale(0.975);
   pointer-events: none;
+  content-visibility: hidden;
+  contain: strict;
+}
+
+.nl-gta-wheel-overlay--closed * {
+  animation-play-state: paused !important;
+  will-change: auto !important;
 }
 
 /* Outer-shell emergency close button (always interactive even if inner wheel errors) */
@@ -482,16 +453,6 @@ body > *[data-nl-deep-freeze='true'] {
     overflow: clip;
     -webkit-mask-image: -webkit-radial-gradient(white, black);
     backface-visibility: hidden;
-  }
-
-  .nl-wheel-quick-home-btn {
-    height: 26px !important;
-    min-height: 26px !important;
-    min-width: 0 !important;
-  }
-
-  .nl-wheel-dock-bar.is-expanded .nl-wheel-quick-home-btn {
-    width: 26px !important;
   }
 
   .nl-wheel-trigger-pill:active {

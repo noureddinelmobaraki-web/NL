@@ -18,9 +18,28 @@
 @layer mobile {
   /* الهواتف: إلغاء backdrop-filter لأداء 60fps فائق الخفة مع تعويضه بطبقات زجاج كريستالي ضوئي */
   @media (max-width: 767px) {
-    *,
-    *::before,
-    *::after {
+    .ios-chrome-bar,
+    .notch-island,
+    .auth-modal,
+    .auth-launcher,
+    .mobile-back-btn,
+    .nl-bottom-nav,
+    .nl-home-window-glass,
+    .os-window-glass,
+    .nl-os-window-glass,
+    .nl-lattice-glass,
+    .nld-glass-window,
+    .nl-studio-glass-panel,
+    .nl-contact-card,
+    .hero-window,
+    .song-card,
+    .mwh-topbar,
+    .mwh-top-btn,
+    .mwh-overlay-paused-pill,
+    .nl-wheel-pill-cluster,
+    .nl-wheel-emergency-close,
+    .nl-page-skin-scrim,
+    [class*='backdrop-blur'] {
       -webkit-backdrop-filter: none !important;
       backdrop-filter: none !important;
     }

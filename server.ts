@@ -6,7 +6,11 @@ import { createCinemaDownloadBridgeMiddleware } from './src/features/cinemaDownl
 async function startServer() {
   process.env.CINEMA_BRIDGE_MOUNTED = '1';
   const app = express();
-  const PORT = 3000;
+  const PORT = Number(process.env.PORT) || 3000;
+
+  app.get('/healthz', (_req, res) => {
+    res.status(200).json({ ok: true });
+  });
 
   app.use(express.json({ limit: '25mb' }));
   app.use(createCinemaDownloadBridgeMiddleware());

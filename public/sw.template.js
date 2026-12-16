@@ -60,7 +60,7 @@ const MOBILE_POSTER_ORIGINS = new Set([
   'pub-5c31533ba4144f3cae2fd56daa14c951.r2.dev',
 ]);
 
-let mobileSuperCacheEnabled = null;
+let mobileSuperCacheCached = null;
 
 async function cacheExists(name) {
   try {
@@ -75,19 +75,19 @@ async function cacheExists(name) {
 }
 
 async function isMobileSuperCacheOn() {
-  if (mobileSuperCacheEnabled !== null) return mobileSuperCacheEnabled;
+  if (mobileSuperCacheCached !== null) return mobileSuperCacheCached;
   try {
     if (!(await cacheExists(CACHE_MOBILE_META))) {
-      mobileSuperCacheEnabled = false;
+      mobileSuperCacheCached = false;
       return false;
     }
     const meta = await caches.open(CACHE_MOBILE_META);
     const flag = await meta.match('/__nl_mobile_super_cache__');
-    mobileSuperCacheEnabled = Boolean(flag);
+    mobileSuperCacheCached = Boolean(flag);
   } catch {
-    mobileSuperCacheEnabled = false;
+    mobileSuperCacheCached = false;
   }
-  return mobileSuperCacheEnabled;
+  return mobileSuperCacheCached;
 }
 
 // Pathnames are compared percent-encoded, exactly as URL.pathname reports them
@@ -109,7 +109,7 @@ self.addEventListener('message', (event) => {
   }
   if (type === 'SET_MOBILE_SUPER_CACHE') {
     const enabled = Boolean(event.data?.enabled);
-    mobileSuperCacheEnabled = enabled;
+    mobileSuperCacheCached = enabled;
     const op = (async () => {
       if (enabled) {
         const meta = await caches.open(CACHE_MOBILE_META);
@@ -169,34 +169,13 @@ self.addEventListener('activate', (event) => {
     );
     await Promise.all(staleOwnedCaches.map((key) => caches.delete(key)));
 
-    await self.clients.claim();
-
-    // Pre-warm critical CDN images non-blockingly in background
-    const CDN_PREWARM = [
-      'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/hero_bg.webp',
-      'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp',
-      'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/header_bg.webp',
-      'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/playlist_cover.webp',
-    ];
-    void (async () => {
+    if (self.registration.navigationPreload) {
       try {
-        const imgCache = await caches.open(CACHE_IMAGES);
-        for (const url of CDN_PREWARM) {
-          try {
-            const existing = await imgCache.match(url);
-            if (!existing) {
-              const resp = await fetch(url, { mode: 'cors' });
-              if (resp.ok) {
-                const headers = new Headers(resp.headers);
-                headers.append('x-cached-at', Date.now().toString());
-                const blob = await resp.blob();
-                await imgCache.put(url, new Response(blob, { headers }));
-              }
-            }
-          } catch {} // non-blocking
-        }
+        await self.registration.navigationPreload.enable();
       } catch {}
-    })();
+    }
+
+    await self.clients.claim();
 
     // Check storage estimates on activate
     if (self.navigator && self.navigator.storage && self.navigator.storage.estimate) {
@@ -552,8 +531,11 @@ self.addEventListener('fetch', (event) => {
       return;
     }
     event.respondWith(
-      fetch(request, { cache: 'no-store' })
-        .then(async (response) => {
+      (async () => {
+        try {
+          const preloaded = await event.preloadResponse;
+          const response = preloaded || (await fetch(request, { cache: 'no-store' }));
+
           if (response && response.redirected) {
             try {
               const targetUrl = new URL(response.url);
@@ -592,8 +574,7 @@ self.addEventListener('fetch', (event) => {
             }
           }
           return response;
-        })
-        .catch(async () => {
+        } catch {
           const cache = await caches.open(CACHE_SHELL);
           const indexShell = await cache.match('/index.html');
           if (indexShell) return indexShell;
@@ -602,7 +583,8 @@ self.addEventListener('fetch', (event) => {
           const offline = await cache.match('/offline.html');
           if (offline) return offline;
           return new Response('Offline', { status: 503 });
-        })
+        }
+      })()
     );
     return;
   }

@@ -11,7 +11,7 @@
  *   image/video backgrounds so every frosted card and dark text stays WCAG AA legible.
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   clampVeilOpacity,
   usePageSkinBackground,
@@ -26,7 +26,8 @@ export type PageSkinBackdropVariant =
   | 'cassette-putty'
   | 'y2k-chrome'
   | 'bossa-nova-lounge'
-  | 'obsidian-studio';
+  | 'obsidian-studio'
+  | 'welcome-wheel-obsidian';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -34,6 +35,8 @@ export interface PageSkinBackdropProps {
   /** Optional preview override used in Admin Panel live preview (disables fixed positioning when previewMode is true). */
   overrideEntry?: PageBackgroundEntry | null;
   previewMode?: boolean;
+  /** When true (or when the tab is hidden), pauses any active background <video> playback. */
+  paused?: boolean;
 }
 
 function useIsMobileViewport(): boolean {
@@ -67,15 +70,44 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   variant = 'prism-crystal-light',
   overrideEntry,
   previewMode = false,
+  paused = false,
 }) => {
   const { background: fetchedEntry } = usePageSkinBackground(pageId);
   const entry = overrideEntry !== undefined ? overrideEntry : fetchedEntry;
   const [mediaError, setMediaError] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const isMobile = useIsMobileViewport();
 
   useEffect(() => {
     setMediaError(false);
   }, [entry?.url, entry?.mediaType]);
+
+  useEffect(() => {
+    const syncPlayback = () => {
+      const video = videoRef.current;
+      if (!video) return;
+      const shouldPause = Boolean(paused) || (typeof document !== 'undefined' && document.hidden);
+      if (shouldPause) {
+        if (!video.paused) {
+          video.pause();
+        }
+      } else if (video.paused) {
+        const playPromise = video.play();
+        if (playPromise && typeof playPromise.catch === 'function') {
+          playPromise.catch(() => {
+            /* ignore autoplay interruption */
+          });
+        }
+      }
+    };
+
+    syncPlayback();
+    if (typeof document === 'undefined') return undefined;
+    document.addEventListener('visibilitychange', syncPlayback);
+    return () => {
+      document.removeEventListener('visibilitychange', syncPlayback);
+    };
+  }, [paused, entry?.url, entry?.mediaType, mediaError]);
 
   const positionClass = previewMode
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
@@ -85,6 +117,95 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
     isMobile && !previewMode
       ? { transform: 'translate3d(0, 0, 0)', backfaceVisibility: 'hidden' }
       : undefined;
+
+  // Welcome World Wheel Obsidian Studio Stage variant (/)
+  if (variant === 'welcome-wheel-obsidian') {
+    const obsidianHairlineGrid =
+      'linear-gradient(to right, rgba(255, 255, 255, 0.028) 1px, transparent 1px), linear-gradient(to bottom, rgba(255, 255, 255, 0.028) 1px, transparent 1px)';
+    const obsidianStageGradients = [
+      'radial-gradient(52% 52% at 34% 48%, rgba(79, 70, 229, 0.19) 0%, rgba(49, 46, 129, 0.08) 42%, transparent 72%)',
+      'radial-gradient(46% 48% at 74% 52%, rgba(217, 119, 6, 0.11) 0%, rgba(180, 83, 9, 0.04) 44%, transparent 72%)',
+      'radial-gradient(110% 100% at 50% 50%, transparent 48%, rgba(3, 4, 8, 0.78) 100%)',
+    ].join(', ');
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="welcome-wheel-obsidian"
+          className={positionClass}
+          style={{
+            backgroundColor: '#07080d',
+            backgroundImage: obsidianStageGradients,
+            ...mobileGpuLayerStyle,
+          }}
+        >
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: obsidianHairlineGrid,
+              backgroundSize: '32px 32px',
+            }}
+          />
+        </div>
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.58);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="welcome-wheel-obsidian"
+        className={positionClass}
+        style={{
+          backgroundColor: '#07080d',
+          ...mobileGpuLayerStyle,
+        }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            ref={videoRef}
+            key={entry.url}
+            src={entry.url}
+            autoPlay={!paused}
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Dark Obsidian Contrast Veil + Perimeter Vignette + 32px Hairline Grid */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(7, 8, 13, ${veilOpacity})`,
+            backgroundImage:
+              'radial-gradient(110% 100% at 50% 50%, transparent 44%, rgba(3, 4, 8, 0.72) 100%)',
+          }}
+        />
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundImage: obsidianHairlineGrid,
+            backgroundSize: '32px 32px',
+          }}
+        />
+      </div>
+    );
+  }
 
   // Y2K Chrome (Signal Mesh) variant (/music-battle)
   if (variant === 'y2k-chrome') {
@@ -148,9 +269,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -245,9 +367,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -318,9 +441,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -385,9 +509,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -454,9 +579,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -523,9 +649,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -598,9 +725,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       >
         {entry.mediaType === 'video' ? (
           <video
+            ref={videoRef}
             key={entry.url}
             src={entry.url}
-            autoPlay
+            autoPlay={!paused}
             loop
             muted
             playsInline
@@ -681,9 +809,10 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       {/* Layer 1: Custom Admin Image or Video Media */}
       {entry.mediaType === 'video' ? (
         <video
+          ref={videoRef}
           key={entry.url}
           src={entry.url}
-          autoPlay
+          autoPlay={!paused}
           loop
           muted
           playsInline

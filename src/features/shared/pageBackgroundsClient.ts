@@ -10,8 +10,7 @@
 
 import { useEffect, useState } from 'react';
 import { isAdmin } from '../../config/admin';
-import { isSupabaseConfigured, supabase } from '../../config/supabase';
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import { CRAFT_SUITE_APPS } from '../craftSuite/craftSuiteRegistry';
 
 export type PageBackgroundMediaType = 'image' | 'video';
@@ -33,6 +32,12 @@ export interface SiteBackgroundPageOption {
 }
 
 export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
+  {
+    id: 'welcome-wheel',
+    label: 'Welcome World Wheel',
+    route: '/',
+    skinLabel: 'Obsidian Stage — Welcome Wheel',
+  },
   {
     id: 'ai-images',
     label: 'AI Images Studio',
@@ -161,7 +166,7 @@ export function clampVeilOpacity(raw: unknown): number {
 }
 
 export function detectMediaTypeFromUrl(url: string): PageBackgroundMediaType {
-  if (/\.(webm|mp4)(?:[?#]|$)/i.test(url.trim())) {
+  if (/\.(webm|mp4|mov|m4v|ogv)(?:[?#]|$)/i.test(url.trim())) {
     return 'video';
   }
   return 'image';
@@ -304,6 +309,8 @@ async function buildAdminAuthHeaders(adminEmail: string): Promise<Record<string,
     Accept: 'application/json',
     'X-NL-Admin-Email': cleanEmail,
   };
+
+  const { isSupabaseConfigured, supabase } = await import('../../config/supabase');
 
   if (isSupabaseConfigured) {
     try {

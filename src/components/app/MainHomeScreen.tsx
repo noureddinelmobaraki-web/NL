@@ -5,6 +5,8 @@
 
 import { m } from 'framer-motion';
 import { useState, Suspense, lazy } from 'react';
+import '../../styles/aero-theme.css';
+import '../../styles/aero-redesign.css';
 import '../../styles/components/manga.css';
 import '../../styles/components/floating-buttons.css';
 import '../../styles/components/hero.css';

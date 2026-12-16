@@ -89,7 +89,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 ? 0.68
                 : pageId === 'anime'
                   ? 0.62
-                  : 0.42,
+                  : pageId === 'welcome-wheel'
+                    ? 0.58
+                    : 0.42,
       );
     }
   };
@@ -288,6 +290,12 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 );
               })}
             </select>
+
+            {selectedPageId === 'welcome-wheel' && (
+              <p className="m-0 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-3 py-2 text-[11px] leading-relaxed text-indigo-100/90">
+                Applies exclusively to the standalone <span className="font-mono font-bold">/</span> Welcome World Wheel landing page. The Dynamic Island World Switcher overlay stays transparent over your active page.
+              </p>
+            )}
           </div>
 
           {/* Source Mode Tabs */}
@@ -501,7 +509,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
             <h3 className="text-xs font-extrabold text-white m-0">
               {activeCraftApp
                 ? `Live Obsidian Studio Preview (${activeCraftApp.label})`
-                : selectedPageId === 'photo-lab'
+                : selectedPageId === 'welcome-wheel'
+                  ? 'Live Welcome World Wheel Preview'
+                  : selectedPageId === 'photo-lab'
                   ? 'Live Minimalism & Swiss Style Preview'
                   : selectedPageId === 'music-battle'
                     ? 'Live Y2K Chrome Signal Mesh Preview'
@@ -522,7 +532,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 ? `${previewEntry.mediaType.toUpperCase()} · Veil ${veilPercent}%`
                 : activeCraftApp
                   ? 'Default Obsidian Studio & 28px Grid'
-                  : selectedPageId === 'photo-lab'
+                  : selectedPageId === 'welcome-wheel'
+                    ? 'Default Obsidian Studio Stage'
+                    : selectedPageId === 'photo-lab'
                     ? 'Default Swiss Paper & 24px Hairline Grid'
                     : selectedPageId === 'music-battle'
                       ? 'Default Brushed Aluminum & Signal Mesh'
@@ -546,7 +558,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
               variant={
                 activeCraftApp
                   ? 'obsidian-studio'
-                  : selectedPageId === 'photo-lab'
+                  : selectedPageId === 'welcome-wheel'
+                    ? 'welcome-wheel-obsidian'
+                    : selectedPageId === 'photo-lab'
                     ? 'swiss-grid-paper'
                     : selectedPageId === 'music-battle'
                       ? 'y2k-chrome'
@@ -598,6 +612,54 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   <p className="m-0 text-[11px] text-zinc-400">
                     Full-screen WebAssembly studio backdrop preview for {activeCraftApp.route}.
                   </p>
+                </div>
+              </div>
+            ) : selectedPageId === 'welcome-wheel' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4 text-slate-100">
+                <div className="flex items-center justify-between rounded-full border border-white/12 bg-[#0b0d15]/85 px-3 py-1.5">
+                  <span className="text-[11px] font-extrabold tracking-wide text-white">
+                    NL WORLD WHEEL
+                  </span>
+                  <span className="font-mono text-[9px] font-bold text-indigo-300">
+                    / · STANDALONE STAGE
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-12 items-center gap-3">
+                  <div className="col-span-6 flex items-center justify-center">
+                    <div className="relative flex h-32 w-32 items-center justify-center rounded-full border border-indigo-400/35 bg-[#090b13]/85 shadow-[0_0_28px_rgba(79,70,229,0.22)]">
+                      <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/5 font-mono text-[10px] font-extrabold tracking-widest text-white">
+                        NL
+                      </div>
+                      <span className="absolute top-2 h-1.5 w-1.5 rounded-full bg-indigo-400" />
+                      <span className="absolute right-2 h-1.5 w-1.5 rounded-full bg-amber-400" />
+                      <span className="absolute bottom-2 h-1.5 w-1.5 rounded-full bg-sky-400" />
+                      <span className="absolute left-2 h-1.5 w-1.5 rounded-full bg-rose-400" />
+                    </div>
+                  </div>
+                  <div className="col-span-6 space-y-2">
+                    <div className="rounded-xl border border-white/12 bg-[#0d101b]/88 p-2.5">
+                      <div className="font-mono text-[8px] uppercase tracking-wider text-amber-300">
+                        SPIRIT CARD · 01
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] font-bold text-white">
+                        AI Images Studio
+                      </div>
+                    </div>
+                    <div className="rounded-xl border border-white/12 bg-[#0d101b]/88 p-2.5">
+                      <div className="font-mono text-[8px] uppercase tracking-wider text-indigo-300">
+                        SPIRIT CARD · 02
+                      </div>
+                      <div className="mt-0.5 truncate text-[11px] font-bold text-white">
+                        NL Music Battle
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex items-center justify-between font-mono text-[9px] text-slate-400">
+                  <span>OBSIDIAN STAGE VEIL</span>
+                  <span>OVERLAY STAYS TRANSPARENT</span>
                 </div>
               </div>
             ) : selectedPageId === 'music-battle' ? (
@@ -816,7 +878,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 No custom background published for {selectedPageId}. Using{' '}
                 {activeCraftApp
                   ? 'default Obsidian Studio & 28px hairline grid'
-                  : selectedPageId === 'music-battle'
+                  : selectedPageId === 'welcome-wheel'
+                    ? 'default Obsidian Studio Stage (applies only to / Welcome Wheel; Dynamic Island overlay stays transparent)'
+                    : selectedPageId === 'music-battle'
                     ? 'default brushed aluminum & Y2K signal mesh'
                     : selectedPageId === 'anime'
                       ? 'default Copacabana Azul Noturno & warm vinyl groove canvas'
