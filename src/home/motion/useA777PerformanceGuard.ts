@@ -82,8 +82,12 @@ export function useA777PerformanceGuard({
 
     const frame = (now: number) => {
       if (cancelled) return;
+      if (document.hidden || document.visibilityState !== 'visible') {
+        raf = 0;
+        return;
+      }
 
-      if (document.visibilityState !== 'visible' || now < ignoreUntil) {
+      if (now < ignoreUntil) {
         resetSample(now);
         raf = requestAnimationFrame(frame);
         return;
@@ -128,10 +132,27 @@ export function useA777PerformanceGuard({
       raf = requestAnimationFrame(frame);
     };
 
-    raf = requestAnimationFrame(frame);
+    const handleVisibilityChange = () => {
+      if (cancelled) return;
+      if (document.hidden || document.visibilityState !== 'visible') {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        resetSample(performance.now());
+        raf = requestAnimationFrame(frame);
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    if (!document.hidden) {
+      raf = requestAnimationFrame(frame);
+    }
     return () => {
       cancelled = true;
       cancelAnimationFrame(raf);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       interactionEvents.forEach((name) =>
         window.removeEventListener(name, markInteraction),
       );

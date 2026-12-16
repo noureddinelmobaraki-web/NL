@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import '../../styles/components/cinema-download.css';
 import { createPortal } from 'react-dom';
 import { m, AnimatePresence } from 'framer-motion';
 import {

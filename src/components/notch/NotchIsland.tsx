@@ -1,5 +1,6 @@
 import {
   Component,
+  memo,
   Suspense,
   useCallback,
   useEffect,
@@ -12,10 +13,11 @@ import {
 import { createPortal } from 'react-dom';
 import { Compass, Home, RefreshCw, X } from 'lucide-react';
 import { useDeviceType } from '../../hooks/useDeviceType';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions, useAppNavigation } from '../../context/AppContext';
 import { ActiveCallPill } from '../../features/call/ActiveCallPill';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { beginTimeFreeze, endTimeFreeze } from '../../utils/timeFreezeController';
+import '../../styles/components/notch-aero.css';
 import './gtaWheelSwitcher.css';
 
 type OverlayState = 'closed' | 'opening' | 'open' | 'closing';
@@ -113,9 +115,10 @@ function WheelLoadingPulse() {
   );
 }
 
-export function NotchIsland() {
+export const NotchIsland = memo(function NotchIsland() {
   const { isMobile } = useDeviceType();
-  const { activePage, openMainHome } = useAppContext();
+  const { activePage } = useAppNavigation();
+  const { openMainHome } = useAppActions();
 
   const [overlayState, setOverlayState] = useState<OverlayState>('closed');
   const [hasMountedWheel, setHasMountedWheel] = useState(false);
@@ -421,6 +424,6 @@ export function NotchIsland() {
     </>,
     document.body,
   );
-}
+});
 
 export default NotchIsland;

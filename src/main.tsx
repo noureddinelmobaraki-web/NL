@@ -10,7 +10,6 @@ import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import './index.css';
 import { registerServiceWorker } from './utils/registerSW';
-import { reportWebVitals } from './utils/vitals';
 import { isAutomatedEnv } from './utils/env';
 import { initSentry } from './utils/sentry';
 import i18n, { applyDirection } from './i18n';
@@ -114,7 +113,28 @@ if (!isAutomatedMain) {
   if (import.meta.hot) {
     import.meta.hot.dispose(swCleanup);
   }
-  reportWebVitals();
+  const scheduleVitals = () => {
+    void import('./utils/vitals').then((m) => m.reportWebVitals()).catch(() => {});
+  };
+  if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+    window.requestIdleCallback(scheduleVitals, { timeout: 4000 });
+  } else {
+    globalThis.setTimeout(scheduleVitals, 2000);
+  }
+}
+
+// Activate deferred secondary Google Fonts after first paint (CSP-safe: avoids inline onload)
+const activateDeferredFonts = () => {
+  document.querySelectorAll<HTMLLinkElement>('link[data-nl-defer-fonts]').forEach((link) => {
+    if (link.media !== 'all') {
+      link.media = 'all';
+    }
+  });
+};
+if (typeof window !== 'undefined' && 'requestIdleCallback' in window) {
+  window.requestIdleCallback(activateDeferredFonts, { timeout: 1500 });
+} else if (typeof window !== 'undefined') {
+  globalThis.setTimeout(activateDeferredFonts, 200);
 }
 
 // (ahdafa al-kutlah bil-kamil — registerServiceWorker() is handling the update toast)

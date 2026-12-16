@@ -1,9 +1,9 @@
-import { useState, useEffect, useCallback, type MouseEvent } from "react";
+import { memo, useState, useEffect, useCallback, type MouseEvent } from "react";
 import { useDeviceType } from "../hooks/useDeviceType";
 import { Home, Music2, Camera, Aperture, Pause, Play, Gamepad2, Film, Monitor, AudioLines, Users, LayoutGrid, X } from 'lucide-react';
 import { useTranslation } from "react-i18next";
 import { setGenieOriginFromElement } from "../transitions/genieOrigin";
-import { useAppContext } from '../context/AppContext';
+import { useAppActions } from '../context/AppContext';
 import { useBackToClose } from '../hooks/useBackToClose';
 import { buildNlUrl } from '../utils/nlRouter';
 import { SmartLink } from './common/SmartLink';
@@ -29,15 +29,15 @@ interface NavTabItem {
   isMore?: boolean;
 }
 
-export const MobileNavBar = ({
+export const MobileNavBar = memo(function MobileNavBar({
   currentPage,
   onNavigate,
   isBgPlaying,
   onToggleBg,
-}: MobileNavBarProps) => {
+}: MobileNavBarProps) {
   const { isMobile, isTablet } = useDeviceType();
   const { t, i18n } = useTranslation();
-  const { openGames, openMovies, openXp, openMusic, openAccounts } = useAppContext();
+  const { openGames, openMovies, openXp, openMusic, openAccounts } = useAppActions();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
 
   const closeMore = useCallback(() => setIsMoreOpen(false), []);
@@ -233,5 +233,5 @@ export const MobileNavBar = ({
       </nav>
     </>
   );
-};
+});
 

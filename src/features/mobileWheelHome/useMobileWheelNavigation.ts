@@ -1,8 +1,8 @@
 import { useCallback, useMemo } from 'react';
 import type { OpenHandler } from '../../components/launcher/graph.config';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useSiteControlRuntime } from '../adminCommandCenter/hooks/useSiteControlRuntime';
 import {
   MOBILE_WHEEL_SLICES,
@@ -50,8 +50,8 @@ function filterSliceLayout(
 }
 
 export function useMobileWheelNavigation(): MobileWheelNavigation {
-  const app = useAppContext();
-  const auth = useAuthOptional();
+  const app = useAppActions();
+  const auth = useAuthSessionOptional();
   const { hiddenSolarOrbs } = useSiteControlRuntime();
   const isAdminUser = isAdmin(auth?.user?.email);
 

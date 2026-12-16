@@ -9,6 +9,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '../../styles/components/cinema.css';
 import { createPortal } from 'react-dom';
 import { Search, X } from 'lucide-react';
 

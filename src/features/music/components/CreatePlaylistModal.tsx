@@ -8,6 +8,7 @@ import { useSongPreview } from '../hooks/useSongPreview';
 import { getInitials } from '../utils/cover';
 import type { Track } from '../engine/types';
 import '../../../styles/components/create-playlist.css';
+import '../../../styles/components/mobile-modals.css';
 
 export function CreatePlaylistModal({ open, onClose, onCreated }: {
   open: boolean; onClose: () => void; onCreated?: (id: string) => void;

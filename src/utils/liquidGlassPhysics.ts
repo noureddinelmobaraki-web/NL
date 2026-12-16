@@ -6,6 +6,8 @@
  * across all buttons, cards, windows, lattice nodes, profile modals, and floating controls.
  */
 
+import { isTimeFrozen } from './timeFreezeController';
+
 const LIQUID_SELECTOR = [
   'button',
   'a[href]',
@@ -129,8 +131,25 @@ export function initLiquidGlassPhysics(): () => void {
   >();
   const activePressedElements = new Set<HTMLElement>();
 
+  let isCompactViewport = window.innerWidth < 768;
+  const reducedMotionMq =
+    typeof window.matchMedia === 'function'
+      ? window.matchMedia('(prefers-reduced-motion: reduce)')
+      : null;
+  let prefersReduced = reducedMotionMq?.matches ?? false;
+
+  const handleReducedMotionChange = (e: MediaQueryListEvent) => {
+    prefersReduced = e.matches;
+  };
+  reducedMotionMq?.addEventListener?.('change', handleReducedMotionChange);
+
   const invalidateRectCache = () => {
     rectCacheEpoch += 1;
+  };
+
+  const handleResize = () => {
+    isCompactViewport = window.innerWidth < 768;
+    invalidateRectCache();
   };
 
   const getCachedRect = (el: HTMLElement, now: number): DOMRect => {
@@ -188,7 +207,15 @@ export function initLiquidGlassPhysics(): () => void {
   };
 
   const handlePointerMove = (e: PointerEvent) => {
-    if (e.pointerType === 'touch' || window.innerWidth < 768) return;
+    if (
+      prefersReduced ||
+      isCompactViewport ||
+      e.pointerType === 'touch' ||
+      document.hidden ||
+      isTimeFrozen()
+    ) {
+      return;
+    }
     lastPointerEvent = e;
     if (rafId === null) {
       rafId = window.requestAnimationFrame(processPointerMove);
@@ -216,7 +243,7 @@ export function initLiquidGlassPhysics(): () => void {
   const handlePointerDown = (e: PointerEvent) => {
     if (!(e.target instanceof Element)) return;
 
-    const isTouchOrMobile = e.pointerType === 'touch' || window.innerWidth < 768;
+    const isTouchOrMobile = e.pointerType === 'touch' || isCompactViewport;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const interactiveEl = e.target.closest<HTMLElement>(LIQUID_SELECTOR);
@@ -249,19 +276,20 @@ export function initLiquidGlassPhysics(): () => void {
   window.addEventListener('pointercancel', handlePointerUp, { passive: true });
   window.addEventListener('blur', handlePointerUp, { passive: true });
   window.addEventListener('scroll', invalidateRectCache, { passive: true, capture: true });
-  window.addEventListener('resize', invalidateRectCache, { passive: true });
+  window.addEventListener('resize', handleResize, { passive: true });
 
   return () => {
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId);
     }
+    reducedMotionMq?.removeEventListener?.('change', handleReducedMotionChange);
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerdown', handlePointerDown);
     window.removeEventListener('pointerup', handlePointerUp);
     window.removeEventListener('pointercancel', handlePointerUp);
     window.removeEventListener('blur', handlePointerUp);
     window.removeEventListener('scroll', invalidateRectCache, true);
-    window.removeEventListener('resize', invalidateRectCache);
+    window.removeEventListener('resize', handleResize);
   };
 }
 

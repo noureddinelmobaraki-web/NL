@@ -39,6 +39,7 @@ export function useBubbleAvoidance(
 
     const compute = () => {
       timer = 0;
+      if (document.hidden) return;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return;
       const pts: Array<[number, number]> = [
@@ -72,30 +73,55 @@ export function useBubbleAvoidance(
 
     // Debounced scheduler — coalesces bursts of DOM mutations into one check.
     const schedule = () => {
-      if (timer) return;
-      timer = window.setTimeout(compute, 120);
+      if (timer || document.hidden) return;
+      timer = window.setTimeout(compute, 160);
+    };
+
+    let iv: number | null = null;
+    const startPoll = () => {
+      if (iv !== null || document.hidden) return;
+      iv = window.setInterval(schedule, 4000);
+    };
+    const stopPoll = () => {
+      if (iv !== null) {
+        window.clearInterval(iv);
+        iv = null;
+      }
+      if (timer) {
+        window.clearTimeout(timer);
+        timer = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopPoll();
+      } else {
+        schedule();
+        startPoll();
+      }
     };
 
     schedule();
+    startPoll();
 
-    // IMPORTANT: no scroll / wheel / touchmove listeners on purpose.
-    // Fixed & sticky overlays don't move relative to the viewport while scrolling,
-    // so scrolling can never change the outcome; listening to it only caused flicker.
     window.addEventListener('resize', schedule, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
     const mo = new MutationObserver(schedule);
+    // NOTE: Deliberately omit 'style' from attributeFilter so CSS variable writes
+    // (--lx/--ly from liquidGlassPhysics) never trigger layout-flushing hit tests.
     mo.observe(document.body, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ['class', 'style', 'data-modal-context', 'data-active-page', 'aria-hidden'],
+      attributeFilter: ['class', 'data-modal-context', 'data-active-page', 'aria-hidden'],
     });
-    const iv = window.setInterval(schedule, 1000);
 
     return () => {
       window.removeEventListener('resize', schedule);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       mo.disconnect();
-      window.clearInterval(iv);
-      if (timer) window.clearTimeout(timer);
+      stopPoll();
       el.classList.remove('is-evaporated');
     };
   }, [ref, enabled]);

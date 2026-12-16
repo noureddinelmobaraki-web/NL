@@ -84,6 +84,7 @@ export const HomeCords = memo(function HomeCords({ links, nodes, motionMode }: H
   const [state, setState] = useState<CordState>({ w: 0, h: 0, paths: [], dots: [] });
 
   const measure = useCallback(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
     const svg = svgRef.current;
     const root = svg?.parentElement;
     if (!svg || !root) return;
@@ -237,7 +238,7 @@ export const HomeCords = memo(function HomeCords({ links, nodes, motionMode }: H
       if (el) ro.observe(el);
     });
 
-    window.addEventListener('resize', schedule);
+    window.addEventListener('resize', schedule, { passive: true });
     window.addEventListener('load', schedule);
     const timers = [120, 400, 1000, 2200].map((ms) => window.setTimeout(schedule, ms));
     if (document.fonts && document.fonts.ready) {

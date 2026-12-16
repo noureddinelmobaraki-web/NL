@@ -10,7 +10,7 @@
  * - Strict zero-leakage error sanitizer for regular user surfaces
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type {
   AdminArchiveFilters,
   PreStagedUploadResult,

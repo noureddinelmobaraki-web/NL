@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import '../../styles/components/xp.css';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DesktopViewportProvider } from '../DesktopViewportProvider';

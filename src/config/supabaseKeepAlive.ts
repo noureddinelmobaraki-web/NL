@@ -1,8 +1,10 @@
-import { supabase } from './supabase';
-
 /**
  * Conservative keep-alive interval (10 minutes).
  * Pauses completely while the tab is hidden to minimize Supabase Free Tier egress.
+ *
+ * Uses dynamic `import('./supabase')` inside `ping()` so importing `startKeepAlive` /
+ * `stopKeepAlive` in `AuthContext` never leaks `@supabase/supabase-js` into the
+ * initial anonymous boot bundle.
  */
 const KEEPALIVE_INTERVAL_MS = 10 * 60 * 1000;
 
@@ -14,6 +16,7 @@ let active = false;
 async function ping(): Promise<void> {
   if (typeof document !== 'undefined' && document.visibilityState !== 'visible') return;
   try {
+    const { supabase } = await import('./supabase');
     await supabase.from('profiles').select('id').limit(1).maybeSingle();
   } catch {
     // Silently ignore — keep-alive failures are non-critical

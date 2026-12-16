@@ -6,12 +6,12 @@
  * Mounted once near app root so active calls persist seamlessly across page transitions.
  */
 
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { lazy, memo, Suspense, useEffect, useRef, useState } from 'react';
 import { audioManager } from '../../audio/audioManager';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions, useAppNavigation, useAppUi } from '../../context/AppContext';
 import type { PageId } from '../../context/navigationController';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthActionsOptional, useAuthSessionOptional } from '../../context/AuthContext';
 import {
   AGENT_TASK_COMPLETED_EVENT,
   AgentActionDispatcher,
@@ -139,9 +139,19 @@ function deriveArabicDoneLabel(args: ControlNlSiteArgs, ok: boolean): string {
 
 const LazySearchOverlay = lazy(() => import('../search/SearchOverlay'));
 
-export function CallEngineHost() {
-  const app = useAppContext();
-  const auth = useAuthOptional();
+export const CallEngineHost = memo(function CallEngineHost() {
+  const nav = useAppNavigation();
+  const actions = useAppActions();
+  const {
+    currentPage,
+    isMovieActive,
+    isSeriesActive,
+    isAnimeActive,
+    isCartoonActive,
+    isTvActive,
+  } = useAppUi();
+  const auth = useAuthSessionOptional();
+  const authActions = useAuthActionsOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
   const phase = useCallSessionStore((s) => s.phase);
@@ -154,13 +164,15 @@ export function CallEngineHost() {
 
   const [globalSearch, setGlobalSearch] = useState(() => getGlobalSearchState());
 
-  const appRef = useRef(app);
-  appRef.current = app;
-  const authRef = useRef(auth);
-  authRef.current = auth;
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const actionsRef = useRef(actions);
+  actionsRef.current = actions;
+  const authActionsRef = useRef(authActions);
+  authActionsRef.current = authActions;
 
   const isCallActive = isCallPhaseActive(phase);
-  const prevCallOpenRef = useRef(app.isCallOpen);
+  const prevCallOpenRef = useRef(nav.isCallOpen);
   const pendingCallRestoreRef = useRef(false);
   const pendingCallRestoreTimerRef = useRef<number | null>(null);
 
@@ -198,9 +210,9 @@ export function CallEngineHost() {
   // Auto-float whenever an active call exists outside /call; restore full view when entering /call
   useEffect(() => {
     const wasOpen = prevCallOpenRef.current;
-    prevCallOpenRef.current = app.isCallOpen;
+    prevCallOpenRef.current = nav.isCallOpen;
 
-    if (app.isCallOpen) {
+    if (nav.isCallOpen) {
       pendingCallRestoreRef.current = false;
       if (pendingCallRestoreTimerRef.current !== null && typeof window !== 'undefined') {
         window.clearTimeout(pendingCallRestoreTimerRef.current);
@@ -210,10 +222,10 @@ export function CallEngineHost() {
         setViewMode('full');
         void resumeActiveCallAudioContexts();
       }
-    } else if (!app.isCallOpen && isCallActive && viewMode !== 'floating' && !pendingCallRestoreRef.current) {
+    } else if (!nav.isCallOpen && isCallActive && viewMode !== 'floating' && !pendingCallRestoreRef.current) {
       minimizeToFloating();
     }
-  }, [app.isCallOpen, isCallActive, minimizeToFloating, setViewMode, viewMode]);
+  }, [nav.isCallOpen, isCallActive, minimizeToFloating, setViewMode, viewMode]);
 
   useEffect(() => {
     return () => {
@@ -288,11 +300,11 @@ export function CallEngineHost() {
 
   // Terminate floating call when external iframe media players become active
   const anyIframeMediaActive =
-    app.isMovieActive ||
-    app.isSeriesActive ||
-    app.isAnimeActive ||
-    app.isCartoonActive ||
-    app.isTvActive;
+    isMovieActive ||
+    isSeriesActive ||
+    isAnimeActive ||
+    isCartoonActive ||
+    isTvActive;
 
   useEffect(() => {
     if (anyIframeMediaActive && viewMode === 'floating' && isCallActive) {
@@ -308,79 +320,33 @@ export function CallEngineHost() {
 
   // Register unified NON_BLOCKING control_nl_site dispatcher + bubble restore handler
   useEffect(() => {
-    const deriveActivePage = (): PageId => {
-      const cur = appRef.current;
-      if (cur.isGamesOpen) return 'games';
-      if (cur.isMoviesOpen || cur.isSeriesOpen) return 'cinema';
-      if (cur.isAnimeOpen) return 'anime';
-      if (cur.isMangaOpen) return 'manga';
-      if (cur.isCartoonOpen) return 'cartoon';
-      if (cur.isSharatOpen) return 'sharat';
-      if (cur.isNoirOpen) return 'noir';
-      if (cur.isCommercialsOpen) return 'commercials';
-      if (cur.isTvOpen) return 'tv';
-      if (cur.isRetroOpen) return 'retro';
-      if (cur.isXpOpen) return 'xp';
-      if (cur.isMusicOpen) return 'music';
-      if (cur.isRadioOpen) return 'radio';
-      if (cur.isEarthOpen) return 'earth';
-      if (cur.isAccountsOpen) return 'accounts';
-      if (cur.isPortraitOpen) return 'portrait';
-      if (cur.isLiquidGlassOpen) return 'liquidGlass';
-      if (cur.isArtOpen) return 'art';
-      if (cur.isMagazinesOpen) return 'magazines';
-      if (cur.isPoetryOpen) return 'poetry';
-      if (cur.isQuranOpen) return 'quran';
-      if (cur.isSubOpen) return 'sub';
-      if (cur.isTxtToAudioOpen) return 'txtToAudio';
-      if (cur.isBgReOpen) return 'bgRe';
-      if (cur.isAiImagesOpen) return 'aiImages';
-      if (cur.isChatOpen) return 'chat';
-      if (cur.isVideoLabOpen) return 'videoLab';
-      if (cur.isAudioLabOpen) return 'audioLab';
-      if (cur.isDesignLabOpen) return 'designLab';
-      if (cur.isMotionLabOpen) return 'motionLab';
-      if (cur.isVectorLabOpen) return 'vectorLab';
-      if (cur.isPdfLabOpen) return 'pdfLab';
-      if (cur.isDeckLabOpen) return 'deckLab';
-      if (cur.isSheetLabOpen) return 'sheetLab';
-      if (cur.isWordLabOpen) return 'wordLab';
-      if (cur.isCadLabOpen) return 'cadLab';
-      if (cur.isThreeDLabOpen) return 'threeDLab';
-      if (cur.isConverterOpen) return 'converter';
-      if (cur.isAiVideoOpen) return 'aiVideo';
-      if (cur.isVoiceCloningOpen) return 'voiceCloning';
-      if (cur.isAiMusicOpen) return 'aiMusic';
-      if (cur.isAiStyleLabOpen) return 'aiStyleLab';
-      if (cur.isCallOpen) return 'call';
-      return 'home';
-    };
+    const deriveActivePage = (): PageId => navRef.current.activePage;
 
     const dispatcher = new AgentActionDispatcher({
       getCurrentPage: deriveActivePage,
-      getIsCallOpen: () => appRef.current.isCallOpen,
+      getIsCallOpen: () => navRef.current.isCallOpen,
       isCallSessionActive: () => isCallPhaseActive(useCallSessionStore.getState().phase),
       minimizeCallToFloating: () => useCallSessionStore.getState().minimizeToFloating(),
       navigateTo: (page, cinemaTab) => {
         appendCallArchivePageVisit(page, cinemaTab ? `${page}:${cinemaTab}` : page);
-        appRef.current.navigateTo(page, cinemaTab);
+        actionsRef.current.navigateTo(page, cinemaTab);
       },
       openLiquidGlass: (mode) => {
         appendCallArchivePageVisit('liquidGlass', `liquidGlass:${mode}`);
-        appRef.current.openLiquidGlass(mode);
+        actionsRef.current.openLiquidGlass(mode);
       },
       openArt: (tab) => {
         appendCallArchivePageVisit('art', tab ? `art:${tab}` : 'art');
-        appRef.current.openArt(tab);
+        actionsRef.current.openArt(tab);
       },
       setArtTab: (tab) => {
         appendCallArchivePageVisit('art', `art:${tab}`);
-        appRef.current.setArtTab(tab);
+        actionsRef.current.setArtTab(tab);
       },
-      openProfile: () => authRef.current?.openProfile?.(),
+      openProfile: () => authActionsRef.current?.openProfile?.(),
       returnToWelcome: () => {
         appendCallArchivePageVisit('welcome', 'welcome');
-        appRef.current.returnToWelcome();
+        actionsRef.current.returnToWelcome();
       },
       openGlobalSearch: (query) => {
         appendCallArchivePageVisit('search', query ? `search:${query}` : 'search');
@@ -414,8 +380,8 @@ export function CallEngineHost() {
 
       // If the call is currently minimized/floating or on another page, restore /call to full view
       // BEFORE setting activeMedia so the presented song, poem, painting, or video is immediately visible.
-      if (!appRef.current.isCallOpen || store.viewMode !== 'full') {
-        if (!appRef.current.isCallOpen) {
+      if (!navRef.current.isCallOpen || store.viewMode !== 'full') {
+        if (!navRef.current.isCallOpen) {
           pendingCallRestoreRef.current = true;
           if (typeof window !== 'undefined') {
             if (pendingCallRestoreTimerRef.current !== null) {
@@ -427,7 +393,7 @@ export function CallEngineHost() {
             }, 1200);
           }
         }
-        appRef.current.navigateTo('call');
+        actionsRef.current.navigateTo('call');
         store.setViewMode('full');
       }
 
@@ -517,7 +483,7 @@ export function CallEngineHost() {
 
     registerCallSiteControlBridge(
       handleSiteControl,
-      () => appRef.current.openCall(),
+      () => actionsRef.current.openCall(),
       handlePresentMedia,
       handlePlaySfx,
     );
@@ -530,57 +496,17 @@ export function CallEngineHost() {
   // Track user page navigation while a call session is running
   useEffect(() => {
     if (!isCallActive) return;
-    if (app.isMoviesOpen || app.isSeriesOpen) appendCallArchivePageVisit('cinema');
-    else if (app.isAnimeOpen) appendCallArchivePageVisit('anime');
-    else if (app.isMangaOpen) appendCallArchivePageVisit('manga');
-    else if (app.isCartoonOpen) appendCallArchivePageVisit('cartoon');
-    else if (app.isSharatOpen) appendCallArchivePageVisit('sharat');
-    else if (app.isNoirOpen) appendCallArchivePageVisit('noir');
-    else if (app.isCommercialsOpen) appendCallArchivePageVisit('commercials');
-    else if (app.isTvOpen) appendCallArchivePageVisit('tv');
-    else if (app.isGamesOpen) appendCallArchivePageVisit('games');
-    else if (app.isMusicOpen) appendCallArchivePageVisit('music');
-    else if (app.isRadioOpen) appendCallArchivePageVisit('radio');
-    else if (app.isEarthOpen) appendCallArchivePageVisit('earth');
-    else if (app.isPoetryOpen) appendCallArchivePageVisit('poetry');
-    else if (app.isQuranOpen) appendCallArchivePageVisit('quran');
-    else if (app.isArtOpen) appendCallArchivePageVisit('art');
-    else if (app.isMagazinesOpen) appendCallArchivePageVisit('magazines');
-    else if (app.isLiquidGlassOpen) appendCallArchivePageVisit('liquidGlass');
-    else if (app.isRetroOpen) appendCallArchivePageVisit('retro');
-    else if (app.isXpOpen) appendCallArchivePageVisit('xp');
-    else if (app.isCallOpen) appendCallArchivePageVisit('call');
-    else if (app.currentPage) appendCallArchivePageVisit(app.currentPage);
-  }, [
-    isCallActive,
-    app.currentPage,
-    app.isMoviesOpen,
-    app.isSeriesOpen,
-    app.isAnimeOpen,
-    app.isMangaOpen,
-    app.isCartoonOpen,
-    app.isSharatOpen,
-    app.isNoirOpen,
-    app.isCommercialsOpen,
-    app.isTvOpen,
-    app.isGamesOpen,
-    app.isMusicOpen,
-    app.isRadioOpen,
-    app.isEarthOpen,
-    app.isPoetryOpen,
-    app.isQuranOpen,
-    app.isArtOpen,
-    app.isMagazinesOpen,
-    app.isLiquidGlassOpen,
-    app.isRetroOpen,
-    app.isXpOpen,
-    app.isCallOpen,
-  ]);
+    if (nav.activePage !== 'home') {
+      appendCallArchivePageVisit(nav.activePage);
+    } else if (currentPage) {
+      appendCallArchivePageVisit(currentPage);
+    }
+  }, [isCallActive, nav.activePage, currentPage]);
 
   const homeQuerySearchOpen =
     typeof window !== 'undefined' &&
-    !app.isCallOpen &&
-    app.currentPage === 'home' &&
+    !nav.isCallOpen &&
+    currentPage === 'home' &&
     new URLSearchParams(window.location.search).has('q');
 
   return (
@@ -597,6 +523,6 @@ export function CallEngineHost() {
       )}
     </>
   );
-}
+});
 
 export default CallEngineHost;

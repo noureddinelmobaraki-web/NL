@@ -7,6 +7,7 @@ import {
 } from 'react';
 import type { MobileWheelSlice } from './mobileWheelCatalog';
 import { playWheelNote } from './wheelAudioEngine';
+import { isTimeFrozen, subscribeTimeFreeze } from '../../utils/timeFreezeController';
 
 const SPRING_K_ROT = 210;
 const SPRING_D_ROT = 24;
@@ -134,6 +135,7 @@ export interface UseMobileWheelSpringParams {
   onWedgeTap: (index: number, origin?: { clientX?: number; clientY?: number }) => void;
   isDesktop?: boolean;
   anchorWheel?: boolean;
+  isActive?: boolean;
 }
 
 export function useMobileWheelSpring({
@@ -144,6 +146,7 @@ export function useMobileWheelSpring({
   onWedgeTap,
   isDesktop = false,
   anchorWheel = false,
+  isActive = true,
 }: UseMobileWheelSpringParams) {
   const wheelStageRef = useRef<HTMLDivElement | null>(null);
   const wheelMoverRef = useRef<HTMLDivElement | null>(null);
@@ -153,6 +156,11 @@ export function useMobileWheelSpring({
   const bottomHintRef = useRef<HTMLDivElement | null>(null);
   const counterRotRefs = useRef<Array<HTMLSpanElement | null>>([]);
   const stageHeightRef = useRef<number>(typeof window !== 'undefined' ? window.innerHeight : 844);
+  const moverCenterRef = useRef<{ cx: number; cy: number } | null>(null);
+  const dragRafIdRef = useRef<number | null>(null);
+  const activeDragCleanupRef = useRef<(() => void) | null>(null);
+  const isActiveRef = useRef(isActive);
+  isActiveRef.current = isActive;
 
   const springRef = useRef<SpringState>({
     rot: 0,
@@ -199,18 +207,32 @@ export function useMobileWheelSpring({
     );
   }, [anchorWheel, isDesktop]);
 
+  const stopSpringLoop = useCallback(() => {
+    const s = springRef.current;
+    if (s.rafId !== null) {
+      window.cancelAnimationFrame(s.rafId);
+      s.rafId = null;
+    }
+    if (dragRafIdRef.current !== null) {
+      window.cancelAnimationFrame(dragRafIdRef.current);
+      dragRafIdRef.current = null;
+    }
+  }, []);
+
   const ensureSpringLoop = useCallback(() => {
     const s = springRef.current;
+
+    if (!isActiveRef.current || (typeof document !== 'undefined' && document.hidden) || isTimeFrozen()) {
+      stopSpringLoop();
+      return;
+    }
 
     if (prefersReducedMotion()) {
       s.rot = s.rotTarget;
       s.rotVel = 0;
       s.exp = s.expTarget;
       s.expVel = 0;
-      if (s.rafId !== null) {
-        window.cancelAnimationFrame(s.rafId);
-        s.rafId = null;
-      }
+      stopSpringLoop();
       applySpringTransforms();
       return;
     }
@@ -219,6 +241,11 @@ export function useMobileWheelSpring({
     s.lastTs = performance.now();
 
     const step = (ts: number) => {
+      if (!isActiveRef.current || document.hidden || isTimeFrozen()) {
+        s.rafId = null;
+        return;
+      }
+
       const dt = Math.min(0.05, Math.max(0.001, (ts - s.lastTs) / 1000));
       s.lastTs = ts;
 
@@ -253,13 +280,13 @@ export function useMobileWheelSpring({
     };
 
     s.rafId = window.requestAnimationFrame(step);
-  }, [applySpringTransforms]);
+  }, [applySpringTransforms, stopSpringLoop]);
 
   const hasPlayedEntrySpinRef = useRef(false);
 
   // Desktop-only kinetic fast-spin-to-stop entry animation
   useEffect(() => {
-    if (!isDesktop || hasPlayedEntrySpinRef.current || prefersReducedMotion()) return;
+    if (!isActive || !isDesktop || hasPlayedEntrySpinRef.current || prefersReducedMotion()) return;
     hasPlayedEntrySpinRef.current = true;
     const s = springRef.current;
     s.rot = -420;
@@ -267,7 +294,39 @@ export function useMobileWheelSpring({
     s.rotTarget = 0;
     applySpringTransforms();
     ensureSpringLoop();
-  }, [isDesktop, applySpringTransforms, ensureSpringLoop]);
+  }, [isActive, isDesktop, applySpringTransforms, ensureSpringLoop]);
+
+  // Pause rAF immediately when tab hides, time-freeze activates, or overlay closes
+  useEffect(() => {
+    if (!isActive) {
+      stopSpringLoop();
+      activeDragCleanupRef.current?.();
+      return;
+    }
+
+    const handleVisibilityOrFreeze = () => {
+      if (document.hidden || isTimeFrozen()) {
+        stopSpringLoop();
+      } else {
+        const s = springRef.current;
+        const needsSettle =
+          Math.abs(s.rot - s.rotTarget) >= 0.05 ||
+          Math.abs(s.rotVel) >= 0.05 ||
+          Math.abs(s.exp - s.expTarget) >= 0.002;
+        if (needsSettle) {
+          ensureSpringLoop();
+        }
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityOrFreeze);
+    const unsubFreeze = subscribeTimeFreeze(handleVisibilityOrFreeze);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityOrFreeze);
+      unsubFreeze();
+    };
+  }, [isActive, ensureSpringLoop, stopSpringLoop]);
 
   const triggerKineticSpin = useCallback(
     (targetRot: number, direction: 1 | -1 = 1) => {
@@ -287,164 +346,212 @@ export function useMobileWheelSpring({
     [applySpringTransforms, ensureSpringLoop],
   );
 
-  // Cache stage height once on mount & debounced resize (zero layout reads inside RAF)
+  // Cache stage height & wheel mover center on mount + ResizeObserver + debounced resize
+  // (zero layout reads inside pointerdown, pointermove, or rAF)
   useEffect(() => {
-    const syncStageHeight = () => {
+    const syncGeometry = () => {
       stageHeightRef.current =
         wheelStageRef.current?.clientHeight ||
         (typeof window !== 'undefined' ? window.innerHeight : 844);
+      const mover = wheelMoverRef.current;
+      if (mover) {
+        const rect = mover.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) {
+          moverCenterRef.current = {
+            cx: rect.left + rect.width * 0.5,
+            cy: rect.top + rect.height * 0.5,
+          };
+        }
+      }
       applySpringTransforms();
     };
 
-    syncStageHeight();
+    syncGeometry();
 
     let resizeTimer: number | null = null;
-    const onResize = () => {
+    const scheduleSync = () => {
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
       resizeTimer = window.setTimeout(() => {
         resizeTimer = null;
-        syncStageHeight();
+        syncGeometry();
       }, 120);
     };
-    window.addEventListener('resize', onResize, { passive: true });
 
-    const springState = springRef.current;
+    window.addEventListener('resize', scheduleSync, { passive: true });
+    let ro: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      ro = new ResizeObserver(scheduleSync);
+      if (wheelStageRef.current) ro.observe(wheelStageRef.current);
+      if (wheelMoverRef.current) ro.observe(wheelMoverRef.current);
+    }
+
     return () => {
-      window.removeEventListener('resize', onResize);
+      window.removeEventListener('resize', scheduleSync);
+      ro?.disconnect();
       if (resizeTimer !== null) window.clearTimeout(resizeTimer);
-      if (springState.rafId !== null) {
-        window.cancelAnimationFrame(springState.rafId);
-        springState.rafId = null;
-      }
+      stopSpringLoop();
+      activeDragCleanupRef.current?.();
     };
-  }, [applySpringTransforms]);
+  }, [applySpringTransforms, stopSpringLoop]);
 
-  // Global pointermove / pointerup listeners using cached (cx, cy) — zero reflows during drag
-  useEffect(() => {
-    const onPointerMove = (e: PointerEvent) => {
-      const d = dragRef.current;
-      if (!d.active || e.pointerId !== d.pointerId) return;
+  const handleWheelPointerDown = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!isActiveRef.current) return;
+      if ((e.target as HTMLElement | null)?.closest('.mwh-hub')) return;
 
-      const angle = Math.atan2(e.clientY - d.cy, e.clientX - d.cx) * (180 / Math.PI);
-      const now = performance.now();
+      const mover = wheelMoverRef.current;
+      if (!mover) return;
 
-      if (!d.moved) {
-        const dist = Math.hypot(e.clientX - d.startX, e.clientY - d.startY);
-        if (dist <= 7) return;
-        // Anchor angle/timestamp at threshold crossing to prevent a first-frame snap jump
-        d.moved = true;
+      // Use ResizeObserver-cached center (fallback once if not yet measured)
+      let center = moverCenterRef.current;
+      if (!center) {
+        const rect = mover.getBoundingClientRect();
+        center = {
+          cx: rect.left + rect.width * 0.5,
+          cy: rect.top + rect.height * 0.5,
+        };
+        moverCenterRef.current = center;
+      }
+
+      const { cx, cy } = center;
+      const startAngle = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+
+      const wedgeEl = (e.target as Element | null)?.closest('[data-slice-idx]');
+      const rawIdx = wedgeEl?.getAttribute('data-slice-idx');
+      const parsedIdx =
+        rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : NaN;
+
+      dragRef.current = {
+        active: true,
+        pointerId: e.pointerId,
+        startX: e.clientX,
+        startY: e.clientY,
+        cx,
+        cy,
+        lastAngle: startAngle,
+        lastTs: performance.now(),
+        angularVel: 0,
+        moved: false,
+        tappedSliceIdx: Number.isFinite(parsedIdx) ? parsedIdx : null,
+      };
+
+      // Clean up any stale drag listeners before attaching fresh per-drag listeners
+      activeDragCleanupRef.current?.();
+
+      const flushDragFrame = () => {
+        dragRafIdRef.current = null;
+        if (!dragRef.current.active) return;
+        applySpringTransforms();
+
+        const count = slicesRef.current.length;
+        const liveIdx = normalizeSliceIndex(springRef.current.rot, count);
+        if (liveIdx !== activeIdxRef.current) {
+          activeIdxRef.current = liveIdx;
+          onActiveSliceChange(liveIdx);
+          playWheelNote(liveIdx, soundEnabledRef.current);
+          try {
+            navigator.vibrate?.(5);
+          } catch {
+            /* ignore */
+          }
+        }
+      };
+
+      const onPointerMove = (ev: PointerEvent) => {
+        const d = dragRef.current;
+        if (!d.active || ev.pointerId !== d.pointerId) return;
+
+        const angle = Math.atan2(ev.clientY - d.cy, ev.clientX - d.cx) * (180 / Math.PI);
+        const now = performance.now();
+
+        if (!d.moved) {
+          const dist = Math.hypot(ev.clientX - d.startX, ev.clientY - d.startY);
+          if (dist <= 7) return;
+          d.moved = true;
+          d.lastAngle = angle;
+          d.lastTs = now;
+          return;
+        }
+
+        let delta = ((((angle - d.lastAngle + 180) % 360) + 360) % 360) - 180;
+        if (delta === -180) delta = 180;
+
+        const dtSec = Math.max(0.004, (now - d.lastTs) / 1000);
+        d.angularVel = d.angularVel * 0.55 + (delta / dtSec) * 0.45;
         d.lastAngle = angle;
         d.lastTs = now;
-        return;
-      }
 
-      let delta = ((((angle - d.lastAngle + 180) % 360) + 360) % 360) - 180;
-      if (delta === -180) delta = 180;
-
-      const dtSec = Math.max(0.004, (now - d.lastTs) / 1000);
-      d.angularVel = d.angularVel * 0.55 + (delta / dtSec) * 0.45;
-      d.lastAngle = angle;
-      d.lastTs = now;
-
-      const s = springRef.current;
-      s.rot += delta;
-      s.rotTarget = s.rot;
-      s.rotVel = 0;
-
-      applySpringTransforms();
-
-      const count = slicesRef.current.length;
-      const liveIdx = normalizeSliceIndex(s.rot, count);
-      if (liveIdx !== activeIdxRef.current) {
-        activeIdxRef.current = liveIdx;
-        onActiveSliceChange(liveIdx);
-        playWheelNote(liveIdx, soundEnabledRef.current);
-        try {
-          navigator.vibrate?.(5);
-        } catch {
-          /* ignore */
-        }
-      }
-    };
-
-    const finishDrag = (e: PointerEvent) => {
-      const d = dragRef.current;
-      if (!d.active || e.pointerId !== d.pointerId) return;
-      d.active = false;
-
-      const count = slicesRef.current.length;
-      if (count === 0) return;
-
-      if (d.moved) {
         const s = springRef.current;
-        const flick = Math.max(-72, Math.min(72, d.angularVel * 0.14));
-        const snappedIdx = normalizeSliceIndex(s.rot + flick, count);
-        const desiredRot = -snappedIdx * (360 / count);
+        s.rot += delta;
+        s.rotTarget = s.rot;
+        s.rotVel = 0;
 
-        s.rotTarget = shortestAngleTarget(s.rot, desiredRot);
-        s.rotVel = Math.max(-380, Math.min(380, d.angularVel * 0.25));
-
-        if (snappedIdx !== activeIdxRef.current) {
-          activeIdxRef.current = snappedIdx;
-          onActiveSliceChange(snappedIdx);
-          playWheelNote(snappedIdx, soundEnabledRef.current);
+        // Coalesce high-frequency pointermove writes into 1 rAF per frame
+        if (dragRafIdRef.current === null) {
+          dragRafIdRef.current = window.requestAnimationFrame(flushDragFrame);
         }
-        ensureSpringLoop();
-        return;
-      }
+      };
 
-      if (d.tappedSliceIdx !== null) {
-        onWedgeTap(d.tappedSliceIdx, { clientX: e.clientX, clientY: e.clientY });
-      }
-    };
+      const finishDrag = (ev: PointerEvent) => {
+        const d = dragRef.current;
+        if (!d.active || ev.pointerId !== d.pointerId) return;
+        d.active = false;
+        cleanupDragListeners();
 
-    window.addEventListener('pointermove', onPointerMove, { passive: true });
-    window.addEventListener('pointerup', finishDrag);
-    window.addEventListener('pointercancel', finishDrag);
+        const count = slicesRef.current.length;
+        if (count === 0) return;
 
-    return () => {
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', finishDrag);
-      window.removeEventListener('pointercancel', finishDrag);
-    };
-  }, [
-    activeIdxRef,
-    applySpringTransforms,
-    ensureSpringLoop,
-    onActiveSliceChange,
-    onWedgeTap,
-    slicesRef,
-    soundEnabledRef,
-  ]);
+        if (d.moved) {
+          const s = springRef.current;
+          const flick = Math.max(-72, Math.min(72, d.angularVel * 0.14));
+          const snappedIdx = normalizeSliceIndex(s.rot + flick, count);
+          const desiredRot = -snappedIdx * (360 / count);
 
-  const handleWheelPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    if ((e.target as HTMLElement | null)?.closest('.mwh-hub')) return;
+          s.rotTarget = shortestAngleTarget(s.rot, desiredRot);
+          s.rotVel = Math.max(-380, Math.min(380, d.angularVel * 0.25));
 
-    const mover = wheelMoverRef.current;
-    if (!mover) return;
-    const rect = mover.getBoundingClientRect();
-    const cx = rect.left + rect.width * 0.5;
-    const cy = rect.top + rect.height * 0.5;
-    const startAngle = Math.atan2(e.clientY - cy, e.clientX - cx) * (180 / Math.PI);
+          if (snappedIdx !== activeIdxRef.current) {
+            activeIdxRef.current = snappedIdx;
+            onActiveSliceChange(snappedIdx);
+            playWheelNote(snappedIdx, soundEnabledRef.current);
+          }
+          ensureSpringLoop();
+          return;
+        }
 
-    const wedgeEl = (e.target as Element | null)?.closest('[data-slice-idx]');
-    const rawIdx = wedgeEl?.getAttribute('data-slice-idx');
-    const parsedIdx = rawIdx !== null && rawIdx !== undefined ? Number.parseInt(rawIdx, 10) : NaN;
+        if (d.tappedSliceIdx !== null) {
+          onWedgeTap(d.tappedSliceIdx, { clientX: ev.clientX, clientY: ev.clientY });
+        }
+      };
 
-    dragRef.current = {
-      active: true,
-      pointerId: e.pointerId,
-      startX: e.clientX,
-      startY: e.clientY,
-      cx,
-      cy,
-      lastAngle: startAngle,
-      lastTs: performance.now(),
-      angularVel: 0,
-      moved: false,
-      tappedSliceIdx: Number.isFinite(parsedIdx) ? parsedIdx : null,
-    };
-  }, []);
+      const cleanupDragListeners = () => {
+        window.removeEventListener('pointermove', onPointerMove);
+        window.removeEventListener('pointerup', finishDrag);
+        window.removeEventListener('pointercancel', finishDrag);
+        if (dragRafIdRef.current !== null) {
+          window.cancelAnimationFrame(dragRafIdRef.current);
+          dragRafIdRef.current = null;
+        }
+        if (activeDragCleanupRef.current === cleanupDragListeners) {
+          activeDragCleanupRef.current = null;
+        }
+      };
+
+      activeDragCleanupRef.current = cleanupDragListeners;
+      window.addEventListener('pointermove', onPointerMove, { passive: true });
+      window.addEventListener('pointerup', finishDrag, { passive: true });
+      window.addEventListener('pointercancel', finishDrag, { passive: true });
+    },
+    [
+      activeIdxRef,
+      applySpringTransforms,
+      ensureSpringLoop,
+      onActiveSliceChange,
+      onWedgeTap,
+      slicesRef,
+      soundEnabledRef,
+    ],
+  );
 
   return {
     wheelStageRef,

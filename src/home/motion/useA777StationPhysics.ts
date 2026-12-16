@@ -263,12 +263,28 @@ export function useA777StationPhysics(
       }
     };
 
+    const pauseLoop = () => {
+      if (raf) {
+        cancelAnimationFrame(raf);
+        raf = 0;
+      }
+      running = false;
+    };
+
     const wake = () => {
-      if (running) return;
+      if (running || document.hidden) return;
       running = true;
       previousTime = performance.now();
       accumulator = 0;
       raf = requestAnimationFrame(frame);
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        pauseLoop();
+      } else {
+        wake();
+      }
     };
 
     const observer = new IntersectionObserver((entries) => {
@@ -320,12 +336,14 @@ export function useA777StationPhysics(
     };
 
     window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
     wake();
 
     return () => {
       cancelAnimationFrame(raf);
       observer.disconnect();
       window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       stations.forEach((station) => {
         station.stage.style.removeProperty('--nl-hang-angle');
         station.stage.style.removeProperty('--nl-hang-shift');

@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '../../styles/components/cinema.css';
 import {
   Bookmark,
   BookmarkCheck,

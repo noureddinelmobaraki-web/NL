@@ -8,8 +8,10 @@
  */
 
 import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
-import { useAuth } from '../../context/AuthContext';
-import { useAppContext } from '../../context/AppContext';
+import '../../styles/components/launcher.css';
+import '../../styles/components/liquid-glass.css';
+import { useAuthOverlay, useAuthSession } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
 import { isAdmin } from '../../config/admin';
 import { useSiteControlRuntime } from '../../features/adminCommandCenter/hooks/useSiteControlRuntime';
 import { introAudioController } from '../../audio/introAudioController';
@@ -37,8 +39,9 @@ function readViewport() {
 }
 
 export default function LauncherPage() {
-  const { isProfileOpen, isAuthModalOpen, user } = useAuth();
-  const app = useAppContext();
+  const { user } = useAuthSession();
+  const { isProfileOpen, isAuthModalOpen } = useAuthOverlay();
+  const app = useAppActions();
   const { hiddenSolarOrbs } = useSiteControlRuntime();
   const isAdminUser = isAdmin(user?.email);
   const modalOpen = isProfileOpen || isAuthModalOpen;

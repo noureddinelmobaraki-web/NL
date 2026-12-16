@@ -34,30 +34,30 @@ describe('supabaseKeepAlive', () => {
     expect(mockMaybeSingle).not.toHaveBeenCalled();
   });
 
-  it('pings after 4 minutes', async () => {
+  it('pings after 10 minutes', async () => {
     startKeepAlive();
-    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
     expect(mockMaybeSingle).toHaveBeenCalledOnce();
   });
 
   it('pings multiple times over time', async () => {
     startKeepAlive();
-    await vi.advanceTimersByTimeAsync(12 * 60 * 1000); // 3 intervals
+    await vi.advanceTimersByTimeAsync(30 * 60 * 1000); // 3 intervals
     expect(mockMaybeSingle).toHaveBeenCalledTimes(3);
   });
 
   it('stop() cancels further pings', async () => {
     startKeepAlive();
-    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
     stopKeepAlive();
-    await vi.advanceTimersByTimeAsync(8 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(20 * 60 * 1000);
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1); // only the first ping
   });
 
   it('calling startKeepAlive twice does not create duplicate intervals', async () => {
     startKeepAlive();
     startKeepAlive(); // second call — should be a no-op
-    await vi.advanceTimersByTimeAsync(4 * 60 * 1000);
+    await vi.advanceTimersByTimeAsync(10 * 60 * 1000);
     expect(mockMaybeSingle).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,4 +1,14 @@
-import { createContext, useContext, useState, ReactNode, useCallback, useRef, useEffect, useReducer, useMemo } from 'react';
+import {
+  createContext,
+  useContext,
+  useState,
+  type ReactNode,
+  useCallback,
+  useRef,
+  useEffect,
+  useReducer,
+  useMemo,
+} from 'react';
 import type { Theme, AudioIntent } from '../utils/userPrefs';
 import { loadPrefs } from '../utils/userPrefs';
 import { ActiveSong } from '../types';
@@ -12,245 +22,236 @@ import { triggerLuminousFlash } from '../transitions/luminousFlash';
 import { trackVaultActivity } from '../features/universalVault/vaultActivityQueue';
 import { subscribeAdminCommandCenter } from '../features/admin/adminCommandCenterBus';
 
-interface AppContextType {
+const VALID_LIQUID_MODES = ['orbs', 'video', 'sun', 'books', 'audiobooks'] as const;
+export type LiquidMode = (typeof VALID_LIQUID_MODES)[number];
+export type ArtTab = 'photos' | 'drawings' | 'avatars';
+
+export interface AppThemeLangContextType {
   theme: Theme;
   setTheme: React.Dispatch<React.SetStateAction<Theme>>;
-  audioIntent: AudioIntent;
-  setAudioIntent: React.Dispatch<React.SetStateAction<AudioIntent>>;
-  ambientColor: string | null;
-  setAmbientColor: (color: string | null) => void;
-  activeSong: ActiveSong | null;
-  setActiveSong: (song: ActiveSong | null) => void;
+}
+
+export interface AppNavigationContextType {
   loaded: boolean;
-  setLoaded: (loaded: boolean) => void;
   activePage: PageId;
+  isTransitioning: boolean;
+  isGamesOpen: boolean;
+  isMoviesOpen: boolean;
+  isSeriesOpen: boolean;
+  isAnimeOpen: boolean;
+  isCartoonOpen: boolean;
+  isSharatOpen: boolean;
+  isNoirOpen: boolean;
+  isCommercialsOpen: boolean;
+  isTvOpen: boolean;
+  isRetroOpen: boolean;
+  isXpOpen: boolean;
+  isMusicOpen: boolean;
+  isMusicBattleOpen: boolean;
+  musicBattleLeagueSlug?: string;
+  isRadioOpen: boolean;
+  isEarthOpen: boolean;
+  isRoomOpen: boolean;
+  isAccountsOpen: boolean;
+  isPortraitOpen: boolean;
+  isLiquidGlassOpen: boolean;
+  liquidGlassMode: LiquidMode;
+  isArtOpen: boolean;
+  artTab: ArtTab;
+  isMagazinesOpen: boolean;
+  isMangaOpen: boolean;
+  isPoetryOpen: boolean;
+  isQuranOpen: boolean;
+  isSubOpen: boolean;
+  isTxtToAudioOpen: boolean;
+  isBgReOpen: boolean;
+  isAiImagesOpen: boolean;
+  isPhotoLabOpen: boolean;
+  isChatOpen: boolean;
+  isVideoLabOpen: boolean;
+  isAudioLabOpen: boolean;
+  isDesignLabOpen: boolean;
+  isMotionLabOpen: boolean;
+  isVectorLabOpen: boolean;
+  isPdfLabOpen: boolean;
+  isDeckLabOpen: boolean;
+  isSheetLabOpen: boolean;
+  isWordLabOpen: boolean;
+  isCadLabOpen: boolean;
+  isThreeDLabOpen: boolean;
+  isConverterOpen: boolean;
+  isCallOpen: boolean;
+  isAiVideoOpen: boolean;
+  isVoiceCloningOpen: boolean;
+  isAiMusicOpen: boolean;
+  isAiStyleLabOpen: boolean;
+  isAdminPageOpen: boolean;
+}
+
+export interface AppUiContextType {
+  audioIntent: AudioIntent;
+  ambientColor: string | null;
+  activeSong: ActiveSong | null;
   currentPage: string;
+  /** true when a game is selected and actively running (selectedId !== null) */
+  isGameActive: boolean;
+  isMovieActive: boolean;
+  isSeriesActive: boolean;
+  isAnimeActive: boolean;
+  isCartoonActive: boolean;
+  isTvActive: boolean;
+}
+
+export interface AppActionsContextType {
+  setTheme: React.Dispatch<React.SetStateAction<Theme>>;
+  setAudioIntent: React.Dispatch<React.SetStateAction<AudioIntent>>;
+  setAmbientColor: (color: string | null) => void;
+  setActiveSong: (song: ActiveSong | null) => void;
+  setLoaded: (loaded: boolean) => void;
   setCurrentPage: (page: string) => void;
   openMainHome: () => void;
   returnToWelcome: () => void;
   navigateTo: (page: PageId, cinemaTab?: CinemaTab) => void;
   endTransition: () => void;
-  isTransitioning: boolean;
-  // ── الألعاب ──────────────────────────────────────────────────────
-  isGamesOpen: boolean;
   openGames: () => void;
   closeGames: () => void;
-  /** true حين تكون لعبة مختارة وقيد التشغيل (selectedId !== null) */
-  isGameActive: boolean;
   setGameActive: (v: boolean) => void;
   registerGameBack: (fn: () => void) => void;
   callGameBack: () => void;
-  // ── الأفلام ──────────────────────────────────────────────────────
-  isMoviesOpen: boolean;
   openMovies: () => void;
   closeMovies: () => void;
-  isMovieActive: boolean;
   setMovieActive: (v: boolean) => void;
   registerMovieBack: (fn: () => void) => void;
   callMovieBack: () => void;
-  // ── المسلسلات ────────────────────────────────────────────────────
-  isSeriesOpen: boolean;
   openSeries: () => void;
   closeSeries: () => void;
-  isSeriesActive: boolean;
   setSeriesActive: (v: boolean) => void;
   registerSeriesBack: (fn: () => void) => void;
   callSeriesBack: () => void;
-  // ── الأنمي Anime ─────────────────────────────────────────────────
-  isAnimeOpen: boolean;
   openAnime: () => void;
   closeAnime: () => void;
-  isAnimeActive: boolean;
   setAnimeActive: (v: boolean) => void;
   registerAnimeBack: (fn: () => void) => void;
   callAnimeBack: () => void;
-  // ── الكرتون وسبيستون Cartoon ─────────────────────────────────────
-  isCartoonOpen: boolean;
   openCartoon: () => void;
   closeCartoon: () => void;
-  isCartoonActive: boolean;
   setCartoonActive: (v: boolean) => void;
   registerCartoonBack: (fn: () => void) => void;
   callCartoonBack: () => void;
-  // ── شارات Sharat ────────────────────────────────────────────────
-  isSharatOpen: boolean;
   openSharat: () => void;
   closeSharat: () => void;
-  // ── السينما الكلاسيكية Classic Noir & B&W ───────────────────────
-  isNoirOpen: boolean;
   openNoir: () => void;
   closeNoir: () => void;
-  // ── إعلانات الزمن الجميل Vintage Ads & TV ───────────────────────
-  isCommercialsOpen: boolean;
   openCommercials: () => void;
   closeCommercials: () => void;
-  // ── التلفزيون NL TV ──────────────────────────────────────────────
-  isTvOpen: boolean;
   openTv: () => void;
   closeTv: () => void;
-  isTvActive: boolean;
   setTvActive: (v: boolean) => void;
   registerTvBack: (fn: () => void) => void;
   callTvBack: () => void;
-  // ── ريترو ────────────────────────────────────────────────────────
-  isRetroOpen: boolean;
   openRetro: () => void;
   closeRetro: () => void;
-  // ── ويندوز XP ────────────────────────────────────────────────────
-  isXpOpen: boolean;
   openXp: () => void;
   closeXp: () => void;
-  // ── صفحة الموسيقى NL Music ────────────────────────────
-  isMusicOpen: boolean;
   openMusic: () => void;
   closeMusic: () => void;
-  // ── ساحة معارك الموسيقى Music Battle ──────────────────
-  isMusicBattleOpen: boolean;
-  musicBattleLeagueSlug?: string;
   openMusicBattle: (leagueSlug?: string) => void;
   closeMusicBattle: () => void;
-  // ── راديو العالم الحي Radio ─────────────────────────────
-  isRadioOpen: boolean;
   openRadio: () => void;
   closeRadio: () => void;
-  // ── عين الإله NL Earth ─────────────────────────────────
-  isEarthOpen: boolean;
   openEarth: () => void;
   closeEarth: () => void;
-  // ── الغرفة Room (The Eternal Wall) ─────────────────────
-  isRoomOpen: boolean;
   openRoom: () => void;
   closeRoom: () => void;
-  // ── الحسابات Accounts ──────────────────────────────────
-  isAccountsOpen: boolean;
   openAccounts: () => void;
   closeAccounts: () => void;
-  // ── صفحة البورتريه Portrait ────────────────────────────
-  isPortraitOpen: boolean;
   openPortrait: () => void;
   closePortrait: () => void;
-  // ── صفحة الزجاج السائل Liquid Glass ────────────────────
-  isLiquidGlassOpen: boolean;
-  liquidGlassMode: 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks';
-  openLiquidGlass: (mode?: 'orbs' | 'video' | 'sun' | 'books' | 'audiobooks' | unknown) => void;
+  openLiquidGlass: (mode?: LiquidMode | unknown) => void;
   closeLiquidGlass: () => void;
-  // ── منظومة الفنون Art Hub ──────────────────────────────
-  isArtOpen: boolean;
-  artTab: 'photos' | 'drawings' | 'avatars';
-  setArtTab: (tab: 'photos' | 'drawings' | 'avatars') => void;
-  openArt: (tab?: 'photos' | 'drawings' | 'avatars') => void;
+  setArtTab: (tab: ArtTab) => void;
+  openArt: (tab?: ArtTab) => void;
   closeArt: () => void;
-  // ── المجلات Magazines ──────────────────────────────────
-  isMagazinesOpen: boolean;
   openMagazines: () => void;
   closeMagazines: () => void;
-  // ── المانجا والمانهوا Manga ──────────────────────────────
-  isMangaOpen: boolean;
   openManga: () => void;
   closeManga: () => void;
-  // ── الشعر والقصائد Poetry ──────────────────────────────
-  isPoetryOpen: boolean;
   openPoetry: () => void;
   closePoetry: () => void;
-  // ── القرآن الكريم Quran ─────────────────────────────────
-  isQuranOpen: boolean;
   openQuran: () => void;
   closeQuran: () => void;
-  // ── استوديو الترجمة والمحاذاة Sub ───────────────────────
-  isSubOpen: boolean;
   openSub: () => void;
   closeSub: () => void;
-  // ── استوديو تحويل النص إلى صوت Txt to Audio ──────────────
-  isTxtToAudioOpen: boolean;
   openTxtToAudio: () => void;
   closeTxtToAudio: () => void;
-  // ── استوديو إزالة الخلفية والقص الذكي BG RE ──────────────
-  isBgReOpen: boolean;
   openBgRe: () => void;
   closeBgRe: () => void;
-  // ── استوديو توليد وتعديل الصور بالذكاء الاصطناعي AI Images ─
-  isAiImagesOpen: boolean;
   openAiImages: () => void;
   closeAiImages: () => void;
-  // ── استوديو تحرير الصور الاحترافي PhotoLab ─────────────────
-  isPhotoLabOpen: boolean;
   openPhotoLab: () => void;
   closePhotoLab: () => void;
-  // ── استوديو المحادثة الذكية متعددة النماذج Chat ────────────
-  isChatOpen: boolean;
   openChat: () => void;
   closeChat: () => void;
-  // ── منظومة NL Craft Suite (11 استوديو WebAssembly كامل الشاشة) ─
-  isVideoLabOpen: boolean;
   openVideoLab: () => void;
   closeVideoLab: () => void;
-  isAudioLabOpen: boolean;
   openAudioLab: () => void;
   closeAudioLab: () => void;
-  isDesignLabOpen: boolean;
   openDesignLab: () => void;
   closeDesignLab: () => void;
-  isMotionLabOpen: boolean;
   openMotionLab: () => void;
   closeMotionLab: () => void;
-  isVectorLabOpen: boolean;
   openVectorLab: () => void;
   closeVectorLab: () => void;
-  isPdfLabOpen: boolean;
   openPdfLab: () => void;
   closePdfLab: () => void;
-  isDeckLabOpen: boolean;
   openDeckLab: () => void;
   closeDeckLab: () => void;
-  isSheetLabOpen: boolean;
   openSheetLab: () => void;
   closeSheetLab: () => void;
-  isWordLabOpen: boolean;
   openWordLab: () => void;
   closeWordLab: () => void;
-  isCadLabOpen: boolean;
   openCadLab: () => void;
   closeCadLab: () => void;
-  isThreeDLabOpen: boolean;
   openThreeDLab: () => void;
   closeThreeDLab: () => void;
-  // ── محوّل الملفات والوسائط الشامل Converter ──────────────
-  isConverterOpen: boolean;
   openConverter: () => void;
   closeConverter: () => void;
-  // ── المكالمة الصوتية والمرئية الفورية Call ───────────────
-  isCallOpen: boolean;
   openCall: () => void;
   closeCall: () => void;
-  // ── استوديو الفيديو السينمائي والتحريك الذكي AI Video ────
-  isAiVideoOpen: boolean;
   openAiVideo: () => void;
   closeAiVideo: () => void;
-  // ── استوديو استنساخ الصوت والشخصيات الصوتية Voice Cloning ─
-  isVoiceCloningOpen: boolean;
   openVoiceCloning: () => void;
   closeVoiceCloning: () => void;
-  // ── استوديو التأليف الموسيقي والغناء بالذكاء الاصطناعي AI Music ─
-  isAiMusicOpen: boolean;
   openAiMusic: () => void;
   closeAiMusic: () => void;
-  // ── مختبر الهوية والأزياء والتجميل AI Style Lab ─────────────
-  isAiStyleLabOpen: boolean;
   openAiStyleLab: () => void;
   closeAiStyleLab: () => void;
-  // ── مركز القيادة الإداري NL Command Center (للمسؤول فقط) ────
-  isAdminPageOpen: boolean;
   openAdminCommandCenter: () => void;
   closeAdminCommandCenter: () => void;
 }
 
+export type AppContextType = AppThemeLangContextType &
+  AppNavigationContextType &
+  AppUiContextType &
+  AppActionsContextType;
+
+const AppThemeLangContext = createContext<AppThemeLangContextType | undefined>(undefined);
+const AppNavigationContext = createContext<AppNavigationContextType | undefined>(undefined);
+const AppUiContext = createContext<AppUiContextType | undefined>(undefined);
+const AppActionsContext = createContext<AppActionsContextType | undefined>(undefined);
 const AppContext = createContext<AppContextType | undefined>(undefined);
 
-const VALID_LIQUID_MODES = ['orbs', 'video', 'sun', 'books', 'audiobooks'] as const;
-type LiquidMode = (typeof VALID_LIQUID_MODES)[number];
+const normalizeRouteUrl = (u: string) => {
+  const [path, search] = u.split('?');
+  const cleanPath = path.replace(/\/+$/, '') || '/';
+  return search ? `${cleanPath}?${search}` : cleanPath;
+};
 
 export function AppProvider({ children }: { children: ReactNode }) {
-  const initialPrefs = loadPrefs();
+  const initialPrefsRef = useRef<ReturnType<typeof loadPrefs> | null>(null);
+  if (initialPrefsRef.current === null) {
+    initialPrefsRef.current = loadPrefs();
+  }
   const initialRouteRef = useRef<ParsedNlRoute | null>(null);
   if (initialRouteRef.current === null) {
     initialRouteRef.current = parseNlLocation();
@@ -261,33 +262,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const setTheme: React.Dispatch<React.SetStateAction<Theme>> = useCallback(() => {
     // Theme is permanently locked to the default 'midnight' Cosmic Dark Liquid-Glass mode.
   }, []);
-  const [audioIntent, setAudioIntent] = useState<AudioIntent>(initialPrefs.audioIntent);
+
+  const [audioIntent, setAudioIntent] = useState<AudioIntent>(initialPrefsRef.current.audioIntent);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [activeSong, setActiveSong] = useState<ActiveSong | null>(null);
   const isAutomatedCtx = isAutomatedEnv();
-  const hasDirectBootSignal =
-    typeof window !== 'undefined' &&
-    (new URLSearchParams(window.location.search).has('q') ||
-      new URLSearchParams(window.location.search).has('song') ||
-      Boolean(document.getElementById('root')?.dataset.nlSongId));
-  const forceLauncherParam =
-    typeof window !== 'undefined' &&
-    new URLSearchParams(window.location.search).get('launcher') === '1';
-  const [loaded, setLoadedRaw] = useState(
-    !forceLauncherParam &&
+
+  const [loaded, setLoadedRaw] = useState(() => {
+    const hasDirectBootSignal =
+      typeof window !== 'undefined' &&
+      (new URLSearchParams(window.location.search).has('q') ||
+        new URLSearchParams(window.location.search).has('song') ||
+        Boolean(document.getElementById('root')?.dataset.nlSongId));
+    const forceLauncherParam =
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).get('launcher') === '1';
+    return (
+      !forceLauncherParam &&
       (isAutomatedCtx ||
         initialRoute.page !== 'home' ||
         Boolean(initialRoute.explicitHome) ||
         Boolean(initialRoute.profileOpen) ||
         Boolean(initialRoute.adminCommandCenter) ||
         Boolean(initialRoute.adminArchiveScope) ||
-        hasDirectBootSignal),
-  );
+        hasDirectBootSignal)
+    );
+  });
+
   const loadedRef = useRef(loaded);
   const setLoaded = useCallback((next: boolean) => {
     loadedRef.current = next;
     setLoadedRaw(next);
   }, []);
+
   const isBootHydratingRef = useRef(true);
   useEffect(() => {
     const id = window.setTimeout(() => {
@@ -295,8 +302,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }, 50);
     return () => window.clearTimeout(id);
   }, []);
-  const [currentPage, setCurrentPage] = useState('home');
 
+  const [currentPage, setCurrentPage] = useState('home');
   const isPopStateNavRef = useRef(false);
 
   const [nav, dispatch] = useReducer(
@@ -326,7 +333,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return 'orbs';
   });
 
-  const [artTab, setArtTabState] = useState<'photos' | 'drawings' | 'avatars'>(() => {
+  const [artTab, setArtTabState] = useState<ArtTab>(() => {
     if (initialRoute.page === 'art' && initialRoute.artTab) {
       return initialRoute.artTab;
     }
@@ -343,62 +350,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const activePageRef = useRef<PageId>(nav.activePage);
   const cinemaTabRef = useRef<CinemaTab>(nav.cinemaTab);
   const liquidGlassModeRef = useRef<LiquidMode>(liquidGlassMode);
-  const artTabRef = useRef<'photos' | 'drawings' | 'avatars'>(artTab);
+  const artTabRef = useRef<ArtTab>(artTab);
   const musicBattleLeagueSlugRef = useRef<string | undefined>(musicBattleLeagueSlug);
   activePageRef.current = nav.activePage;
   cinemaTabRef.current = nav.cinemaTab;
   liquidGlassModeRef.current = liquidGlassMode;
   artTabRef.current = artTab;
   musicBattleLeagueSlugRef.current = musicBattleLeagueSlug;
-
-  const isGamesOpen = nav.activePage === 'games';
-  const isMoviesOpen = nav.activePage === 'cinema' && nav.cinemaTab === 'movies';
-  const isSeriesOpen = nav.activePage === 'cinema' && nav.cinemaTab === 'series';
-  const isAnimeOpen = nav.activePage === 'anime';
-  const isCartoonOpen = nav.activePage === 'cartoon';
-  const isSharatOpen = nav.activePage === 'sharat';
-  const isNoirOpen = nav.activePage === 'noir';
-  const isCommercialsOpen = nav.activePage === 'commercials';
-  const isArtOpen = nav.activePage === 'art';
-  const isMagazinesOpen = nav.activePage === 'magazines';
-  const isMangaOpen = nav.activePage === 'manga';
-  const isPoetryOpen = nav.activePage === 'poetry';
-  const isQuranOpen = nav.activePage === 'quran';
-  const isTvOpen = nav.activePage === 'tv';
-  const isRetroOpen = nav.activePage === 'retro';
-  const isXpOpen = nav.activePage === 'xp';
-  const isMusicOpen = nav.activePage === 'music';
-  const isMusicBattleOpen = nav.activePage === 'musicBattle';
-  const isRadioOpen = nav.activePage === 'radio';
-  const isEarthOpen = nav.activePage === 'earth';
-  const isRoomOpen = nav.activePage === 'room';
-  const isAccountsOpen = nav.activePage === 'accounts';
-  const isPortraitOpen = nav.activePage === 'portrait';
-  const isLiquidGlassOpen = nav.activePage === 'liquidGlass';
-  const isSubOpen = nav.activePage === 'sub';
-  const isTxtToAudioOpen = nav.activePage === 'txtToAudio';
-  const isBgReOpen = nav.activePage === 'bgRe';
-  const isAiImagesOpen = nav.activePage === 'aiImages';
-  const isPhotoLabOpen = nav.activePage === 'photoLab';
-  const isChatOpen = nav.activePage === 'chat';
-  const isVideoLabOpen = nav.activePage === 'videoLab';
-  const isAudioLabOpen = nav.activePage === 'audioLab';
-  const isDesignLabOpen = nav.activePage === 'designLab';
-  const isMotionLabOpen = nav.activePage === 'motionLab';
-  const isVectorLabOpen = nav.activePage === 'vectorLab';
-  const isPdfLabOpen = nav.activePage === 'pdfLab';
-  const isDeckLabOpen = nav.activePage === 'deckLab';
-  const isSheetLabOpen = nav.activePage === 'sheetLab';
-  const isWordLabOpen = nav.activePage === 'wordLab';
-  const isCadLabOpen = nav.activePage === 'cadLab';
-  const isThreeDLabOpen = nav.activePage === 'threeDLab';
-  const isConverterOpen = nav.activePage === 'converter';
-  const isCallOpen = nav.activePage === 'call';
-  const isAiVideoOpen = nav.activePage === 'aiVideo';
-  const isVoiceCloningOpen = nav.activePage === 'voiceCloning';
-  const isAiMusicOpen = nav.activePage === 'aiMusic';
-  const isAiStyleLabOpen = nav.activePage === 'aiStyleLab';
-  const isAdminPageOpen = nav.activePage === 'admin';
 
   const [isGameActive, setGameActive] = useState(false);
   const gameBackRef = useRef<(() => void) | null>(null);
@@ -462,12 +420,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const prevPageRef = useRef<PageId>(initialRoute.page);
 
-  const normalizeRouteUrl = (u: string) => {
-    const [path, search] = u.split('?');
-    const cleanPath = path.replace(/\/+$/, '') || '/';
-    return search ? `${cleanPath}?${search}` : cleanPath;
-  };
-
   const pushRouteUrl = useCallback((route: Partial<ParsedNlRoute>) => {
     if (typeof window === 'undefined' || isPopStateNavRef.current) return;
     const targetUrl = buildNlUrl(route);
@@ -480,13 +432,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  // FIX: Reads artTabRef.current instead of artTab state so navigateWithRoute is 100% static ([]).
   const navigateWithRoute = useCallback(
     (
       page: PageId,
       cinemaTab?: CinemaTab,
       overrides?: {
         liquidGlassMode?: LiquidMode;
-        artTab?: 'photos' | 'drawings' | 'avatars';
+        artTab?: ArtTab;
         leagueSlug?: string;
         explicitHome?: boolean;
       },
@@ -573,12 +526,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         explicitHome: page === 'home' ? nextExplicitHome : undefined,
         cinemaTab: page === 'cinema' ? cinemaTab ?? 'movies' : undefined,
         liquidGlassMode: page === 'liquidGlass' ? nextLiquidMode : undefined,
-        artTab: page === 'art' ? overrides?.artTab ?? artTab : undefined,
+        artTab: page === 'art' ? nextArtTab : undefined,
         leagueSlug: page === 'musicBattle' ? nextLeagueSlug : undefined,
       };
       pushRouteUrl(nextRoute);
     },
-    [artTab, pushRouteUrl, setLoaded],
+    [pushRouteUrl, setLoaded],
   );
 
   const openMainHome = useCallback(() => {
@@ -685,11 +638,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const endTransition = useCallback(() => dispatch({ type: 'TRANSITION_END' }), []);
 
-  // Canonicalize legacy ?view= / ?id= / ?song= query URLs on initial mount without pushing a new entry
+  // Prompt 1 Section 5.4: Only canonicalize legacy ?view=/?id=/?song= URLs or legacy /NL/ prefix;
+  // never strip harmless query params such as ?lng=en.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    // Preserve site-search query URLs (`/?q=...`) and OAuth callback parameters
     if (
       params.has('q') ||
       params.has('code') ||
@@ -699,15 +652,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return;
     }
     const parsed = initialRouteRef.current ?? parseNlLocation();
-    const hasLegacyNlPrefix = /^\/nl(\/|$)/i.test(window.location.pathname);
+    const hasLegacyNlPrefix = /^\/NL(\/|$)/i.test(window.location.pathname);
     if (!parsed.isLegacyQuery && !hasLegacyNlPrefix) {
       return;
     }
     const canonicalUrl = buildNlUrl(parsed);
     const currentUrl = `${window.location.pathname}${window.location.search}`;
-    const normalizedCurrent = currentUrl.replace(/\/+$/, '');
-    const normalizedCanonical = canonicalUrl.replace(/\/+$/, '');
-    if (parsed.isLegacyQuery || (normalizedCurrent !== normalizedCanonical && currentUrl !== canonicalUrl)) {
+    if (normalizeRouteUrl(currentUrl) !== normalizeRouteUrl(canonicalUrl)) {
       try {
         window.history.replaceState(
           {
@@ -874,10 +825,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
     navigateWithRoute('home');
   }, [navigateWithRoute]);
 
+  // FIX: Reads activePageRef.current so setArtTab is 100% referentially static.
   const setArtTab = useCallback(
-    (tab: 'photos' | 'drawings' | 'avatars') => {
+    (tab: ArtTab) => {
       if (
-        nav.activePage === 'art' &&
+        activePageRef.current === 'art' &&
         artTabRef.current !== tab &&
         !isBootHydratingRef.current &&
         !isPopStateNavRef.current
@@ -886,119 +838,85 @@ export function AppProvider({ children }: { children: ReactNode }) {
       }
       artTabRef.current = tab;
       setArtTabState(tab);
-      if (nav.activePage === 'art') {
+      if (activePageRef.current === 'art') {
         pushRouteUrl({ page: 'art', artTab: tab });
       }
     },
-    [nav.activePage, pushRouteUrl],
+    [pushRouteUrl],
   );
 
   const openArt = useCallback(
-    (tab: 'photos' | 'drawings' | 'avatars' = 'photos') => {
+    (tab: ArtTab = 'photos') => {
       setArtTabState(tab);
       navigateWithRoute('art', undefined, { artTab: tab });
     },
     [navigateWithRoute],
   );
 
-  const closeArt = useCallback(() => {
-    navigateWithRoute('home');
-  }, [navigateWithRoute]);
-
+  const closeArt = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
   const openMagazines = useCallback(() => navigateWithRoute('magazines'), [navigateWithRoute]);
   const closeMagazines = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openManga = useCallback(() => navigateWithRoute('manga'), [navigateWithRoute]);
   const closeManga = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openRadio = useCallback(() => navigateWithRoute('radio'), [navigateWithRoute]);
   const closeRadio = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openEarth = useCallback(() => navigateWithRoute('earth'), [navigateWithRoute]);
   const closeEarth = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openRoom = useCallback(() => navigateWithRoute('room'), [navigateWithRoute]);
   const closeRoom = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openPoetry = useCallback(() => navigateWithRoute('poetry'), [navigateWithRoute]);
   const closePoetry = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openQuran = useCallback(() => navigateWithRoute('quran'), [navigateWithRoute]);
   const closeQuran = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openSub = useCallback(() => navigateWithRoute('sub'), [navigateWithRoute]);
   const closeSub = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openTxtToAudio = useCallback(() => navigateWithRoute('txtToAudio'), [navigateWithRoute]);
   const closeTxtToAudio = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openBgRe = useCallback(() => navigateWithRoute('bgRe'), [navigateWithRoute]);
   const closeBgRe = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openAiImages = useCallback(() => navigateWithRoute('aiImages'), [navigateWithRoute]);
   const closeAiImages = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openPhotoLab = useCallback(() => navigateWithRoute('photoLab'), [navigateWithRoute]);
   const closePhotoLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openChat = useCallback(() => navigateWithRoute('chat'), [navigateWithRoute]);
   const closeChat = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openVideoLab = useCallback(() => navigateWithRoute('videoLab'), [navigateWithRoute]);
   const closeVideoLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openAudioLab = useCallback(() => navigateWithRoute('audioLab'), [navigateWithRoute]);
   const closeAudioLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openDesignLab = useCallback(() => navigateWithRoute('designLab'), [navigateWithRoute]);
   const closeDesignLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openMotionLab = useCallback(() => navigateWithRoute('motionLab'), [navigateWithRoute]);
   const closeMotionLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openVectorLab = useCallback(() => navigateWithRoute('vectorLab'), [navigateWithRoute]);
   const closeVectorLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openPdfLab = useCallback(() => navigateWithRoute('pdfLab'), [navigateWithRoute]);
   const closePdfLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openDeckLab = useCallback(() => navigateWithRoute('deckLab'), [navigateWithRoute]);
   const closeDeckLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openSheetLab = useCallback(() => navigateWithRoute('sheetLab'), [navigateWithRoute]);
   const closeSheetLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openWordLab = useCallback(() => navigateWithRoute('wordLab'), [navigateWithRoute]);
   const closeWordLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openCadLab = useCallback(() => navigateWithRoute('cadLab'), [navigateWithRoute]);
   const closeCadLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openThreeDLab = useCallback(() => navigateWithRoute('threeDLab'), [navigateWithRoute]);
   const closeThreeDLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openConverter = useCallback(() => navigateWithRoute('converter'), [navigateWithRoute]);
   const closeConverter = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openCall = useCallback(() => navigateWithRoute('call'), [navigateWithRoute]);
   const closeCall = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openAiVideo = useCallback(() => navigateWithRoute('aiVideo'), [navigateWithRoute]);
   const closeAiVideo = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openVoiceCloning = useCallback(() => navigateWithRoute('voiceCloning'), [navigateWithRoute]);
   const closeVoiceCloning = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openAiMusic = useCallback(() => navigateWithRoute('aiMusic'), [navigateWithRoute]);
   const closeAiMusic = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openAiStyleLab = useCallback(() => navigateWithRoute('aiStyleLab'), [navigateWithRoute]);
   const closeAiStyleLab = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
-
   const openAdminCommandCenter = useCallback(() => navigateWithRoute('admin'), [navigateWithRoute]);
   const closeAdminCommandCenter = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
 
-  // Bridge decoupled triggers (e.g. ProfilePage inside AuthProvider) to first-class /admin route
   useEffect(() => {
     return subscribeAdminCommandCenter((open) => {
       if (open) {
@@ -1105,144 +1023,261 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, [setLoaded]);
 
-  const contextValue = useMemo<AppContextType>(
+  // ── 1. Theme / Language Slice (100% static) ────────────────────────────────
+  const themeLangValue = useMemo<AppThemeLangContextType>(
+    () => ({ theme, setTheme }),
+    [theme, setTheme],
+  );
+
+  // ── 2. Actions Slice (100% referentially static for entire session) ────────
+  const actionsValue = useMemo<AppActionsContextType>(
     () => ({
-      theme, setTheme,
-      audioIntent, setAudioIntent,
-      ambientColor, setAmbientColor,
-      activeSong, setActiveSong,
-      loaded, setLoaded,
-      activePage: nav.activePage,
-      currentPage, setCurrentPage,
+      setTheme,
+      setAudioIntent,
+      setAmbientColor,
+      setActiveSong,
+      setLoaded,
+      setCurrentPage,
       openMainHome,
       returnToWelcome,
-      navigateTo, endTransition, isTransitioning: nav.transitioning,
-      isGamesOpen, openGames, closeGames,
-      isGameActive, setGameActive,
-      registerGameBack, callGameBack,
-      isMoviesOpen, openMovies, closeMovies,
-      isMovieActive, setMovieActive,
-      registerMovieBack, callMovieBack,
-      isSeriesOpen, openSeries, closeSeries,
-      isSeriesActive, setSeriesActive,
-      registerSeriesBack, callSeriesBack,
-      isAnimeOpen, openAnime, closeAnime,
-      isAnimeActive, setAnimeActive,
-      registerAnimeBack, callAnimeBack,
-      isCartoonOpen, openCartoon, closeCartoon,
-      isCartoonActive, setCartoonActive,
-      registerCartoonBack, callCartoonBack,
-      isSharatOpen, openSharat, closeSharat,
-      isNoirOpen, openNoir, closeNoir,
-      isCommercialsOpen, openCommercials, closeCommercials,
-      isTvOpen, openTv, closeTv,
-      isTvActive, setTvActive,
-      registerTvBack, callTvBack,
-      isRetroOpen, openRetro, closeRetro,
-      isXpOpen, openXp, closeXp,
-      isMusicOpen, openMusic, closeMusic,
-      isMusicBattleOpen, musicBattleLeagueSlug, openMusicBattle, closeMusicBattle,
-      isRadioOpen, openRadio, closeRadio,
-      isEarthOpen, openEarth, closeEarth,
-      isRoomOpen, openRoom, closeRoom,
-      isAccountsOpen, openAccounts, closeAccounts,
-      isPortraitOpen, openPortrait, closePortrait,
-      isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
-      isArtOpen, artTab, setArtTab, openArt, closeArt,
-      isMagazinesOpen, openMagazines, closeMagazines,
-      isMangaOpen, openManga, closeManga,
-      isPoetryOpen, openPoetry, closePoetry,
-      isQuranOpen, openQuran, closeQuran,
-      isSubOpen, openSub, closeSub,
-      isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
-      isBgReOpen, openBgRe, closeBgRe,
-      isAiImagesOpen, openAiImages, closeAiImages,
-      isPhotoLabOpen, openPhotoLab, closePhotoLab,
-      isChatOpen, openChat, closeChat,
-      isVideoLabOpen, openVideoLab, closeVideoLab,
-      isAudioLabOpen, openAudioLab, closeAudioLab,
-      isDesignLabOpen, openDesignLab, closeDesignLab,
-      isMotionLabOpen, openMotionLab, closeMotionLab,
-      isVectorLabOpen, openVectorLab, closeVectorLab,
-      isPdfLabOpen, openPdfLab, closePdfLab,
-      isDeckLabOpen, openDeckLab, closeDeckLab,
-      isSheetLabOpen, openSheetLab, closeSheetLab,
-      isWordLabOpen, openWordLab, closeWordLab,
-      isCadLabOpen, openCadLab, closeCadLab,
-      isThreeDLabOpen, openThreeDLab, closeThreeDLab,
-      isConverterOpen, openConverter, closeConverter,
-      isCallOpen, openCall, closeCall,
-      isAiVideoOpen, openAiVideo, closeAiVideo,
-      isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
-      isAiMusicOpen, openAiMusic, closeAiMusic,
-      isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab,
-      isAdminPageOpen, openAdminCommandCenter, closeAdminCommandCenter,
+      navigateTo,
+      endTransition,
+      openGames, closeGames, setGameActive, registerGameBack, callGameBack,
+      openMovies, closeMovies, setMovieActive, registerMovieBack, callMovieBack,
+      openSeries, closeSeries, setSeriesActive, registerSeriesBack, callSeriesBack,
+      openAnime, closeAnime, setAnimeActive, registerAnimeBack, callAnimeBack,
+      openCartoon, closeCartoon, setCartoonActive, registerCartoonBack, callCartoonBack,
+      openSharat, closeSharat,
+      openNoir, closeNoir,
+      openCommercials, closeCommercials,
+      openTv, closeTv, setTvActive, registerTvBack, callTvBack,
+      openRetro, closeRetro,
+      openXp, closeXp,
+      openMusic, closeMusic,
+      openMusicBattle, closeMusicBattle,
+      openRadio, closeRadio,
+      openEarth, closeEarth,
+      openRoom, closeRoom,
+      openAccounts, closeAccounts,
+      openPortrait, closePortrait,
+      openLiquidGlass, closeLiquidGlass,
+      setArtTab, openArt, closeArt,
+      openMagazines, closeMagazines,
+      openManga, closeManga,
+      openPoetry, closePoetry,
+      openQuran, closeQuran,
+      openSub, closeSub,
+      openTxtToAudio, closeTxtToAudio,
+      openBgRe, closeBgRe,
+      openAiImages, closeAiImages,
+      openPhotoLab, closePhotoLab,
+      openChat, closeChat,
+      openVideoLab, closeVideoLab,
+      openAudioLab, closeAudioLab,
+      openDesignLab, closeDesignLab,
+      openMotionLab, closeMotionLab,
+      openVectorLab, closeVectorLab,
+      openPdfLab, closePdfLab,
+      openDeckLab, closeDeckLab,
+      openSheetLab, closeSheetLab,
+      openWordLab, closeWordLab,
+      openCadLab, closeCadLab,
+      openThreeDLab, closeThreeDLab,
+      openConverter, closeConverter,
+      openCall, closeCall,
+      openAiVideo, closeAiVideo,
+      openVoiceCloning, closeVoiceCloning,
+      openAiMusic, closeAiMusic,
+      openAiStyleLab, closeAiStyleLab,
+      openAdminCommandCenter, closeAdminCommandCenter,
     }),
+    // Every callback above is backed by stable dispatch/setState/refs
     [
-      theme, setTheme, audioIntent, ambientColor, activeSong, loaded, nav.activePage, currentPage,
-      openMainHome, returnToWelcome, navigateTo, endTransition, nav.transitioning,
-      isGamesOpen, openGames, closeGames, isGameActive, registerGameBack, callGameBack,
-      isMoviesOpen, openMovies, closeMovies, isMovieActive, registerMovieBack, callMovieBack,
-      isSeriesOpen, openSeries, closeSeries, isSeriesActive, registerSeriesBack, callSeriesBack,
-      isAnimeOpen, openAnime, closeAnime, isAnimeActive, registerAnimeBack, callAnimeBack,
-      isCartoonOpen, openCartoon, closeCartoon, isCartoonActive, registerCartoonBack, callCartoonBack,
-      isSharatOpen, openSharat, closeSharat,
-      isNoirOpen, openNoir, closeNoir,
-      isCommercialsOpen, openCommercials, closeCommercials,
-      isTvOpen, openTv, closeTv, isTvActive, registerTvBack, callTvBack,
-      isRetroOpen, openRetro, closeRetro,
-      isXpOpen, openXp, closeXp,
-      isMusicOpen, openMusic, closeMusic,
-      isMusicBattleOpen, musicBattleLeagueSlug, openMusicBattle, closeMusicBattle,
-      isRadioOpen, openRadio, closeRadio,
-      isEarthOpen, openEarth, closeEarth,
-      isRoomOpen, openRoom, closeRoom,
-      isAccountsOpen, openAccounts, closeAccounts,
-      isPortraitOpen, openPortrait, closePortrait,
-      isLiquidGlassOpen, liquidGlassMode, openLiquidGlass, closeLiquidGlass,
-      isArtOpen, artTab, setArtTab, openArt, closeArt,
-      isMagazinesOpen, openMagazines, closeMagazines,
-      isMangaOpen, openManga, closeManga,
-      isPoetryOpen, openPoetry, closePoetry,
-      isQuranOpen, openQuran, closeQuran,
-      isSubOpen, openSub, closeSub,
-      isTxtToAudioOpen, openTxtToAudio, closeTxtToAudio,
-      isBgReOpen, openBgRe, closeBgRe,
-      isAiImagesOpen, openAiImages, closeAiImages,
-      isPhotoLabOpen, openPhotoLab, closePhotoLab,
-      isChatOpen, openChat, closeChat,
-      isVideoLabOpen, openVideoLab, closeVideoLab,
-      isAudioLabOpen, openAudioLab, closeAudioLab,
-      isDesignLabOpen, openDesignLab, closeDesignLab,
-      isMotionLabOpen, openMotionLab, closeMotionLab,
-      isVectorLabOpen, openVectorLab, closeVectorLab,
-      isPdfLabOpen, openPdfLab, closePdfLab,
-      isDeckLabOpen, openDeckLab, closeDeckLab,
-      isSheetLabOpen, openSheetLab, closeSheetLab,
-      isWordLabOpen, openWordLab, closeWordLab,
-      isCadLabOpen, openCadLab, closeCadLab,
-      isThreeDLabOpen, openThreeDLab, closeThreeDLab,
-      isConverterOpen, openConverter, closeConverter,
-      isCallOpen, openCall, closeCall,
-      isAiVideoOpen, openAiVideo, closeAiVideo,
-      isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning,
-      isAiMusicOpen, openAiMusic, closeAiMusic,
-      isAiStyleLabOpen, openAiStyleLab, closeAiStyleLab,
-      isAdminPageOpen, openAdminCommandCenter, closeAdminCommandCenter,
+      setTheme, setLoaded, openMainHome, returnToWelcome, navigateTo, endTransition,
+      openGames, closeGames, registerGameBack, callGameBack,
+      openMovies, closeMovies, registerMovieBack, callMovieBack,
+      openSeries, closeSeries, registerSeriesBack, callSeriesBack,
+      openAnime, closeAnime, registerAnimeBack, callAnimeBack,
+      openCartoon, closeCartoon, registerCartoonBack, callCartoonBack,
+      openSharat, closeSharat, openNoir, closeNoir, openCommercials, closeCommercials,
+      openTv, closeTv, registerTvBack, callTvBack,
+      openRetro, closeRetro, openXp, closeXp, openMusic, closeMusic,
+      openMusicBattle, closeMusicBattle, openRadio, closeRadio,
+      openEarth, closeEarth, openRoom, closeRoom, openAccounts, closeAccounts,
+      openPortrait, closePortrait, openLiquidGlass, closeLiquidGlass,
+      setArtTab, openArt, closeArt, openMagazines, closeMagazines,
+      openManga, closeManga, openPoetry, closePoetry, openQuran, closeQuran,
+      openSub, closeSub, openTxtToAudio, closeTxtToAudio, openBgRe, closeBgRe,
+      openAiImages, closeAiImages, openPhotoLab, closePhotoLab, openChat, closeChat,
+      openVideoLab, closeVideoLab, openAudioLab, closeAudioLab,
+      openDesignLab, closeDesignLab, openMotionLab, closeMotionLab,
+      openVectorLab, closeVectorLab, openPdfLab, closePdfLab,
+      openDeckLab, closeDeckLab, openSheetLab, closeSheetLab,
+      openWordLab, closeWordLab, openCadLab, closeCadLab, openThreeDLab, closeThreeDLab,
+      openConverter, closeConverter, openCall, closeCall,
+      openAiVideo, closeAiVideo, openVoiceCloning, closeVoiceCloning,
+      openAiMusic, closeAiMusic, openAiStyleLab, closeAiStyleLab,
+      openAdminCommandCenter, closeAdminCommandCenter,
     ],
   );
 
+  // ── 3. Navigation Slice (mutates ONLY on route / loaded / tab change) ──────
+  const navigationValue = useMemo<AppNavigationContextType>(() => {
+    const p = nav.activePage;
+    return {
+      loaded,
+      activePage: p,
+      isTransitioning: nav.transitioning,
+      isGamesOpen: p === 'games',
+      isMoviesOpen: p === 'cinema' && nav.cinemaTab === 'movies',
+      isSeriesOpen: p === 'cinema' && nav.cinemaTab === 'series',
+      isAnimeOpen: p === 'anime',
+      isCartoonOpen: p === 'cartoon',
+      isSharatOpen: p === 'sharat',
+      isNoirOpen: p === 'noir',
+      isCommercialsOpen: p === 'commercials',
+      isTvOpen: p === 'tv',
+      isRetroOpen: p === 'retro',
+      isXpOpen: p === 'xp',
+      isMusicOpen: p === 'music',
+      isMusicBattleOpen: p === 'musicBattle',
+      musicBattleLeagueSlug,
+      isRadioOpen: p === 'radio',
+      isEarthOpen: p === 'earth',
+      isRoomOpen: p === 'room',
+      isAccountsOpen: p === 'accounts',
+      isPortraitOpen: p === 'portrait',
+      isLiquidGlassOpen: p === 'liquidGlass',
+      liquidGlassMode,
+      isArtOpen: p === 'art',
+      artTab,
+      isMagazinesOpen: p === 'magazines',
+      isMangaOpen: p === 'manga',
+      isPoetryOpen: p === 'poetry',
+      isQuranOpen: p === 'quran',
+      isSubOpen: p === 'sub',
+      isTxtToAudioOpen: p === 'txtToAudio',
+      isBgReOpen: p === 'bgRe',
+      isAiImagesOpen: p === 'aiImages',
+      isPhotoLabOpen: p === 'photoLab',
+      isChatOpen: p === 'chat',
+      isVideoLabOpen: p === 'videoLab',
+      isAudioLabOpen: p === 'audioLab',
+      isDesignLabOpen: p === 'designLab',
+      isMotionLabOpen: p === 'motionLab',
+      isVectorLabOpen: p === 'vectorLab',
+      isPdfLabOpen: p === 'pdfLab',
+      isDeckLabOpen: p === 'deckLab',
+      isSheetLabOpen: p === 'sheetLab',
+      isWordLabOpen: p === 'wordLab',
+      isCadLabOpen: p === 'cadLab',
+      isThreeDLabOpen: p === 'threeDLab',
+      isConverterOpen: p === 'converter',
+      isCallOpen: p === 'call',
+      isAiVideoOpen: p === 'aiVideo',
+      isVoiceCloningOpen: p === 'voiceCloning',
+      isAiMusicOpen: p === 'aiMusic',
+      isAiStyleLabOpen: p === 'aiStyleLab',
+      isAdminPageOpen: p === 'admin',
+    };
+  }, [loaded, nav.activePage, nav.cinemaTab, nav.transitioning, liquidGlassMode, artTab, musicBattleLeagueSlug]);
+
+  // ── 4. Volatile UI / Media / Scroll Slice ──────────────────────────────────
+  const uiValue = useMemo<AppUiContextType>(
+    () => ({
+      audioIntent,
+      ambientColor,
+      activeSong,
+      currentPage,
+      isGameActive,
+      isMovieActive,
+      isSeriesActive,
+      isAnimeActive,
+      isCartoonActive,
+      isTvActive,
+    }),
+    [
+      audioIntent,
+      ambientColor,
+      activeSong,
+      currentPage,
+      isGameActive,
+      isMovieActive,
+      isSeriesActive,
+      isAnimeActive,
+      isCartoonActive,
+      isTvActive,
+    ],
+  );
+
+  // ── 5. 100% Backward-Compatible Legacy Facade ──────────────────────────────
+  const legacyContextValue = useMemo<AppContextType>(
+    () => ({
+      ...themeLangValue,
+      ...navigationValue,
+      ...uiValue,
+      ...actionsValue,
+    }),
+    [themeLangValue, navigationValue, uiValue, actionsValue],
+  );
+
   return (
-    <AppContext.Provider value={contextValue}>
-      {children}
-    </AppContext.Provider>
+    <AppActionsContext.Provider value={actionsValue}>
+      <AppThemeLangContext.Provider value={themeLangValue}>
+        <AppNavigationContext.Provider value={navigationValue}>
+          <AppUiContext.Provider value={uiValue}>
+            <AppContext.Provider value={legacyContextValue}>
+              {children}
+            </AppContext.Provider>
+          </AppUiContext.Provider>
+        </AppNavigationContext.Provider>
+      </AppThemeLangContext.Provider>
+    </AppActionsContext.Provider>
   );
 }
 
-export function useAppContext() {
+// ── Narrow Selector Hooks (Zero Unrelated Re-renders) ────────────────────────
+
+export function useAppActions(): AppActionsContextType {
+  const ctx = useContext(AppActionsContext);
+  if (ctx === undefined) {
+    throw new Error('useAppActions must be used within an AppProvider');
+  }
+  return ctx;
+}
+
+export function useAppNavigation(): AppNavigationContextType {
+  const ctx = useContext(AppNavigationContext);
+  if (ctx === undefined) {
+    throw new Error('useAppNavigation must be used within an AppProvider');
+  }
+  return ctx;
+}
+
+export function useAppThemeLang(): AppThemeLangContextType {
+  const ctx = useContext(AppThemeLangContext);
+  if (ctx === undefined) {
+    throw new Error('useAppThemeLang must be used within an AppProvider');
+  }
+  return ctx;
+}
+
+export function useAppUi(): AppUiContextType {
+  const ctx = useContext(AppUiContext);
+  if (ctx === undefined) {
+    throw new Error('useAppUi must be used within an AppProvider');
+  }
+  return ctx;
+}
+
+// ── Backward-Compatible Facade Hooks (Zero Breaking Changes) ─────────────────
+
+export function useAppContext(): AppContextType {
   const context = useContext(AppContext);
   if (context === undefined) {
     throw new Error('useAppContext must be used within an AppProvider');
   }
   return context;
 }
+
+export const useApp = useAppContext;

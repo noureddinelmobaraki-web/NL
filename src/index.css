@@ -7,39 +7,34 @@
 /* Canonical Tailwind v4 layer order: theme -> base (preflight) -> components -> features -> utilities -> overrides -> midnight -> mobile -> liquid */
 @layer theme, base, components, features, utilities, overrides, midnight, mobile, liquid;
 
+/* Tailwind v4 core */
 @import "tailwindcss/theme.css" layer(theme);
 @import "tailwindcss/preflight.css" layer(base);
 @import "tailwindcss/utilities.css" layer(utilities);
+
+/* Global theme tokens (midnight-only lock) */
 @import "./styles/themes/_base.css" layer(theme);
 @import "./styles/themes/midnight.css" layer(theme);
-@import "./styles/themes/retro.css" layer(theme);
 @import "./styles/themes/midnight-skin.css" layer(midnight);
+
+/* Global mobile & touch foundations */
 @import "./styles/mobile-overrides.css" layer(mobile);
 @import "./styles/touch-fixes.css" layer(mobile);
+@import "./styles/components/perf-lite.css" layer(mobile);
+@import "./styles/mobile/backdrop-policy.css" layer(mobile);
 
+/* Global base resets, typography & image stability */
 @import "./styles/base.css" layer(base);
 @import "./styles/theme-transition.css" layer(base);
 @import "./styles/typography.css" layer(base);
 @import "./styles/base/image-stability.css";
 
-@import "./styles/components/manga.css" layer(components);
+/* Truly global boot-shell components */
 @import "./styles/components/retro.css" layer(components);
-@import "./styles/components/glitch.css" layer(components);
-@import "./styles/components/bit.css" layer(components);
-@import "./styles/components/floating-buttons.css" layer(components);
-@import "./styles/components/hero.css" layer(components);
-@import "./styles/components/streaming.css" layer(components);
-@import "./styles/components/song-card.css" layer(components);
 @import "./styles/components/sw-toast.css" layer(components);
-@import "./styles/components/notch-aero.css" layer(components);
-@import "./styles/components/mobile-gallery.css" layer(components);
-@import "./styles/components/xp.css" layer(components);
 @import "./styles/components/skeleton.css" layer(components);
-@import "./styles/components/launcher.css" layer(components);
-@import "./styles/components/liquid-glass.css" layer(components);
-@import "./styles/components/cinema.css" layer(components);
-@import "./styles/components/cinema-download.css" layer(components);
 
+/* Global utilities */
 @import "./styles/animations.css" layer(utilities);
 @import "./styles/touch-gestures.css" layer(utilities);
 @import "./styles/utilities/typography.css" layer(utilities);
@@ -47,20 +42,11 @@
 @import "./styles/utilities/decorations.css" layer(utilities);
 @import "./styles/utilities/sections.css" layer(utilities);
 
-/* ملفات كانت مستوردة من main.tsx بلا طبقة.
-   نُقلت إلى هنا بطبقات صريحة حتى لا يحسمها ترتيب الاستيراد. */
-@import "./styles/aero-theme.css"                    layer(features);
-@import "./transitions/genie.css"                    layer(features);
+/* Global boot shell & active transition layers */
+@import "./styles/aero-theme.css" layer(features);
 @import "./transitions/luminousFlash/luminousFlash.css" layer(features);
-@import "./styles/page-mode-layer.css"               layer(features);
-@import "./styles/home-map.css"                      layer(features);
-@import "./styles/components/home-motion-system.css" layer(features);
-@import "./styles/components/home-polish.css"        layer(features);
-@import "./styles/aero-redesign.css"                 layer(liquid);
-@import "./styles/components/mobile-modals.css"      layer(mobile);
-@import "./styles/components/profile-mobile-fit.css" layer(mobile);
-@import "./styles/components/perf-lite.css"          layer(mobile);
-@import "./styles/mobile/backdrop-policy.css"        layer(mobile);
+@import "./styles/page-mode-layer.css" layer(features);
+@import "./styles/aero-redesign.css" layer(liquid);
 
 /* MOBILE-ONLY GALLERY AND LENS IMMERSIVE STYLES */
 body.gallery-immersive nav[aria-label="Mobile Navigation"],
@@ -178,7 +164,7 @@ button, a, [role="button"], input, select, textarea, label {
   100% { background-position: -200% 0; }
 }
 
-html.nl-modal-open, 
+html.nl-modal-open,
 html.nl-modal-open body {
   overflow: hidden !important;
   height: 100% !important;
@@ -190,4 +176,3 @@ html.nl-profile-fullscreen-open #root {
   visibility: hidden !important;
   pointer-events: none !important;
 }
-

@@ -9,7 +9,6 @@
  */
 
 import { useEffect } from 'react';
-import { supabase } from '../../config/supabase';
 import { useAuthOptional } from '../../context/AuthContext';
 import type { CinemaHubId } from '../cinema/progress/progressStore';
 
@@ -111,6 +110,7 @@ export async function saveCloudProgress(
   }
 
   try {
+    const { supabase } = await import('../../config/supabase');
     await supabase
       .from('user_progress')
       .upsert(row, { onConflict: 'user_id,category,item_id' });
@@ -135,14 +135,15 @@ export async function fetchCloudProgress(
   }
 
   if (!inFlightFetch) {
-    inFlightFetch = Promise.resolve(
-      supabase
-        .from('user_progress')
-        .select('category, item_id, progress_sec, duration_sec, position_label, metadata, updated_at')
-        .eq('user_id', uid)
-        .order('updated_at', { ascending: false })
-        .limit(120),
-    )
+    inFlightFetch = import('../../config/supabase')
+      .then(({ supabase }) =>
+        supabase
+          .from('user_progress')
+          .select('category, item_id, progress_sec, duration_sec, position_label, metadata, updated_at')
+          .eq('user_id', uid)
+          .order('updated_at', { ascending: false })
+          .limit(120),
+      )
       .then(({ data, error }) => {
         const map = new Map<string, CloudProgressRecord>();
         if (!error && Array.isArray(data)) {

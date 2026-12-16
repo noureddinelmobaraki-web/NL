@@ -6,10 +6,11 @@
  * - ProfileOrb
  */
 
+import { memo } from 'react';
 import { m } from 'framer-motion';
 import { LogIn } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
-import { useAppContext } from '../../context/AppContext';
+import { useAuthActions, useAuthSession } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
 import { ProfileOrb } from '../../features/account/ProfileOrb';
 import { useGlassTier } from './glass/useGlassTier';
@@ -41,9 +42,10 @@ export interface LauncherHeaderProps {
   ) => void;
 }
 
-export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
-  const { user, openAuthModal } = useAuth();
-  const { openAccounts, setTheme, setLoaded } = useAppContext();
+export const LauncherHeader = memo(function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
+  const { user } = useAuthSession();
+  const { openAuthModal } = useAuthActions();
+  const { openAccounts, setTheme, setLoaded } = useAppActions();
   const glassTier = useGlassTier();
 
   const onAccounts = (e: React.MouseEvent<HTMLAnchorElement>) => {
@@ -158,4 +160,4 @@ export function LauncherHeader({ onLaunch }: LauncherHeaderProps) {
       </m.div>
     </div>
   );
-}
+});

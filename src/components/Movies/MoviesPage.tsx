@@ -4,6 +4,7 @@
  */
 
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
+import '../../styles/components/cinema.css';
 import { createPortal } from "react-dom";
 import {
   X,

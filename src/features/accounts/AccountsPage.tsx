@@ -14,6 +14,7 @@ import { PublicProfilePanel } from './PublicProfilePanel';
 import { AccountsBackgroundVideo } from './AccountsBackgroundVideo';
 import { isUuid, resolveProfileIdentifier } from './profileCache';
 import '../../styles/components/accounts.css';
+import '../../styles/components/profile-mobile-fit.css';
 import './accounts-aero.css';
 
 const AccountDirectoryCard = memo(function AccountDirectoryCard({

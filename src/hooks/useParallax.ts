@@ -7,6 +7,20 @@ export function useParallax(intensity = 20) {
 
   useEffect(() => {
     if (intensity <= 0) return undefined;
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return undefined;
+    }
+
+    let vw = window.innerWidth || 1;
+    let vh = window.innerHeight || 1;
+    const handleResize = () => {
+      vw = window.innerWidth || 1;
+      vh = window.innerHeight || 1;
+    };
 
     const updateParallax = () => {
       if (ref.current) {
@@ -16,9 +30,10 @@ export function useParallax(intensity = 20) {
     };
 
     const handleMouseMove = (e: MouseEvent) => {
+      if (document.hidden) return;
       mousePos.current = {
-        x: (e.clientX / window.innerWidth - 0.5) * intensity,
-        y: (e.clientY / window.innerHeight - 0.5) * intensity,
+        x: (e.clientX / vw - 0.5) * intensity,
+        y: (e.clientY / vh - 0.5) * intensity,
       };
 
       if (requestRef.current === null) {
@@ -35,10 +50,12 @@ export function useParallax(intensity = 20) {
       }, 200);
     };
 
+    window.addEventListener('resize', handleResize, { passive: true });
     window.addEventListener('mousemove', handleMouseMove, { passive: true });
     window.addEventListener('scroll', handleScroll, { passive: true });
 
     return () => {
+      window.removeEventListener('resize', handleResize);
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('scroll', handleScroll);
       if (scrollTimeout) {

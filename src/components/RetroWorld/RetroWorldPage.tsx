@@ -4,6 +4,7 @@
  */
 
 import React, { useEffect, useRef, useState } from 'react';
+import '../../styles/themes/retro.css';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import type Hls from 'hls.js';
 import { audioManager } from '../../audio/audioManager';

@@ -20,7 +20,8 @@ import type {
   WhisperWord,
 } from './types';
 
-export const WORKER_STUDIO_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
+export { WORKER_STUDIO_BASE };
 export const DIRECT_UPLOAD_MAX_BYTES = 18 * 1024 * 1024; // 18 MB
 export const BYPASS_DIRECT_UPLOAD_MAX_BYTES = 24 * 1024 * 1024; // 24 MB
 export const BYPASS_WAV_CHUNK_MAX_BYTES = 23 * 1024 * 1024; // 23 MB

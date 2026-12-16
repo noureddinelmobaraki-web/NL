@@ -9,7 +9,6 @@
 
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { supabase } from '../../config/supabase';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useAppContext } from '../../context/AppContext';
 import type { Theme } from '../../utils/userPrefs';
@@ -59,6 +58,8 @@ export function useCloudPrefsSync(): void {
     let cancelled = false;
     void (async () => {
       try {
+        const { supabase } = await import('../../config/supabase');
+        if (cancelled) return;
         const { data, error } = await supabase
           .from('profiles')
           .select('preferences')
@@ -140,10 +141,12 @@ export function useCloudPrefsSync(): void {
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
       lastPushedSignatureRef.current = sig;
-      void supabase
-        .from('profiles')
-        .update({ preferences: payload })
-        .eq('id', userId);
+      void import('../../config/supabase').then(({ supabase }) =>
+        supabase
+          .from('profiles')
+          .update({ preferences: payload })
+          .eq('id', userId),
+      );
     }, DEBOUNCE_MS);
 
     return () => {

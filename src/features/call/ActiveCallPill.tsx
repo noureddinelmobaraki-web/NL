@@ -1,16 +1,18 @@
+import { memo } from 'react';
 import { Maximize2, Mic, MicOff, PhoneOff } from 'lucide-react';
 import { isCallPhaseActive, useCallSessionStore } from './callSessionStore';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions, useAppNavigation } from '../../context/AppContext';
 
-export function ActiveCallPill() {
-  const app = useAppContext();
+export const ActiveCallPill = memo(function ActiveCallPill() {
+  const { isCallOpen } = useAppNavigation();
+  const { openCall } = useAppActions();
   const phase = useCallSessionStore((s) => s.phase);
   const muted = useCallSessionStore((s) => s.muted);
   const toggleMute = useCallSessionStore((s) => s.toggleMute);
   const endCall = useCallSessionStore((s) => s.endCall);
   const restoreFullCall = useCallSessionStore((s) => s.restoreFullCall);
 
-  if (!isCallPhaseActive(phase) || app.isCallOpen) {
+  if (!isCallPhaseActive(phase) || isCallOpen) {
     return null;
   }
 
@@ -34,7 +36,7 @@ export function ActiveCallPill() {
         aria-label="Restore call screen"
         onClick={() => {
           restoreFullCall();
-          app.openCall?.();
+          openCall();
         }}
       >
         <Maximize2 size={13} aria-hidden="true" />
@@ -49,4 +51,4 @@ export function ActiveCallPill() {
       </button>
     </div>
   );
-}
+});

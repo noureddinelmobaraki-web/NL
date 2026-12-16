@@ -1,10 +1,12 @@
+import { memo } from 'react';
 import { createPortal } from 'react-dom';
 import { LogIn } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../context/AuthContext';
 import '../../styles/components/auth-launcher.css';
 
-export default function AuthLauncher() {
-  const { user, openAuthModal } = useAuth();
+const AuthLauncher = memo(function AuthLauncher() {
+  const { user } = useAuthSession();
+  const { openAuthModal } = useAuthActions();
 
   // Hidden once signed in (the account lives inside the bubble afterwards).
   if (user) return null;
@@ -26,4 +28,6 @@ export default function AuthLauncher() {
     </button>,
     document.body,
   );
-}
+});
+
+export default AuthLauncher;

@@ -3,15 +3,20 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { useEffect, Suspense, lazy } from "react";
+import { useEffect, useState, Suspense, lazy, memo } from "react";
 import { savePrefs } from './utils/userPrefs';
 import { applyTheme as applyThemeUtil } from './utils/themeSwitcher';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { PageLoader } from "./components/layout/PageLoader";
 import { NlStagLoader } from './components/common/NlStagLoader';
 import { PAGES } from './context/pages';
-import { NowPlayingBridge } from './audio/NowPlayingBridge';
-import { AppProvider, useAppContext } from './context/AppContext';
+import {
+  AppProvider,
+  useAppActions,
+  useAppNavigation,
+  useAppThemeLang,
+  useAppUi,
+} from './context/AppContext';
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { useRouteSeo } from './hooks/useRouteSeo';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
@@ -20,13 +25,8 @@ import { isTimeFrozen } from './utils/timeFreezeController';
 import { useCloudPrefsSync } from './features/account/useCloudPrefsSync';
 import { useCloudProgressHydrator } from './features/account/useCloudProgress';
 import { LuminousFlashOverlay } from './transitions/luminousFlash';
-import { CallEngineHost } from './features/call/CallEngineHost';
 import { isAdmin } from './config/admin';
-import { useAuthOptional } from './context/AuthContext';
-import {
-  MaintenanceScreen,
-  RestrictedStudioScreen,
-} from './features/adminCommandCenter/components/SiteEnforcerScreens';
+import { useAuthSessionOptional } from './context/AuthContext';
 import { useSiteControlRuntime } from './features/adminCommandCenter/hooks/useSiteControlRuntime';
 import { isPageBlockedByHiddenOrbs } from './features/adminCommandCenter/utils/hiddenOrbRouteMap';
 import {
@@ -34,7 +34,7 @@ import {
   MAINTENANCE_SECTION_OPTIONS,
 } from './features/adminCommandCenter/types/adminCommandCenter.types';
 import type { StudioConfigId } from './features/studioAdmin/studioAdminTypes';
-import { useRadioNowPlayingBridge } from './features/radio/hooks/useRadioNowPlayingBridge';
+import { setVaultActivityUser } from './features/universalVault/vaultActivityQueue';
 
 const LazyCinemaDownloadHost = lazy(() =>
   import('./features/cinemaDownload').then((m) => ({
@@ -78,6 +78,51 @@ const LazyGlobalBroadcastBanner = lazy(() =>
   })),
 );
 
+const LazyCallEngineHost = lazy(() =>
+  import('./features/call/CallEngineHost').then((m) => ({
+    default: m.CallEngineHost,
+  })),
+);
+
+const LazyNowPlayingBridge = lazy(() =>
+  import('./audio/NowPlayingBridge').then((m) => ({
+    default: m.NowPlayingBridge,
+  })),
+);
+
+const LazyRadioNowPlayingHost = lazy(() =>
+  import('./features/radio/hooks/useRadioNowPlayingBridge').then((m) => ({
+    default: m.RadioNowPlayingHost,
+  })),
+);
+
+const LazyMaintenanceScreen = lazy(() =>
+  import('./features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
+    default: m.MaintenanceScreen,
+  })),
+);
+
+const LazyRestrictedStudioScreen = lazy(() =>
+  import('./features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
+    default: m.RestrictedStudioScreen,
+  })),
+);
+
+const RadioNowPlayingBridgeHost = memo(function RadioNowPlayingBridgeHost() {
+  const { activeSong } = useAppUi();
+  const { isRadioOpen } = useAppNavigation();
+  const { setActiveSong } = useAppActions();
+  return (
+    <Suspense fallback={null}>
+      <LazyRadioNowPlayingHost
+        activeSong={activeSong}
+        setActiveSong={setActiveSong}
+        isRadioOpen={isRadioOpen}
+      />
+    </Suspense>
+  );
+});
+
 const AI_STUDIO_PAGE_IDS: ReadonlySet<string> = new Set([
   'aiImages',
   'photoLab',
@@ -88,122 +133,139 @@ const AI_STUDIO_PAGE_IDS: ReadonlySet<string> = new Set([
 ]);
 
 function AppStageRouter() {
+  const { theme } = useAppThemeLang();
   const {
-    theme,
     loaded,
-    setLoaded,
     isGamesOpen,
-    closeGames,
     isMoviesOpen,
-    closeMovies,
     isSeriesOpen,
-    closeSeries,
     isAnimeOpen,
-    closeAnime,
     isCartoonOpen,
-    closeCartoon,
     isSharatOpen,
-    closeSharat,
     isNoirOpen,
-    closeNoir,
     isCommercialsOpen,
-    closeCommercials,
     isTvOpen,
-    closeTv,
     isRetroOpen,
-    closeRetro,
     isXpOpen,
-    closeXp,
     isMusicOpen,
     isMusicBattleOpen,
     musicBattleLeagueSlug,
-    closeMusicBattle,
     isRadioOpen,
-    closeRadio,
     isEarthOpen,
-    closeEarth,
     isRoomOpen,
-    closeRoom,
-    activeSong,
-    setActiveSong,
     isAccountsOpen,
-    closeAccounts,
     isPortraitOpen,
     isLiquidGlassOpen,
     liquidGlassMode,
-    closeLiquidGlass,
     isArtOpen,
     artTab,
-    closeArt,
     isMagazinesOpen,
-    closeMagazines,
     isMangaOpen,
-    closeManga,
     isPoetryOpen,
-    closePoetry,
     isQuranOpen,
-    closeQuran,
     isSubOpen,
-    closeSub,
     isTxtToAudioOpen,
-    closeTxtToAudio,
     isBgReOpen,
-    closeBgRe,
     isAiImagesOpen,
-    closeAiImages,
     isPhotoLabOpen,
-    closePhotoLab,
     isChatOpen,
-    closeChat,
     isVideoLabOpen,
-    closeVideoLab,
     isAudioLabOpen,
-    closeAudioLab,
     isDesignLabOpen,
-    closeDesignLab,
     isMotionLabOpen,
-    closeMotionLab,
     isVectorLabOpen,
-    closeVectorLab,
     isPdfLabOpen,
-    closePdfLab,
     isDeckLabOpen,
-    closeDeckLab,
     isSheetLabOpen,
-    closeSheetLab,
     isWordLabOpen,
-    closeWordLab,
     isCadLabOpen,
-    closeCadLab,
     isThreeDLabOpen,
-    closeThreeDLab,
     isConverterOpen,
-    closeConverter,
     isCallOpen,
-    closeCall,
     isAiVideoOpen,
-    closeAiVideo,
     isVoiceCloningOpen,
-    closeVoiceCloning,
     isAiMusicOpen,
-    closeAiMusic,
     isAiStyleLabOpen,
-    closeAiStyleLab,
     isAdminPageOpen,
+  } = useAppNavigation();
+  const {
+    setLoaded,
+    closeGames,
+    closeMovies,
+    closeSeries,
+    closeAnime,
+    closeCartoon,
+    closeSharat,
+    closeNoir,
+    closeCommercials,
+    closeTv,
+    closeRetro,
+    closeXp,
+    closeMusicBattle,
+    closeRadio,
+    closeEarth,
+    closeRoom,
+    closeAccounts,
+    closeLiquidGlass,
+    closeArt,
+    closeMagazines,
+    closeManga,
+    closePoetry,
+    closeQuran,
+    closeSub,
+    closeTxtToAudio,
+    closeBgRe,
+    closeAiImages,
+    closePhotoLab,
+    closeChat,
+    closeVideoLab,
+    closeAudioLab,
+    closeDesignLab,
+    closeMotionLab,
+    closeVectorLab,
+    closePdfLab,
+    closeDeckLab,
+    closeSheetLab,
+    closeWordLab,
+    closeCadLab,
+    closeThreeDLab,
+    closeConverter,
+    closeCall,
+    closeAiVideo,
+    closeVoiceCloning,
+    closeAiMusic,
+    closeAiStyleLab,
     closeAdminCommandCenter,
     navigateTo,
     endTransition,
     openMusic,
-  } = useAppContext();
-  const auth = useAuthOptional();
+  } = useAppActions();
+  const auth = useAuthSessionOptional();
   const adminUser = isAdmin(auth?.user?.email);
   const siteControl = useSiteControlRuntime();
   const { isMobile } = useDeviceType();
 
+  useEffect(() => {
+    setVaultActivityUser(auth?.user ?? null);
+  }, [auth?.user]);
+
+  const [callHostMounted, setCallHostMounted] = useState(false);
+  useEffect(() => {
+    if (isCallOpen && !callHostMounted) {
+      setCallHostMounted(true);
+    }
+  }, [isCallOpen, callHostMounted]);
+
+  const [radioHostMounted, setRadioHostMounted] = useState(false);
+  useEffect(() => {
+    if ((isRadioOpen || isEarthOpen) && !radioHostMounted) {
+      setRadioHostMounted(true);
+    }
+  }, [isRadioOpen, isEarthOpen, radioHostMounted]);
+
   usePendingSongDeepLink(loaded, setLoaded, openMusic);
   useCloudPrefsSync();
   useCloudProgressHydrator();
-  useRadioNowPlayingBridge(activeSong, setActiveSong, isRadioOpen);
 
   // Strict Stealth Zero-Leakage: silently redirect any non-admin visiting /admin back to /
   useEffect(() => {
@@ -511,7 +573,9 @@ function AppStageRouter() {
           <Suspense fallback={null}>
             <LazyNotchIsland />
           </Suspense>
-          <NowPlayingBridge />
+          <Suspense fallback={null}>
+            <LazyNowPlayingBridge />
+          </Suspense>
           <Suspense fallback={null}>
             <LazyMusicEngineHost />
           </Suspense>
@@ -520,40 +584,53 @@ function AppStageRouter() {
           </Suspense>
         </>
       )}
-      <CallEngineHost />
+      {radioHostMounted && <RadioNowPlayingBridgeHost />}
+      {callHostMounted && (
+        <Suspense fallback={null}>
+          <LazyCallEngineHost />
+        </Suspense>
+      )}
       <LuminousFlashOverlay />
       {showGlobalMaintenance ? (
-        <MaintenanceScreen messageAr={siteControl.maintenanceMessageAr} />
+        <Suspense fallback={null}>
+          <LazyMaintenanceScreen messageAr={siteControl.maintenanceMessageAr} />
+        </Suspense>
       ) : isHiddenByAdminOrb ? (
-        <MaintenanceScreen
-          sectionLabelAr="قسم غير متاح"
-          messageAr="تم إخفاء هذا القسم مؤقتاً من قِبل الإدارة ولا يمكن الوصول إليه حالياً."
-          onGoHome={() => navigateTo('home')}
-        />
+        <Suspense fallback={null}>
+          <LazyMaintenanceScreen
+            sectionLabelAr="قسم غير متاح"
+            messageAr="تم إخفاء هذا القسم مؤقتاً من قِبل الإدارة ولا يمكن الوصول إليه حالياً."
+            onGoHome={() => navigateTo('home')}
+          />
+        </Suspense>
       ) : isSectionUnderMaintenance ? (
-        <MaintenanceScreen
-          messageAr={siteControl.maintenanceMessageAr}
-          sectionLabelAr={sectionMaintenanceLabel}
-          onGoHome={() => navigateTo('home')}
-        />
+        <Suspense fallback={null}>
+          <LazyMaintenanceScreen
+            messageAr={siteControl.maintenanceMessageAr}
+            sectionLabelAr={sectionMaintenanceLabel}
+            onGoHome={() => navigateTo('home')}
+          />
+        </Suspense>
       ) : isStudioGloballyDisabled || isUserRestrictedAiStudio || isUserRestrictedChat ? (
-        <RestrictedStudioScreen
-          titleAr={
-            isUserRestrictedChat
-              ? 'استوديو المحادثة الذكية مقيّد لحسابك'
-              : isUserRestrictedAiStudio
-                ? 'صلاحية استوديوهات الذكاء الاصطناعي مقيّدة لحسابك'
-                : `${restrictedStudioMeta?.titleAr ?? 'هذا الاستوديو'} متوقف مؤقتاً`
-          }
-          reasonAr={
-            isUserRestrictedChat
-              ? 'تم تقييد استخدام استوديو المحادثة على حسابك من قِبل الإدارة.'
-              : isUserRestrictedAiStudio
-                ? 'تم تقييد إمكانية استخدام استوديوهات التوليد بالذكاء الاصطناعي على حسابك من قِبل الإدارة.'
-                : 'تم إيقاف هذا الاستوديو مؤقتاً للصيانة أو التحديث من مركز القيادة الإداري، نعود قريباً.'
-          }
-          onGoHome={() => navigateTo('home')}
-        />
+        <Suspense fallback={null}>
+          <LazyRestrictedStudioScreen
+            titleAr={
+              isUserRestrictedChat
+                ? 'استوديو المحادثة الذكية مقيّد لحسابك'
+                : isUserRestrictedAiStudio
+                  ? 'صلاحية استوديوهات الذكاء الاصطناعي مقيّدة لحسابك'
+                  : `${restrictedStudioMeta?.titleAr ?? 'هذا الاستوديو'} متوقف مؤقتاً`
+            }
+            reasonAr={
+              isUserRestrictedChat
+                ? 'تم تقييد استخدام استوديو المحادثة على حسابك من قِبل الإدارة.'
+                : isUserRestrictedAiStudio
+                  ? 'تم تقييد إمكانية استخدام استوديوهات التوليد بالذكاء الاصطناعي على حسابك من قِبل الإدارة.'
+                  : 'تم إيقاف هذا الاستوديو مؤقتاً للصيانة أو التحديث من مركز القيادة الإداري، نعود قريباً.'
+            }
+            onGoHome={() => navigateTo('home')}
+          />
+        </Suspense>
       ) : activeDescriptor && ActiveOverlayComponent ? (
         <div
           key={activeDescriptor.key}
@@ -569,10 +646,15 @@ function AppStageRouter() {
       ) : (
         <div className="nl-time-freeze-stage">
           <SectionErrorBoundary
-            sectionName={isMobile && !loaded ? 'MobileWheelHome' : 'MainHomeScreen'}
+            sectionName={!loaded ? (isMobile ? 'MobileWheelHome' : 'DesktopWheelHome') : 'MainHomeScreen'}
           >
             <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
-              {isMobile && !loaded ? <LazyMobileWheelHomeScreen /> : <LazyMainHomeScreen />}
+              {!loaded &&
+              !(typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('q')) ? (
+                <LazyMobileWheelHomeScreen variant={isMobile ? 'mobile' : 'desktop'} />
+              ) : (
+                <LazyMainHomeScreen />
+              )}
             </Suspense>
           </SectionErrorBoundary>
         </div>

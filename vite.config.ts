@@ -116,20 +116,24 @@ export default defineConfig(({ mode }) => {
         },
         output: {
           manualChunks(id) {
-            if (id.includes('node_modules/maplibre-gl'))    return 'vendor-maplibre';
-            if (id.includes('node_modules/satellite.js'))   return 'vendor-satellite';
-            if (id.includes('@supabase/supabase-js'))       return 'supabase';
-            if (id.includes('node_modules/react-dom'))      return 'react-dom';
-            if (/node_modules\/(react|scheduler)\//.test(id)) return 'react-core';
-            if (id.includes('node_modules/zustand'))        return 'zustand';
-            if (id.includes('node_modules/framer-motion'))  return 'framer';
-            if (id.includes('node_modules/hls.js'))         return 'hls';
-            if (id.includes('node_modules/jszip'))          return 'jszip';
-            if (id.includes('node_modules/gsap'))           return 'gsap';
-            if (id.includes('src/components/Drawings/'))    return 'drawings';
-            if (id.includes('src/components/lyrics/'))      return 'lyrics';
-            if (id.includes('src/components/songs/'))       return 'songs-ui';
-            if (id.includes('src/features/portrait/'))     return 'portrait';
+            if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
+            if (/node_modules\/(framer-motion|motion-dom|motion-utils)\//.test(id)) return 'vendor-framer';
+            if (/node_modules\/(i18next|react-i18next|i18next-browser-languagedetector)\//.test(id)) return 'vendor-i18n';
+            if (id.includes('node_modules/@supabase/'))          return 'vendor-supabase';
+            if (id.includes('node_modules/@breezystack/lamejs')) return 'vendor-lamejs';
+            if (id.includes('node_modules/@sentry/'))            return 'vendor-sentry';
+            if (id.includes('node_modules/maplibre-gl'))         return 'vendor-maplibre';
+            if (id.includes('node_modules/satellite.js'))        return 'vendor-satellite';
+            if (id.includes('node_modules/pdf-lib'))             return 'vendor-pdf';
+            if (id.includes('node_modules/webtorrent'))          return 'vendor-webtorrent';
+            if (id.includes('node_modules/zustand'))             return 'zustand';
+            if (id.includes('node_modules/hls.js'))              return 'hls';
+            if (id.includes('node_modules/jszip'))               return 'jszip';
+            if (id.includes('node_modules/gsap'))                return 'gsap';
+            if (id.includes('src/components/Drawings/'))         return 'drawings';
+            if (id.includes('src/components/lyrics/'))           return 'lyrics';
+            if (id.includes('src/components/songs/'))            return 'songs-ui';
+            if (id.includes('src/features/portrait/'))           return 'portrait';
             return undefined;
           }
         }

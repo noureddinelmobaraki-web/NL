@@ -14,6 +14,7 @@
 import { memo, useEffect, useRef } from 'react';
 import { m } from 'framer-motion';
 import './lyricsReveal.css';
+import '../../styles/components/song-card.css';
 import { Song, LyricLine } from '../../types';
 import { SONG_BG_FALLBACK } from '../../constants/assets';
 import { useDeviceType } from '../../hooks/useDeviceType';

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import '../../../styles/components/mobile-modals.css';
 import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { X, Search, Play, Pause, Check, Music2, Loader2 } from 'lucide-react';

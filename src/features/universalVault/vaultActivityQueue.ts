@@ -10,7 +10,6 @@
  * - Deduplicates identical actions within 2 seconds.
  */
 
-import { recordUniversalVaultItem } from './universalVaultClient';
 import type { UniversalVaultTool } from './universalVaultTypes';
 
 export type VaultActivityDomain =
@@ -170,6 +169,7 @@ export async function flushVaultActivityQueue(
   let flushedCount = 0;
 
   try {
+    const { recordUniversalVaultItem } = await import('./universalVaultClient');
     for (const chunk of chunks) {
       const domains = Array.from(new Set(chunk.map((e) => e.domain)));
       const latest = chunk[chunk.length - 1];

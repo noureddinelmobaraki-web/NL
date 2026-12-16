@@ -82,3 +82,17 @@ export function useRadioNowPlayingBridge(
     setActiveSong,
   ]);
 }
+
+export function RadioNowPlayingHost({
+  activeSong,
+  setActiveSong,
+  isRadioOpen,
+}: {
+  activeSong: ActiveSong | null;
+  setActiveSong: (song: ActiveSong | null) => void;
+  isRadioOpen: boolean;
+}): null {
+  useRadioNowPlayingBridge(activeSong, setActiveSong, isRadioOpen);
+  return null;
+}
+

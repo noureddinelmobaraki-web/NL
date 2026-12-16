@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { m } from 'framer-motion';
 import { Camera, Music2, Pencil, Aperture, Gamepad2, Clapperboard, Tv, Monitor, AudioLines, Users } from 'lucide-react';
 import { NavButton } from '../NavButton';
@@ -5,7 +6,7 @@ import { audioManager } from '../../audio/audioManager';
 import { itemVariants } from './appConstants';
 import { useTranslation } from 'react-i18next';
 import { setGenieOriginFromElement } from '../../transitions/genieOrigin';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import { buildNlUrl } from '../../utils/nlRouter';
 
 interface AppNavGridProps {
@@ -14,13 +15,13 @@ interface AppNavGridProps {
   onOpenLens: () => void;
 }
 
-export function AppNavGrid({
+export const AppNavGrid = memo(function AppNavGrid({
   resolvedTheme,
   onScrollToSection,
   onOpenLens,
 }: AppNavGridProps) {
   const { t, i18n } = useTranslation();
-  const { openGames, openMovies, openTv, openXp, openMusic, openAccounts } = useAppContext();
+  const { openGames, openMovies, openTv, openXp, openMusic, openAccounts } = useAppActions();
 
   const moviesSeriesLabel = i18n.exists('nav.movies_and_series') ? t('nav.movies_and_series') : 
     (i18n.exists('nav.movies') && i18n.exists('nav.series') 
@@ -176,4 +177,4 @@ export function AppNavGrid({
       </div>
     </m.div>
   );
-}
+});

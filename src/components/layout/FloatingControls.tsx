@@ -3,7 +3,7 @@ import { Volume2, VolumeX } from "lucide-react";
 import { ScrollProgress } from "../ScrollProgress";
 import { NowPlayingBar } from "../NowPlaying/NowPlayingBar";
 import { ActiveSong } from "../../types";
-import { useButtonContext } from "./ButtonOrchestrator";
+import { useButtonActions } from "./ButtonOrchestrator";
 import type { Theme } from "../../utils/userPrefs";
 import { useBarOrchestrator } from '../../hooks/useBarOrchestrator';
 
@@ -30,7 +30,7 @@ export const FloatingControls = ({
   activeModalContext,
 }: FloatingControlsProps) => {
   const [showScrollTop, setShowScrollTop] = useState(false);
-  const { registerButton, unregisterButton } = useButtonContext();
+  const { registerButton, unregisterButton } = useButtonActions();
 
   useEffect(() => {
     const onScroll = () => setShowScrollTop(window.scrollY > 400);

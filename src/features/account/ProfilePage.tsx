@@ -4,6 +4,8 @@
  */
 
 import { lazy, Suspense, useEffect, useRef, useState, type CSSProperties } from 'react';
+import '../../styles/components/mobile-modals.css';
+import '../../styles/components/profile-mobile-fit.css';
 import { createPortal } from 'react-dom';
 import {
   X,

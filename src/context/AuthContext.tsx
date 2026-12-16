@@ -13,11 +13,9 @@ import {
 import type { Session, User, SupabaseClient } from '@supabase/supabase-js'
 import AuthLauncher from '../features/account/AuthLauncher'
 import { startKeepAlive, stopKeepAlive } from '../config/supabaseKeepAlive'
-import { supabase } from '../config/supabase'
 import { isAdmin } from '../config/admin'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { buildNlUrl, parseNlLocation } from '../utils/nlRouter'
-import { BannedAccountScreen } from '../features/adminCommandCenter/components/SiteEnforcerScreens'
 import type {
   AccountEnforcementState,
   UserRestrictedFeatures,
@@ -32,6 +30,11 @@ const WelcomeDisplayNameModal = lazy(() =>
     default: m.WelcomeDisplayNameModal,
   })),
 )
+const LazyBannedAccountScreen = lazy(() =>
+  import('../features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
+    default: m.BannedAccountScreen,
+  })),
+)
 import '../styles/components/profile-orb.css';
 import '../styles/components/bubble-system.css';
 
@@ -42,6 +45,44 @@ const isConfigured: boolean = Boolean(
     (import.meta.env.MODE !== 'test' ||
       import.meta.env.VITE_SUPABASE_URL === 'https://example.supabase.co'),
 )
+
+function hasStoredSupabaseSession(): boolean {
+  if (typeof window === 'undefined') return false
+  try {
+    const ls = window.localStorage
+    for (let i = 0; i < ls.length; i += 1) {
+      const key = ls.key(i)
+      if (!key || !/^sb-[^-]+-auth-token$/.test(key)) continue
+      const raw = ls.getItem(key)
+      if (raw && (raw.includes('access_token') || raw.includes('refresh_token'))) {
+        return true
+      }
+    }
+  } catch {
+    /* ignore storage access errors */
+  }
+  return false
+}
+
+function hasOAuthCallbackInUrl(): boolean {
+  if (typeof window === 'undefined') return false
+  const search = window.location.search || ''
+  const hash = window.location.hash || ''
+  return (
+    search.includes('code=') ||
+    search.includes('error_description=') ||
+    hash.includes('access_token=') ||
+    hash.includes('refresh_token=')
+  )
+}
+
+function shouldEagerlyRestoreSession(bootedOnProfile: boolean): boolean {
+  if (import.meta.env.MODE === 'test') return true
+  if (bootedOnProfile) return true
+  if (hasStoredSupabaseSession() || hasOAuthCallbackInUrl()) return true
+  if (typeof window !== 'undefined' && parseNlLocation().page === 'admin') return true
+  return false
+}
 
 const AUTH_RETURN_PATH_KEY = 'nl_post_auth_redirect'
 const LEGACY_AUTH_RETURN_PATH_KEY = 'nl_auth_return_path'
@@ -130,12 +171,48 @@ const NOT_CONFIGURED: AuthResult = {
   error: 'Account features are currently disabled.',
 }
 
+export interface AuthSessionContextType {
+  session: Session | null
+  user: User | null
+  loading: boolean
+  isConfigured: boolean
+  accountEnforcement: AccountEnforcementState
+}
+
+export interface AuthOverlayContextType {
+  isAuthModalOpen: boolean
+  isProfileOpen: boolean
+}
+
+export interface AuthActionsContextType {
+  openAuthModal: () => void
+  closeAuthModal: () => void
+  openProfile: () => void
+  closeProfile: () => void
+  signInWithPassword: (email: string, password: string) => Promise<AuthResult>
+  signUpWithPassword: (email: string, password: string, displayName?: string) => Promise<AuthResult>
+  sendEmailOtp: (email: string) => Promise<AuthResult>
+  verifyEmailOtp: (email: string, token: string) => Promise<AuthResult>
+  signInWithOAuth: (provider: OAuthProvider) => Promise<AuthResult>
+  resetPassword: (email: string) => Promise<AuthResult>
+  signOut: () => Promise<AuthResult>
+}
+
+const AuthSessionContext = createContext<AuthSessionContextType | undefined>(undefined)
+const AuthOverlayContext = createContext<AuthOverlayContextType | undefined>(undefined)
+const AuthActionsContext = createContext<AuthActionsContextType | undefined>(undefined)
 const AuthContext = createContext<AuthContextType | undefined>(undefined)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null)
   const [user, setUser] = useState<User | null>(null)
-  const [loading, setLoading] = useState<boolean>(isConfigured)
+  const bootedOnProfileRef = useRef<boolean>(
+    typeof window !== 'undefined' && Boolean(parseNlLocation().profileOpen),
+  )
+  const eagerRestoreRef = useRef<boolean>(
+    isConfigured && shouldEagerlyRestoreSession(bootedOnProfileRef.current),
+  )
+  const [loading, setLoading] = useState<boolean>(eagerRestoreRef.current)
   const [isAuthModalOpen, setAuthModalOpen] = useState(false)
   const [isProfileOpen, setProfileOpen] = useState(false)
   const [accountEnforcement, setAccountEnforcement] = useState<AccountEnforcementState>({
@@ -146,77 +223,88 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     restrictedFeatures: {},
   })
 
-  // Track direct boot on `/NL/profile` and previous URL to restore cleanly on close
-  const bootedOnProfileRef = useRef<boolean>(
-    typeof window !== 'undefined' && Boolean(parseNlLocation().profileOpen),
-  )
   const prevUrlBeforeProfileRef = useRef<string | null>(null)
 
-  // عميل supabase مخزّن في ref
   const clientRef = useRef<SupabaseClient | null>(null)
+  const clientPromiseRef = useRef<Promise<SupabaseClient | null> | null>(null)
+  const authUnsubRef = useRef<(() => void) | null>(null)
+  const mountedRef = useRef<boolean>(true)
   const playlistsSyncStopRef = useRef<null | (() => void)>(null)
-  const getClient = useCallback(async (): Promise<SupabaseClient | null> => {
-    if (!isConfigured) return null
-    if (clientRef.current) return clientRef.current
-    clientRef.current = supabase
-    return supabase
+
+  const attachAuthListener = useCallback((client: SupabaseClient) => {
+    if (authUnsubRef.current || !mountedRef.current) return
+    const { data: sub } = client.auth.onAuthStateChange((_event, newSession) => {
+      if (!mountedRef.current) return
+      setSession(newSession)
+      setUser(newSession?.user ?? null)
+      if (newSession?.user) {
+        startKeepAlive()
+      } else {
+        stopKeepAlive()
+      }
+    })
+    authUnsubRef.current = () => sub.subscription.unsubscribe()
   }, [])
 
-  // استعادة الجلسة + الاستماع للتغيّرات
+  const getClient = useCallback(async (): Promise<SupabaseClient | null> => {
+    if (!isConfigured) return null
+    if (clientRef.current) {
+      attachAuthListener(clientRef.current)
+      return clientRef.current
+    }
+    if (!clientPromiseRef.current) {
+      clientPromiseRef.current = import('../config/supabase')
+        .then((mod) => {
+          clientRef.current = mod.supabase
+          attachAuthListener(mod.supabase)
+          return mod.supabase
+        })
+        .catch((err) => {
+          clientPromiseRef.current = null
+          console.warn('[Auth] تعذّر تحميل عميل Supabase:', err)
+          return null
+        })
+    }
+    return clientPromiseRef.current
+  }, [attachAuthListener])
+
   useEffect(() => {
-    if (!isConfigured) return
-    let mounted = true
-    let unsubscribe: (() => void) | undefined
+    mountedRef.current = true
+    if (!isConfigured || !eagerRestoreRef.current) {
+      setLoading(false)
+      return () => {
+        mountedRef.current = false
+        authUnsubRef.current?.()
+        authUnsubRef.current = null
+        stopKeepAlive()
+      }
+    }
 
     void (async () => {
       try {
         const client = await getClient()
-        if (!client) return
+        if (!client || !mountedRef.current) return
         const { data } = await client.auth.getSession()
-        if (!mounted) return
+        if (!mountedRef.current) return
         setSession(data.session)
         setUser(data.session?.user ?? null)
-        
         if (data.session?.user) {
           startKeepAlive()
         }
-
-        const { data: sub } = client.auth.onAuthStateChange((_event, newSession) => {
-          setSession(newSession)
-          setUser(newSession?.user ?? null)
-          if (newSession?.user) {
-            startKeepAlive()
-          } else {
-            stopKeepAlive()
-          }
-        })
-        unsubscribe = () => sub.subscription.unsubscribe()
       } catch (err) {
         console.warn('[Auth] تعذّر تهيئة جلسة Supabase:', err)
       } finally {
-        if (mounted) setLoading(false)
+        if (mountedRef.current) setLoading(false)
       }
     })()
 
     return () => {
-      mounted = false
-      unsubscribe?.()
+      mountedRef.current = false
+      authUnsubRef.current?.()
+      authUnsubRef.current = null
       stopKeepAlive()
     }
   }, [getClient])
-
-  // Warm the auth UI chunks + supabase client so the modal opens instantly.
-  useEffect(() => {
-    if (!isConfigured) return;
-    const warm = () => {
-      import('../features/account/AuthModal').catch(() => {});
-      import('../features/account/ProfilePage').catch(() => {});
-      void getClient();
-    };
-    const ric = (window as unknown as { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
-    if (ric) { const id = ric(warm); return () => (window as unknown as { cancelIdleCallback?: (n: number) => void }).cancelIdleCallback?.(id); }
-    const t = window.setTimeout(warm, 1200); return () => window.clearTimeout(t);
-  }, [getClient]);
 
   // إغلاق نافذة الدخول تلقائيًا عند نجاح تسجيل الدخول + ترقية أرشيف الزائر بصمت
   useEffect(() => {
@@ -275,8 +363,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const openAuthModal = useCallback(() => {
     saveAuthReturnPath()
+    void getClient()
     setAuthModalOpen(true)
-  }, [])
+  }, [getClient])
   const closeAuthModal = useCallback(() => setAuthModalOpen(false), [])
 
   const openProfile = useCallback(() => {
@@ -616,19 +705,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return error ? { ok: false, error: error.message } : { ok: true }
   }, [getClient])
 
-  const value = useMemo<AuthContextType>(
+  const actionsValue = useMemo<AuthActionsContextType>(
     () => ({
-      session,
-      user,
-      loading,
-      isConfigured,
-      isAuthModalOpen,
       openAuthModal,
       closeAuthModal,
-      isProfileOpen,
       openProfile,
       closeProfile,
-      accountEnforcement,
       signInWithPassword,
       signUpWithPassword,
       sendEmailOtp,
@@ -638,16 +720,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       signOut,
     }),
     [
-      session,
-      user,
-      loading,
-      isAuthModalOpen,
       openAuthModal,
       closeAuthModal,
-      isProfileOpen,
       openProfile,
       closeProfile,
-      accountEnforcement,
       signInWithPassword,
       signUpWithPassword,
       sendEmailOtp,
@@ -658,53 +734,89 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     ],
   )
 
+  const sessionValue = useMemo<AuthSessionContextType>(
+    () => ({
+      session,
+      user,
+      loading,
+      isConfigured,
+      accountEnforcement,
+    }),
+    [session, user, loading, accountEnforcement],
+  )
+
+  const overlayValue = useMemo<AuthOverlayContextType>(
+    () => ({
+      isAuthModalOpen,
+      isProfileOpen,
+    }),
+    [isAuthModalOpen, isProfileOpen],
+  )
+
+  const value = useMemo<AuthContextType>(
+    () => ({
+      ...sessionValue,
+      ...overlayValue,
+      ...actionsValue,
+    }),
+    [sessionValue, overlayValue, actionsValue],
+  )
+
   const shouldShowBannedScreen = Boolean(
     user && !isAdmin(user.email) && accountEnforcement.isBanned,
   )
 
   return (
-    <AuthContext.Provider value={value}>
-      {shouldShowBannedScreen ? (
-        <BannedAccountScreen
-          banReason={accountEnforcement.banReason}
-          bannedUntil={accountEnforcement.bannedUntil}
-          onSignOut={() => void signOut()}
-        />
-      ) : (
-        <>
-          {children}
-          {isConfigured && (
-            <>
-              <AuthLauncher />
-            </>
-          )}
-          {isConfigured && (
-            <Suspense fallback={null}>
-              <SongFavoritesSync />
-            </Suspense>
-          )}
-          {isConfigured && isAuthModalOpen && (
-            <Suspense fallback={null}>
-              <AuthModal />
-            </Suspense>
-          )}
-          {isConfigured && isProfileOpen && (
-            <Suspense fallback={null}>
-              <ProfilePage />
-            </Suspense>
-          )}
-          {isConfigured && user && welcomeNamePromptOpen && !isProfileOpen && (
-            <Suspense fallback={null}>
-              <WelcomeDisplayNameModal
-                userId={user.id}
-                onSaved={() => setWelcomeNamePromptOpen(false)}
-                onDismiss={() => setWelcomeNamePromptOpen(false)}
-              />
-            </Suspense>
-          )}
-        </>
-      )}
-    </AuthContext.Provider>
+    <AuthActionsContext.Provider value={actionsValue}>
+      <AuthSessionContext.Provider value={sessionValue}>
+        <AuthOverlayContext.Provider value={overlayValue}>
+          <AuthContext.Provider value={value}>
+            {shouldShowBannedScreen ? (
+              <Suspense fallback={null}>
+                <LazyBannedAccountScreen
+                  banReason={accountEnforcement.banReason}
+                  bannedUntil={accountEnforcement.bannedUntil}
+                  onSignOut={() => void signOut()}
+                />
+              </Suspense>
+            ) : (
+              <>
+                {children}
+                {isConfigured && (
+                  <>
+                    <AuthLauncher />
+                  </>
+                )}
+                {isConfigured && (
+                  <Suspense fallback={null}>
+                    <SongFavoritesSync />
+                  </Suspense>
+                )}
+                {isConfigured && isAuthModalOpen && (
+                  <Suspense fallback={null}>
+                    <AuthModal />
+                  </Suspense>
+                )}
+                {isConfigured && isProfileOpen && (
+                  <Suspense fallback={null}>
+                    <ProfilePage />
+                  </Suspense>
+                )}
+                {isConfigured && user && welcomeNamePromptOpen && !isProfileOpen && (
+                  <Suspense fallback={null}>
+                    <WelcomeDisplayNameModal
+                      userId={user.id}
+                      onSaved={() => setWelcomeNamePromptOpen(false)}
+                      onDismiss={() => setWelcomeNamePromptOpen(false)}
+                    />
+                  </Suspense>
+                )}
+              </>
+            )}
+          </AuthContext.Provider>
+        </AuthOverlayContext.Provider>
+      </AuthSessionContext.Provider>
+    </AuthActionsContext.Provider>
   )
 }
 
@@ -719,4 +831,30 @@ export function useAuth(): AuthContextType {
 // نسخة اختيارية لا ترمي خطأً إن غاب المزوّد (تستخدمها الفقاعة بأمان داخل اختباراتها).
 export function useAuthOptional(): AuthContextType | undefined {
   return useContext(AuthContext)
+}
+
+export function useAuthSession(): AuthSessionContextType {
+  const ctx = useContext(AuthSessionContext)
+  if (ctx === undefined) throw new Error('useAuthSession must be used within an AuthProvider')
+  return ctx
+}
+
+export function useAuthSessionOptional(): AuthSessionContextType | undefined {
+  return useContext(AuthSessionContext)
+}
+
+export function useAuthOverlay(): AuthOverlayContextType {
+  const ctx = useContext(AuthOverlayContext)
+  if (ctx === undefined) throw new Error('useAuthOverlay must be used within an AuthProvider')
+  return ctx
+}
+
+export function useAuthActions(): AuthActionsContextType {
+  const ctx = useContext(AuthActionsContext)
+  if (ctx === undefined) throw new Error('useAuthActions must be used within an AuthProvider')
+  return ctx
+}
+
+export function useAuthActionsOptional(): AuthActionsContextType | undefined {
+  return useContext(AuthActionsContext)
 }

@@ -23,6 +23,8 @@ import { acquireProfileFullscreenLock } from '../account/utils/fullscreenLayerLo
 import type { ProfileCoverPlaylist } from '../account/utils/coverPlaylistTypes';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import '../../styles/components/profile-page.css';
+import '../../styles/components/mobile-modals.css';
+import '../../styles/components/profile-mobile-fit.css';
 
 const AdminCoverPlaylistModal = lazy(() =>
   import('../account/components/AdminCoverPlaylistModal').then((m) => ({

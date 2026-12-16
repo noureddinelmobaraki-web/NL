@@ -63,7 +63,7 @@ export function ensureAutoplay(source: Src, opts: Options = {}): () => void {
   const onGesture = () => { if (!done) attempt(); };
 
   attempt(); // محاولة فورية داخل الإيماءة الحالية إن وُجدت
-  events.forEach((e) => window.addEventListener(e, onGesture, { capture: true }));
+  events.forEach((e) => window.addEventListener(e, onGesture, { capture: true, passive: true }));
   return cleanup;
 }
 

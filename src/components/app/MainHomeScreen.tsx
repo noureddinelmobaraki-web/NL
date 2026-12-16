@@ -5,6 +5,15 @@
 
 import { m } from 'framer-motion';
 import { useState, Suspense, lazy } from 'react';
+import '../../styles/components/manga.css';
+import '../../styles/components/floating-buttons.css';
+import '../../styles/components/hero.css';
+import '../../styles/components/streaming.css';
+import '../../styles/components/mobile-gallery.css';
+import '../../transitions/genie.css';
+import '../../styles/home-map.css';
+import '../../styles/components/home-motion-system.css';
+import '../../styles/components/home-polish.css';
 import { SectionErrorBoundary } from '../SectionErrorBoundary';
 import { LoadingScreen } from '../Loading/LoadingScreen';
 import { SkeletonSection } from '../SkeletonSection';

@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useMemo } from 'react';
 import { createPortal } from 'react-dom';
 
 export type ActiveButtonContext = 'page' | 'lens' | 'mebit' | 'songs-modal' | 'games';
@@ -19,6 +19,22 @@ export interface ButtonContextType {
 }
 
 const ButtonContext = createContext<ButtonContextType | undefined>(undefined);
+
+export interface ButtonActionsContextType {
+  setContext: (context: ActiveButtonContext) => void;
+  registerButton: (btn: RegisteredButton) => void;
+  unregisterButton: (id: string) => void;
+}
+
+const ButtonActionsContext = createContext<ButtonActionsContextType | undefined>(undefined);
+
+export const useButtonActions = (): ButtonActionsContextType => {
+  const ctx = useContext(ButtonActionsContext);
+  if (!ctx) {
+    throw new Error('useButtonActions must be used within a ButtonProvider');
+  }
+  return ctx;
+};
 
 export const useButtonContext = () => {
   const context = useContext(ButtonContext);
@@ -138,10 +154,22 @@ export const ButtonProvider: React.FC<ButtonProviderProps> = ({ children }) => {
     </div>
   );
 
+  const actionsValue = useMemo<ButtonActionsContextType>(
+    () => ({ setContext, registerButton, unregisterButton }),
+    [setContext, registerButton, unregisterButton],
+  );
+
+  const contextValue = useMemo<ButtonContextType>(
+    () => ({ activeContext, setContext, registerButton, unregisterButton }),
+    [activeContext, setContext, registerButton, unregisterButton],
+  );
+
   return (
-    <ButtonContext.Provider value={{ activeContext, setContext, registerButton, unregisterButton }}>
-      {children}
-      {typeof window !== 'undefined' && createPortal(portalContent, document.body)}
-    </ButtonContext.Provider>
+    <ButtonActionsContext.Provider value={actionsValue}>
+      <ButtonContext.Provider value={contextValue}>
+        {children}
+        {typeof window !== 'undefined' && createPortal(portalContent, document.body)}
+      </ButtonContext.Provider>
+    </ButtonActionsContext.Provider>
   );
 };

@@ -2,119 +2,21 @@
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="
-  default-src 'self';
-  object-src 'none';
-  script-src 'self' 'wasm-unsafe-eval' 'inline-speculation-rules' 'sha256-rIwFI2Wi9w4sV4LHu/5EETFCIQitrHBA+yemdDV41OQ=' blob: https://noureddinelmobaraki.pages.dev https://noureddinelmobaraki-web.github.io https://cdn.jsdelivr.net https://unpkg.com https://plausible.io https://static.cloudflareinsights.com https://www.google.com https://www.gstatic.com https://www.youtube.com https://esm.sh https://staticimgly.com https://huggingface.co https://*.hf.co https://v8.js-dos.com https://cesium.com https://*.cesium.com;
-  frame-src 'self' https://noureddinelmobaraki.pages.dev https://noureddinelmobaraki-web.github.io https://www.google.com https://recaptcha.google.com https://www.youtube.com https://www.youtube-nocookie.com https://www.imdb.com https://vidlink.pro https://player.vidlink.pro https://cloud.vidlink.pro https://player.vidplus.to https://vidsrcme.ru https://player.videasy.net https://vidrock.net https://moviesapi.club https://streamimdb.ru https://player.imdb.su https://www.2embed.cc https://2embed.cc https://www.2embed.skin https://2embed.skin https://2vcdn.skin https://multiembed.mov https://streamingnow.mov https://broad-block-7bd7.nordinegb2018.workers.dev https://archive.org https://www.gutenberg.org https://books.google.com https://lichess.org https://vidsrc.icu https://autoembed.co https://player.autoembed.cc https://player.twitch.tv https://slowroads.io https://hexgl.bkcore.com https://princejs.com https://gabrielecirulli.github.io https://hextris.github.io https://ellisonleao.github.io https://doublespeakgames.github.io https://sausi-7.github.io https://html5.gamedistribution.com https://itch.io https://www.classicube.net https://d07riv.github.io https://alula.github.io https://xproger.info https://thelongestyard.link https://qwasm.m-h.org.uk https://dos.zone;
-  style-src 'self' 'unsafe-inline' https://v8.js-dos.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://cesium.com https://*.cesium.com;
-  style-src-elem 'self' 'unsafe-inline' https://v8.js-dos.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://cesium.com https://*.cesium.com;
-  style-src-attr 'unsafe-inline';
-  img-src 'self' data: blob: https:
-    https://noureddinelmobaraki.pages.dev
-    https://noureddinelmobaraki-web.github.io
-    https://broad-block-7bd7.nordinegb2018.workers.dev
-    https://cdn.jsdelivr.net
-    https://esm.sh
-    https://staticimgly.com
-    https://huggingface.co
-    https://*.hf.co
-    https://raw.githubusercontent.com
-    https://i.ytimg.com
-    https://image.tmdb.org
-    https://m.media-amazon.com
-    https://covers.openlibrary.org
-    https://archive.org
-    https://*.archive.org
-    https://www.gutenberg.org
-    https://standardebooks.org
-    https://books.google.com
-    https://*.mzstatic.com
-    https://static.tvmaze.com
-    https://uploads.mangadex.org
-    https://*.mangadex.network
-    https://www.artic.edu
-    https://images.metmuseum.org
-    https://openaccess-cdn.clevelandart.org
-    https://picsum.photos
-    https://fastly.picsum.photos
-    https://api.dicebear.com
-    https://robohash.org
-    https://i.waifu.pics
-    https://hh3.gbdev.io
-    https://media.rawg.io
-    https://www.freetogame.com
-    https://www.gamerpower.com
-    https://deckofcardsapi.com
-    https://cdn.myanimelist.net
-    https://*.myanimelist.net
-    https://s4.anilist.co
-    https://*.anilist.co
-    https://media.kitsu.io
-    https://*.kitsu.io
-    https://artworks.thetvdb.com
-    https://upload.wikimedia.org
-    https://commons.wikimedia.org
-    https://iiif.archive.org
-    https://framemark.vam.ac.uk
-    https://iiif.micr.io
-    https://shared.fastly.steamstatic.com
-    https://thumbnails.libretro.com
-    https://flagcdn.com
-    https://images.unsplash.com
-    https://images.pexels.com
-    https://videos.pexels.com
-    https://cdn.pixabay.com
-    https://pixabay.com
-    https://assets.fanart.tv
-    https://cesium.com
-    https://*.cesium.com
-    https://server.arcgisonline.com
-    https://tiles.openfreemap.org
-    https://tilecache.rainviewer.com
-    https://tile.googleapis.com
-    https://gibs.earthdata.nasa.gov
-    https://wayback.maptiles.arcgis.com
-    https://wayback-a.maptiles.arcgis.com
-    https://wayback-b.maptiles.arcgis.com
-    https://s3-us-west-2.amazonaws.com
-    https://weathercam.digitraffic.fi
-    https://s3-eu-west-1.amazonaws.com
-    https://cwwp2.dot.ca.gov
-    https://images.data.gov.sg
-    https://api.planespotters.net;
-  media-src 'self' blob: https: https://noureddinelmobaraki.pages.dev https://noureddinelmobaraki-web.github.io https://broad-block-7bd7.nordinegb2018.workers.dev https://imdb.iamidiotareyoutoo.com https://*.media-imdb.com https://*.ssl-images-amazon.com https://*.amazonaws.com https://archive.org https://*.archive.org https://librivox.org https://*.librivox.org https://*.mzstatic.com https://audio-ssl.itunes.apple.com https://itunes.apple.com https://cdn.islamic.network https://videos.pexels.com https://cdn.pixabay.com https://pixabay.com;
-  font-src 'self' data: https://huggingface.co https://*.hf.co https://fonts.gstatic.com;
-  connect-src 'self' blob: data: https: ws: wss: wss://generativelanguage.googleapis.com wss://broad-block-7bd7.nordinegb2018.workers.dev https://generativelanguage.googleapis.com https://huggingface.co https://*.hf.co https://cdn.jsdelivr.net https://unpkg.com https://staticimgly.com https://*.api.radio-browser.info https://de1.api.radio-browser.info https://fr1.api.radio-browser.info https://at1.api.radio-browser.info https://lrclib.net https://raw.githubusercontent.com https://api.vam.ac.uk https://data.rijksmuseum.nl https://id.rijksmuseum.nl https://commons.wikimedia.org https://api.openverse.org https://restcountries.com https://gamemonetize.com https://nekos.best https://broad-block-7bd7.nordinegb2018.workers.dev https://imdb.iamidiotareyoutoo.com https://api.imdbapi.dev https://sub.wyzie.io https://api.opensubtitles.com https://opensubtitles-v3.strem.io https://api.subdl.com https://www.podnapisi.net https://api.tvmaze.com https://api.jikan.moe https://graphql.anilist.co https://kitsu.io https://api.ani.zip https://arm.haglund.dev https://feed.animetosho.org https://releases.moe https://api.aniskip.com https://api.trace.moe https://torrentio.strem.fun https://comet.elfhosted.com https://mediafusion.elfhosted.com https://knightcrawler.elfhosted.com https://webstreamr.hayd.uk https://api.mangadex.org https://uploads.mangadex.org https://*.mangadex.network https://poetrydb.org https://api.alquran.cloud https://api.aladhan.com https://api.frankfurter.dev https://open.er-api.com https://www.cheapshark.com https://www.gamerpower.com https://api.artic.edu https://collectionapi.metmuseum.org https://openaccess-api.clevelandart.org https://picsum.photos https://images.unsplash.com https://images.pexels.com https://videos.pexels.com https://cdn.pixabay.com https://pixabay.com https://assets.fanart.tv https://www.thecolorapi.com https://api.dicebear.com https://api.waifu.pics https://hh3.gbdev.io https://cdn.dos.zone https://api.rawg.io https://www.freetogame.com https://lichess.org https://deckofcardsapi.com https://opentdb.com https://pokeapi.co https://esm.sh https://v8.js-dos.com https://iptv-org.github.io https://*.ingest.sentry.io https://*.ingest.de.sentry.io https://api.emailjs.com https://noureddinelmobaraki.pages.dev https://noureddinelmobaraki-web.github.io https://plausible.io https://cloudflareinsights.com https://static.cloudflareinsights.com https://api.themoviedb.org https://www.omdbapi.com https://*.supabase.co wss://*.supabase.co https://openlibrary.org https://covers.openlibrary.org https://archive.org https://*.archive.org https://gutendex.com https://www.gutenberg.org https://librivox.org https://*.librivox.org https://www.googleapis.com https://books.google.com https://itunes.apple.com https://audio-ssl.itunes.apple.com https://api.openalex.org https://www.loc.gov https://cesium.com https://*.cesium.com https://server.arcgisonline.com https://tiles.openfreemap.org https://tilecache.rainviewer.com https://tile.googleapis.com https://api.adsbdb.com https://api.planespotters.net https://nominatim.openstreetmap.org https://ar.wikipedia.org https://en.wikipedia.org https://gibs.earthdata.nasa.gov https://wayback.maptiles.arcgis.com https://wayback-a.maptiles.arcgis.com https://wayback-b.maptiles.arcgis.com https://s3-us-west-2.amazonaws.com https://i.ytimg.com https://weathercam.digitraffic.fi https://s3-eu-west-1.amazonaws.com https://cwwp2.dot.ca.gov https://images.data.gov.sg;
-  worker-src 'self' blob: https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://staticimgly.com https://cesium.com https://*.cesium.com;
-  manifest-src 'self';
-  base-uri 'self';
-  form-action 'self';
-  upgrade-insecure-requests;
-">
-
-    <!-- Plausible Analytics -->
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self';object-src 'none';script-src 'self' 'wasm-unsafe-eval' 'inline-speculation-rules' 'sha256-rIwFI2Wi9w4sV4LHu/5EETFCIQitrHBA+yemdDV41OQ=' blob: https://noureddinelmobaraki.pages.dev https://noureddinelmobaraki-web.github.io https://cdn.jsdelivr.net https://unpkg.com https://plausible.io https://static.cloudflareinsights.com https://www.google.com https://www.gstatic.com https://www.youtube.com https://esm.sh https://staticimgly.com https://huggingface.co https://*.hf.co https://v8.js-dos.com https://cesium.com https://*.cesium.com;frame-src 'self' https://noureddinelmobaraki.pages.dev https://noureddinelmobaraki-web.github.io https://www.google.com https://recaptcha.google.com https://www.youtube.com https://www.youtube-nocookie.com https://www.imdb.com https://vidlink.pro https://player.vidlink.pro https://cloud.vidlink.pro https://player.vidplus.to https://vidsrcme.ru https://player.videasy.net https://vidrock.net https://moviesapi.club https://streamimdb.ru https://player.imdb.su https://www.2embed.cc https://2embed.cc https://www.2embed.skin https://2embed.skin https://2vcdn.skin https://multiembed.mov https://streamingnow.mov https://broad-block-7bd7.nordinegb2018.workers.dev https://archive.org https://www.gutenberg.org https://books.google.com https://lichess.org https://vidsrc.icu https://autoembed.co https://player.autoembed.cc https://player.twitch.tv https://slowroads.io https://hexgl.bkcore.com https://princejs.com https://gabrielecirulli.github.io https://hextris.github.io https://ellisonleao.github.io https://doublespeakgames.github.io https://sausi-7.github.io https://html5.gamedistribution.com https://itch.io https://www.classicube.net https://d07riv.github.io https://alula.github.io https://xproger.info https://thelongestyard.link https://qwasm.m-h.org.uk https://dos.zone;style-src 'self' 'unsafe-inline' https://v8.js-dos.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://cesium.com https://*.cesium.com;style-src-elem 'self' 'unsafe-inline' https://v8.js-dos.com https://cdn.jsdelivr.net https://fonts.googleapis.com https://cesium.com https://*.cesium.com;style-src-attr 'unsafe-inline';img-src 'self' data: blob: https: https://uploads.mangadex.org https://*.mangadex.network https://flagcdn.com https://images.unsplash.com https://images.pexels.com https://videos.pexels.com https://cdn.pixabay.com https://pixabay.com https://assets.fanart.tv https://*.mzstatic.com https://cesium.com https://server.arcgisonline.com https://tiles.openfreemap.org https://tilecache.rainviewer.com https://broad-block-7bd7.nordinegb2018.workers.dev;media-src 'self' blob: https: https://videos.pexels.com https://cdn.pixabay.com https://pixabay.com https://audio-ssl.itunes.apple.com https://broad-block-7bd7.nordinegb2018.workers.dev;font-src 'self' data: https://huggingface.co https://*.hf.co https://fonts.gstatic.com;connect-src 'self' blob: data: https: ws: wss: https://api.mangadex.org https://uploads.mangadex.org https://*.mangadex.network https://graphql.anilist.co https://api.jikan.moe https://*.api.radio-browser.info https://de1.api.radio-browser.info https://fr1.api.radio-browser.info https://at1.api.radio-browser.info https://lrclib.net https://api.aladhan.com https://api.frankfurter.dev https://open.er-api.com https://www.cheapshark.com https://itunes.apple.com https://audio-ssl.itunes.apple.com https://cesium.com https://server.arcgisonline.com https://tiles.openfreemap.org https://tilecache.rainviewer.com https://tile.googleapis.com https://api.adsbdb.com https://api.planespotters.net https://nominatim.openstreetmap.org https://ar.wikipedia.org https://en.wikipedia.org https://gibs.earthdata.nasa.gov https://broad-block-7bd7.nordinegb2018.workers.dev;worker-src 'self' blob: https://cdn.jsdelivr.net https://unpkg.com https://esm.sh https://staticimgly.com https://cesium.com https://*.cesium.com;manifest-src 'self';base-uri 'self';form-action 'self';upgrade-insecure-requests;">
     <script defer data-domain="noureddinelmobaraki.pages.dev" src="https://plausible.io/js/script.js"></script>
-
-    <!-- CDN preconnect — critical for first paint:
-         1) crossorigin: for CORS audio, fetch(), and <link rel="preload" crossorigin> requests
-         2) no-crossorigin: for no-CORS CSS background-image requests (e.g. header_bg.webp) -->
     <link rel="preconnect" href="https://noureddinelmobaraki-web.github.io" crossorigin>
     <link rel="preconnect" href="https://noureddinelmobaraki-web.github.io">
     <link rel="dns-prefetch" href="https://noureddinelmobaraki-web.github.io">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;600;700&display=swap">
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&family=Playfair+Display:ital,wght@1,500;1,600;1,700&family=Space+Grotesk:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=UnifrakturMaguntia&display=swap">
-
-    <!-- LCP: preload the hero background for the default (midnight) theme.
-         Must byte-match --hero-bg-image-url in src/styles/themes/midnight.css.
-         No crossorigin: CSS background-image fetches are no-CORS and must match. -->
+    <!-- Core UI fonts on boot (Readex Pro & Cairo are self-hosted via @fontsource in main.tsx) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500&family=Space+Grotesk:wght@500;600;700&display=swap">
+    <!-- Secondary decorative & reading fonts deferred (CSP-safe: flipped to media="all" by main.tsx idle hook, no inline onload) -->
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@1,500;1,700&family=UnifrakturMaguntia&display=swap" media="print" data-nl-defer-fonts>
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Amiri+Quran&family=Aref+Ruqaa:wght@400;700&family=Scheherazade+New:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600&family=Playfair+Display:ital,wght@1,500;1,700&family=UnifrakturMaguntia&display=swap"></noscript>
     <link rel="preload" as="image" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/header_bg.webp" fetchpriority="low">
     <meta http-equiv="Permissions-Policy" content="camera=(self), microphone=(self), geolocation=(self)">
     <meta name="referrer" content="strict-origin-when-cross-origin">
-
-
     <script>
       // FOUC Fix: Synchronously apply midnight theme and honor explicit user language preference without overriding static ar/rtl default for crawlers
       (function() {
@@ -136,15 +38,11 @@
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
     <meta name="theme-color" content="#080a14">
-
-    <!-- SEO -->
     <title>Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All</title>
     <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     <meta name="description" content="Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All. نور الدين المباركي: منصة تجمع الأعمال الإبداعية، المكتبات الثقافية، وأدوات الذكاء الاصطناعي المجانية في المتصفح.">
     <meta name="author" content="Noureddin El Mobaraki">
     <link rel="canonical" href="https://noureddinelmobaraki.pages.dev/" />
-
-    <!-- Open Graph (WhatsApp, Facebook) -->
     <meta property="og:type" content="website">
     <meta property="og:site_name" content="NL — All in One, One in All">
     <meta property="og:url" content="https://noureddinelmobaraki.pages.dev/">
@@ -158,416 +56,64 @@
     <meta property="og:locale" content="ar_MA">
     <meta property="og:locale:alternate" content="en_US">
     <meta property="og:locale:alternate" content="fr_FR">
-    
-    <!-- Twitter/X Card -->
     <meta name="twitter:card" content="summary_large_image">
     <meta name="twitter:title" content="Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All">
     <meta name="twitter:description" content="Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All. نور الدين المباركي: منصة تجمع الأعمال الإبداعية، المكتبات الثقافية، وأدوات الذكاء الاصطناعي المجانية في المتصفح.">
     <meta name="twitter:image" content="https://noureddinelmobaraki.pages.dev/og-image.jpg">
     <meta name="twitter:image:alt" content="Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All">
-    
-    <!-- Structured Data -->
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "Person",
-      "@id": "https://noureddinelmobaraki.pages.dev/#person",
-      "name": "Noureddin El Mobaraki",
-      "alternateName": [
-        "Noureddin El Mobaraki", "Noureddine El Mobaraki", "Noureddine El Moubaraki", "Noureddin El Moubaraki",
-        "Nourdine El Mobaraki", "Nourdine El Moubaraki", "Nordine El Mobaraki", "Nordine El Moubaraki", "Nourdin El Mobaraki",
-        "Noureddin El Mbarki", "Noureddine El Mbarki", "Nordine El Mbarki", "Noureddine Elmbarki", "Nordine Elmbarki", "Noureddin Elmbarki",
-        "Nordine Lmbarki", "Nordine Lembarki", "Nourdine Lmbarki", "Noureddine Lmbarki", "Noureddine Lembarki",
-        "Nordine Mbarki", "Noureddine Mbarki", "Noureddin Mbarki", "Nourdine Mbarki",
-        "Nordine Mobaraki", "Noureddin Mobaraki", "Noureddine Mobaraki", "Nordine Moubaraki",
-        "Noureddine Al Mobaraki", "Noureddine Al Moubaraki", "Noureddine Mubaraki", "Noureddin Mubaraki",
-        "El Mobaraki", "El Moubaraki", "Mbarki", "Lmbarki",
-        "Nordine GB", "NORDINE GB", "Nourdine GB", "NordineGB", "NourdineGB", "Noureddin GB", "Noureddine GB", "Nourdin GB", "Nordine",
-        "NL", "NL MUSIC", "NL Music", "NL GB", "NL Platform", "NL Studio", "All in One One in All",
-        "نور الدين المباركي", "نورالدين المباركي", "نور الدين لمباركي", "نورالدين لمباركي",
-        "نور الدين مباركي", "نورالدين مباركي", "نوردين المباركي", "نوردين لمباركي",
-        "نوردين مباركي", "نوردين الموباركي", "نور الدين الموباركي",
-        "نوردين جي بي", "نور الدين جي بي", "نوردين GB", "نورالدين GB", "إن إل", "موقع NL", "منصة NL", "موسيقى NL"
-      ],
-      "jobTitle": "Multidisciplinary Creator & Independent Technologist",
-      "description": "Noureddin El Mobaraki — known online as Nordine GB and on Spotify as NL. Enters a field, masters it, and moves to the next. All in One, One in All.",
-      "url": "https://noureddinelmobaraki.pages.dev/",
-      "image": "https://noureddinelmobaraki.pages.dev/og-image.jpg",
-      "homeLocation": { "@type": "Place", "name": "Somewhere in Africa" },
-      "sameAs": [
-        "https://open.spotify.com/artist/5nwGOyilF1p4uv35v6vb2u",
-        "https://music.apple.com/us/artist/nl/1535833912",
-        "https://music.apple.com/us/artist/nordine-gb/1840766925",
-        "https://www.deezer.com/en/artist/362375722",
-        "https://www.deezer.com/en/artist/346653281",
-        "https://play.anghami.com/artist/1430009",
-        "https://play.anghami.com/artist/25733968",
-        "https://www.qobuz.com/us-en/label/noureddin-el-mobaraki/download-streaming-albums/9928225",
-        "https://music.amazon.fr/artists/B0025ODH90/nl",
-        "https://on.soundcloud.com/Ok8zBgOjCPqjvStEA",
-        "https://www.youtube.com/@nourdin_el_mobaraki",
-        "https://www.instagram.com/nordine_el_mobaraki",
-        "https://www.tiktok.com/@nourdine_el_mobaraki",
-        "https://www.facebook.com/profile.php?id=61558584390374",
-        "https://linktr.ee/URL_NL"
-      ]
-    }
-    </script>
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "MusicGroup",
-      "@id": "https://noureddinelmobaraki.pages.dev/#musicgroup",
-      "member": { "@id": "https://noureddinelmobaraki.pages.dev/#person" },
-      "name": "NL",
-      "alternateName": [
-        "Noureddin El Mobaraki", "Noureddine El Mobaraki", "Noureddine El Moubaraki", "Noureddin El Moubaraki",
-        "Nourdine El Mobaraki", "Nourdine El Moubaraki", "Nordine El Mobaraki", "Nordine El Moubaraki", "Nourdin El Mobaraki",
-        "Noureddin El Mbarki", "Noureddine El Mbarki", "Nordine El Mbarki", "Noureddine Elmbarki", "Nordine Elmbarki", "Noureddin Elmbarki",
-        "Nordine Lmbarki", "Nordine Lembarki", "Nourdine Lmbarki", "Noureddine Lmbarki", "Noureddine Lembarki",
-        "Nordine Mbarki", "Noureddine Mbarki", "Noureddin Mbarki", "Nourdine Mbarki",
-        "Nordine Mobaraki", "Noureddin Mobaraki", "Noureddine Mobaraki", "Nordine Moubaraki",
-        "Noureddine Al Mobaraki", "Noureddine Al Moubaraki", "Noureddine Mubaraki", "Noureddin Mubaraki",
-        "El Mobaraki", "El Moubaraki", "Mbarki", "Lmbarki",
-        "Nordine GB", "NORDINE GB", "Nourdine GB", "NordineGB", "NourdineGB", "Noureddin GB", "Noureddine GB", "Nourdin GB", "Nordine",
-        "NL", "NL MUSIC", "NL Music", "NL GB", "NL Platform", "NL Studio", "All in One One in All",
-        "نور الدين المباركي", "نورالدين المباركي", "نور الدين لمباركي", "نورالدين لمباركي",
-        "نور الدين مباركي", "نورالدين مباركي", "نوردين المباركي", "نوردين لمباركي",
-        "نوردين مباركي", "نوردين الموباركي", "نور الدين الموباركي",
-        "نوردين جي بي", "نور الدين جي بي", "نوردين GB", "نورالدين GB", "إن إل", "موقع NL", "منصة NL", "موسيقى NL"
-      ],
-      "foundingLocation": {
-        "@type": "Place",
-        "name": "Somewhere in Africa"
-      },
-      "url": "https://noureddinelmobaraki.pages.dev/",
-      "sameAs": [
-        "https://open.spotify.com/artist/5nwGOyilF1p4uv35v6vb2u",
-        "https://music.apple.com/us/artist/nl/1535833912",
-        "https://music.apple.com/us/artist/nordine-gb/1840766925",
-        "https://www.deezer.com/en/artist/362375722",
-        "https://www.deezer.com/en/artist/346653281",
-        "https://play.anghami.com/artist/1430009",
-        "https://play.anghami.com/artist/25733968",
-        "https://www.qobuz.com/us-en/label/noureddin-el-mobaraki/download-streaming-albums/9928225",
-        "https://music.amazon.fr/artists/B0025ODH90/nl",
-        "https://on.soundcloud.com/Ok8zBgOjCPqjvStEA",
-        "https://www.youtube.com/@nourdin_el_mobaraki",
-        "https://www.instagram.com/nordine_el_mobaraki",
-        "https://www.tiktok.com/@nourdine_el_mobaraki",
-        "https://www.facebook.com/profile.php?id=61558584390374",
-        "https://linktr.ee/URL_NL"
-      ]
-    }
-    </script>
-    <script type="application/ld+json">
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "@id": "https://noureddinelmobaraki.pages.dev/#website",
-      "url": "https://noureddinelmobaraki.pages.dev/",
-      "name": "NL — All in One, One in All",
-      "description": "All in One, One in All — Official web platform of Noureddin El Mobaraki (Nordine GB / NL).",
-      "alternateName": [
-        "Nordine GB", "NORDINE GB", "Nourdine GB", "NordineGB", "NL", "NL MUSIC", "NL Music", "NL GB", "NL Studio", "NL Platform",
-        "All in One One in All", "Noureddin El Mobaraki", "Noureddine El Moubaraki", "Nordine Lmbarki", "Nordine Mbarki",
-        "نور الدين المباركي", "نورالدين المباركي", "نوردين المباركي", "نوردين جي بي", "موقع NL", "منصة NL"
-      ],
-      "inLanguage": ["ar", "en", "fr"],
-      "mainEntity": { "@id": "https://noureddinelmobaraki.pages.dev/#person" },
-      "publisher": { "@id": "https://noureddinelmobaraki.pages.dev/#person" },
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": "https://noureddinelmobaraki.pages.dev/?q={search_term_string}"
-        },
-        "query-input": "required name=search_term_string"
-      }
-    }
-    </script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"Person","@id":"https://noureddinelmobaraki.pages.dev/#person","name":"Noureddin El Mobaraki","alternateName":["Noureddin El Mobaraki","Noureddine El Mobaraki","Noureddine El Moubaraki","Noureddin El Moubaraki","Nourdine El Mobaraki","Nourdine El Moubaraki","Nordine El Mobaraki","Nordine El Moubaraki","Nourdin El Mobaraki","Noureddin El Mbarki","Noureddine El Mbarki","Nordine El Mbarki","Noureddine Elmbarki","Nordine Elmbarki","Noureddin Elmbarki","Nordine Lmbarki","Nordine Lembarki","Nourdine Lmbarki","Noureddine Lmbarki","Noureddine Lembarki","Nordine Mbarki","Noureddine Mbarki","Noureddin Mbarki","Nourdine Mbarki","Nordine Mobaraki","Noureddin Mobaraki","Noureddine Mobaraki","Nordine Moubaraki","Noureddine Al Mobaraki","Noureddine Al Moubaraki","Noureddine Mubaraki","Noureddin Mubaraki","El Mobaraki","El Moubaraki","Mbarki","Lmbarki","Nordine GB","NORDINE GB","Nourdine GB","NordineGB","NourdineGB","Noureddin GB","Noureddine GB","Nourdin GB","Nordine","NL","NL MUSIC","NL Music","NL GB","NL Platform","NL Studio","All in One One in All","نور الدين المباركي","نورالدين المباركي","نور الدين لمباركي","نورالدين لمباركي","نور الدين مباركي","نورالدين مباركي","نوردين المباركي","نوردين لمباركي","نوردين مباركي","نوردين الموباركي","نور الدين الموباركي","نوردين جي بي","نور الدين جي بي","نوردين GB","نورالدين GB","إن إل","موقع NL","منصة NL","موسيقى NL"],"jobTitle":"Multidisciplinary Creator & Independent Technologist","description":"Noureddin El Mobaraki — known online as Nordine GB and on Spotify as NL. Enters a field, masters it, and moves to the next. All in One, One in All.","url":"https://noureddinelmobaraki.pages.dev/","image":"https://noureddinelmobaraki.pages.dev/og-image.jpg","homeLocation":{"@type":"Place","name":"Somewhere in Africa"},"sameAs":["https://open.spotify.com/artist/5nwGOyilF1p4uv35v6vb2u","https://music.apple.com/us/artist/nl/1535833912","https://music.apple.com/us/artist/nordine-gb/1840766925","https://www.deezer.com/en/artist/362375722","https://www.deezer.com/en/artist/346653281","https://play.anghami.com/artist/1430009","https://play.anghami.com/artist/25733968","https://www.qobuz.com/us-en/label/noureddin-el-mobaraki/download-streaming-albums/9928225","https://music.amazon.fr/artists/B0025ODH90/nl","https://on.soundcloud.com/Ok8zBgOjCPqjvStEA","https://www.youtube.com/@nourdin_el_mobaraki","https://www.instagram.com/nordine_el_mobaraki","https://www.tiktok.com/@nourdine_el_mobaraki","https://www.facebook.com/profile.php?id=61558584390374","https://linktr.ee/URL_NL"]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"MusicGroup","@id":"https://noureddinelmobaraki.pages.dev/#musicgroup","member":{"@id":"https://noureddinelmobaraki.pages.dev/#person"},"name":"NL","alternateName":["Noureddin El Mobaraki","Noureddine El Mobaraki","Noureddine El Moubaraki","Noureddin El Moubaraki","Nourdine El Mobaraki","Nourdine El Moubaraki","Nordine El Mobaraki","Nordine El Moubaraki","Nourdin El Mobaraki","Noureddin El Mbarki","Noureddine El Mbarki","Nordine El Mbarki","Noureddine Elmbarki","Nordine Elmbarki","Noureddin Elmbarki","Nordine Lmbarki","Nordine Lembarki","Nourdine Lmbarki","Noureddine Lmbarki","Noureddine Lembarki","Nordine Mbarki","Noureddine Mbarki","Noureddin Mbarki","Nourdine Mbarki","Nordine Mobaraki","Noureddin Mobaraki","Noureddine Mobaraki","Nordine Moubaraki","Noureddine Al Mobaraki","Noureddine Al Moubaraki","Noureddine Mubaraki","Noureddin Mubaraki","El Mobaraki","El Moubaraki","Mbarki","Lmbarki","Nordine GB","NORDINE GB","Nourdine GB","NordineGB","NourdineGB","Noureddin GB","Noureddine GB","Nourdin GB","Nordine","NL","NL MUSIC","NL Music","NL GB","NL Platform","NL Studio","All in One One in All","نور الدين المباركي","نورالدين المباركي","نور الدين لمباركي","نورالدين لمباركي","نور الدين مباركي","نورالدين مباركي","نوردين المباركي","نوردين لمباركي","نوردين مباركي","نوردين الموباركي","نور الدين الموباركي","نوردين جي بي","نور الدين جي بي","نوردين GB","نورالدين GB","إن إل","موقع NL","منصة NL","موسيقى NL"],"foundingLocation":{"@type":"Place","name":"Somewhere in Africa"},"url":"https://noureddinelmobaraki.pages.dev/","sameAs":["https://open.spotify.com/artist/5nwGOyilF1p4uv35v6vb2u","https://music.apple.com/us/artist/nl/1535833912","https://music.apple.com/us/artist/nordine-gb/1840766925","https://www.deezer.com/en/artist/362375722","https://www.deezer.com/en/artist/346653281","https://play.anghami.com/artist/1430009","https://play.anghami.com/artist/25733968","https://www.qobuz.com/us-en/label/noureddin-el-mobaraki/download-streaming-albums/9928225","https://music.amazon.fr/artists/B0025ODH90/nl","https://on.soundcloud.com/Ok8zBgOjCPqjvStEA","https://www.youtube.com/@nourdin_el_mobaraki","https://www.instagram.com/nordine_el_mobaraki","https://www.tiktok.com/@nourdine_el_mobaraki","https://www.facebook.com/profile.php?id=61558584390374","https://linktr.ee/URL_NL"]}</script>
+    <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","@id":"https://noureddinelmobaraki.pages.dev/#website","url":"https://noureddinelmobaraki.pages.dev/","name":"NL — All in One, One in All","description":"All in One, One in All — Official web platform of Noureddin El Mobaraki (Nordine GB / NL).","alternateName":["Nordine GB","NORDINE GB","Nourdine GB","NordineGB","NL","NL MUSIC","NL Music","NL GB","NL Studio","NL Platform","All in One One in All","Noureddin El Mobaraki","Noureddine El Moubaraki","Nordine Lmbarki","Nordine Mbarki","نور الدين المباركي","نورالدين المباركي","نوردين المباركي","نوردين جي بي","موقع NL","منصة NL"],"inLanguage":["ar","en","fr"],"mainEntity":{"@id":"https://noureddinelmobaraki.pages.dev/#person"},"publisher":{"@id":"https://noureddinelmobaraki.pages.dev/#person"},"potentialAction":{"@type":"SearchAction","target":{"@type":"EntryPoint","urlTemplate":"https://noureddinelmobaraki.pages.dev/?q={search_term_string}"},"query-input":"required name=search_term_string"}}</script>
     <link rel="icon" type="image/webp" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp" />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" type="image/webp" sizes="192x192" href="/profile_img-192.webp" />
     <link rel="apple-touch-icon" href="/profile_img-192.webp" />
     <link rel="manifest" href="/manifest.webmanifest">
-    
-    <!-- Performance -->
     <link rel="dns-prefetch" href="https://api.emailjs.com">
     <link rel="dns-prefetch" href="https://github.com">
     <link rel="dns-prefetch" href="https://objects.githubusercontent.com">
     <link rel="preconnect" href="https://objects.githubusercontent.com" crossorigin>
-
-    <!-- LCP Image Preload — Hero Profile -->
-    <link 
-      rel="preload" 
-      as="image" 
-      href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp"
-      fetchpriority="high"
-      imagesrcset="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp"
-      type="image/webp"
-      crossorigin
-      referrerpolicy="no-referrer"
-    >
-    <link 
-      rel="preload" 
-      as="image" 
-      href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/hero_bg.webp"
-      fetchpriority="low"
-      type="image/webp"
-      crossorigin
-    >
-
+    <link rel="preload" as="image" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp" fetchpriority="high" imagesrcset="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/nordine_portrait.webp" type="image/webp" crossorigin referrerpolicy="no-referrer">
+    <link rel="preload" as="image" href="https://noureddinelmobaraki-web.github.io/nl-audio-cdn/hero_bg.webp" fetchpriority="low" type="image/webp" crossorigin>
   </head>
   <body style="margin:0;background:#080a14;color:#e8eaf0">
     <div id="root">
       <style>
-        .nl-boot-splash{position:fixed;inset:0;z-index:1;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 42%,rgba(229,37,33,.13) 0%,rgba(41,31,108,.18) 38%,rgba(5,5,7,1) 76%),#050507;overflow:hidden;box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;direction:ltr}
+        .nl-boot-splash{position:fixed;inset:0;z-index:1;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:max(28px,env(safe-area-inset-top)) 20px max(28px,env(safe-area-inset-bottom));background:radial-gradient(circle at 50% 42%,rgba(229,37,33,.13) 0%,rgba(41,31,108,.18) 38%,#050507 76%),#050507;overflow:hidden;box-sizing:border-box;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;direction:ltr;contain:strict}
         .nl-boot-top{display:flex;align-items:center;gap:12px;letter-spacing:.32em;text-transform:uppercase;font-size:10.5px;font-weight:700;color:rgba(248,250,252,.66);user-select:none;text-align:center}
         .nl-boot-top::before,.nl-boot-top::after{content:"";width:22px;height:1px;background:linear-gradient(90deg,transparent,rgba(255,138,43,.65),transparent)}
-        .nl-boot-center{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;margin:auto 0}
-        .nl-stag-svg{width:min(250px,64vw);height:auto;overflow:visible;filter:drop-shadow(0 12px 28px rgba(0,0,0,.65))}
-        .nl-poly{stroke:#ffffff;stroke-width:2.4px;stroke-linecap:round;stroke-linejoin:round;fill:var(--cf);animation:nl-poly-assemble 6s cubic-bezier(.22,1,.36,1) var(--d,0s) infinite;will-change:transform,fill}
-        .nl-poly--nl{stroke-width:1.45px}
-        @keyframes nl-poly-assemble{
-          0%{fill:var(--c0);transform:translate(var(--x1),var(--y1));opacity:.25}
-          12%{fill:var(--c1);transform:translate(var(--x2),var(--y2));opacity:.92}
-          24%{fill:var(--c2);transform:translate(calc(var(--x2) * .18),calc(var(--y2) * .18));opacity:1}
-          36%,88%{fill:var(--cf);transform:translate(0,0);opacity:1}
-          100%{fill:var(--c0);transform:translate(var(--x1),var(--y1));opacity:.25}
-        }
-        .nl-monogram-stage{position:relative;display:grid;place-items:center;width:240px;height:106px;margin-top:-6px}
-        .nl-candle-chart{position:absolute;inset:0;z-index:1;display:flex;align-items:flex-end;justify-content:center;gap:5px;padding:8px 0;opacity:.34;pointer-events:none}
-        .nl-candle{width:6px;height:100%;position:relative;animation:nl-candle-fade 2.6s ease-in-out var(--cd,0s) infinite;filter:drop-shadow(0 0 3px rgba(255,255,255,.85));will-change:transform,opacity}
-        .nl-candle::after{content:"";position:absolute;left:0;width:100%;background:#fff;border:1px solid #fff;bottom:var(--b);height:var(--h);box-sizing:border-box}
-        .nl-candle::before{content:"";position:absolute;left:50%;transform:translateX(-50%);width:1px;background:#fff;bottom:var(--wb);height:var(--wh)}
-        @keyframes nl-candle-fade{
-          0%{opacity:0;transform:scaleY(0)}
-          12%{opacity:1;transform:scaleY(1.35)}
-          50%{opacity:1;transform:scaleY(1.18)}
-          72%{opacity:0;transform:scaleY(1.35)}
-          100%{opacity:0;transform:scaleY(0)}
-        }
-        .nl-nl-svg{position:relative;z-index:2;width:186px;height:auto;overflow:visible;filter:drop-shadow(0 8px 20px rgba(0,0,0,.78))}
+        .nl-boot-center{display:flex;flex-direction:column;align-items:center;justify-content:center;margin:auto 0}
+        .nl-boot-mark{width:min(176px,48vw);height:auto;overflow:visible}
+        .nl-boot-facet{opacity:.92;transform-origin:110px 72px;animation:nl-facet-pulse 2.4s cubic-bezier(.22,1,.36,1) var(--d,0s) infinite;will-change:transform,opacity}
+        .nl-boot-ring{opacity:.38;transform-origin:110px 72px;animation:nl-ring-breathe 3.2s ease-in-out infinite;will-change:transform,opacity}
+        @keyframes nl-facet-pulse{0%,100%{opacity:.84;transform:translate3d(0,0,0) scale(1)}50%{opacity:1;transform:translate3d(0,-2px,0) scale(1.02)}}
+        @keyframes nl-ring-breathe{0%,100%{opacity:.24;transform:scale(.97)}50%{opacity:.52;transform:scale(1.03)}}
         .nl-boot-bar{position:relative;width:132px;height:2px;border-radius:999px;background:rgba(248,250,252,.12);overflow:hidden}
-        .nl-boot-bar-fill{position:absolute;top:0;left:0;width:46px;height:100%;border-radius:999px;background:linear-gradient(90deg,transparent,#e52521 30%,#ff8a2b 65%,#00b1eb 100%);animation:nl-boot-slide 1.5s cubic-bezier(.45,.05,.55,.95) infinite;will-change:transform}
-        @keyframes nl-boot-slide{0%{transform:translateX(-50px)}100%{transform:translateX(136px)}}
+        .nl-boot-bar-fill{position:absolute;top:0;left:0;width:46px;height:100%;border-radius:999px;background:linear-gradient(90deg,transparent,#e52521 30%,#ff8a2b 65%,#00b1eb 100%);animation:nl-boot-slide 1.4s cubic-bezier(.45,.05,.55,.95) infinite;will-change:transform}
+        @keyframes nl-boot-slide{0%{transform:translate3d(-50px,0,0)}100%{transform:translate3d(136px,0,0)}}
         .nl-seo-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
-        @media (prefers-reduced-motion:reduce){.nl-poly,.nl-candle,.nl-boot-bar-fill{animation:none}.nl-poly{transform:none;opacity:1;fill:var(--cf)}.nl-candle{opacity:.35;transform:scaleY(1)}.nl-boot-bar-fill{transform:translateX(42px)}}
+        .nl-seo-only a{color:#93c5fd}
+        @media (prefers-reduced-motion:reduce){.nl-boot-facet,.nl-boot-ring,.nl-boot-bar-fill{animation:none}.nl-boot-facet{opacity:1;transform:none}.nl-boot-ring{opacity:.35;transform:none}.nl-boot-bar-fill{transform:translate3d(42px,0,0)}}
       </style>
       <div class="nl-boot-splash" aria-hidden="true">
         <div class="nl-boot-top">ALL IN ONE &middot; ONE IN ALL</div>
         <div class="nl-boot-center">
-          <svg class="nl-stag-svg" viewBox="115 240 420 525" preserveAspectRatio="xMidYMid meet" role="presentation">
-          <path class="nl-poly" style="--c0:#b40431;--c1:orange;--c2:yellow;--cf:#110a29;--x1:50px;--y1:100px;--x2:150px;--y2:50px;--d:0.00s" d="m 187.4,731.2 15.7,-20.1 -17.2,-0.1 z" />
-          <path class="nl-poly" style="--c0:blue;--c1:darkblue;--c2:cyan;--cf:#291f6c;--x1:-50px;--y1:-100px;--x2:150px;--y2:-50px;--d:0.08s" d="m 186.6,711 -0.9,-28.5 18.2,28.3 z" />
-          <path class="nl-poly" style="--c0:blue;--c1:darkgreen;--c2:green;--cf:#520d4f;--x1:-150px;--y1:-200px;--x2:-150px;--y2:-50px;--d:0.04s" d="m 197.1,701.2 7.7,-38.7 -19.2,18.3 z" />
-          <path class="nl-poly" style="--c0:white;--c1:yellow;--c2:orange;--cf:#691751;--x1:-50px;--y1:-100px;--x2:50px;--y2:-50px;--d:0.02s" d="m 185.8,680.8 13,-49.2 6.3,30 z" />
-          <path class="nl-poly" style="--c0:#688a08;--c1:darkblue;--c2:cyan;--cf:#8f335d;--x1:-50px;--y1:150px;--x2:150px;--y2:-50px;--d:0.12s" d="m 205.2,661.6 14.9,-35.3 -21.3,5.4 z" />
-          <path class="nl-poly" style="--c0:red;--c1:#2e64fe;--c2:cyan;--cf:#b90149;--x1:-100px;--y1:150px;--x2:150px;--y2:250px;--d:0.00s" d="m 220.1,626 32.6,-24.3 -54,29.7 z" />
-          <path class="nl-poly" style="--c0:#cc2efa;--c1:#00ff80;--c2:#fe9a2e;--cf:#a70c29;--x1:-100px;--y1:150px;--x2:150px;--y2:250px;--d:0.05s" d="m 198.7,631.5 17.7,-27.4 35.8,-2.1 z" />
-          <path class="nl-poly" style="--c0:#00ff40;--c1:#ac58fa;--c2:#f5a9bc;--cf:#8d004c;--x1:100px;--y1:150px;--x2:15px;--y2:25px;--d:0.06s" d="m 216.8,604 42.8,-42.9 -6.7,41 z" />
-          <path class="nl-poly" style="--c0:#4b8a08;--c1:#81f7be;--c2:#df0174;--cf:#ad0f09;--x1:60px;--y1:90px;--x2:15px;--y2:25px;--d:0.08s" d="m 253.3,602 71.6,-33.8 -64.4,-7.9 z" />
-          <path class="nl-poly" style="--c0:#f78181;--c1:#00ffbf;--c2:#3a2f0b;--cf:#6e064e;--x1:-80px;--y1:80px;--x2:15px;--y2:50px;--d:0.14s" d="m 258.9,598.8 26.8,49.8 4,-63.8 z" />
-          <path class="nl-poly" style="--c0:#dba901;--c1:#6e6e6e;--c2:#a9f5d0;--cf:#5c1561;--x1:150px;--y1:0px;--x2:55px;--y2:55px;--d:0.03s" d="M 286,650.6 299.9,646.5 288.7,600.9 z" />
-          <path class="nl-poly" style="--c0:#2efe2e;--c1:#f5a9e1;--c2:#7401df;--cf:#881754;--x1:-200px;--y1:180px;--x2:35px;--y2:25px;--d:0.00s" d="m 286.2,649.6 12.8,50 1.1,-52.9 z" />
-          <path class="nl-poly" style="--c0:#0b3b39;--c1:#4b088a;--c2:#a9d0f5;--cf:#a71d67;--x1:-200px;--y1:180px;--x2:35px;--y2:25px;--d:0.10s" d="m 300,646.5 11.2,55.4 -12.6,-3.5 z" />
-          <path class="nl-poly" style="--c0:#f5a9bc;--c1:#f2f5a9;--c2:#bca9f5;--cf:#891754;--x1:130px;--y1:130px;--x2:-35px;--y2:25px;--d:0.10s" d="m 298.7,698.4 6.2,39.6 6.5,-35.9 z" />
-          <path class="nl-poly" style="--c0:#08298a;--c1:#8181f7;--c2:#8181f7;--cf:#a70b29;--x1:330px;--y1:130px;--x2:-75px;--y2:-25px;--d:0.02s" d="m 305.2,737.6 -18.6,0.1 14.8,-23 z" />
-          <path class="nl-poly" style="--c0:#fe2e64;--c1:#610b21;--c2:#e6e6e6;--cf:#ed6708;--x1:170px;--y1:30px;--x2:100px;--y2:-250px;--d:0.09s" d="m 244.3,575.7 -50.7,-73.5 65.8,57.7 z" />
-          <path class="nl-poly" style="--c0:#80ff00;--c1:#d0fa58;--c2:#fa58f4;--cf:#f59c00;--x1:190px;--y1:-70px;--x2:70px;--y2:-205px;--d:0.12s" d="m 193.7,502.2 26.6,-7.3 2.2,32.4 z" />
-          <path class="nl-poly" style="--c0:#fe9a2e;--c1:#fe642e;--c2:#df0101;--cf:#e84133;--x1:50px;--y1:-70px;--x2:70px;--y2:-25px;--d:0.06s" d="m 222.5,527.3 134.9,-2.1 -97.9,34.9 z" />
-          <path class="nl-poly" style="--c0:#088a68;--c1:#58d3f7;--c2:#0431b4;--cf:#eb5e57;--x1:50px;--y1:80px;--x2:-50px;--y2:50px;--d:0.18s" d="m 357.2,525.1 -15.9,-44.3 -92.5,45.8 z" />
-          <path class="nl-poly" style="--c0:#cef6d8;--c1:#82fa58;--c2:#e0e0f8;--cf:#e84133;--x1:50px;--y1:280px;--x2:20px;--y2:5px;--d:0.14s" d="m 341.3,480.6 -7.8,-21.7 -40.4,45.6 z" />
-          <path class="nl-poly" style="--c0:#fe2e2e;--c1:#df7401;--c2:#d358f7;--cf:#f9b233;--x1:50px;--y1:-100px;--x2:-20px;--y2:-50px;--d:0.04s" d="m 292.5,504.7 -41.9,-49.2 81.6,3.2 z" />
-          <path class="nl-poly" style="--c0:#08298a;--c1:#ff00bf;--c2:#f5a9f2;--cf:#f18700;--x1:400px;--y1:-100px;--x2:-20px;--y2:80px;--d:0.03s" d="m 220.2,496 29.2,31.8 -26.9,-0.6 z" />
-          <path class="nl-poly" style="--c0:#013adf;--c1:#a9e2f3;--c2:#be81f7;--cf:#ffd500;--x1:40px;--y1:-100px;--x2:90px;--y2:80px;--d:0.07s" d="m 218.7,495.8 72.8,9.3 -40.3,-49.4 z" />
-          <path class="nl-poly" style="--c0:#0b0b3b;--c1:#0000ff;--c2:#9ff781;--cf:#fab334;--x1:-240px;--y1:-100px;--x2:80px;--y2:80px;--d:0.00s" d="m 292.5,505.1 -43.1,21 -28,-31.1 z" />
-          <path class="nl-poly" style="--c0:#ff0040;--c1:#f7819f;--c2:#2efef7;--cf:#dedc00;--x1:-300px;--y1:-100px;--x2:80px;--y2:80px;--d:0.11s" d="M 220.7,494.8 212.1,468.1 251.1,456.6 z" />
-          <path class="nl-poly" style="--c0:#ff0000;--c1:#fa5858;--c2:#f5da81;--cf:#f9b233;--x1:-150px;--y1:-200px;--x2:80px;--y2:180px;--d:0.06s" d="m 212,468.1 -18.5,34 -9.9,-38.5 z" />
-          <path class="nl-poly" style="--c0:#088a08;--c1:#fa5858;--c2:#58fa82;--cf:#ffd800;--x1:140px;--y1:150px;--x2:100px;--y2:380px;--d:0.05s" d="m 212,468.1 8.5,26 -24.9,6.9 z" />
-          <path class="nl-poly" style="--c0:#58fa58;--c1:#ffff00;--c2:#fa5858;--cf:#00975f;--x1:170px;--y1:-100px;--x2:100px;--y2:80px;--d:0.09s" d="M 211.8,468.3 239.1,397.6 251.9,455.4 z" />
-          <path class="nl-poly" style="--c0:#ceecf5;--c1:#240b3b;--c2:#8a0829;--cf:#65b32e;--x1:0px;--y1:180px;--x2:100px;--y2:80px;--d:0.05s" d="m 238.9,397.1 -48.6,18.3 36.1,13.4 z" />
-          <path class="nl-poly" style="--c0:#b43104;--c1:#ffff00;--c2:#0a2a1b;--cf:#d3d800;--x1:0px;--y1:80px;--x2:10px;--y2:-35px;--d:0.07s" d="m 226.4,429.8 -41.8,31.5 10.3,-26.2 31.1,-6 z" />
-          <path class="nl-poly" style="--c0:#3b0b17;--c1:#0a2a22;--c2:#58acfa;--cf:#ffed00;--x1:470px;--y1:480px;--x2:5px;--y2:-50px;--d:0.16s" d="m 226,429.9 -14,36.5 -27.5,-3.8 z" />
-          <path class="nl-poly" style="--c0:#ff0000;--c1:#fa58d0;--c2:#00ff00;--cf:#00975f;--x1:500px;--y1:370px;--x2:50px;--y2:50px;--d:0.12s" d="m 189.9,415.7 3.7,18.7 -18.9,-19.2 z" />
-          <path class="nl-poly" style="--c0:#fe9a2e;--c1:#0b3b0b;--c2:#0101df;--cf:#bccf00;--x1:-100px;--y1:-170px;--x2:120px;--y2:150px;--d:0.00s" d="m 189.9,415.7 4.7,19.6 27.9,-7.2 z" />
-          <path class="nl-poly" style="--c0:#0a2229;--c1:#181907;--c2:#ff8000;--cf:#65b32f;--x1:-260px;--y1:70px;--x2:20px;--y2:150px;--d:0.05s" d="m 173.8,414.8 -6.2,14.4 26,5.4 z" />
-          <path class="nl-poly" style="--c0:#df3a01;--c1:#00ff80;--c2:#81f781;--cf:#87bd25;--x1:300px;--y1:70px;--x2:200px;--y2:150px;--d:0.14s" d="m 168.7,429.2 8.6,9.9 17.4,-4.1 z" />
-          <path class="nl-poly" style="--c0:#ff00ff;--c1:#0000ff;--c2:#0b2161;--cf:#00758c;--x1:500px;--y1:7px;--x2:20px;--y2:15px;--d:0.10s" d="m 173.6,414.6 41.1,-44.7 -25,45.8 z" />
-          <path class="nl-poly" style="--c0:#01df3a;--c1:#8a0829;--c2:#8904b1;--cf:#3363ac;--x1:5px;--y1:-7px;--x2:400px;--y2:150px;--d:0.02s" d="m 214.2,370.3 -24.5,3 -2.4,26 z" />
-          <path class="nl-poly" style="--c0:#01df3a;--c1:#0174df;--c2:#0b3b17;--cf:#009bac;--x1:450px;--y1:250px;--x2:-50px;--y2:15px;--d:0.09s" d="m 189.5,373.1 -10.8,12.9 8.2,12.2 z" />
-          <path class="nl-poly" style="--c0:#9f81f7;--c1:#81f7be;--c2:#ff0040;--cf:#27bdf0;--x1:150px;--y1:-250px;--x2:250px;--y2:50px;--d:0.06s" d="m 180.8,389.4 -1.3,19.5 7,-11 z" />
-          <path class="nl-poly" style="--c0:#00ffbf;--c1:#ff4000;--c2:#0b3b17;--cf:#00676c;--x1:150px;--y1:-25px;--x2:50px;--y2:-150px;--d:0.16s" d="m 178.9,386 -36.8,-30.5 46.7,17.8 z" />
-          <path class="nl-poly" style="--c0:#00ff80;--c1:#f5a9d0;--c2:#be81f7;--cf:#005e26;--x1:-90px;--y1:450px;--x2:-50px;--y2:-35px;--d:0.07s" d="m 188.8,373.3 -13.8,-14.6 -32.7,-3.2 z" />
-          <path class="nl-poly" style="--c0:#a9e2f3;--c1:#5fb404;--c2:#610b38;--cf:#008eab;--x1:-200px;--y1:-100px;--x2:50px;--y2:35px;--d:0.03s" d="m 142.3,355.6 13.5,22.2 21.6,8.4 z" />
-          <path class="nl-poly" style="--c0:#ff0000;--c1:#f78181;--c2:#81f7be;--cf:#007c84;--x1:120px;--y1:-170px;--x2:150px;--y2:35px;--d:0.04s" d="m 215,370.5 24.1,26.4 0.7,-22.2 z" />
-          <path class="nl-poly" style="--c0:#ffff00;--c1:#084b8a;--c2:#31b404;--cf:#00975f;--x1:100px;--y1:70px;--x2:0px;--y2:-200px;--d:0.11s" d="m 215,370.5 24.1,26.4 -48.7,18.2 z" />
-          <path class="nl-poly" style="--c0:#0404b4;--c1:#2efef7;--c2:#8904b1;--cf:#008eaa;--x1:10px;--y1:-70px;--x2:-40px;--y2:200px;--d:0.00s" d="m 239.6,388.1 41.7,-7.8 -41.1,-6 z" />
-          <path class="nl-poly" style="--c0:#f5a9bc;--c1:#2efe2e;--c2:#b40404;--cf:#007d83;--x1:300px;--y1:0px;--x2:-40px;--y2:200px;--d:0.11s" d="m 240.2,374.3 53.3,-20 -12.3,25.8 z" />
-          <path class="nl-poly" style="--c0:#08088a;--c1:#088a29;--c2:#ffff00;--cf:#005f50;--x1:-250px;--y1:20px;--x2:-40px;--y2:-200px;--d:0.10s" d="m 293.8,353.9 -35.3,4.3 -18.5,16.3 z" />
-          <path class="nl-poly" style="--c0:#0b610b;--c1:#04b4ae;--c2:#04b4ae;--cf:#831f82;--x1:-20px;--y1:300px;--x2:50px;--y2:-20px;--d:0.09s" d="m 203,371.5 -32.1,-32.1 22.6,33.6 z" />
-          <path class="nl-poly" style="--c0:#f2f5a9;--c1:#610b21;--c2:#0080ff;--cf:#201351;--x1:-20px;--y1:-60px;--x2:350px;--y2:220px;--d:0.13s" d="m 189,357.6 5.4,-32.5 2.2,40.2 z" />
-          <path class="nl-poly" style="--c0:#0000ff;--c1:#ff00bf;--c2:#ff0040;--cf:#291e6b;--x1:210px;--y1:460px;--x2:350px;--y2:220px;--d:0.03s" d="m 170.7,339.3 -12,-1.5 28.2,25.6 z" />
-          <path class="nl-poly" style="--c0:#df013a;--c1:#2efe2e;--c2:#df0101;--cf:#551661;--x1:20px;--y1:-200px;--x2:350px;--y2:520px;--d:0.16s" d="m 170.7,339.3 0.4,-52.9 -8.2,51.6 z" />
-          <path class="nl-poly" style="--c0:#01dfa5;--c1:#220a29;--c2:#0b3b17;--cf:#e60064;--x1:200px;--y1:-20px;--x2:35px;--y2:52px;--d:0.00s" d="m 166.9,311.1 -5.8,-43.5 9.7,19.2 z" />
-          <path class="nl-poly" style="--c0:#a5df00;--c1:#0b2161;--c2:#80ff00;--cf:#8f055f;--x1:-40px;--y1:400px;--x2:-35px;--y2:150px;--d:0.02s" d="m 170.8,286.8 14,-37.8 -18.1,28.8 z" />
-          <path class="nl-poly" style="--c0:#81f79f;--c1:#610b21;--c2:#088a85;--cf:#a61d67;--x1:-40px;--y1:40px;--x2:-105px;--y2:250px;--d:0.06s" d="m 171,309.6 18.1,-12.5 -18.1,23 z" />
-          <path class="nl-poly" style="--c0:#f781be;--c1:#5f4c0b;--c2:#2efe2e;--cf:#e50068;--x1:-40px;--y1:40px;--x2:-40px;--y2:-60px;--d:0.15s" d="M 158,337.4 136.6,308.5 163.2,333.3 z" />
-          <path class="nl-poly" style="--c0:#0a1b2a;--c1:#a9d0f5;--c2:#01dfa5;--cf:#832082;--x1:-20px;--y1:40px;--x2:340px;--y2:260px;--d:0.07s" d="m 146,316.7 11.8,-32 -5.6,37.9 z" />
-          <path class="nl-poly" style="--c0:#80ff00;--c1:#ffbf00;--c2:#ff4000;--cf:#832082;--x1:400px;--y1:0px;--x2:340px;--y2:200px;--d:0.02s" d="m 137,308.7 4.1,-38.5 0.9,42.8 z" />
-          <path class="nl-poly" style="--c0:#40ff00;--c1:#a9f5e1;--c2:#2a0a12;--cf:#ba024a;--x1:-100px;--y1:-20px;--x2:40px;--y2:20px;--d:0.11s" d="m 215,370.1 17.8,-14.4 -5.8,16.4 z" />
-          <path class="nl-poly" style="--c0:#81f79f;--c1:#2e2efe;--c2:#f7fe2e;--cf:#8e0435;--x1:60px;--y1:-20px;--x2:40px;--y2:-90px;--d:0.08s" d="m 233.3,354.4 -2.1,-24.7 -3.6,29.7 z" />
-          <path class="nl-poly" style="--c0:#f5a9bc;--c1:#38610b;--c2:#0b243b;--cf:#e6006d;--x1:-60px;--y1:-20px;--x2:150px;--y2:190px;--d:0.03s" d="m 233.3,355.2 19.4,-1.3 -25.6,17.9 z" />
-          <path class="nl-poly" style="--c0:#0101df;--c1:#00ffff;--c2:#ac58fa;--cf:#190314;--x1:20px;--y1:-20px;--x2:-50px;--y2:0px;--d:0.00s" d="m 240,362.7 17.9,-6.2 -4.5,-2.8 z" />
-          <path class="nl-poly" style="--c0:#00ff00;--c1:#58acfa;--c2:#faac58;--cf:#7a1469;--x1:200px;--y1:-20px;--x2:-150px;--y2:200px;--d:0.11s" d="m 253.5,353.7 29.3,-13.5 -24.9,16.1 z" />
-          <path class="nl-poly" style="--c0:#00ff00;--c1:#e1f5a9;--c2:#819ff7;--cf:#a71d67;--x1:-100px;--y1:-50px;--x2:50px;--y2:50px;--d:0.02s" d="m 258.3,356.7 28.6,-11.4 -4.3,-4.9 z" />
-          <path class="nl-poly" style="--c0:#0b610b;--c1:#81f79f;--c2:#2e2efe;--cf:#e50071;--x1:-100px;--y1:20px;--x2:-150px;--y2:-100px;--d:0.09s" d="m 287.3,345.5 16.8,-25.2 -21.5,20 z" />
-          <path class="nl-poly" style="--c0:#848484;--c1:#fe2e64;--c2:#acfa58;--cf:#831f82;--x1:-100px;--y1:20px;--x2:-10px;--y2:200px;--d:0.00s" d="m 304.1,320.4 4.1,-34 -9.7,38.7 z" />
-          <path class="nl-poly" style="--c0:#0b614b;--c1:#e2a9f3;--c2:#40ff00;--cf:#96105b;--x1:-100px;--y1:50px;--x2:410px;--y2:-100px;--d:0.06s" d="m 292.7,330.1 -9,-12.7 -1.1,22.8 z" />
-          <path class="nl-poly" style="--c0:#01df74;--c1:#ff0000;--c2:#d8f781;--cf:#7a1369;--x1:120px;--y1:10px;--x2:-50px;--y2:-50px;--d:0.08s" d="m 289,324.4 7.7,-14.6 -13.1,6.7 z" />
-          <path class="nl-poly" style="--c0:#00ffbf;--c1:#f4fa58;--c2:#0040ff;--cf:#691751;--x1:20px;--y1:80px;--x2:350px;--y2:-50px;--d:0.04s" d="m 283.5,316.7 -29.9,-15.7 29.3,22.4 z" />
-          <path class="nl-poly" style="--c0:#fa5882;--c1:#01a9db;--c2:#3104b4;--cf:#bf087f;--x1:-20px;--y1:80px;--x2:150px;--y2:500px;--d:0.07s" d="m 297,309.2 3.4,-19.4 -10.1,22.8 z" />
-          <path class="nl-poly" style="--c0:#ac58fa;--c1:#084b8a;--c2:#bef781;--cf:#e60072;--x1:150px;--y1:80px;--x2:400px;--y2:300px;--d:0.12s" d="m 300.4,290 -5.4,-31.4 0.6,40.6 z" />
-          <path class="nl-poly" style="--c0:#40ff00;--c1:#a9d0f5;--c2:#3b0b2e;--cf:#7d2183;--x1:50px;--y1:280px;--x2:-50px;--y2:-20px;--d:0.03s" d="m 295.3,294.8 -10.1,-5.8 10.5,10.7 z" />
-          <path class="nl-poly" style="--c0:#81f7d8;--c1:#610b5e;--c2:#2efe9a;--cf:#a61008;--x1:50px;--y1:30px;--x2:-200px;--y2:-50px;--d:0.05s" d="m 357,524.9 -32.5,43 72.3,-2.8 z" />
-          <path class="nl-poly" style="--c0:#d8d8d8;--c1:#013adf;--c2:#0b3b2e;--cf:#d10a10;--x1:0px;--y1:-230px;--x2:100px;--y2:-150px;--d:0.13s" d="m 357,524.9 -32.5,43 -65.3,-7.8 z" />
-          <path class="nl-poly" style="--c0:#f5a9f2;--c1:#40ff00;--c2:#ffff00;--cf:#e50046;--x1:-50px;--y1:210px;--x2:400px;--y2:230px;--d:0.01s" d="m 357.2,525.1 43.4,-30.3 -3.2,69.9 z" />
-          <path class="nl-poly" style="--c0:#088a08;--c1:#00ffbf;--c2:#ff4000;--cf:#a60b29;--x1:250px;--y1:0px;--x2:40px;--y2:30px;--d:0.06s" d="m 333.6,458.7 66.9,35.9 7.7,-42.6 z" />
-          <path class="nl-poly" style="--c0:#fe9a2e;--c1:#01df01;--c2:#3b0b2e;--cf:#b70e0b;--x1:150px;--y1:-90px;--x2:40px;--y2:90px;--d:0.10s" d="m 333.6,458.7 66.9,35.9 -42.7,30.6 z" />
-          <path class="nl-poly" style="--c0:#01dfd7;--c1:#0b610b;--c2:#da81f5;--cf:#0d2e39;--x1:150px;--y1:-190px;--x2:40px;--y2:-90px;--d:0.10s" d="m 454.7,481.5 18.1,17.9 -10.8,-5.6 z" />
-          <path class="nl-poly" style="--c0:#01dfd7;--c1:#8258fa;--c2:#ff0000;--cf:#a70a2d;--x1:-100px;--y1:190px;--x2:-150px;--y2:-90px;--d:0.00s" d="m 462,493.9 -17,-27.3 -37,-14.8 z" />
-          <path class="nl-poly" style="--c0:#5f4c0b;--c1:#6a0888;--c2:#f2f5a9;--cf:#b90149;--x1:-200px;--y1:0px;--x2:150px;--y2:190px;--d:0.12s" d="m 408,451.8 53.6,42.1 -61.5,0.4 z" />
-          <path class="nl-poly" style="--c0:#a9bcf5;--c1:#01df01;--c2:#b404ae;--cf:#7b1c4e;--x1:-180px;--y1:40px;--x2:40px;--y2:-40px;--d:0.09s" d="m 461.6,493.9 -61.5,0.4 50.5,50.1 11.4,-50.5 z" />
-          <path class="nl-poly" style="--c0:#610b21;--c1:#fa5858;--c2:#00ff00;--cf:#8d236e;--x1:-130px;--y1:240px;--x2:140px;--y2:-140px;--d:0.16s" d="m 396.8,564.9 53.6,-20.7 -51,-50 z" />
-          <path class="nl-poly" style="--c0:#f5a9d0;--c1:#00ffff;--c2:#bdbdbd;--cf:#0d2e3a;--x1:-30px;--y1:40px;--x2:90px;--y2:110px;--d:0.03s" d="m 461.8,494.2 6.7,17.9 4.3,-12.9 z" />
-          <path class="nl-poly" style="--c0:#0040ff;--c1:#ff0040;--c2:#bcf5a9;--cf:#351251;--x1:100px;--y1:100px;--x2:130px;--y2:-40px;--d:0.08s" d="m 450.6,544 17.9,-31.8 -8,-15 z" />
-          <path class="nl-poly" style="--c0:#00ffff;--c1:#8000ff;--c2:#a9d0f5;--cf:#662e3d;--x1:90px;--y1:-300px;--x2:30px;--y2:40px;--d:0.05s" d="m 472.9,499.5 -0.6,43.2 -3.6,-30.3 z" />
-          <path class="nl-poly" style="--c0:#585858;--c1:#ffff00;--c2:#2efec8;--cf:#003952;--x1:-200px;--y1:-30px;--x2:30px;--y2:-140px;--d:0.03s" d="m 468,512.6 -13.6,47.7 -4,-16 z" />
-          <path class="nl-poly" style="--c0:#40ff00;--c1:#2e2efe;--c2:#df3a01;--cf:#5a1c44;--x1:60px;--y1:30px;--x2:100px;--y2:-100px;--d:0.00s" d="m 458.7,546.4 13.8,-4.1 0,0 -5.1,-30 z" />
-          <path class="nl-poly" style="--c0:#ffff00;--c1:#fa5882;--c2:#ced8f6;--cf:#8d1530;--x1:-80px;--y1:-90px;--x2:100px;--y2:0px;--d:0.16s" d="m 458.7,546.4 13.8,-4.1 10.1,20 z" />
-          <path class="nl-poly" style="--c0:#00ffff;--c1:#ff0000;--c2:#a9f5a9;--cf:#881069;--x1:0px;--y1:-150px;--x2:150px;--y2:-100px;--d:0.06s" d="m 397,565.3 37.9,70.6 15.9,-91.6 z" />
-          <path class="nl-poly" style="--c0:#ff0040;--c1:#2e2efe;--c2:#848484;--cf:#003869;--x1:-250px;--y1:-150px;--x2:-150px;--y2:-100px;--d:0.09s" d="m 450.6,544.5 11.6,51.4 -20.2,0.4 z" />
-          <path class="nl-poly" style="--c0:#2efef7;--c1:#04b404;--c2:#f5a9bc;--cf:#004c79;--x1:-250px;--y1:170px;--x2:-50px;--y2:-30px;--d:0.06s" d="m 442,596.3 7.8,23.2 12.5,-23.9 z" />
-          <path class="nl-poly" style="--c0:#a9f5f2;--c1:#b40404;--c2:#ff8000;--cf:#213a8f;--x1:-150px;--y1:-200px;--x2:50px;--y2:50px;--d:0.08s" d="m 462,595.7 27.5,35.3 -40,-11.2 z" />
-          <path class="nl-poly" style="--c0:#8258fa;--c1:#819ff7;--c2:#01df01;--cf:#00628a;--x1:-150px;--y1:90px;--x2:200px;--y2:50px;--d:0.11s" d="m 470.4,625.6 -20,-5.2 30.1,37.8 z" />
-          <path class="nl-poly" style="--c0:#58faf4;--c1:#d7df01;--c2:#04b404;--cf:#005681;--x1:90px;--y1:30px;--x2:100px;--y2:-150px;--d:0.14s" d="m 470.4,626.6 16.4,57.6 2.4,-52 z" />
-          <path class="nl-poly" style="--c0:#fe2ef7;--c1:#5fb404;--c2:#0a2a29;--cf:#00628a;--x1:-90px;--y1:40px;--x2:-150px;--y2:-90px;--d:0.02s" d="m 488.9,641.7 20.6,67.1 -23.5,-26.4 z" />
-          <path class="nl-poly" style="--c0:#fe2e2e;--c1:#f7fe2e;--c2:#f6cee3;--cf:#0082b9;--x1:-290px;--y1:-240px;--x2:-150px;--y2:10px;--d:0.07s" d="m 510.4,710.3 -17.6,5.8 -6.5,-32.9 z" />
-          <path class="nl-poly" style="--c0:#ff0040;--c1:#2efe9a;--c2:#ffff00;--cf:#00b1eb;--x1:-290px;--y1:-40px;--x2:-70px;--y2:40px;--d:0.12s" d="m 510.4,710.6 -15.1,28.2 -2.2,-22.1 z" />
-          <path class="nl-poly" style="--c0:#ff0000;--c1:#9ff781;--c2:#fa58f4;--cf:#008eaa;--x1:90px;--y1:-90px;--x2:70px;--y2:40px;--d:0.00s" d="m 493,717.8 -16.4,23 18.3,-0.2 z" />
-          <path class="nl-poly" style="--c0:#d0a9f5;--c1:#01df3a;--c2:#ff4000;--cf:#351251;--x1:-130px;--y1:20px;--x2:70px;--y2:-40px;--d:0.07s" d="m 439.6,609.1 20.2,40.6 -24.7,-12.7 z" />
-          <path class="nl-poly" style="--c0:#2a0a22;--c1:#0b610b;--c2:#d0fa58;--cf:#291f6c;--x1:-300px;--y1:-150px;--x2:100px;--y2:-150px;--d:0.12s" d="m 435.1,637 -3.7,49.5 28.6,-36.3 z" />
-          <path class="nl-poly" style="--c0:#4b8a08;--c1:#cef6f5;--c2:#b40404;--cf:#312784;--x1:150px;--y1:-250px;--x2:180px;--y2:100px;--d:0.03s" d="m 460,649.2 -23,64.1 -5.8,-27.8 z" />
-          <path class="nl-poly" style="--c0:#240b3b;--c1:#f3f781;--c2:#f6cece;--cf:#00609c;--x1:-300px;--y1:50px;--x2:-180px;--y2:-100px;--d:0.11s" d="m 431.2,685.4 -15.3,43.4 20.7,-14.6 z" />
-          <path class="nl-poly" style="--c0:#00ff00;--c1:#ff00ff;--c2:#ff0040;--cf:#0082b9;--x1:-20px;--y1:-250px;--x2:-40px;--y2:-60px;--d:0.06s" d="m 436.6,713.5 -12.3,32.7 -8.8,-16.6 z" />
-          <path class="nl-poly" style="--c0:#ac58fa;--c1:#04b4ae;--c2:#f3f781;--cf:#00ace9;--x1:-170px;--y1:-150px;--x2:30px;--y2:-60px;--d:0.14s" d="m 415.5,729.5 -15.5,16.8 24.1,0.2 z" />
+          <svg class="nl-boot-mark" viewBox="0 0 220 144" role="presentation">
+            <path class="nl-boot-ring" d="M110 8 L206 72 L110 136 L14 72 Z" fill="none" stroke="rgba(255,255,255,.32)" stroke-width="1.2"/>
+            <path class="nl-boot-facet" style="--d:0s" d="M44 36 L60 36 L60 108 L44 108 Z" fill="#f59c00"/>
+            <path class="nl-boot-facet" style="--d:.08s" d="M44 36 L60 36 L104 108 L88 108 Z" fill="#e52521"/>
+            <path class="nl-boot-facet" style="--d:.16s" d="M88 36 L104 36 L104 108 L88 108 Z" fill="#8d004c"/>
+            <path class="nl-boot-facet" style="--d:.24s" d="M60 36 L88 82 L60 66 Z" fill="#ff8a2b"/>
+            <path class="nl-boot-facet" style="--d:.32s" d="M124 36 L140 36 L140 108 L124 108 Z" fill="#291f6c"/>
+            <path class="nl-boot-facet" style="--d:.40s" d="M124 92 L176 92 L176 108 L124 108 Z" fill="#00b1eb"/>
+            <path class="nl-boot-facet" style="--d:.48s" d="M140 92 L176 92 L156 108 L140 108 Z" fill="#00758c"/>
+            <path class="nl-boot-facet" style="--d:.56s" d="M104 36 L114 52 L104 68 Z" fill="#d10a10"/>
           </svg>
-          <div class="nl-monogram-stage">
-            <div class="nl-candle-chart">
-          <span class="nl-candle" style="--b:7.1%;--h:18.93%;--wb:0%;--wh:31.95%;--cd:0s"></span>
-          <span class="nl-candle" style="--b:26.04%;--h:2.37%;--wb:19.41%;--wh:14.91%;--cd:0.065s"></span>
-          <span class="nl-candle" style="--b:28.64%;--h:4.5%;--wb:16.92%;--wh:21.66%;--cd:0.13s"></span>
-          <span class="nl-candle" style="--b:31.42%;--h:3.43%;--wb:19.76%;--wh:27.93%;--cd:0.195s"></span>
-          <span class="nl-candle" style="--b:31.42%;--h:15.44%;--wb:27.43%;--wh:28.07%;--cd:0.26s"></span>
-          <span class="nl-candle" style="--b:46.54%;--h:0.28%;--wb:43.43%;--wh:24.38%;--cd:0.325s"></span>
-          <span class="nl-candle" style="--b:35.86%;--h:8.7%;--wb:29.7%;--wh:24.5%;--cd:0.39s"></span>
-          <span class="nl-candle" style="--b:11.67%;--h:24.19%;--wb:5.33%;--wh:31.83%;--cd:0.455s"></span>
-          <span class="nl-candle" style="--b:11.83%;--h:15.1%;--wb:7.93%;--wh:24.97%;--cd:0.52s"></span>
-          <span class="nl-candle" style="--b:27.81%;--h:12.04%;--wb:27.69%;--wh:28.17%;--cd:0.585s"></span>
-          <span class="nl-candle" style="--b:39.85%;--h:28.25%;--wb:39.53%;--wh:28.58%;--cd:0.65s"></span>
-          <span class="nl-candle" style="--b:70.8%;--h:6.27%;--wb:60.96%;--wh:24.84%;--cd:0.715s"></span>
-          <span class="nl-candle" style="--b:75.8%;--h:2.71%;--wb:68.38%;--wh:31.62%;--cd:0.78s"></span>
-          <span class="nl-candle" style="--b:67.23%;--h:8.71%;--wb:64.8%;--wh:24.97%;--cd:0.845s"></span>
-          <span class="nl-candle" style="--b:67.81%;--h:7.85%;--wb:57.54%;--wh:27.55%;--cd:0.91s"></span>
-          <span class="nl-candle" style="--b:70.08%;--h:6.14%;--wb:55.68%;--wh:21.83%;--cd:0.975s"></span>
-          <span class="nl-candle" style="--b:66.39%;--h:3.69%;--wb:58.11%;--wh:26.11%;--cd:1.04s"></span>
-          <span class="nl-candle" style="--b:64.8%;--h:9.78%;--wb:45.47%;--wh:29.61%;--cd:1.105s"></span>
-            </div>
-            <svg class="nl-nl-svg" viewBox="0 0 220 96" preserveAspectRatio="xMidYMid meet" role="presentation">
-          <path class="nl-poly nl-poly--nl" style="--c0:#e50046;--c1:#ff8a2b;--c2:#ffd500;--cf:#f59c00;--x1:-85px;--y1:-65px;--x2:25px;--y2:-20px;--d:0.00s" d="M20,10 L38,10 L29,29 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ff0040;--c1:#ffed00;--c2:#fe642e;--cf:#ed6708;--x1:-110px;--y1:30px;--x2:-25px;--y2:18px;--d:0.05s" d="M20,10 L29,29 L20,48 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#00ffbf;--c1:#f9b233;--c2:#ff00bf;--cf:#e84133;--x1:60px;--y1:-80px;--x2:18px;--y2:28px;--d:0.09s" d="M38,10 L38,38 L29,29 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#cc2efa;--c1:#58fa82;--c2:#fa5858;--cf:#d10a10;--x1:-95px;--y1:-35px;--x2:40px;--y2:-15px;--d:0.03s" d="M29,29 L38,38 L20,48 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#01df3a;--c1:#fe9a2e;--c2:#2efef7;--cf:#b90149;--x1:-70px;--y1:90px;--x2:-30px;--y2:-25px;--d:0.11s" d="M20,48 L38,38 L38,67 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#58d3f7;--c1:#ff0040;--c2:#f5a9bc;--cf:#8d004c;--x1:-120px;--y1:70px;--x2:20px;--y2:35px;--d:0.07s" d="M20,48 L38,67 L20,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ffd800;--c1:#ac58fa;--c2:#81f7be;--cf:#520d4f;--x1:-60px;--y1:110px;--x2:-20px;--y2:25px;--d:0.13s" d="M20,86 L38,67 L38,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ffff00;--c1:#e50068;--c2:#00ff80;--cf:#f9b233;--x1:45px;--y1:-95px;--x2:-28px;--y2:22px;--d:0.04s" d="M38,10 L58,34 L38,38 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#00ffff;--c1:#fe2e64;--c2:#f2f5a9;--cf:#e50064;--x1:-55px;--y1:-85px;--x2:35px;--y2:20px;--d:0.08s" d="M38,38 L58,34 L58,61 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#80ff00;--c1:#8258fa;--c2:#ff8000;--cf:#ba024a;--x1:85px;--y1:-70px;--x2:-30px;--y2:-28px;--d:0.12s" d="M58,34 L78,58 L58,61 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#fe2ef7;--c1:#00ffbf;--c2:#ffd500;--cf:#831f82;--x1:70px;--y1:95px;--x2:-35px;--y2:15px;--d:0.06s" d="M58,61 L78,58 L78,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#00ff40;--c1:#2e64fe;--c2:#f5a9f2;--cf:#691751;--x1:90px;--y1:-75px;--x2:-20px;--y2:30px;--d:0.02s" d="M78,10 L96,10 L87,30 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ff00ff;--c1:#a9f5d0;--c2:#df0174;--cf:#832082;--x1:-40px;--y1:-90px;--x2:30px;--y2:-25px;--d:0.10s" d="M78,10 L87,30 L78,48 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ff8000;--c1:#00ffff;--c2:#58acfa;--cf:#551661;--x1:115px;--y1:-30px;--x2:25px;--y2:22px;--d:0.05s" d="M96,10 L96,48 L87,30 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#2efe9a;--c1:#ff0040;--c2:#d0fa58;--cf:#351251;--x1:80px;--y1:60px;--x2:-25px;--y2:-20px;--d:0.14s" d="M87,30 L96,48 L78,48 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#fa5882;--c1:#01a9db;--c2:#ffff00;--cf:#291f6c;--x1:-65px;--y1:75px;--x2:32px;--y2:-18px;--d:0.07s" d="M78,48 L96,48 L78,58 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#01dfd7;--c1:#fe9a2e;--c2:#be81f7;--cf:#312784;--x1:110px;--y1:55px;--x2:-18px;--y2:30px;--d:0.03s" d="M96,48 L96,86 L78,58 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#a9e2f3;--c1:#ff00bf;--c2:#00ff80;--cf:#213a8f;--x1:65px;--y1:105px;--x2:-30px;--y2:15px;--d:0.11s" d="M78,58 L96,86 L78,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ffed00;--c1:#00b1eb;--c2:#fa58d0;--cf:#00758c;--x1:-75px;--y1:-85px;--x2:28px;--y2:18px;--d:0.01s" d="M122,10 L140,10 L131,29 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#00ff80;--c1:#8904b1;--c2:#2efef7;--cf:#008eab;--x1:-100px;--y1:-25px;--x2:22px;--y2:-28px;--d:0.06s" d="M122,10 L131,29 L122,48 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#fe2e64;--c1:#81f7be;--c2:#ff8a2b;--cf:#009bac;--x1:85px;--y1:-65px;--x2:-24px;--y2:26px;--d:0.10s" d="M140,10 L140,48 L131,29 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#013adf;--c1:#f4fa58;--c2:#00ffbf;--cf:#27bdf0;--x1:55px;--y1:75px;--x2:-32px;--y2:-15px;--d:0.04s" d="M131,29 L140,48 L122,48 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ff00bf;--c1:#58fa82;--c2:#0080ff;--cf:#00628a;--x1:-90px;--y1:60px;--x2:30px;--y2:20px;--d:0.12s" d="M122,48 L140,48 L131,68 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ffd500;--c1:#e50071;--c2:#01dfd7;--cf:#004c79;--x1:-110px;--y1:90px;--x2:25px;--y2:-22px;--d:0.08s" d="M122,48 L131,68 L122,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#58d3f7;--c1:#ff4000;--c2:#a9f5a9;--cf:#0082b9;--x1:75px;--y1:-45px;--x2:-20px;--y2:32px;--d:0.02s" d="M140,48 L140,68 L131,68 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ac58fa;--c1:#00ff40;--c2:#fe642e;--cf:#003869;--x1:-65px;--y1:105px;--x2:35px;--y2:-18px;--d:0.09s" d="M131,68 L140,68 L122,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#00ffbf;--c1:#ff0040;--c2:#ffd800;--cf:#00609c;--x1:45px;--y1:110px;--x2:-28px;--y2:22px;--d:0.05s" d="M140,68 L158,86 L122,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#fe9a2e;--c1:#2efe9a;--c2:#8258fa;--cf:#0082b9;--x1:95px;--y1:-50px;--x2:-22px;--y2:28px;--d:0.13s" d="M140,68 L168,68 L158,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#ff0000;--c1:#00ffff;--c2:#d0fa58;--cf:#009bac;--x1:80px;--y1:95px;--x2:-30px;--y2:-20px;--d:0.07s" d="M168,68 L182,86 L158,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#80ff00;--c1:#e50068;--c2:#27bdf0;--cf:#00b1eb;--x1:120px;--y1:-35px;--x2:-25px;--y2:25px;--d:0.03s" d="M168,68 L196,68 L182,86 Z" />
-          <path class="nl-poly nl-poly--nl" style="--c0:#f5a9bc;--c1:#ffed00;--c2:#00ff80;--cf:#00ace9;--x1:115px;--y1:80px;--x2:-20px;--y2:-25px;--d:0.11s" d="M196,68 L196,86 L182,86 Z" />
-            </svg>
-          </div>
         </div>
         <div class="nl-boot-bar"><span class="nl-boot-bar-fill"></span></div>
       </div>
-      <div class="nl-seo-only">
-        <main style="min-height:100vh;background:#080a14;color:#e8eaf0;font-family:system-ui,-apple-system,sans-serif;padding:40px 24px;max-width:960px;margin:0 auto;line-height:1.8">
-          <h1 style="font-size:1.75rem;margin:0 0 8px">Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All</h1>
-          <p style="color:#d0d6e4;margin:0 0 10px">نور الدين المباركي (Noureddin El Mobaraki)، يُعرف على منصات التواصل بـ Nordine GB وعلى سبوتيفاي بـ NL. مبتكر مستقل متعدد التخصصات — يخوض المجال، يتقنه، ثم ينتقل إلى التالي. في مكان ما في إفريقيا.</p>
-          <p lang="en" dir="ltr" style="color:#9fb0c8;margin:0 0 24px">Noureddin El Mobaraki — known online as Nordine GB and on Spotify as NL. An independent multidisciplinary creator who enters a field, masters it, and moves to the next. Somewhere in Africa. All in One, One in All.</p>
-          <nav aria-label="NL Sections">
-            <ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0">
-              <li><a href="/bg-re/" style="color:#93c5fd">إزالة خلفية الصور (BG RE)</a></li>
-              <li><a href="/ai-images/" style="color:#93c5fd">توليد الصور بالذكاء الاصطناعي (AI Images)</a></li>
-              <li><a href="/txt-to-audio/" style="color:#93c5fd">تحويل النص إلى صوت (Txt to Audio)</a></li>
-              <li><a href="/vid-edit/" style="color:#93c5fd">استوديو مونتاج الفيديو (Vid Edit)</a></li>
-              <li><a href="/design/" style="color:#93c5fd">استوديو التصميم (Design)</a></li>
-              <li><a href="/converter/" style="color:#93c5fd">محوّل الملفات الشامل (Converter)</a></li>
-              <li><a href="/sub/" style="color:#93c5fd">استوديو الترجمة والمحاذاة (Sub)</a></li>
-              <li><a href="/chat/" style="color:#93c5fd">المحادثة الذكية (AI Chat)</a></li>
-              <li><a href="/call/" style="color:#93c5fd">المكالمات الفورية (NL Call)</a></li>
-              <li><a href="/music/" style="color:#93c5fd">موسيقى NL (NL Music)</a></li>
-              <li><a href="/radio/" style="color:#93c5fd">إذاعة العالم (Live Radio)</a></li>
-              <li><a href="/earth/" style="color:#93c5fd">عين الإله — خريطة الأرض 3D (NL Earth)</a></li>
-              <li><a href="/albums/" style="color:#93c5fd">الألبومات (Albums)</a></li>
-              <li><a href="/movies/" style="color:#93c5fd">السينما والأفلام (Movies)</a></li>
-              <li><a href="/series/" style="color:#93c5fd">المسلسلات (Series)</a></li>
-              <li><a href="/anime/" style="color:#93c5fd">الأنمي (Anime)</a></li>
-              <li><a href="/cartoon/" style="color:#93c5fd">الكرتون وسبيستون (Cartoon)</a></li>
-              <li><a href="/sharat/" style="color:#93c5fd">شارات الكرتون (Sharat)</a></li>
-              <li><a href="/noir/" style="color:#93c5fd">السينما الكلاسيكية (Noir)</a></li>
-              <li><a href="/commercials/" style="color:#93c5fd">إعلانات الزمن الجميل (Commercials)</a></li>
-              <li><a href="/tv/" style="color:#93c5fd">البث المباشر (NL TV)</a></li>
-              <li><a href="/poetry/" style="color:#93c5fd">الشعر العربي (Poetry)</a></li>
-              <li><a href="/books/" style="color:#93c5fd">مكتبة الكتب (Books)</a></li>
-              <li><a href="/manga/" style="color:#93c5fd">مكتبة المانجا والمانهوا (Manga)</a></li>
-              <li><a href="/quran/" style="color:#93c5fd">القرآن الكريم (Quran)</a></li>
-              <li><a href="/audiobooks/" style="color:#93c5fd">الكتب الصوتية (Audiobooks)</a></li>
-              <li><a href="/magazines/" style="color:#93c5fd">المجلات (Magazines)</a></li>
-              <li><a href="/art/" style="color:#93c5fd">معرض الفنون (Art Hub)</a></li>
-              <li><a href="/videos/" style="color:#93c5fd">فيديوهات الرسم (Videos)</a></li>
-              <li><a href="/games/" style="color:#93c5fd">الألعاب الكلاسيكية (Games)</a></li>
-              <li><a href="/retro/" style="color:#93c5fd">عالم التسعينات (Retro)</a></li>
-              <li><a href="/xp/" style="color:#93c5fd">محاكي ويندوز XP</a></li>
-              <li><a href="/about/" style="color:#93c5fd">عن نور الدين المباركي (About)</a></li>
-            </ul>
-          </nav>
-        </main>
-      </div>
+      <div class="nl-seo-only"><main style="min-height:100vh;background:#080a14;color:#e8eaf0;font-family:system-ui,-apple-system,sans-serif;padding:40px 24px;max-width:960px;margin:0 auto;line-height:1.8"><h1 style="font-size:1.75rem;margin:0 0 8px">Noureddin El Mobaraki (Nordine GB / NL) — All in One, One in All</h1><p style="color:#d0d6e4;margin:0 0 10px">نور الدين المباركي (Noureddin El Mobaraki)، يُعرف على منصات التواصل بـ Nordine GB وعلى سبوتيفاي بـ NL. مبتكر مستقل متعدد التخصصات — يخوض المجال، يتقنه، ثم ينتقل إلى التالي. في مكان ما في إفريقيا.</p><p lang="en" dir="ltr" style="color:#9fb0c8;margin:0 0 24px">Noureddin El Mobaraki — known online as Nordine GB and on Spotify as NL. An independent multidisciplinary creator who enters a field, masters it, and moves to the next. Somewhere in Africa. All in One, One in All.</p><nav aria-label="NL Sections"><ul style="display:flex;flex-wrap:wrap;gap:10px 18px;list-style:none;padding:0;margin:0"><li><a href="/bg-re/">إزالة خلفية الصور (BG RE)</a></li><li><a href="/ai-images/">توليد الصور بالذكاء الاصطناعي (AI Images)</a></li><li><a href="/txt-to-audio/">تحويل النص إلى صوت (Txt to Audio)</a></li><li><a href="/vid-edit/">استوديو مونتاج الفيديو (Vid Edit)</a></li><li><a href="/design/">استوديو التصميم (Design)</a></li><li><a href="/converter/">محوّل الملفات الشامل (Converter)</a></li><li><a href="/sub/">استوديو الترجمة والمحاذاة (Sub)</a></li><li><a href="/chat/">المحادثة الذكية (AI Chat)</a></li><li><a href="/call/">المكالمات الفورية (NL Call)</a></li><li><a href="/music/">موسيقى NL (NL Music)</a></li><li><a href="/radio/">إذاعة العالم (Live Radio)</a></li><li><a href="/earth/">عين الإله — خريطة الأرض 3D (NL Earth)</a></li><li><a href="/albums/">الألبومات (Albums)</a></li><li><a href="/movies/">السينما والأفلام (Movies)</a></li><li><a href="/series/">المسلسلات (Series)</a></li><li><a href="/anime/">الأنمي (Anime)</a></li><li><a href="/cartoon/">الكرتون وسبيستون (Cartoon)</a></li><li><a href="/sharat/">شارات الكرتون (Sharat)</a></li><li><a href="/noir/">السينما الكلاسيكية (Noir)</a></li><li><a href="/commercials/">إعلانات الزمن الجميل (Commercials)</a></li><li><a href="/tv/">البث المباشر (NL TV)</a></li><li><a href="/poetry/">الشعر العربي (Poetry)</a></li><li><a href="/books/">مكتبة الكتب (Books)</a></li><li><a href="/manga/">مكتبة المانجا والمانهوا (Manga)</a></li><li><a href="/quran/">القرآن الكريم (Quran)</a></li><li><a href="/audiobooks/">الكتب الصوتية (Audiobooks)</a></li><li><a href="/magazines/">المجلات (Magazines)</a></li><li><a href="/art/">معرض الفنون (Art Hub)</a></li><li><a href="/videos/">فيديوهات الرسم (Videos)</a></li><li><a href="/games/">الألعاب الكلاسيكية (Games)</a></li><li><a href="/retro/">عالم التسعينات (Retro)</a></li><li><a href="/xp/">محاكي ويندوز XP</a></li><li><a href="/about/">عن نور الدين المباركي (About)</a></li></ul></nav></main></div>
     </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
-
-

@@ -5,16 +5,16 @@
  * Non-intrusive auto-dismissing toast shown when the quota guard closes an idle/media-preempted call.
  */
 
-import { useEffect } from 'react';
+import { memo, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Phone, X } from 'lucide-react';
-import { useAppContext } from '../../context/AppContext';
+import { useAppNavigation } from '../../context/AppContext';
 import { useCallSessionStore } from './callSessionStore';
 
 const AUTO_DISMISS_MS = 8000;
 
-export function CallAutoEndToast() {
-  const { isCallOpen } = useAppContext();
+export const CallAutoEndToast = memo(function CallAutoEndToast() {
+  const { isCallOpen } = useAppNavigation();
   const autoEndNotice = useCallSessionStore((s) => s.autoEndNotice);
   const dismissAutoEndNotice = useCallSessionStore((s) => s.dismissAutoEndNotice);
   const startCall = useCallSessionStore((s) => s.startCall);
@@ -67,4 +67,4 @@ export function CallAutoEndToast() {
     </div>,
     document.body,
   );
-}
+});

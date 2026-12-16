@@ -37,7 +37,7 @@ export const useViewportMode = (): ViewportInfo => {
   const [info, setInfo] = useState<ViewportInfo>(computeMode);
   useEffect(() => {
     const update = () => setInfo(computeMode());
-    window.addEventListener('resize', update);
+    window.addEventListener('resize', update, { passive: true });
     const mql = window.matchMedia('(prefers-reduced-motion: reduce)');
     mql.addEventListener('change', update);
     return () => {
