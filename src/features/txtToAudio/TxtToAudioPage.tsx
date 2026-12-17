@@ -56,14 +56,22 @@ import {
 import { sanitizeStem } from '../sub/subtitleExporters';
 import { setPendingSubHandoff } from '../sub/subHandoffStore';
 import {
+  DEFAULT_DEEPGRAM_FLUX_VOICE,
+  DEFAULT_FLUX_SETTINGS,
   DEFAULT_SPEAKERS,
   DEFAULT_TURNS,
+  FLUX_EXPRESSIVITY_OPTIONS,
+  FLUX_PAUSE_TAGS,
   TTS_ACOUSTIC_TAGS,
   TTS_STYLE_PRESETS,
   TTS_TEST_SCRIPTS,
   clearTtsDraft,
+  getDeepgramVoiceLangCode,
+  isDeepgramVoiceId,
   loadTtsDraft,
+  normalizeFluxSettings,
   saveTtsDraft,
+  type DeepgramFluxSettings,
   type TtsDialogueTurn,
   type TtsMode,
   type TtsModel,
@@ -97,15 +105,26 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
   const [mode, setMode] = useState<TtsMode>(() =>
     initialDraft?.mode === 'multi' ? 'multi' : 'single',
   );
-  const [model, setModel] = useState<TtsModel>(() =>
-    initialDraft?.model === 'gemini-3.8-flash-lite-tts'
-      ? 'gemini-3.8-flash-lite-tts'
-      : 'gemini-3.8-flash-tts',
-  );
+  const [model, setModel] = useState<TtsModel>(() => {
+    if (initialDraft?.model === 'gemini-3.8-flash-lite-tts') {
+      return 'gemini-3.8-flash-lite-tts';
+    }
+    if (initialDraft?.model === 'deepgram-flux-v2') {
+      return 'deepgram-flux-v2';
+    }
+    return 'gemini-3.8-flash-tts';
+  });
   const [voice, setVoice] = useState<string>(() => initialDraft?.voice || 'Charon');
   const [customVoiceId, setCustomVoiceId] = useState<string>(
     () => initialDraft?.customVoiceId || '',
   );
+  const [fluxSettings, setFluxSettings] = useState<DeepgramFluxSettings>(() =>
+    normalizeFluxSettings(initialDraft?.fluxSettings),
+  );
+  const [voicePickerPreferredProvider, setVoicePickerPreferredProvider] = useState<
+    'all' | 'speechify' | 'deepgram' | undefined
+  >(undefined);
+  const [deepgramAvailable, setDeepgramAvailable] = useState<boolean>(true);
   const [stylePrompt, setStylePrompt] = useState<string>(
     () => initialDraft?.stylePrompt ?? TTS_STYLE_PRESETS[0].stylePrompt,
   );
@@ -220,10 +239,84 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         autoInsertTags,
         speakers,
         turns,
+        fluxSettings,
       });
     }, 350);
     return () => window.clearTimeout(timer);
-  }, [mode, model, voice, customVoiceId, stylePrompt, script, autoInsertTags, speakers, turns]);
+  }, [
+    mode,
+    model,
+    voice,
+    customVoiceId,
+    stylePrompt,
+    script,
+    autoInsertTags,
+    speakers,
+    turns,
+    fluxSettings,
+  ]);
+
+  const effectiveVoice = customVoiceId.trim() || voice;
+  const isFluxActive = useMemo(() => {
+    if (mode === 'multi') {
+      return (
+        model === 'deepgram-flux-v2' ||
+        speakers.some((sp) => isDeepgramVoiceId(sp.voice))
+      );
+    }
+    return isDeepgramVoiceId(effectiveVoice) || model === 'deepgram-flux-v2';
+  }, [effectiveVoice, mode, model, speakers]);
+
+  const fluxVoiceLangCode = useMemo(
+    () => getDeepgramVoiceLangCode(effectiveVoice),
+    [effectiveVoice],
+  );
+  const isFluxEnglish =
+    isFluxActive && (fluxVoiceLangCode === 'en' || !isDeepgramVoiceId(effectiveVoice));
+  const scriptHasPauseMarkers = useMemo(
+    () => /\{pause:[^}]+\}|<short\s+pause>/i.test(script),
+    [script],
+  );
+
+  const handleSelectEngineModel = useCallback(
+    (nextModel: TtsModel) => {
+      setModel(nextModel);
+      if (nextModel === 'deepgram-flux-v2') {
+        if (!isDeepgramVoiceId(voice)) {
+          setVoice(DEFAULT_DEEPGRAM_FLUX_VOICE);
+        }
+        if (customVoiceId.trim() && !isDeepgramVoiceId(customVoiceId)) {
+          setCustomVoiceId('');
+        }
+        setVoicePickerPreferredProvider('deepgram');
+      } else {
+        if (isDeepgramVoiceId(voice)) {
+          setVoice('Charon');
+        }
+        if (isDeepgramVoiceId(customVoiceId)) {
+          setCustomVoiceId('');
+        }
+        setVoicePickerPreferredProvider(undefined);
+      }
+    },
+    [customVoiceId, voice],
+  );
+
+  const handleSelectVoiceWithEngineSync = useCallback((nextVoice: string) => {
+    setVoice(nextVoice);
+    if (isDeepgramVoiceId(nextVoice)) {
+      setModel('deepgram-flux-v2');
+    } else {
+      setModel((prev) => (prev === 'deepgram-flux-v2' ? 'gemini-3.8-flash-tts' : prev));
+    }
+  }, []);
+
+  const handleProviderAvailabilityChange = useCallback(
+    (flags: { speechify: boolean; deepgram: boolean }) => {
+      setDeepgramAvailable(flags.deepgram);
+    },
+    [],
+  );
 
   const releaseOutputAudio = useCallback(() => {
     if (outputUrlRef.current) {
@@ -438,6 +531,9 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     setActivePresetId(null);
     setVoice('Charon');
     setCustomVoiceId('');
+    setModel('gemini-3.8-flash-tts');
+    setFluxSettings(DEFAULT_FLUX_SETTINGS);
+    setVoicePickerPreferredProvider(undefined);
     setAutoInsertTags(false);
     setSpeakers(DEFAULT_SPEAKERS);
     setTurns(DEFAULT_TURNS);
@@ -467,6 +563,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         autoInsertTags,
         speakers,
         turns,
+        fluxSettings,
         signal: controller.signal,
         onProgress: (ev) => setProgressMsg(ev.message),
       });
@@ -711,11 +808,11 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 </button>
               </div>
 
-              {/* Clean Arabic Quality / Speed Selector */}
-              <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-black border border-white/15">
+              {/* Clean Arabic Quality / Speed / Flux HD Selector */}
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-black border border-white/15">
                 <button
                   type="button"
-                  onClick={() => setModel('gemini-3.8-flash-tts')}
+                  onClick={() => handleSelectEngineModel('gemini-3.8-flash-tts')}
                   className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                     model === 'gemini-3.8-flash-tts'
                       ? 'bg-white text-black'
@@ -726,7 +823,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setModel('gemini-3.8-flash-lite-tts')}
+                  onClick={() => handleSelectEngineModel('gemini-3.8-flash-lite-tts')}
                   className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
                     model === 'gemini-3.8-flash-lite-tts'
                       ? 'bg-white text-black'
@@ -735,6 +832,19 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 >
                   النسخة السريعة (استجابة فورية)
                 </button>
+                {(deepgramAvailable || model === 'deepgram-flux-v2') && (
+                  <button
+                    type="button"
+                    onClick={() => handleSelectEngineModel('deepgram-flux-v2')}
+                    className={`h-8 px-2.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer ${
+                      model === 'deepgram-flux-v2'
+                        ? 'bg-sky-400 text-black'
+                        : 'text-sky-300 hover:text-white'
+                    }`}
+                  >
+                    محرك Flux HD (تعبير وسرعة)
+                  </button>
+                )}
               </div>
             </div>
 
@@ -833,24 +943,52 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   })}
                 </div>
 
-                {/* Inline Acoustic Tag Palette */}
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-neutral-400 ml-1">إدراج وسم صوتي:</span>
-                  {TTS_ACOUSTIC_TAGS.map((item) => (
-                    <button
-                      key={item.tag}
-                      type="button"
-                      onClick={() => handleInsertAcousticTag(item.tag)}
-                      title={`إدراج ${item.tag} في موضع المؤشر`}
-                      className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-black hover:bg-white/[0.1] border border-white/15 hover:border-white/40 text-[11px] text-neutral-200 cursor-pointer transition-colors"
-                    >
-                      <span className="font-mono text-white" dir="ltr">
-                        {item.tag}
+                {/* Inline Acoustic / Flux Pause Tag Palette */}
+                {isFluxActive ? (
+                  isFluxEnglish ? (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-[11px] text-sky-300 font-semibold ml-1">
+                        إدراج وقفة Flux (إنجليزية):
                       </span>
-                      <span className="text-neutral-400 hidden sm:inline">· {item.label}</span>
-                    </button>
-                  ))}
-                </div>
+                      {FLUX_PAUSE_TAGS.map((item) => (
+                        <button
+                          key={item.tag}
+                          type="button"
+                          onClick={() => handleInsertAcousticTag(item.tag)}
+                          title={`إدراج ${item.tag} في موضع المؤشر`}
+                          className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-black hover:bg-sky-400/15 border border-sky-400/30 hover:border-sky-300 text-[11px] text-neutral-200 cursor-pointer transition-colors"
+                        >
+                          <span className="font-mono text-sky-300" dir="ltr">
+                            {item.tag}
+                          </span>
+                          <span className="text-neutral-400 hidden sm:inline">· {item.label}</span>
+                        </button>
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="rounded-lg border border-white/10 bg-black/70 px-3 py-2 text-[11px] text-neutral-300">
+                      للفواصل الصامتة في اللغات غير الإنجليزية على محرك Flux HD استخدم علامات الترقيم مثل (...) أو (—) لإيقاع طبيعي وسلس.
+                    </div>
+                  )
+                ) : (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[11px] text-neutral-400 ml-1">إدراج وسم صوتي:</span>
+                    {TTS_ACOUSTIC_TAGS.map((item) => (
+                      <button
+                        key={item.tag}
+                        type="button"
+                        onClick={() => handleInsertAcousticTag(item.tag)}
+                        title={`إدراج ${item.tag} في موضع المؤشر`}
+                        className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-black hover:bg-white/[0.1] border border-white/15 hover:border-white/40 text-[11px] text-neutral-200 cursor-pointer transition-colors"
+                      >
+                        <span className="font-mono text-white" dir="ltr">
+                          {item.tag}
+                        </span>
+                        <span className="text-neutral-400 hidden sm:inline">· {item.label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {/* Smart Arabic Diacritizer, Auto Acoustic-Tag Distributor & Creative Style Inventor Toolbar */}
                 <div className="rounded-xl border border-white/15 bg-black px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -930,15 +1068,21 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
-                  <label className="inline-flex items-center gap-2 cursor-pointer select-none">
-                    <input
-                      type="checkbox"
-                      checked={autoInsertTags}
-                      onChange={(e) => setAutoInsertTags(e.target.checked)}
-                      className="accent-white w-3.5 h-3.5 cursor-pointer"
-                    />
-                    <span>إدراج وقفات وأنفاس تلقائية خفيفة بين الأسطر (&lt;short pause&gt; / &lt;breath&gt;)</span>
-                  </label>
+                  {isFluxActive ? (
+                    <span className="text-[11px] text-neutral-400">
+                      يعتمد محرك Flux HD على علامات التوقف الأصلية والترقيم بدلاً من وسوم التنفس.
+                    </span>
+                  ) : (
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={autoInsertTags}
+                        onChange={(e) => setAutoInsertTags(e.target.checked)}
+                        className="accent-white w-3.5 h-3.5 cursor-pointer"
+                      />
+                      <span>إدراج وقفات وأنفاس تلقائية خفيفة بين الأسطر (&lt;short pause&gt; / &lt;breath&gt;)</span>
+                    </label>
+                  )}
                   <span className="font-mono tabular-nums" dir="ltr">
                     {charCount} chars{estimatedChunks > 1 ? ` · ${estimatedChunks} chunks` : ''}
                   </span>
@@ -956,67 +1100,213 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
             )}
           </div>
 
-          {/* Right Column (5 cols): Style Presets + Full Extended Voice Library Picker */}
+          {/* Right Column (5 cols): Contextual Flux HD Controls or Style Presets + Full Extended Voice Library Picker */}
           <div className="lg:col-span-5 flex flex-col gap-5">
-            {/* Style / Direction Prompt & 7 Pro Presets */}
-            <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-3.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-xs font-bold text-white">
-                  <SlidersHorizontal className="w-4 h-4 text-white shrink-0" />
-                  <span>التوجيه الصوتي والأنماط الجاهزة</span>
+            {isFluxActive && (
+              <div className="rounded-2xl border border-sky-400/25 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <SlidersHorizontal className="w-4 h-4 text-sky-300 shrink-0" />
+                    <span>إعدادات محرك Flux HD</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFluxSettings(DEFAULT_FLUX_SETTINGS)}
+                    className="h-7 px-2.5 rounded-lg border border-white/15 bg-black hover:border-white/40 text-[11px] font-semibold text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                  >
+                    إعادة ضبط
+                  </button>
                 </div>
-                <span className="text-[11px] font-mono tabular-nums text-neutral-400" dir="ltr">
-                  {stylePrompt.length}/600
-                </span>
-              </div>
 
-              <div className="flex flex-wrap gap-1.5">
-                {TTS_STYLE_PRESETS.map((preset) => {
-                  const isActive = activePresetId === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      onClick={() => handleApplyPreset(preset.id)}
-                      title={preset.description}
-                      className={`h-8 px-3 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
-                        isActive
-                          ? 'border-white bg-white text-black'
-                          : 'border-white/15 bg-black hover:border-white/40 text-neutral-300'
-                      }`}
+                {/* Speed Control (0.50x - 1.50x, 0.05 increments) */}
+                <div className="flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <label
+                      htmlFor="flux-speed-range"
+                      className="text-xs font-semibold text-neutral-200"
                     >
-                      {preset.label}
-                    </button>
-                  );
-                })}
-              </div>
+                      سرعة الإلقاء
+                    </label>
+                    <span
+                      dir="ltr"
+                      className="px-2 py-0.5 rounded-md border border-sky-400/30 bg-black font-mono text-[11px] font-bold text-sky-300 tabular-nums"
+                    >
+                      {fluxSettings.speed.toFixed(2)}x
+                    </span>
+                  </div>
+                  <input
+                    id="flux-speed-range"
+                    type="range"
+                    min={0.5}
+                    max={1.5}
+                    step={0.05}
+                    value={fluxSettings.speed}
+                    onChange={(e) => {
+                      const nextSpeed = Number(
+                        (Math.round(Number(e.target.value) * 20) / 20).toFixed(2),
+                      );
+                      setFluxSettings((prev) => ({ ...prev, speed: nextSpeed }));
+                    }}
+                    className="w-full accent-white cursor-pointer"
+                  />
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {[0.75, 1.0, 1.15, 1.35].map((presetSpeed) => {
+                      const active = Math.abs(fluxSettings.speed - presetSpeed) < 0.001;
+                      return (
+                        <button
+                          key={presetSpeed}
+                          type="button"
+                          onClick={() =>
+                            setFluxSettings((prev) => ({ ...prev, speed: presetSpeed }))
+                          }
+                          dir="ltr"
+                          className={`h-7 rounded-lg border font-mono text-[11px] font-bold transition-colors cursor-pointer ${
+                            active
+                              ? 'border-white bg-white text-black'
+                              : 'border-white/15 bg-black text-neutral-300 hover:border-white/40'
+                          }`}
+                        >
+                          {presetSpeed.toFixed(2)}x
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {fluxSettings.speed > 1.15 && scriptHasPauseMarkers && (
+                    <div className="rounded-lg border border-amber-400/30 bg-amber-950/30 px-2.5 py-1.5 text-[11px] text-amber-200">
+                      عند وجود علامات توقف يتم ضبط السرعة تلقائياً بحد أقصى 1.15x لضمان استقرار التوليد.
+                    </div>
+                  )}
+                </div>
 
-              <textarea
-                rows={4}
-                maxLength={600}
-                dir="auto"
-                value={stylePrompt}
-                onChange={(e) => {
-                  setStylePrompt(e.target.value);
-                  setActivePresetId(null);
-                }}
-                placeholder="اكتب وصف الأداء أو النبرة المطلوبة (يُطبَّق كموجه أسلوب صوتي ولن يُقرأ بصوت عالٍ)..."
-                className="w-full rounded-xl border border-white/15 bg-black p-3 text-xs leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
-              />
-            </div>
+                {/* Expressivity Control (-2 to +2) */}
+                <div className="flex flex-col gap-2">
+                  <span className="text-xs font-semibold text-neutral-200">
+                    درجة التعبير الصوتي
+                  </span>
+                  <div className="grid grid-cols-5 gap-1">
+                    {FLUX_EXPRESSIVITY_OPTIONS.map((opt) => {
+                      const active = fluxSettings.expressivity === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          onClick={() =>
+                            setFluxSettings((prev) => ({ ...prev, expressivity: opt.value }))
+                          }
+                          title={opt.hint}
+                          className={`h-9 px-1 rounded-lg border text-[10px] font-bold transition-colors cursor-pointer leading-tight ${
+                            active
+                              ? 'border-white bg-white text-black'
+                              : 'border-white/15 bg-black text-neutral-300 hover:border-white/40'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="text-[11px] text-neutral-400">
+                    {
+                      FLUX_EXPRESSIVITY_OPTIONS.find(
+                        (o) => o.value === fluxSettings.expressivity,
+                      )?.hint
+                    }
+                  </p>
+                </div>
+
+                {/* Normalize Volume Toggle */}
+                <label className="flex items-start justify-between gap-3 rounded-xl border border-white/15 bg-black px-3 py-2.5 cursor-pointer select-none">
+                  <div className="flex flex-col gap-0.5">
+                    <span className="text-xs font-bold text-white">
+                      توحيد مستوى الصوت تلقائياً
+                    </span>
+                    <span className="text-[11px] text-neutral-400">
+                      يحافظ على ثبات شدة الصوت عبر المقاطع الطويلة والبودكاست.
+                    </span>
+                  </div>
+                  <input
+                    type="checkbox"
+                    checked={fluxSettings.normalizeVolume}
+                    onChange={(e) =>
+                      setFluxSettings((prev) => ({
+                        ...prev,
+                        normalizeVolume: e.target.checked,
+                      }))
+                    }
+                    className="accent-white w-4 h-4 mt-0.5 shrink-0 cursor-pointer"
+                  />
+                </label>
+
+                {/* Noir Best-Practices Info Banner */}
+                <div className="rounded-xl border border-white/15 bg-black/80 px-3 py-2.5 text-[11px] leading-relaxed text-neutral-300">
+                  أفضل الممارسات: تدعم الأصوات الإنجليزية علامات التوقف الأصلية حتى 8 وقفات لكل مقطع (من 500ms إلى 3000ms)، بينما تعتمد اللغات الأخرى على علامات الترقيم (...) لإيقاع طبيعي.
+                </div>
+              </div>
+            )}
+
+            {/* Style / Direction Prompt & 7 Pro Presets (Shown for Gemini/Speechify or Mixed Multi-Speaker) */}
+            {(!isFluxActive || mode === 'multi') && (
+              <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <SlidersHorizontal className="w-4 h-4 text-white shrink-0" />
+                    <span>التوجيه الصوتي والأنماط الجاهزة</span>
+                  </div>
+                  <span className="text-[11px] font-mono tabular-nums text-neutral-400" dir="ltr">
+                    {stylePrompt.length}/600
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap gap-1.5">
+                  {TTS_STYLE_PRESETS.map((preset) => {
+                    const isActive = activePresetId === preset.id;
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        onClick={() => handleApplyPreset(preset.id)}
+                        title={preset.description}
+                        className={`h-8 px-3 rounded-lg border text-xs font-bold transition-colors cursor-pointer ${
+                          isActive
+                            ? 'border-white bg-white text-black'
+                            : 'border-white/15 bg-black hover:border-white/40 text-neutral-300'
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <textarea
+                  rows={4}
+                  maxLength={600}
+                  dir="auto"
+                  value={stylePrompt}
+                  onChange={(e) => {
+                    setStylePrompt(e.target.value);
+                    setActivePresetId(null);
+                  }}
+                  placeholder="اكتب وصف الأداء أو النبرة المطلوبة (يُطبَّق كموجه أسلوب صوتي ولن يُقرأ بصوت عالٍ)..."
+                  className="w-full rounded-xl border border-white/15 bg-black p-3 text-xs leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
+                />
+              </div>
+            )}
 
             {/* Full Extended Voice Library Picker (Supports both Single & Multi-Speaker assignment) */}
             <div className="rounded-2xl border border-white/15 bg-[#09090b] shadow-[0_24px_80px_rgba(0,0,0,0.95)] p-5">
               <VoiceLibraryPicker
                 selectedVoice={voice}
                 customVoiceId={customVoiceId}
-                onSelectVoice={setVoice}
+                onSelectVoice={handleSelectVoiceWithEngineSync}
                 onChangeCustomVoiceId={setCustomVoiceId}
                 mode={mode}
                 speakers={speakers}
                 activeTargetSpeakerId={activeTargetSpeakerId}
                 onChangeActiveTargetSpeakerId={setActiveTargetSpeakerId}
                 onAssignSpeakerVoice={handleAssignSpeakerVoice}
+                preferredProvider={voicePickerPreferredProvider}
+                onAvailabilityChange={handleProviderAvailabilityChange}
               />
             </div>
           </div>

@@ -13452,6 +13452,653 @@ async function callSpeechifyTts(env, { text, voiceId = "george", model = "simba-
   return null;
 }
 
+const DEEPGRAM_VOICE_PREFIX = "deepgram_";
+const DEEPGRAM_SPEAK_V2_URL = "https://api.deepgram.com/v2/speak";
+const DEEPGRAM_MODELS_URL = "https://api.deepgram.com/v1/models";
+const DEEPGRAM_FLUX_MODEL_RE = /^flux-[a-z0-9-]+-[a-z]{2,3}$/i;
+
+function getDeepgramApiKey(env) {
+  const raw = typeof env?.DEEPGRAM_API_KEY === "string" ? env.DEEPGRAM_API_KEY : "";
+  const first = raw
+    .split(/[\s,]+/)
+    .map((k) => k.trim())
+    .find(Boolean);
+  return first || "";
+}
+
+const CURATED_DEEPGRAM_FLUX_VOICE_CATALOG = [
+  // English (16)
+  {
+    id: "deepgram_flux-hannah-en",
+    name: "Hannah — Flux HD (أمريكي طبيعي)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت أمريكي أنثوي فائق الواقعية ونقي للبودكاست والسرد الحديث مع تحكم كامل في السرعة والتعبير.",
+    contexts: ["Conversational", "Audiobook", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-sienna-en",
+    name: "Sienna — Flux HD (سرد دافئ)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "نبرة دافئة ومعبرة مناسبة للقصص الصوتية والإعلانات والحوارات الإبداعية.",
+    contexts: ["Audiobook", "Marketing", "Conversational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-alexis-en",
+    name: "Alexis — Flux HD (مشرق وحيوي)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "female",
+    pitch: "high",
+    description: "صوت حيوي واضح وودود للشروحات التعليمية والفيديوهات التسويقية.",
+    contexts: ["Educational", "Marketing", "Conversational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-heather-en",
+    name: "Heather — Flux HD (إذاعي متزن)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "أداء صوتي رصين وموزون للنشرات الإخبارية والمحتوى الوثائقي الاحترافي.",
+    contexts: ["News", "Educational", "Audiobook"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-cole-en",
+    name: "Cole — Flux HD (عميق سينمائي)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "male",
+    pitch: "low",
+    description: "صوت ذكوري رخيم وعميق للتعليق الوثائقي والسرد الملحمي والكتب الصوتية.",
+    contexts: ["Audiobook", "News", "Marketing"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-cliff-en",
+    name: "Cliff — Flux HD (قوي وواثق)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "male",
+    pitch: "low",
+    description: "نبرة واثقة وحازمة مثالية للإعلانات والعروض التقديمية والتعليق الإخباري.",
+    contexts: ["News", "Marketing", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-jordan-en",
+    name: "Jordan — Flux HD (حواري سلس)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "صوت أمريكي شاب وسلس للحوارات اليومية والبودكاست والشرح التقني.",
+    contexts: ["Conversational", "Educational", "Audiobook"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-kit-en",
+    name: "Kit — Flux HD (محايد عصري)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (أمريكي — Flux HD)",
+    gender: "neutral",
+    pitch: "medium",
+    description: "نبرة محايدة مرنة واضحة النطق مناسبة للواجهات الصوتية والمحتوى التعليمي.",
+    contexts: ["Conversational", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-colin-en",
+    name: "Colin — Flux HD (بريطاني كلاسيكي)",
+    languageCode: "en-GB",
+    accent: "الإنجليزية (بريطاني — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "لهجة بريطانية راقية ومثقفة للسرد الوثائقي والكتب الصوتية والتقديم الرسمي.",
+    contexts: ["Audiobook", "News", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-warren-en",
+    name: "Warren — Flux HD (بريطاني رخيم)",
+    languageCode: "en-GB",
+    accent: "الإنجليزية (بريطاني — Flux HD)",
+    gender: "male",
+    pitch: "low",
+    description: "صوت بريطاني عميق ووقور للوثائقيات التاريخية والسرد السينمائي.",
+    contexts: ["Audiobook", "News"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-florence-en",
+    name: "Florence — Flux HD (بريطاني ناعم)",
+    languageCode: "en-GB",
+    accent: "الإنجليزية (بريطاني — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت أنثوي بريطاني أنيق وواضح النطق للسرد الأدبي والبودكاست الثقافي.",
+    contexts: ["Audiobook", "Educational", "Conversational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-ross-en",
+    name: "Ross — Flux HD (اسكتلندي أصيل)",
+    languageCode: "en-GB",
+    accent: "الإنجليزية (اسكتلندي — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "لكنة اسكتلندية مميزة ودافئة تمنح السرد القصصي والشخصيات طابعاً فريداً.",
+    contexts: ["Audiobook", "Conversational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-tegan-en",
+    name: "Tegan — Flux HD (أسترالي مشرق)",
+    languageCode: "en-AU",
+    accent: "الإنجليزية (أسترالي — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "لهجة أسترالية طبيعية وودودة للبودكاست والمحتوى الترفيهي والتسويقي.",
+    contexts: ["Conversational", "Marketing", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-maeve-en",
+    name: "Maeve — Flux HD (أيرلندي عذب)",
+    languageCode: "en-IE",
+    accent: "الإنجليزية (أيرلندي — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "نبرة أيرلندية سلسة وشاعرية للقصص والكتب الصوتية والحوارات الدافئة.",
+    contexts: ["Audiobook", "Conversational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-rohan-en",
+    name: "Rohan — Flux HD (إنجليزي هندي)",
+    languageCode: "en-IN",
+    accent: "الإنجليزية (هندي — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "نطق إنجليزي هندي واضح وهادئ للشروحات التقنية والتعليمية العالمية.",
+    contexts: ["Educational", "Conversational", "News"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-karim-en",
+    name: "Karim — Flux HD (إنجليزي بنبرة شرق أوسطية)",
+    languageCode: "en-US",
+    accent: "الإنجليزية (شرق أوسطي — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "صوت إنجليزي دافئ بلمسة شرق أوسطية طبيعية للسرد الثقافي والحوارات.",
+    contexts: ["Conversational", "Audiobook", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  // French (6)
+  {
+    id: "deepgram_flux-yasmine-fr",
+    name: "Yasmine — Flux HD (فرنسية مغاربية)",
+    languageCode: "fr-DZ",
+    accent: "الفرنسية (مغاربي / جزائري — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت فرنسي أنثوي دافئ بنبرة مغاربية طبيعية للبودكاست والحوارات الثقافية.",
+    contexts: ["Conversational", "Audiobook", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-camille-fr",
+    name: "Camille — Flux HD (فرنسية باريسية)",
+    languageCode: "fr-FR",
+    accent: "الفرنسية (فرنسا — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "نطق فرنسي قياسي ناعم ومتوازن للكتب الصوتية والإعلانات والوثائقيات.",
+    contexts: ["Audiobook", "Marketing", "Conversational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-chloe-fr",
+    name: "Chloe — Flux HD (فرنسية مشرقة)",
+    languageCode: "fr-FR",
+    accent: "الفرنسية (فرنسا — Flux HD)",
+    gender: "female",
+    pitch: "high",
+    description: "صوت فرنسي حيوي وودود للمحتوى التعليمي والشروحات القصيرة.",
+    contexts: ["Educational", "Conversational", "Marketing"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-arnaud-fr",
+    name: "Arnaud — Flux HD (فرنسي رخيم)",
+    languageCode: "fr-FR",
+    accent: "الفرنسية (فرنسا — Flux HD)",
+    gender: "male",
+    pitch: "low",
+    description: "صوت فرنسي ذكوري عميق ووقور للنشرات الإخبارية والسرد الوثائقي.",
+    contexts: ["News", "Audiobook"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-florian-fr",
+    name: "Florian — Flux HD (فرنسي حواري)",
+    languageCode: "fr-FR",
+    accent: "الفرنسية (فرنسا — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "نبرة فرنسية معاصرة وسلسة للبودكاست والشرح التقني والحوارات.",
+    contexts: ["Conversational", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-benoit-fr",
+    name: "Benoit — Flux HD (فرنسية كندية)",
+    languageCode: "fr-CA",
+    accent: "الفرنسية (كندا — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "لكنة فرنسية كندية أصيلة ودافئة للمشاريع الصوتية في أمريكا الشمالية.",
+    contexts: ["Conversational", "Audiobook", "News"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  // Multilingual (5)
+  {
+    id: "deepgram_flux-benjamin-de",
+    name: "Benjamin — Flux HD (ألمانية فصحى)",
+    languageCode: "de-DE",
+    accent: "الألمانية (ألمانيا — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "صوت ألماني واضح ورصين للوثائقيات والمحتوى التعليمي والإخباري.",
+    contexts: ["News", "Educational", "Audiobook"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-janine-de",
+    name: "Janine — Flux HD (ألمانية طبيعية)",
+    languageCode: "de-DE",
+    accent: "الألمانية (ألمانيا — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت أنثوي ألماني نقي وودود للبودكاست والسرد والواجهات الصوتية.",
+    contexts: ["Conversational", "Audiobook", "Educational"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-anouk-nl",
+    name: "Anouk — Flux HD (هولندية واضحة)",
+    languageCode: "nl-NL",
+    accent: "الهولندية (هولندا — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت هولندي طبيعي وسلس للشروحات والمحتوى الرقمي والقصص.",
+    contexts: ["Conversational", "Educational", "Audiobook"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-ajay-hi",
+    name: "Ajay — Flux HD (هندية فصحى)",
+    languageCode: "hi-IN",
+    accent: "الهندية (الهند — Flux HD)",
+    gender: "male",
+    pitch: "medium",
+    description: "صوت هندي طبيعي ومعبر للسرد والشروحات والمحتوى الإعلامي.",
+    contexts: ["Conversational", "Educational", "News"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+  {
+    id: "deepgram_flux-angela-it",
+    name: "Angela — Flux HD (إيطالية معبرة)",
+    languageCode: "it-IT",
+    accent: "الإيطالية (إيطاليا — Flux HD)",
+    gender: "female",
+    pitch: "medium",
+    description: "صوت إيطالي أنثوي دافئ ومشرق للسرد القصصي والإعلانات والبودكاست.",
+    contexts: ["Audiobook", "Conversational", "Marketing"],
+    provider: "deepgram",
+    badge: "Flux HD",
+  },
+];
+
+const DEEPGRAM_LANG_LOCALE_MAP = {
+  en: { code: "en-US", accent: "الإنجليزية (Flux HD)" },
+  fr: { code: "fr-FR", accent: "الفرنسية (Flux HD)" },
+  de: { code: "de-DE", accent: "الألمانية (Flux HD)" },
+  es: { code: "es-ES", accent: "الإسبانية (Flux HD)" },
+  it: { code: "it-IT", accent: "الإيطالية (Flux HD)" },
+  nl: { code: "nl-NL", accent: "الهولندية (Flux HD)" },
+  hi: { code: "hi-IN", accent: "الهندية (Flux HD)" },
+  ja: { code: "ja-JP", accent: "اليابانية (Flux HD)" },
+  pt: { code: "pt-BR", accent: "البرتغالية (Flux HD)" },
+  ko: { code: "ko-KR", accent: "الكورية (Flux HD)" },
+  zh: { code: "zh-CN", accent: "الصينية (Flux HD)" },
+  ru: { code: "ru-RU", accent: "الروسية (Flux HD)" },
+  tr: { code: "tr-TR", accent: "التركية (Flux HD)" },
+  pl: { code: "pl-PL", accent: "البولندية (Flux HD)" },
+  ar: { code: "ar-XA", accent: "العربية (Flux HD)" },
+};
+
+async function fetchDynamicDeepgramFluxVoices(env) {
+  const catalogById = new Map();
+  for (const voice of CURATED_DEEPGRAM_FLUX_VOICE_CATALOG) {
+    catalogById.set(voice.id, voice);
+  }
+
+  const apiKey = getDeepgramApiKey(env);
+  if (!apiKey) {
+    return Array.from(catalogById.values());
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      DEEPGRAM_MODELS_URL,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Token ${apiKey}`,
+          Accept: "application/json",
+        },
+      },
+      4500,
+    );
+    if (!res.ok) {
+      try {
+        await res.body?.cancel();
+      } catch {}
+      return Array.from(catalogById.values());
+    }
+    const data = await res.json().catch(() => null);
+    const ttsList = Array.isArray(data?.tts) ? data.tts : [];
+    for (const item of ttsList) {
+      const canonical = String(item?.canonical_name || item?.name || "").trim().toLowerCase();
+      if (!canonical || !DEEPGRAM_FLUX_MODEL_RE.test(canonical)) continue;
+      const fullId = `${DEEPGRAM_VOICE_PREFIX}${canonical}`;
+      if (catalogById.has(fullId)) continue;
+
+      const parts = canonical.split("-");
+      const langSuffix = parts[parts.length - 1] || "en";
+      const voiceSlug = parts.slice(1, -1).join(" ") || canonical;
+      const displayVoice = voiceSlug
+        .split(/\s+/)
+        .filter(Boolean)
+        .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+        .join(" ");
+
+      const meta = item?.metadata && typeof item.metadata === "object" ? item.metadata : {};
+      const rawLangs = Array.isArray(item?.languages) ? item.languages : [];
+      const langFallback = DEEPGRAM_LANG_LOCALE_MAP[langSuffix] || {
+        code: langSuffix.length === 2 ? `${langSuffix}-${langSuffix.toUpperCase()}` : "en-US",
+        accent: `${langSuffix.toUpperCase()} (Flux HD)`,
+      };
+      const languageCode = String(rawLangs[0] || langFallback.code).trim();
+      const rawAccent = typeof meta.accent === "string" && meta.accent.trim()
+        ? `${langFallback.accent} — ${meta.accent.trim()}`
+        : langFallback.accent;
+
+      const rawGender = String(meta.gender || meta.voice_gender || "").trim().toLowerCase();
+      const gender = rawGender === "male" || rawGender === "female" ? rawGender : "neutral";
+      const rawTags = Array.isArray(meta.tags) ? meta.tags : [];
+      const contexts = rawTags
+        .filter((t) => typeof t === "string" && t.trim())
+        .slice(0, 4);
+
+      catalogById.set(fullId, {
+        id: fullId,
+        name: `${displayVoice} — Flux HD`,
+        languageCode,
+        accent: rawAccent,
+        gender,
+        pitch: "medium",
+        description:
+          typeof meta.description === "string" && meta.description.trim()
+            ? meta.description.trim()
+            : "صوت استوديو فائق الواقعية من محرك Flux HD مع تحكم دقيق في السرعة والتعبير.",
+        contexts: contexts.length > 0 ? contexts : ["Conversational", "Audiobook"],
+        provider: "deepgram",
+        badge: "Flux HD",
+      });
+    }
+  } catch {
+    // Silent fallback to curated catalog
+  }
+
+  return Array.from(catalogById.values());
+}
+
+export function prepareDeepgramFluxText(rawText, modelId = "flux-hannah-en") {
+  const isEnglishModel = /-en$/i.test(String(modelId || "").trim());
+
+  let processed = String(rawText || "")
+    .replace(/<(?:breath|sigh|laugh|gasp|chuckle|cough)>/gi, " ");
+
+  if (isEnglishModel) {
+    // Convert Gemini <short pause> tag into native Flux batch pause marker
+    processed = processed.replace(/<short\s+pause>/gi, "{pause:600ms}");
+
+    // Normalize and quantize user {pause:...} markers to [500ms, 3000ms] in 100ms increments
+    processed = processed.replace(/\{pause:([^}]+)\}/gi, (_match, rawVal) => {
+      const cleaned = String(rawVal || "").trim().toLowerCase();
+      let ms = NaN;
+      const msMatch = /^(\d+(?:\.\d+)?)\s*ms$/.exec(cleaned);
+      const secMatch = /^(\d+(?:\.\d+)?)\s*s$/.exec(cleaned);
+      if (msMatch) {
+        ms = parseFloat(msMatch[1]);
+      } else if (secMatch) {
+        ms = parseFloat(secMatch[1]) * 1000;
+      } else if (/^\d+$/.test(cleaned)) {
+        ms = parseInt(cleaned, 10);
+      }
+      if (!Number.isFinite(ms)) return "... ";
+      const clampedMs = Math.max(500, Math.min(3000, ms));
+      const snappedMs = Math.round(clampedMs / 100) * 100;
+      return `{pause:${snappedMs}ms}`;
+    });
+
+    // Collapse adjacent pause markers with no spoken text between them
+    processed = processed.replace(/(\{pause:\d+ms\})(?:\s*\{pause:\d+ms\})+/g, "$1");
+
+    // Cap at 8 pause markers per request; replace 9th+ with ellipsis
+    let pauseCount = 0;
+    processed = processed.replace(/\{pause:\d+ms\}/g, (token) => {
+      pauseCount += 1;
+      return pauseCount <= 8 ? token : "... ";
+    });
+  } else {
+    // Non-English Flux models use punctuation pacing instead of {pause:...} markers
+    processed = processed
+      .replace(/<short\s+pause>/gi, "... ")
+      .replace(/\{pause:[^}]+\}/gi, "... ");
+  }
+
+  processed = processed.replace(/\s+/g, " ").trim();
+
+  // Enforce 2000 character limit without splitting a {pause:...} token
+  if (processed.length > 2000) {
+    processed = processed.slice(0, 2000);
+    processed = processed.replace(/\{pause:[^}]*$/i, "").trim();
+  }
+
+  const hasPauseMarkers = /\{pause:\d+ms\}/.test(processed);
+  return { text: processed, hasPauseMarkers };
+}
+
+export function sanitizeDeepgramFluxParams({
+  speed = 1.0,
+  expressivity = 0,
+  normalizeVolume = true,
+  hasPauseMarkers = false,
+} = {}) {
+  const numSpeed = Number(speed);
+  const clampedSpeed = Number.isFinite(numSpeed)
+    ? Math.max(0.5, Math.min(1.5, numSpeed))
+    : 1.0;
+  let snappedSpeed = Number((Math.round(clampedSpeed * 20) / 20).toFixed(2));
+  if (hasPauseMarkers && snappedSpeed > 1.15) {
+    snappedSpeed = 1.15;
+  }
+
+  const numExpr = Number(expressivity);
+  const clampedExpressivity = Number.isFinite(numExpr)
+    ? Math.max(-2, Math.min(2, Math.round(numExpr)))
+    : 0;
+
+  return {
+    speed: snappedSpeed,
+    expressivity: clampedExpressivity,
+    normalizeVolume: normalizeVolume !== false,
+  };
+}
+
+async function callDeepgramFluxTts(
+  env,
+  {
+    text,
+    voiceId,
+    speed = 1.0,
+    expressivity = 0,
+    normalizeVolume = true,
+    format = "wav",
+  } = {},
+) {
+  const apiKey = getDeepgramApiKey(env);
+  if (!apiKey) return null;
+
+  const rawVoice = String(voiceId || "").trim();
+  const modelId = rawVoice.toLowerCase().startsWith(DEEPGRAM_VOICE_PREFIX)
+    ? rawVoice.slice(DEEPGRAM_VOICE_PREFIX.length).toLowerCase()
+    : rawVoice.toLowerCase();
+
+  if (!modelId || !DEEPGRAM_FLUX_MODEL_RE.test(modelId)) {
+    return null;
+  }
+
+  const prepared = prepareDeepgramFluxText(text, modelId);
+  if (!prepared.text) return null;
+
+  const params = sanitizeDeepgramFluxParams({
+    speed,
+    expressivity,
+    normalizeVolume,
+    hasPauseMarkers: prepared.hasPauseMarkers,
+  });
+
+  const isMp3 = format === "mp3";
+  const expectedContentType = isMp3 ? "audio/mpeg" : "audio/wav";
+
+  const executeDeepgramRequest = async (reqText, includeSpeed) => {
+    const endpoint = new URL(DEEPGRAM_SPEAK_V2_URL);
+    endpoint.searchParams.set("model", modelId);
+    if (isMp3) {
+      endpoint.searchParams.set("encoding", "mp3");
+    } else {
+      endpoint.searchParams.set("encoding", "linear16");
+      endpoint.searchParams.set("container", "wav");
+      endpoint.searchParams.set("sample_rate", "24000");
+    }
+    endpoint.searchParams.set("expressivity", String(params.expressivity));
+    if (includeSpeed && params.speed !== 1) {
+      endpoint.searchParams.set("speed", String(params.speed));
+    }
+    if (!params.normalizeVolume) {
+      endpoint.searchParams.set("normalize_volume", "false");
+    }
+
+    const res = await fetchWithTimeout(
+      endpoint.toString(),
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Token ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ text: reqText }),
+      },
+      25000,
+    );
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      return { ok: false, status: res.status, errText };
+    }
+
+    const buf = await res.arrayBuffer();
+    const bytes = new Uint8Array(buf);
+    if (!bytes || bytes.byteLength < 256) {
+      return { ok: false, status: 502, errText: "empty_audio_response" };
+    }
+    return { ok: true, bytes };
+  };
+
+  try {
+    const firstAttempt = await executeDeepgramRequest(prepared.text, true);
+    if (firstAttempt.ok) {
+      return {
+        bytes: firstAttempt.bytes,
+        contentType: expectedContentType,
+        model: `deepgram:${modelId}`,
+      };
+    }
+
+    if (
+      firstAttempt.status === 400 &&
+      /SPEED_NOT_SUPPORTED|CONTROL_COMBINATION_INVALID|pause/i.test(firstAttempt.errText || "")
+    ) {
+      const safeRetryText = prepared.text
+        .replace(/\{pause:\d+ms\}/g, "... ")
+        .replace(/\s+/g, " ")
+        .trim();
+      const retryAttempt = await executeDeepgramRequest(safeRetryText, false);
+      if (retryAttempt.ok) {
+        return {
+          bytes: retryAttempt.bytes,
+          contentType: expectedContentType,
+          model: `deepgram:${modelId}`,
+        };
+      }
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
+
 async function callGeminiTtsWithFailover(env, payloadBuilder, modelList = POEM_AUDIO_MODELS) {
   const keys = getGeminiApiKeys(env);
   const modelsToTry = Array.isArray(modelList) && modelList.length > 0 ? modelList : POEM_AUDIO_MODELS;
@@ -14777,6 +15424,15 @@ const STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG = {
   de: "Hallo, dies ist eine natürliche Hörprobe meiner Stimme für Ihre Audioprojekte.",
   ja: "こんにちは。こちらはスタジオ音声プロジェクト向けの自然なサンプルボイスです。",
   en: "Hello, this is a natural studio preview of my voice for your audio projects.",
+  nl: "Hallo, dit is een natuurlijk voorproefje van mijn stem voor uw audioprojecten.",
+  hi: "नमस्ते, यह आपके ऑडियो प्रोजेक्ट्स के लिए मेरी आवाज़ का एक स्वाभाविक स्टूडियो नमूना है।",
+  it: "Ciao, questa è un'anteprima naturale della mia voce per i tuoi progetti audio.",
+  pt: "Olá, esta é uma prévia natural da minha voz para seus projetos de áudio.",
+  ko: "안녕하세요, 오디오 프로젝트를 위한 자연스러운 스튜디오 음성 미리듣기입니다.",
+  zh: "你好，这是为您的音频项目准备的自然工作室语音试听。",
+  ru: "Здравствуйте, это естественный студийный образец моего голоса для ваших аудиопроектов.",
+  tr: "Merhaba, bu ses projeleriniz için sesimin doğal bir stüdyo önizlemesidir.",
+  pl: "Cześć, to naturalna próbka studyjna mojego głosu do Twoich projektów audio.",
 };
 
 function isValidExtendedVoiceId(rawVoice) {
@@ -14797,8 +15453,17 @@ function sanitizeVoiceStorageKeyId(rawVoice) {
 }
 
 function resolveSamplePhraseForVoice(voiceId, rawLangParam = "") {
-  const hint = `${rawLangParam} ${voiceId}`.toLowerCase();
-  if (/\bar(?:-|_|\b)|arabic|gulf/.test(hint) || STUDIO_TTS_OFFICIAL_VOICES.has(voiceId)) {
+  const voiceStr = String(voiceId || "").trim();
+  const fluxLangMatch = /^deepgram_flux-[a-z0-9-]+-([a-z]{2,3})$/i.exec(voiceStr);
+  if (fluxLangMatch) {
+    const code = fluxLangMatch[1].toLowerCase();
+    if (STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG[code]) {
+      return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG[code];
+    }
+    return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.en;
+  }
+  const hint = `${rawLangParam} ${voiceStr}`.toLowerCase();
+  if (/\bar(?:-|_|\b)|arabic|gulf/.test(hint) || STUDIO_TTS_OFFICIAL_VOICES.has(voiceStr)) {
     if (!rawLangParam || /^ar/i.test(rawLangParam)) {
       return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.ar;
     }
@@ -14807,6 +15472,9 @@ function resolveSamplePhraseForVoice(voiceId, rawLangParam = "") {
   if (/^es|\bes(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.es;
   if (/^de|\bde(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.de;
   if (/^ja|\bja(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.ja;
+  if (/^nl|\bnl(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.nl;
+  if (/^hi|\bhi(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.hi;
+  if (/^it|\bit(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.it;
   if (/^en|\ben(?:-|_)/i.test(hint)) return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.en;
   return STUDIO_VOICE_SAMPLE_PHRASES_BY_LANG.ar;
 }
@@ -14981,8 +15649,9 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   const speechifyEnabled = Boolean(
     typeof env?.SPEECHIFY_API_KEY === "string" && env.SPEECHIFY_API_KEY.trim(),
   );
+  const deepgramEnabled = Boolean(getDeepgramApiKey(env));
 
-  // Normalized Edge Cache key (24-Hour TTL, keyed on speechifyEnabled so secret toggle takes immediate effect)
+  // Normalized Edge Cache key (24-Hour TTL, keyed on provider secret flags so secret toggle takes immediate effect)
   const cacheUrl = new URL(`${reqUrl.origin}/studio/tts/voices`);
   if (languageCodes.length > 0) cacheUrl.searchParams.set("language_code", languageCodes.join(","));
   if (genderFilter) cacheUrl.searchParams.set("gender", genderFilter);
@@ -14993,6 +15662,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   cacheUrl.searchParams.set("page_size", String(pageSize));
   if (pageToken) cacheUrl.searchParams.set("page_token", pageToken);
   cacheUrl.searchParams.set("sp", speechifyEnabled ? "1" : "0");
+  cacheUrl.searchParams.set("dg", deepgramEnabled ? "1" : "0");
 
   const cacheReq = new Request(cacheUrl.toString(), { method: "GET" });
 
@@ -15016,7 +15686,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   let upstreamVoices = [];
   let nextPageToken = "";
 
-  if (geminiKeys.length > 0 && providerFilter !== "speechify") {
+  if (geminiKeys.length > 0 && providerFilter !== "speechify" && providerFilter !== "deepgram") {
     const upstreamUrl = new URL("https://generativelanguage.googleapis.com/v1beta/voices");
     upstreamUrl.searchParams.set("type", "prebuilt");
     for (const lc of languageCodes) {
@@ -15075,10 +15745,19 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
     }
   }
 
-  // Merge Speechify HD voices (when SPEECHIFY_API_KEY is configured) + curated extended voices
+  // Merge Deepgram Flux HD voices (when DEEPGRAM_API_KEY is configured) + Speechify HD + curated extended voices
   const seenIds = new Set();
   const combined = [];
-  if (!pageToken && speechifyEnabled) {
+  if (!pageToken && deepgramEnabled && providerFilter !== "speechify") {
+    const deepgramVoices = await fetchDynamicDeepgramFluxVoices(env);
+    for (const dgVoice of deepgramVoices) {
+      if (!seenIds.has(dgVoice.id)) {
+        seenIds.add(dgVoice.id);
+        combined.push(dgVoice);
+      }
+    }
+  }
+  if (!pageToken && speechifyEnabled && providerFilter !== "deepgram") {
     for (const spVoice of CURATED_SPEECHIFY_VOICE_CATALOG) {
       if (!seenIds.has(spVoice.id)) {
         seenIds.add(spVoice.id);
@@ -15092,7 +15771,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
       combined.push(uv);
     }
   }
-  if (!pageToken && providerFilter !== "speechify") {
+  if (!pageToken && providerFilter !== "speechify" && providerFilter !== "deepgram") {
     for (const curated of CURATED_EXTENDED_VOICE_CATALOG) {
       if (!seenIds.has(curated.id)) {
         seenIds.add(curated.id);
@@ -15106,6 +15785,8 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
   const filtered = combined.filter((v) => {
     if (providerFilter === "speechify") {
       if (v.provider !== "speechify") return false;
+    } else if (providerFilter === "deepgram") {
+      if (v.provider !== "deepgram") return false;
     }
     if (languageCodes.length > 0) {
       const vLang = String(v.languageCode || "").toLowerCase();
@@ -15140,6 +15821,7 @@ async function handleStudioTtsVoicesCatalog(request, reqUrl, env, ctx) {
     ok: true,
     voices: filtered.slice(0, pageSize),
     speechifyEnabled,
+    deepgramEnabled,
     nextPageToken: nextPageToken || undefined,
   });
 
@@ -15440,7 +16122,14 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
       const buf = await hfRes.arrayBuffer();
       const bytes = new Uint8Array(buf);
       if (bytes.byteLength > 500) {
-        const headers = buildSampleHeaders("HF-HIT", bytes.byteLength);
+        const isRiffWav =
+          bytes.byteLength >= 4 &&
+          bytes[0] === 0x52 &&
+          bytes[1] === 0x49 &&
+          bytes[2] === 0x46 &&
+          bytes[3] === 0x46;
+        const hfContentType = isRiffWav ? "audio/wav" : "audio/mpeg";
+        const headers = buildSampleHeaders("HF-HIT", bytes.byteLength, "", hfContentType);
         if (ctx && typeof ctx.waitUntil === "function") {
           ctx.waitUntil(
             (async () => {
@@ -15448,7 +16137,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
                 await audioBucket
                   .put(r2Key, bytes, {
                     httpMetadata: {
-                      contentType: "audio/wav",
+                      contentType: hfContentType,
                       cacheControl: "public, max-age=31536000, immutable",
                     },
                     customMetadata: { voice, source: "hf-rehydrated" },
@@ -15476,18 +16165,30 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   const samplePhrase = resolveSamplePhraseForVoice(voice, rawLang);
   try {
     let generated = null;
-    if (voice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)) {
+    const voiceLower = voice.toLowerCase();
+    if (voiceLower.startsWith(SPEECHIFY_VOICE_PREFIX)) {
       generated = await callSpeechifyTts(env, {
         text: samplePhrase,
         voiceId: voice,
         model: "simba-multilingual",
+      });
+    } else if (voiceLower.startsWith(DEEPGRAM_VOICE_PREFIX)) {
+      generated = await callDeepgramFluxTts(env, {
+        text: samplePhrase,
+        voiceId: voice,
+        speed: 1.0,
+        expressivity: 0,
+        normalizeVolume: true,
+        format: "mp3",
       });
     } else if (voice === "gulf_arabic_special") {
       generated = await callGroqGulfArabicTts(env, STUDIO_VOICE_SAMPLE_PHRASE);
     }
     if (!generated) {
       const fallbackVoice =
-        voice === "gulf_arabic_special" || voice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)
+        voice === "gulf_arabic_special" ||
+        voiceLower.startsWith(SPEECHIFY_VOICE_PREFIX) ||
+        voiceLower.startsWith(DEEPGRAM_VOICE_PREFIX)
           ? "Charon"
           : voice;
       const fallbackStyle =
@@ -15733,9 +16434,34 @@ async function handleStudioTtsSynthesize(request, env) {
   }
 
   const requestedVoice = typeof body.voice === "string" ? body.voice.trim() : "";
+  const requestedVoiceLower = requestedVoice.toLowerCase();
+
+  // If a Deepgram Flux HD voice is selected, invoke Deepgram /v2/speak (24kHz WAV) first, then fall back gracefully
+  if (mode === "single" && requestedVoiceLower.startsWith(DEEPGRAM_VOICE_PREFIX)) {
+    const deepgramResult = await callDeepgramFluxTts(env, {
+      text: body.text,
+      voiceId: requestedVoice,
+      speed: body.speed,
+      expressivity: body.expressivity,
+      normalizeVolume: body.normalizeVolume,
+      format: "wav",
+    });
+    if (deepgramResult && deepgramResult.bytes) {
+      return new Response(deepgramResult.bytes, {
+        status: 200,
+        headers: {
+          ...CORS,
+          "Content-Type": deepgramResult.contentType || "audio/wav",
+          "Content-Length": String(deepgramResult.bytes.byteLength),
+          "Cache-Control": "no-store",
+          "X-TTS-Model": deepgramResult.model,
+        },
+      });
+    }
+  }
 
   // If a Speechify HD voice is selected, invoke SpeechifyAI first (returns MP3), then fall back gracefully to Gemini TTS pool
-  if (mode === "single" && requestedVoice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)) {
+  if (mode === "single" && requestedVoiceLower.startsWith(SPEECHIFY_VOICE_PREFIX)) {
     const speechifyResult = await callSpeechifyTts(env, {
       text: body.text,
       voiceId: requestedVoice,
@@ -15778,9 +16504,11 @@ async function handleStudioTtsSynthesize(request, env) {
     ...POEM_AUDIO_MODELS.filter((m) => m !== requestedModel),
   ];
 
-  const safeGeminiVoice = requestedVoice.toLowerCase().startsWith(SPEECHIFY_VOICE_PREFIX)
-    ? "Charon"
-    : body.voice;
+  const safeGeminiVoice =
+    requestedVoiceLower.startsWith(SPEECHIFY_VOICE_PREFIX) ||
+    requestedVoiceLower.startsWith(DEEPGRAM_VOICE_PREFIX)
+      ? "Charon"
+      : body.voice;
 
   try {
     const { bytes, model: usedModel, contentType: usedContentType } = await callGeminiTtsWithFailover(

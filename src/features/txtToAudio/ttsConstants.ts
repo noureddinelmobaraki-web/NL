@@ -8,7 +8,7 @@
  * STRICT RULE: Zero provider/model brand names exposed in UI labels or descriptions.
  */
 
-export type TtsModel = 'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts';
+export type TtsModel = 'gemini-3.8-flash-tts' | 'gemini-3.8-flash-lite-tts' | 'deepgram-flux-v2';
 export type TtsMode = 'single' | 'multi';
 export type TtsVoiceTone = 'all' | 'deep' | 'warm' | 'bright' | 'calm' | 'dramatic';
 export type TtsVoiceGender = 'male' | 'female' | 'neutral';
@@ -43,6 +43,53 @@ export interface ExtendedVoiceCatalogEntry {
 export function isSpeechifyVoiceId(voiceId: string): boolean {
   return typeof voiceId === 'string' && voiceId.trim().toLowerCase().startsWith('speechify_');
 }
+
+export const DEEPGRAM_VOICE_PREFIX = 'deepgram_';
+export const DEFAULT_DEEPGRAM_FLUX_VOICE = 'deepgram_flux-hannah-en';
+
+export function isDeepgramVoiceId(voiceId: string): boolean {
+  return typeof voiceId === 'string' && voiceId.trim().toLowerCase().startsWith(DEEPGRAM_VOICE_PREFIX);
+}
+
+export function getDeepgramVoiceLangCode(voiceId: string): string | null {
+  if (typeof voiceId !== 'string') return null;
+  const match = /^deepgram_flux-[a-z0-9-]+-([a-z]{2,3})$/i.exec(voiceId.trim());
+  return match ? match[1].toLowerCase() : null;
+}
+
+export type DeepgramExpressivity = -2 | -1 | 0 | 1 | 2;
+
+export interface DeepgramFluxSettings {
+  speed: number;
+  expressivity: DeepgramExpressivity;
+  normalizeVolume: boolean;
+}
+
+export const DEFAULT_FLUX_SETTINGS: DeepgramFluxSettings = {
+  speed: 1.0,
+  expressivity: 0,
+  normalizeVolume: true,
+};
+
+export const FLUX_EXPRESSIVITY_OPTIONS: readonly {
+  value: DeepgramExpressivity;
+  label: string;
+  hint: string;
+}[] = [
+  { value: -2, label: 'هادئ جداً (-2)', hint: 'نبرة رصينة ومنضبطة للنشرات والبيانات' },
+  { value: -1, label: 'متزن (-1)', hint: 'تعبير خفيف وأداء إخباري مستقر' },
+  { value: 0, label: 'طبيعي (0)', hint: 'الإعداد الافتراضي المتوازن لمعظم النصوص' },
+  { value: 1, label: 'معبّر (+1)', hint: 'حيوية ملحوظة للبودكاست والسرد الحديث' },
+  { value: 2, label: 'درامي (+2)', hint: 'أعلى درجة تعبير وتلوين صوتي للقصص' },
+];
+
+export const FLUX_PAUSE_TAGS: readonly TtsAcousticTag[] = [
+  { tag: '{pause:500ms}', label: 'وقفة 0.5 ث' },
+  { tag: '{pause:1000ms}', label: 'وقفة 1 ث' },
+  { tag: '{pause:1500ms}', label: 'وقفة 1.5 ث' },
+  { tag: '{pause:2000ms}', label: 'وقفة 2 ث' },
+  { tag: '{pause:3000ms}', label: 'وقفة 3 ث' },
+];
 
 export interface TtsStylePreset {
   id: string;
@@ -86,6 +133,7 @@ export interface TtsDraftCache {
   autoInsertTags: boolean;
   speakers: TtsSpeakerConfig[];
   turns: TtsDialogueTurn[];
+  fluxSettings?: DeepgramFluxSettings;
 }
 
 export const TTS_DRAFT_STORAGE_KEY = 'nl_tts_draft_v1';
@@ -642,13 +690,44 @@ export const DEFAULT_TURNS: TtsDialogueTurn[] = [
   { id: 't-2', speaker: 'المتحدث 2', text: '<short pause> أهلاً! يمكنك اختيار أي صوت وتجربة التوجيه الصوتي والحوار المتعدد بسهولة.' },
 ];
 
+export function normalizeFluxSettings(
+  raw?: Partial<DeepgramFluxSettings> | null,
+): DeepgramFluxSettings {
+  const numSpeed = Number(raw?.speed);
+  const clampedSpeed = Number.isFinite(numSpeed)
+    ? Math.max(0.5, Math.min(1.5, numSpeed))
+    : DEFAULT_FLUX_SETTINGS.speed;
+  const snappedSpeed = Number((Math.round(clampedSpeed * 20) / 20).toFixed(2));
+
+  const numExpr = Number(raw?.expressivity);
+  const clampedExpr = Number.isFinite(numExpr)
+    ? (Math.max(-2, Math.min(2, Math.round(numExpr))) as DeepgramExpressivity)
+    : DEFAULT_FLUX_SETTINGS.expressivity;
+
+  return {
+    speed: snappedSpeed,
+    expressivity: clampedExpr,
+    normalizeVolume:
+      typeof raw?.normalizeVolume === 'boolean'
+        ? raw.normalizeVolume
+        : DEFAULT_FLUX_SETTINGS.normalizeVolume,
+  };
+}
+
 export function loadTtsDraft(): Partial<TtsDraftCache> | null {
   if (typeof window === 'undefined') return null;
   try {
     const raw = window.localStorage.getItem(TTS_DRAFT_STORAGE_KEY);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<TtsDraftCache>;
-    return parsed && typeof parsed === 'object' ? parsed : null;
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (parsed.fluxSettings && typeof parsed.fluxSettings === 'object') {
+      return {
+        ...parsed,
+        fluxSettings: normalizeFluxSettings(parsed.fluxSettings),
+      };
+    }
+    return parsed;
   } catch {
     return null;
   }

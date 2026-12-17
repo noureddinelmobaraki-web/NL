@@ -29,6 +29,7 @@ import {
   EXTENDED_VOICE_ID_RE,
   OFFICIAL_TTS_VOICES,
   featuredVoiceToCatalogEntry,
+  isDeepgramVoiceId,
   loadFavoriteVoices,
   saveFavoriteVoices,
   type ExtendedVoiceCatalogEntry,
@@ -55,6 +56,8 @@ export interface VoiceLibraryPickerProps {
   activeTargetSpeakerId?: string;
   onChangeActiveTargetSpeakerId?: (speakerId: string) => void;
   onAssignSpeakerVoice?: (speakerId: string, voiceName: string) => void;
+  preferredProvider?: 'all' | 'speechify' | 'deepgram';
+  onAvailabilityChange?: (flags: { speechify: boolean; deepgram: boolean }) => void;
 }
 
 const FEATURED_TONE_FILTERS: ReadonlyArray<{ id: TtsVoiceTone; label: string }> = [
@@ -128,6 +131,8 @@ export function VoiceLibraryPicker({
   activeTargetSpeakerId,
   onChangeActiveTargetSpeakerId,
   onAssignSpeakerVoice,
+  preferredProvider,
+  onAvailabilityChange,
 }: VoiceLibraryPickerProps) {
   const [activeTab, setActiveTab] = useState<VoiceLibraryTabId>('featured');
 
@@ -142,8 +147,9 @@ export function VoiceLibraryPicker({
   const [extGender, setExtGender] = useState('all');
   const [extPitch, setExtPitch] = useState('all');
   const [extContext, setExtContext] = useState('all');
-  const [extProvider, setExtProvider] = useState<'all' | 'speechify'>('all');
+  const [extProvider, setExtProvider] = useState<'all' | 'speechify' | 'deepgram'>('all');
   const [speechifyAvailable, setSpeechifyAvailable] = useState(false);
+  const [deepgramAvailable, setDeepgramAvailable] = useState(false);
   const [extendedVoices, setExtendedVoices] = useState<ExtendedVoiceCatalogEntry[]>([]);
   const [nextPageToken, setNextPageToken] = useState<string | undefined>(undefined);
   const [isLoadingExtended, setIsLoadingExtended] = useState(false);
@@ -180,6 +186,35 @@ export function VoiceLibraryPicker({
     return () => window.clearTimeout(timer);
   }, [extSearchInput]);
 
+  // Sync active tab & provider filter when parent switches engine to Flux HD or Speechify
+  useEffect(() => {
+    if (preferredProvider === 'deepgram') {
+      setActiveTab('extended');
+      setExtProvider('deepgram');
+    } else if (preferredProvider === 'speechify') {
+      setActiveTab('extended');
+      setExtProvider('speechify');
+    }
+  }, [preferredProvider]);
+
+  // Lightweight mount probe so provider availability flags are known even on Featured tab
+  useEffect(() => {
+    const controller = new AbortController();
+    fetchExtendedVoiceCatalog({ pageSize: 10, signal: controller.signal })
+      .then((res) => {
+        if (controller.signal.aborted) return;
+        const sp = Boolean(res.speechifyEnabled);
+        const dg = Boolean(res.deepgramEnabled);
+        if (sp) setSpeechifyAvailable(true);
+        if (dg) setDeepgramAvailable(true);
+        onAvailabilityChange?.({ speechify: sp, deepgram: dg });
+      })
+      .catch(() => {
+        // Non-fatal probe failure
+      });
+    return () => controller.abort();
+  }, [onAvailabilityChange]);
+
   // Fetch Extended Voice Library whenever Extended tab is active or filters change
   useEffect(() => {
     if (activeTab !== 'extended') return;
@@ -205,9 +240,15 @@ export function VoiceLibraryPicker({
         if (controller.signal.aborted) return;
         setExtendedVoices(res.voices);
         setNextPageToken(res.nextPageToken);
+        const nextSpeechify = Boolean(res.speechifyEnabled) || speechifyAvailable;
+        const nextDeepgram = Boolean(res.deepgramEnabled) || deepgramAvailable;
         if (res.speechifyEnabled) {
           setSpeechifyAvailable(true);
         }
+        if (res.deepgramEnabled) {
+          setDeepgramAvailable(true);
+        }
+        onAvailabilityChange?.({ speechify: nextSpeechify, deepgram: nextDeepgram });
       })
       .catch((err) => {
         if (controller.signal.aborted) return;
@@ -226,7 +267,18 @@ export function VoiceLibraryPicker({
     return () => {
       controller.abort();
     };
-  }, [activeTab, debouncedExtSearch, extContext, extGender, extLanguage, extPitch, extProvider]);
+  }, [
+    activeTab,
+    debouncedExtSearch,
+    deepgramAvailable,
+    extContext,
+    extGender,
+    extLanguage,
+    extPitch,
+    extProvider,
+    onAvailabilityChange,
+    speechifyAvailable,
+  ]);
 
   const handleLoadMoreExtended = async () => {
     if (!nextPageToken || isLoadingMore) return;
@@ -506,6 +558,15 @@ export function VoiceLibraryPicker({
 
           {/* Voice Metadata Row */}
           <div className="flex flex-wrap items-center gap-1.5 text-[10px]">
+            {(entry.provider === 'deepgram' || isDeepgramVoiceId(entry.id)) && (
+              <span
+                className={`font-bold tracking-tight ${
+                  isActive ? 'text-sky-900' : 'text-sky-300'
+                }`}
+              >
+                {entry.badge || 'Flux HD'} ·
+              </span>
+            )}
             {(entry.provider === 'speechify' || entry.id.startsWith('speechify_')) && (
               <span
                 className={`font-bold tracking-tight ${
@@ -706,7 +767,7 @@ export function VoiceLibraryPicker({
               />
             </div>
 
-            {speechifyAvailable && (
+            {(speechifyAvailable || deepgramAvailable || extProvider !== 'all') && (
               <div className="flex flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -719,17 +780,32 @@ export function VoiceLibraryPicker({
                 >
                   كل الأصوات
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setExtProvider('speechify')}
-                  className={`h-8 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer ${
-                    extProvider === 'speechify'
-                      ? 'bg-emerald-400 text-black border border-emerald-300'
-                      : 'bg-black border border-emerald-400/30 text-emerald-300 hover:border-emerald-300 hover:text-emerald-200'
-                  }`}
-                >
-                  Speechify (500K HD)
-                </button>
+                {(deepgramAvailable || extProvider === 'deepgram') && (
+                  <button
+                    type="button"
+                    onClick={() => setExtProvider('deepgram')}
+                    className={`h-8 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      extProvider === 'deepgram'
+                        ? 'bg-sky-400 text-black border border-sky-300'
+                        : 'bg-black border border-sky-400/30 text-sky-300 hover:border-sky-300 hover:text-sky-200'
+                    }`}
+                  >
+                    Flux HD (42 لغة)
+                  </button>
+                )}
+                {(speechifyAvailable || extProvider === 'speechify') && (
+                  <button
+                    type="button"
+                    onClick={() => setExtProvider('speechify')}
+                    className={`h-8 px-3 rounded-lg text-[11px] font-bold transition cursor-pointer ${
+                      extProvider === 'speechify'
+                        ? 'bg-emerald-400 text-black border border-emerald-300'
+                        : 'bg-black border border-emerald-400/30 text-emerald-300 hover:border-emerald-300 hover:text-emerald-200'
+                    }`}
+                  >
+                    Speechify (500K HD)
+                  </button>
+                )}
               </div>
             )}
 

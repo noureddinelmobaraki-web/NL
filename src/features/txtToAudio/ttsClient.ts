@@ -17,9 +17,13 @@ import {
   stitchWavBlobs,
 } from './ttsAudioUtils';
 import {
+  DEFAULT_FLUX_SETTINGS,
   EXTENDED_VOICE_ID_RE,
   OFFICIAL_TTS_VOICES,
   featuredVoiceToCatalogEntry,
+  isDeepgramVoiceId,
+  normalizeFluxSettings,
+  type DeepgramFluxSettings,
   type ExtendedVoiceCatalogEntry,
   type TtsDialogueTurn,
   type TtsMode,
@@ -55,6 +59,7 @@ export interface FetchExtendedVoicesResponse {
   ok: boolean;
   voices: ExtendedVoiceCatalogEntry[];
   speechifyEnabled?: boolean;
+  deepgramEnabled?: boolean;
   nextPageToken?: string;
 }
 
@@ -104,6 +109,7 @@ export async function fetchExtendedVoiceCatalog(
     ok?: boolean;
     voices?: ExtendedVoiceCatalogEntry[];
     speechifyEnabled?: boolean;
+    deepgramEnabled?: boolean;
     nextPageToken?: string;
   };
 
@@ -117,6 +123,10 @@ export async function fetchExtendedVoiceCatalog(
     speechifyEnabled: Boolean(
       data?.speechifyEnabled ||
         voices.some((v) => v.provider === 'speechify' || v.id.startsWith('speechify_')),
+    ),
+    deepgramEnabled: Boolean(
+      data?.deepgramEnabled ||
+        voices.some((v) => v.provider === 'deepgram' || isDeepgramVoiceId(v.id)),
     ),
     nextPageToken:
       typeof data?.nextPageToken === 'string' && data.nextPageToken.trim()
@@ -212,6 +222,7 @@ export async function synthesizeStudioTts(params: {
   autoInsertTags: boolean;
   speakers: TtsSpeakerConfig[];
   turns: TtsDialogueTurn[];
+  fluxSettings?: DeepgramFluxSettings;
   onProgress?: (ev: StudioTtsProgress) => void;
   signal?: AbortSignal;
 }): Promise<StudioTtsSynthesisResult> {
@@ -225,11 +236,15 @@ export async function synthesizeStudioTts(params: {
     autoInsertTags,
     speakers,
     turns,
+    fluxSettings,
     onProgress,
     signal,
   } = params;
 
   const trimmedStyle = stylePrompt.trim().slice(0, 600);
+  const resolvedFlux = normalizeFluxSettings(fluxSettings ?? DEFAULT_FLUX_SETTINGS);
+  const fallbackGeminiModel: TtsModel =
+    model === 'deepgram-flux-v2' ? 'gemini-3.8-flash-tts' : model;
 
   if (mode === 'multi') {
     const validTurns = turns
@@ -258,6 +273,62 @@ export async function synthesizeStudioTts(params: {
       throw new Error('يرجى تحديد متحدث واحد على الأقل بأصوات صالحة.');
     }
 
+    const hasDeepgramSpeaker = activeSpeakers.some((s) => isDeepgramVoiceId(s.voice));
+    if (hasDeepgramSpeaker) {
+      const speakerVoiceMap = new Map<string, string>();
+      for (const s of activeSpeakers) {
+        speakerVoiceMap.set(s.name, s.voice);
+      }
+
+      const turnPieces: Blob[] = [];
+      let lastModel: string | null = null;
+
+      for (let i = 0; i < validTurns.length; i++) {
+        if (signal?.aborted) {
+          throw new DOMException('Aborted', 'AbortError');
+        }
+
+        const turn = validTurns[i];
+        const turnVoice = speakerVoiceMap.get(turn.speaker) || activeSpeakers[0].voice;
+        const turnIsDeepgram = isDeepgramVoiceId(turnVoice);
+
+        onProgress?.({
+          chunkIndex: i + 1,
+          totalChunks: validTurns.length,
+          message: `جاري توليد جملة ${i + 1} من ${validTurns.length}...`,
+        });
+
+        const turnPayload: Record<string, unknown> = turnIsDeepgram
+          ? {
+              mode: 'single',
+              model: 'deepgram-flux-v2',
+              voice: turnVoice,
+              text: turn.text,
+              speed: resolvedFlux.speed,
+              expressivity: resolvedFlux.expressivity,
+              normalizeVolume: resolvedFlux.normalizeVolume,
+            }
+          : {
+              mode: 'single',
+              model: fallbackGeminiModel,
+              voice: turnVoice,
+              style: trimmedStyle,
+              text: turn.text,
+            };
+
+        const res = await postStudioTtsChunk(turnPayload, signal);
+        turnPieces.push(res.blob);
+        lastModel = res.model || lastModel;
+      }
+
+      const finalWav = turnPieces.length > 1 ? await stitchWavBlobs(turnPieces) : turnPieces[0];
+      return {
+        wavBlob: finalWav,
+        model: lastModel,
+        chunksCount: validTurns.length,
+      };
+    }
+
     onProgress?.({
       chunkIndex: 1,
       totalChunks: 1,
@@ -267,7 +338,7 @@ export async function synthesizeStudioTts(params: {
     const res = await postStudioTtsChunk(
       {
         mode: 'multi',
-        model,
+        model: fallbackGeminiModel,
         style: trimmedStyle,
         speakers: activeSpeakers,
         turns: validTurns,
@@ -282,13 +353,7 @@ export async function synthesizeStudioTts(params: {
     };
   }
 
-  // Single-speaker mode with optional auto-tags and automatic multi-chunking
-  const preparedText = autoInsertTags ? applyAutoInlineBreathTags(script) : script.trim();
-  const chunks = chunkTtsScript(preparedText, 1850);
-  if (chunks.length === 0) {
-    throw new Error('يرجى كتابة أو لصق النص المراد تحويله إلى صوت.');
-  }
-
+  // Single-speaker mode: determine effective voice before auto-tag insertion
   const trimmedCustom = customVoiceId ? customVoiceId.trim() : '';
   const effectiveVoice =
     trimmedCustom && EXTENDED_VOICE_ID_RE.test(trimmedCustom)
@@ -296,6 +361,16 @@ export async function synthesizeStudioTts(params: {
       : voice.trim() && EXTENDED_VOICE_ID_RE.test(voice.trim())
         ? voice.trim()
         : 'Charon';
+
+  const isDeepgramVoice = isDeepgramVoiceId(effectiveVoice);
+
+  // Skip Gemini-specific <breath> / <short pause> auto-insertion for Deepgram Flux voices
+  const preparedText =
+    autoInsertTags && !isDeepgramVoice ? applyAutoInlineBreathTags(script) : script.trim();
+  const chunks = chunkTtsScript(preparedText, 1850);
+  if (chunks.length === 0) {
+    throw new Error('يرجى كتابة أو لصق النص المراد تحويله إلى صوت.');
+  }
 
   const NEURAL_PRESET_VOICES = new Set([
     'kokoro_tts',
@@ -369,16 +444,25 @@ export async function synthesizeStudioTts(params: {
     }
 
     if (!chunkHandledByNeuralSpace) {
-      const res = await postStudioTtsChunk(
-        {
-          mode: 'single',
-          model,
-          voice: NEURAL_PRESET_VOICES.has(effectiveVoice) ? 'Charon' : effectiveVoice,
-          style: trimmedStyle,
-          text: chunks[i],
-        },
-        signal,
-      );
+      const payload: Record<string, unknown> = isDeepgramVoice
+        ? {
+            mode: 'single',
+            model: 'deepgram-flux-v2',
+            voice: effectiveVoice,
+            text: chunks[i],
+            speed: resolvedFlux.speed,
+            expressivity: resolvedFlux.expressivity,
+            normalizeVolume: resolvedFlux.normalizeVolume,
+          }
+        : {
+            mode: 'single',
+            model: fallbackGeminiModel,
+            voice: NEURAL_PRESET_VOICES.has(effectiveVoice) ? 'Charon' : effectiveVoice,
+            style: trimmedStyle,
+            text: chunks[i],
+          };
+
+      const res = await postStudioTtsChunk(payload, signal);
       wavPieces.push(res.blob);
       lastModel = res.model || lastModel;
     }
