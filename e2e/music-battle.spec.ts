@@ -466,20 +466,20 @@ test.describe('NL Music Battle Arena E2E', () => {
     const pageErrors: string[] = [];
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
-    const runFlow = async (viewport: { width: number; height: number }): Promise<void> => {
+    const runFlow = async (viewport: { width: number; height: number }) => {
       await page.setViewportSize(viewport);
       await mockItunesBattleApi(page);
       await page.goto('./music-battle/');
 
       await expect(page.locator('header.mb-topbar')).toBeVisible({ timeout: 25000 });
-      const tracksModeCard = page.getByRole('button', { name: /Select Tracks mode/i });
-      await expect(tracksModeCard).toBeVisible({ timeout: 20000 });
+      const tracksCard = page.getByRole('button', { name: /Select Tracks mode/i });
+      await expect(tracksCard).toBeVisible({ timeout: 20000 });
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
       ).toBe(false);
 
       // Step 0 -> Step 1 (Market)
-      await tracksModeCard.click();
+      await tracksCard.click();
       const framelessStage = page.locator('.gm-setup-frameless-stage');
       await expect(framelessStage).toBeVisible({ timeout: 15000 });
       await expect(framelessStage).toHaveAttribute('data-setup-step', 'country');
@@ -492,25 +492,27 @@ test.describe('NL Music Battle Arena E2E', () => {
       ).toBe(false);
       expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
 
-      // Open country selector and verify Morocco (MA) is ranked #1
+      // Open frameless country trigger and verify Morocco is #1
       await page.locator('button[aria-haspopup="listbox"][aria-label^="Select country:"]').click();
       const countryDialog = page.locator('div[role="dialog"][aria-label="Select battle market"]');
       await expect(countryDialog).toBeVisible({ timeout: 10000 });
+
       const firstOption = countryDialog.locator('button[role="option"]').first();
-      await expect(firstOption).toBeVisible();
       await expect(firstOption).toContainText(/Morocco/i);
       await expect(firstOption).toContainText('MA');
       expect(EMOJI_RE.test(await countryDialog.innerText())).toBe(false);
 
-      // Commit Morocco -> auto-advances to Step 2 (Genre & Era)
+      // Selecting Morocco auto-advances via Optical Rack-Focus to Step 2 (Genre & Era)
       await firstOption.click();
-      await expect(countryDialog).toBeHidden();
-      await expect(framelessStage).toHaveAttribute('data-setup-step', 'style');
-      await expect(page.locator('[role="group"][aria-label="Battle genre"]')).toBeVisible();
-      await expect(page.locator('[role="group"][aria-label="Battle era"]')).toBeVisible();
+      await expect(countryDialog).toBeHidden({ timeout: 10000 });
+      await expect(framelessStage).toHaveAttribute('data-setup-step', 'style', { timeout: 10000 });
 
-      await page.getByRole('button', { name: 'Hip-Hop & Rap' }).click();
-      await page.getByRole('button', { name: '20s', exact: true }).click();
+      const genreGroup = page.locator('[role="group"][aria-label="Battle genre"]');
+      const eraGroup = page.locator('[role="group"][aria-label="Battle era"]');
+      await expect(genreGroup).toBeVisible();
+      await expect(eraGroup).toBeVisible();
+      await genreGroup.getByRole('button', { name: /Hip-Hop & Rap/i }).click();
+      await eraGroup.getByRole('button', { name: '20s', exact: true }).click();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
       ).toBe(false);
@@ -518,19 +520,21 @@ test.describe('NL Music Battle Arena E2E', () => {
 
       // Step 2 -> Step 3 (Rules)
       await page.getByRole('button', { name: /Next: Battle Rules/i }).click();
-      await expect(framelessStage).toHaveAttribute('data-setup-step', 'rules');
-      await expect(page.locator('[role="group"][aria-label="Bracket size"]')).toBeVisible();
-      await expect(page.locator('[role="group"][aria-label="Listen gate duration"]')).toBeVisible();
+      await expect(framelessStage).toHaveAttribute('data-setup-step', 'rules', { timeout: 10000 });
 
-      await page.getByRole('button', { name: '16', exact: true }).click();
-      await page.getByRole('button', { name: '5s', exact: true }).click();
+      const bracketGroup = page.locator('[role="group"][aria-label="Bracket size"]');
+      const gateGroup = page.locator('[role="group"][aria-label="Listen gate duration"]');
+      await expect(bracketGroup).toBeVisible();
+      await expect(gateGroup).toBeVisible();
+      await bracketGroup.getByRole('button', { name: '16', exact: true }).click();
+      await gateGroup.getByRole('button', { name: '5s', exact: true }).click();
       await expect(page.getByRole('button', { name: /Blind Audio:/i })).toBeVisible();
       expect(
         await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth),
       ).toBe(false);
       expect(EMOJI_RE.test(await page.evaluate(() => document.body.innerText))).toBe(false);
 
-      // Launch Tournament -> Draw Screen
+      // Launch Arena from Step 3
       const enterButton = page.getByRole('button', { name: /ENTER THE ARENA/i });
       await expect(enterButton).toBeEnabled({ timeout: 20000 });
       await enterButton.click();
