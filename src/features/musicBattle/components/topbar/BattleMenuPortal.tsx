@@ -8,52 +8,79 @@ export interface BattleMenuPortalProps {
   width?: number;
   align?: 'left' | 'right';
   maxHeightPx?: number;
+  presentation?: 'popover' | 'sheet';
   children: React.ReactNode;
 }
 
 interface PortalPosition {
-  top: number;
+  top?: number;
+  bottom?: number;
   left: number;
-  width: number;
+  right?: number;
+  width: number | '100%';
+  maxWidth?: string;
   maxHeight: number;
   openUpward: boolean;
   isMobileSheet: boolean;
+  skin: string;
 }
 
 const VIEWPORT_PAD = 12;
 const TRIGGER_GAP = 8;
 const MOBILE_BREAKPOINT = 768;
+const DEFAULT_SKIN = 'gotico-moderno-arena';
 
 let nextPortalId = 0;
 const openPortalStack: number[] = [];
+
+export function hasOpenBattleMenuPortal(): boolean {
+  return openPortalStack.length > 0;
+}
+
+function resolveSkin(triggerEl: HTMLElement | null): string {
+  return (
+    triggerEl?.closest('[data-nl-skin]')?.getAttribute('data-nl-skin') ??
+    DEFAULT_SKIN
+  );
+}
 
 function computePortalPosition(
   triggerEl: HTMLElement,
   requestedWidth: number,
   align: 'left' | 'right',
   maxHeightPx: number,
+  presentation: 'popover' | 'sheet',
 ): PortalPosition {
   const vv = window.visualViewport;
   const vw = vv ? Math.round(vv.width) : window.innerWidth;
   const vh = vv ? Math.round(vv.height) : window.innerHeight;
-  const offsetTop = vv ? Math.round(vv.offsetTop) : 0;
+  const offsetTop = vv ? vv.offsetTop : 0;
+  const skin = resolveSkin(triggerEl);
 
-  // Mobile (< 768px): Top-anchored visualViewport-aware sheet (never hidden behind virtual keyboard)
-  if (window.innerWidth < MOBILE_BREAKPOINT) {
-    const padX = 12;
-    const top = offsetTop + 12;
-    const maxHeight = Math.max(200, vh - 24);
+  const useBottomSheet = presentation === 'sheet' || window.innerWidth < MOBILE_BREAKPOINT;
+
+  // Mobile (< 768px) or explicit sheet: visualViewport-aware bottom sheet
+  if (useBottomSheet) {
+    const vvHeight = vv ? vv.height : window.innerHeight;
+    const bottom = Math.max(0, Math.round(window.innerHeight - (offsetTop + vvHeight)));
+    const maxHeight = Math.max(
+      160,
+      Math.min(Math.round(vvHeight * 0.86), Math.round(vvHeight - 16)),
+    );
     return {
-      top,
-      left: padX,
-      width: Math.max(260, vw - padX * 2),
+      bottom,
+      left: 0,
+      right: 0,
+      width: '100%',
+      maxWidth: '100vw',
       maxHeight,
-      openUpward: false,
+      openUpward: true,
       isMobileSheet: true,
+      skin,
     };
   }
 
-  // Desktop (>= 768px): Anchored trigger popover (unchanged)
+  // Desktop (>= 768px): Anchored morphing popover
   const rect = triggerEl.getBoundingClientRect();
   const panelWidth = Math.min(requestedWidth, Math.max(200, vw - VIEWPORT_PAD * 2));
   const rawLeft = align === 'right' ? rect.right - panelWidth : rect.left;
@@ -81,6 +108,7 @@ function computePortalPosition(
     maxHeight,
     openUpward,
     isMobileSheet: false,
+    skin,
   };
 }
 
@@ -91,6 +119,7 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
   width = 300,
   align = 'left',
   maxHeightPx = 380,
+  presentation = 'popover',
   children,
 }) => {
   const portalRef = useRef<HTMLDivElement | null>(null);
@@ -103,8 +132,8 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
     if (!triggerEl || typeof window === 'undefined') return;
-    setPos(computePortalPosition(triggerEl, width, align, maxHeightPx));
-  }, [triggerRef, width, align, maxHeightPx]);
+    setPos(computePortalPosition(triggerEl, width, align, maxHeightPx, presentation));
+  }, [triggerRef, width, align, maxHeightPx, presentation]);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -159,6 +188,7 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
 
     const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        if (event.defaultPrevented) return;
         if (openPortalStack[openPortalStack.length - 1] !== portalId) return;
         event.stopPropagation();
         onCloseRef.current();
@@ -186,6 +216,33 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
 
   if (!open || !portalId || typeof document === 'undefined' || !pos) return null;
 
+  const panelStyle: React.CSSProperties = pos.isMobileSheet
+    ? {
+        position: 'fixed',
+        zIndex: 99999 + (portalId % 1000),
+        bottom: pos.bottom ?? 0,
+        left: 0,
+        right: 0,
+        width: '100%',
+        maxWidth: '100vw',
+        maxHeight: pos.maxHeight,
+        borderRadius: '20px 20px 0 0',
+        paddingBottom: 'max(12px, env(safe-area-inset-bottom, 0px))',
+        overscrollBehavior: 'contain',
+        backgroundColor: '#0B0A0F',
+        borderTop: '1px solid rgba(192, 192, 192, 0.22)',
+        overflow: 'hidden',
+      }
+    : {
+        position: 'fixed',
+        zIndex: 99999 + (portalId % 1000),
+        top: pos.top,
+        left: pos.left,
+        width: pos.width,
+        maxHeight: pos.maxHeight,
+        transformOrigin: pos.openUpward ? 'bottom center' : 'top center',
+      };
+
   return createPortal(
     <>
       {pos.isMobileSheet ? (
@@ -196,28 +253,26 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
             position: 'fixed',
             inset: 0,
             zIndex: 99998 + (portalId % 1000),
-            backgroundColor: 'rgba(6, 5, 8, 0.72)',
-            backdropFilter: 'blur(4px)',
+            backgroundColor: 'rgba(6, 5, 8, 0.78)',
+            transition: 'opacity 180ms ease-out',
           }}
         />
       ) : null}
       <div
         ref={portalRef}
-        data-nl-skin="gotico-moderno-arena"
+        data-nl-skin={pos.skin}
         data-battle-menu-portal="true"
         data-portal-id={portalId}
         data-portal-direction={pos.openUpward ? 'up' : 'down'}
         data-mobile-sheet={pos.isMobileSheet ? 'true' : 'false'}
-        style={{
-          position: 'fixed',
-          zIndex: 99999 + (portalId % 1000),
-          top: pos.top,
-          left: pos.left,
-          width: pos.width,
-          maxHeight: pos.maxHeight,
-        }}
-        className="flex flex-col"
+        style={panelStyle}
+        className="flex flex-col gm-portal-enter"
       >
+        {pos.isMobileSheet ? (
+          <div aria-hidden="true" className="flex justify-center pt-2.5 pb-1 shrink-0">
+            <span className="w-10 h-1 rounded-full bg-[#C0C0C0]/35" />
+          </div>
+        ) : null}
         {children}
       </div>
     </>,

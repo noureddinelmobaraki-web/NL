@@ -1183,6 +1183,452 @@
 }
 
 /* ==========================================================================
+   Frameless Borderless Progressive-Disclosure Setup Stage & Rack-Focus Grid
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-frameless-stage {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 44rem;
+  margin: 0 auto;
+  padding: 0.5rem 1rem 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 1.1rem;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  overflow-x: clip;
+}
+
+/* Feathered non-boxy ambient radial scrim behind floating typography */
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-frameless-stage::before {
+  content: '';
+  position: absolute;
+  inset: -2.5rem -3.5rem;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 66% 62% at 50% 50%,
+    rgba(9, 8, 12, 0.72) 0%,
+    rgba(9, 8, 12, 0.42) 48%,
+    rgba(9, 8, 12, 0) 78%
+  );
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-rail {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.55rem 0.9rem;
+  padding-bottom: 0.75rem;
+  border-bottom: 1px solid rgba(212, 175, 55, 0.18);
+  width: 100%;
+  min-width: 0;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  padding: 0.35rem 0.7rem;
+  border-radius: 9999px;
+  background: transparent;
+  border: 1px solid rgba(192, 192, 192, 0.22);
+  color: var(--gm-silver);
+  font-family: var(--gm-font-mono);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link:hover {
+  color: var(--gm-bone);
+  border-color: rgba(243, 223, 156, 0.55);
+  background: rgba(212, 175, 55, 0.08);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link:focus-visible {
+  outline: 2px solid var(--gm-gold-bright);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-mode-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 32px;
+  padding: 0.25rem 0.7rem;
+  border-radius: 9999px;
+  background: rgba(212, 175, 55, 0.08);
+  border: 1px solid rgba(212, 175, 55, 0.36);
+  color: var(--gm-gold-bright);
+  font-family: var(--gm-font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-indicators {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.75rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  min-height: 34px;
+  padding: 0.25rem 0.2rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid transparent;
+  color: rgba(192, 192, 192, 0.6);
+  font-family: var(--gm-font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 180ms ease, border-color 180ms ease, text-shadow 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill:hover {
+  color: var(--gm-bone);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill[data-completed="true"] {
+  color: rgba(243, 223, 156, 0.8);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill[data-active="true"] {
+  color: #fff7dc;
+  border-bottom-color: var(--gm-gold-bright);
+  text-shadow: 0 0 14px rgba(212, 175, 55, 0.42);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill:focus-visible {
+  outline: 2px solid var(--gm-gold-bright);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-num {
+  color: var(--gm-gold);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Single-cell CSS grid for zero-jump popLayout Optical Rack-Focus transitions */
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-rack-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  width: 100%;
+  min-width: 0;
+  position: relative;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-body {
+  grid-area: 1 / 1;
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-hero-focus {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.9rem;
+  padding: 1.25rem 0.25rem 0.6rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-kicker {
+  display: block;
+  font-family: var(--gm-font-mono);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: rgba(243, 223, 156, 0.82);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-subcaption {
+  margin: 0;
+  font-size: 0.76rem;
+  color: rgba(192, 192, 192, 0.78);
+  max-width: 30rem;
+  line-height: 1.45;
+}
+
+/* Borderless Typographic Hero Country Trigger (consumed by CountrySelectorMenu variant="frameless") */
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger {
+  width: 100%;
+  min-height: 58px;
+  padding: 0.65rem 0.35rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  background: transparent;
+  border: none;
+  border-bottom: 1.5px solid rgba(212, 175, 55, 0.42);
+  border-radius: 0;
+  color: #fff7dc;
+  font-family: var(--gm-font-sans);
+  font-size: clamp(1.15rem, 2.4vw, 1.55rem);
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  text-shadow: 0 4px 20px rgba(0, 0, 0, 0.72);
+  cursor: pointer;
+  transition: border-color 200ms ease, color 200ms ease, transform 200ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger:hover {
+  color: #ffffff;
+  border-bottom-color: var(--gm-gold-bright);
+  transform: translateY(-1px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger:focus-visible {
+  outline: 2px solid var(--gm-gold-bright);
+  outline-offset: 4px;
+  border-radius: 4px;
+}
+
+/* Borderless Hairline Floating Pills (Genre / Era / Rules) */
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill-cloud {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  width: 100%;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill {
+  display: inline-flex;
+  align-items: center;
+  min-height: 36px;
+  padding: 0.35rem 0.85rem;
+  border-radius: 9999px;
+  background: rgba(16, 16, 20, 0.46);
+  border: 1px solid rgba(192, 192, 192, 0.2);
+  color: var(--gm-silver);
+  font-size: 0.76rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  cursor: pointer;
+  transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill:hover {
+  color: var(--gm-bone);
+  border-color: rgba(243, 223, 156, 0.5);
+  background: rgba(28, 24, 18, 0.62);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill[data-active="true"] {
+  color: #fff7dc;
+  background: linear-gradient(180deg, rgba(139, 0, 0, 0.52), rgba(72, 0, 72, 0.42));
+  border-color: rgba(243, 223, 156, 0.72);
+  box-shadow: 0 0 18px rgba(139, 0, 0, 0.32), inset 0 1px 0 rgba(255, 247, 220, 0.2);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill:focus-visible {
+  outline: 2px solid var(--gm-gold-bright);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill--era {
+  font-family: var(--gm-font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.35rem 0.9rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill--rule {
+  min-height: 40px;
+  border-radius: 8px;
+  font-size: 0.75rem;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-atlas-readout {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.2rem;
+  font-family: var(--gm-font-mono);
+  font-size: 0.7rem;
+  color: rgba(192, 192, 192, 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.65rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid rgba(192, 192, 192, 0.14);
+  width: 100%;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.45rem 1rem;
+  border-radius: 9999px;
+  background: rgba(212, 175, 55, 0.1);
+  border: 1px solid rgba(212, 175, 55, 0.48);
+  color: #fff7dc;
+  font-family: var(--gm-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn:hover {
+  background: rgba(212, 175, 55, 0.2);
+  border-color: var(--gm-gold-bright);
+  transform: translateY(-1px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn:focus-visible {
+  outline: 2px solid var(--gm-gold-bright);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  min-height: 40px;
+  padding: 0.45rem 1.05rem;
+  border-radius: 9999px;
+  background: linear-gradient(180deg, rgba(139, 0, 0, 0.72), rgba(96, 0, 0, 0.86));
+  border: 1px solid rgba(245, 245, 245, 0.34);
+  color: var(--gm-bone);
+  font-family: var(--gm-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch:hover:not(:disabled) {
+  border-color: rgba(245, 245, 245, 0.62);
+  box-shadow: 0 8px 24px rgba(139, 0, 0, 0.45);
+  transform: translateY(-1px);
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch:focus-visible {
+  outline: 2px solid var(--gm-silver);
+  outline-offset: 2px;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-setup-rules-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  padding-top: 0.35rem;
+}
+
+/* ==========================================================================
+   Portal Desktop Morphing Popover & Mobile VisualViewport Bottom Sheet
+   ========================================================================== */
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-enter {
+  animation: gmPortalMorphIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  transform-origin: top center;
+}
+
+[data-nl-skin="gotico-moderno-arena"][data-portal-direction="up"] .gm-portal-enter {
+  transform-origin: bottom center;
+}
+
+@keyframes gmPortalMorphIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-sheet {
+  border-radius: 16px 16px 12px 12px;
+  background: rgba(15, 15, 19, 0.98);
+  border: 1px solid rgba(212, 175, 55, 0.3);
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.86);
+  animation: gmPortalSheetIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+[data-nl-skin="gotico-moderno-arena"] .gm-portal-sheet-handle {
+  width: 38px;
+  height: 4px;
+  border-radius: 9999px;
+  background: rgba(243, 223, 156, 0.38);
+  margin: 0 auto 0.55rem;
+  flex-shrink: 0;
+}
+
+@keyframes gmPortalSheetIn {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* ==========================================================================
    Comprehensive Mobile Architecture (< 768px) — Desktop >= 768px Untouched
    ========================================================================== */
 @media (max-width: 767px) {
@@ -1304,6 +1750,91 @@
     padding-right: 6px;
   }
 
+  /* Eliminate Mobile GPU compositing corruption by disabling backdrop-filter with opaque obsidian fallbacks */
+  [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn,
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-panel,
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger,
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-popover,
+  [data-nl-skin="gotico-moderno-arena"] .gm-atlas-counter,
+  [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card,
+  [data-nl-skin="gotico-moderno-arena"] .gm-playback-dock,
+  [data-nl-skin="gotico-moderno-arena"] .gm-round-ribbon,
+  [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn,
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger,
+  [data-nl-skin="gotico-moderno-arena"] .gm-atlas-counter,
+  [data-nl-skin="gotico-moderno-arena"] .gm-round-ribbon {
+    background: rgba(16, 16, 20, 0.96);
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-panel,
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-popover,
+  [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card,
+  [data-nl-skin="gotico-moderno-arena"] .gm-playback-dock {
+    background: rgba(16, 16, 20, 0.98);
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
+    background: linear-gradient(165deg, rgba(32, 27, 17, 0.98) 0%, rgba(14, 13, 12, 0.99) 100%);
+  }
+
+  /* Frameless Setup Stage Mobile Containment (Zero Horizontal Overflow at 390x844) */
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-frameless-stage {
+    padding: 0.35rem 0.25rem 0.65rem;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-frameless-stage::before {
+    inset: -1.25rem -0.5rem;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-step-rail {
+    gap: 0.45rem;
+    padding-bottom: 0.6rem;
+    max-width: 100%;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-step-indicators {
+    width: 100%;
+    justify-content: space-between;
+    gap: 0.25rem;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill {
+    font-size: 0.62rem;
+    letter-spacing: 0.06em;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-hero-focus {
+    padding: 0.85rem 0 0.35rem;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger {
+    min-height: 50px;
+    font-size: 1.05rem;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-pill {
+    min-height: 34px;
+    padding: 0.3rem 0.65rem;
+    font-size: 0.7rem;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-footer {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch {
+    width: 100%;
+  }
+
   /* Mobile Auth Gate Card */
   [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
     padding: 20px 16px;
@@ -1321,6 +1852,8 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-live-dot,
   [data-nl-skin="gotico-moderno-arena"] .gm-freq-bar,
   [data-nl-skin="gotico-moderno-arena"] [data-bracket-mode="advance"] [data-state="just_won"],
+  [data-nl-skin="gotico-moderno-arena"] .gm-portal-enter,
+  [data-nl-skin="gotico-moderno-arena"] .gm-portal-sheet,
   [data-nl-skin="gotico-moderno-arena"] .gm-auto-advance-bar {
     animation: none !important;
   }
@@ -1349,6 +1882,12 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar,
   [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing,
   [data-nl-skin="gotico-moderno-arena"] .gm-vote-progress-fill,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-pill,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn,
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch,
   [data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer {
     transition: none !important;
     transform: none !important;

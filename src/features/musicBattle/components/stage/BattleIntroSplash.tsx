@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Eye,
   EyeSlash,
@@ -9,7 +9,20 @@ import {
   Sword,
   VinylRecord,
 } from '@phosphor-icons/react';
-import { ArrowLeft, CalendarRange, Globe, Layers, RotateCcw } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  CalendarRange,
+  Globe,
+  Layers,
+  RotateCcw,
+} from 'lucide-react';
+import {
+  BATTLE_ERA_PRESETS,
+  getBattleEraPresetById,
+  type BattleEraPresetId,
+} from '../../data/battleEras';
+import { BATTLE_GENRES, getBattleGenreById } from '../../data/battleGenres';
 import {
   useOrbitalPortraitRelay,
   type UniqueOrbitalPortrait,
@@ -29,9 +42,8 @@ import type {
   BattleDurationTierSec,
   BattleSessionConfig,
 } from '../../types/battleTypes';
+import { hasOpenBattleMenuPortal } from '../topbar/BattleMenuPortal';
 import { CountrySelectorMenu } from '../topbar/CountrySelectorMenu';
-import { EraSelectorMenu } from '../topbar/EraSelectorMenu';
-import { GenreSelectorMenu } from '../topbar/GenreSelectorMenu';
 import { AlbumsCardArt } from './art/AlbumsCardArt';
 import { ArtistsCardArt } from './art/ArtistsCardArt';
 import { TracksCardArt } from './art/TracksCardArt';
@@ -51,7 +63,11 @@ export interface BattleIntroSplashProps {
   onBroadenFilters: () => void;
 }
 
+type LobbyStep = 'mode' | 'country' | 'style' | 'rules';
+type SetupStep = Exclude<LobbyStep, 'mode'>;
+
 const ATLAS_REFRESH_INTERVAL_MS = 180_000;
+const MOBILE_QUERY = '(max-width: 767px)';
 
 const SPRING_TRANSITION = {
   type: 'spring' as const,
@@ -61,6 +77,21 @@ const SPRING_TRANSITION = {
 
 const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
+
+const SETUP_STEPS: readonly { id: SetupStep; number: string; label: string }[] = [
+  { id: 'country', number: '01', label: 'Market' },
+  { id: 'style', number: '02', label: 'Genre & Era' },
+  { id: 'rules', number: '03', label: 'Rules' },
+];
+
+const ERA_PILL_LABELS: Record<BattleEraPresetId, string> = {
+  all: 'All Eras',
+  classic: 'Classic',
+  '1990s': '90s',
+  '2000s': '00s',
+  '2010s': '10s',
+  '2020s': '20s',
+};
 
 const FAN_MODE_CARDS: readonly {
   value: BattleCompetitorScope;
@@ -94,6 +125,31 @@ const FAN_MODE_CARDS: readonly {
 
 const NUMBER_FMT = new Intl.NumberFormat();
 
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia(MOBILE_QUERY).matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia(MOBILE_QUERY);
+    const update = () => setIsMobile(mql.matches);
+    update();
+    if (typeof mql.addEventListener === 'function') {
+      mql.addEventListener('change', update);
+      return () => mql.removeEventListener('change', update);
+    }
+    return undefined;
+  }, []);
+
+  return isMobile;
+}
+
 function renderModeIcon(scope: BattleCompetitorScope, size = 18) {
   if (scope === 'artist') {
     return <MicrophoneStage size={size} weight="duotone" className="shrink-0" aria-hidden="true" />;
@@ -113,6 +169,102 @@ function renderCardArtwork(scope: BattleCompetitorScope) {
   }
   return <TracksCardArt className="w-full h-full object-cover" />;
 }
+
+interface RackFocusStepProps {
+  stepKey: string;
+  isMobile: boolean;
+  prefersReducedMotion: boolean;
+  ariaLabel: string;
+  children: React.ReactNode;
+}
+
+const RackFocusStep = React.forwardRef<HTMLDivElement, RackFocusStepProps>(
+  ({ stepKey, isMobile, prefersReducedMotion, ariaLabel, children }, forwardedRef) => {
+    const localRef = useRef<HTMLDivElement | null>(null);
+
+    const setRefs = useCallback(
+      (node: HTMLDivElement | null) => {
+        localRef.current = node;
+        if (typeof forwardedRef === 'function') {
+          forwardedRef(node);
+        } else if (forwardedRef) {
+          forwardedRef.current = node;
+        }
+      },
+      [forwardedRef],
+    );
+
+    const motionSpec = useMemo(() => {
+      if (prefersReducedMotion) {
+        return {
+          initial: { opacity: 0 },
+          animate: { opacity: 1, transition: { duration: 0.12 } },
+          exit: { opacity: 0, transition: { duration: 0.1 } },
+        };
+      }
+      if (isMobile) {
+        return {
+          initial: { opacity: 0, scale: 1.015, filter: 'blur(6px)' },
+          animate: {
+            opacity: 1,
+            scale: 1,
+            filter: 'blur(0px)',
+            transition: { duration: 0.24, ease: [0.22, 1, 0.36, 1] as const },
+          },
+          exit: {
+            opacity: 0,
+            scale: 0.985,
+            filter: 'blur(5px)',
+            transition: { duration: 0.18, ease: [0.4, 0, 1, 1] as const },
+          },
+        };
+      }
+      return {
+        initial: { opacity: 0, scale: 1.025, filter: 'blur(12px)' },
+        animate: {
+          opacity: 1,
+          scale: 1,
+          filter: 'blur(0px)',
+          transition: { duration: 0.34, ease: [0.22, 1, 0.36, 1] as const },
+        },
+        exit: {
+          opacity: 0,
+          scale: 0.975,
+          filter: 'blur(10px)',
+          transition: { duration: 0.22, ease: [0.4, 0, 1, 1] as const },
+        },
+      };
+    }, [isMobile, prefersReducedMotion]);
+
+    return (
+      <motion.div
+        ref={setRefs}
+        key={stepKey}
+        initial={motionSpec.initial}
+        animate={motionSpec.animate}
+        exit={motionSpec.exit}
+        onAnimationStart={() => {
+          const el = localRef.current;
+          if (el && !prefersReducedMotion) {
+            el.style.willChange = 'transform, opacity, filter';
+          }
+        }}
+        onAnimationComplete={() => {
+          const el = localRef.current;
+          if (el) {
+            el.style.willChange = 'auto';
+            el.style.filter = 'none';
+          }
+        }}
+        aria-label={ariaLabel}
+        className="gm-setup-step-body"
+      >
+        {children}
+      </motion.div>
+    );
+  },
+);
+RackFocusStep.displayName = 'RackFocusStep';
 
 const OrbitalArtistRing: React.FC<{
   layer: 'back' | 'front';
@@ -171,7 +323,7 @@ const OrbitalArtistRing: React.FC<{
 };
 
 interface OrbitalLobbyStageProps {
-  lobbyStep: 'mode' | 'configure';
+  lobbyStep: LobbyStep;
   countryCode: string;
   genreId: string;
   session: BattleChampionshipSession | null;
@@ -181,9 +333,10 @@ interface OrbitalLobbyStageProps {
 
 const OrbitalLobbyStage: React.FC<OrbitalLobbyStageProps> = React.memo(
   ({ lobbyStep, countryCode, genreId, session, liveManifest, children }) => {
+    const relayLobbyStep: 'mode' | 'configure' = lobbyStep === 'mode' ? 'mode' : 'configure';
     const { slots: uniqueOrbitalSlots, hasEnoughOrbitalPortraits } =
       useOrbitalPortraitRelay({
-        lobbyStep,
+        lobbyStep: relayLobbyStep,
         countryCode,
         genreId,
         session,
@@ -202,7 +355,7 @@ const OrbitalLobbyStage: React.FC<OrbitalLobbyStageProps> = React.memo(
           layer="front"
           slots={uniqueOrbitalSlots}
           visible={hasEnoughOrbitalPortraits}
-          dimmed={lobbyStep === 'configure'}
+          dimmed={lobbyStep !== 'mode'}
         />
       </div>
     );
@@ -224,8 +377,10 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   onRestart,
   onBroadenFilters,
 }) => {
-  const [lobbyStep, setLobbyStep] = useState<'mode' | 'configure'>('mode');
+  const [lobbyStep, setLobbyStep] = useState<LobbyStep>('mode');
   const [liveManifest, setLiveManifest] = useState<AtlasManifest | null>(atlasManifest);
+  const prefersReducedMotion = Boolean(useReducedMotion());
+  const isMobileViewport = useIsMobileViewport();
 
   useEffect(() => {
     if (atlasManifest) {
@@ -268,6 +423,25 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
     };
   }, []);
 
+  // Portal-aware Escape key navigation: rules -> style -> country -> mode
+  useEffect(() => {
+    if (lobbyStep === 'mode' || typeof window === 'undefined') return;
+
+    const handleEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      if (hasOpenBattleMenuPortal()) return;
+      setLobbyStep((prev) => {
+        if (prev === 'rules') return 'style';
+        if (prev === 'style') return 'country';
+        if (prev === 'country') return 'mode';
+        return 'mode';
+      });
+    };
+
+    window.addEventListener('keydown', handleEscape);
+    return () => window.removeEventListener('keydown', handleEscape);
+  }, [lobbyStep]);
+
   const canEnter = status === 'ready' && Boolean(session);
 
   const activeMode =
@@ -275,6 +449,8 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
   const selectedCountry = countries.find((c) => c.code === config.countryCode);
   const selectedCountryLabel = selectedCountry?.nameEn ?? config.countryCode;
+  const activeGenre = useMemo(() => getBattleGenreById(config.genreId), [config.genreId]);
+  const activeEra = useMemo(() => getBattleEraPresetById(config.eraPreset), [config.eraPreset]);
 
   const activeAtlasCounts = useMemo(() => {
     if (!liveManifest) return null;
@@ -303,10 +479,17 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const showAllGenresInCountry =
     config.countryCode !== 'ALL' && config.genreId !== 'all';
 
+  const advanceToStep = useCallback((nextStep: SetupStep) => {
+    setLobbyStep(nextStep);
+  }, []);
+
   const handleSelectFanMode = (scope: BattleCompetitorScope): void => {
     onUpdateConfig({ scope });
-    setLobbyStep('configure');
+    setLobbyStep('country');
   };
+
+  const currentStepIndex =
+    lobbyStep === 'country' ? 0 : lobbyStep === 'style' ? 1 : lobbyStep === 'rules' ? 2 : -1;
 
   return (
     <section
@@ -368,7 +551,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
         ) : null}
       </div>
 
-      {/* 3-Layer Concentric 3D Orbital Stage: Back (z:1) + Interactive Royal Gold Hub (z:2) + Front 85% Ghosted (z:3) */}
+      {/* 3-Layer Concentric 3D Orbital Stage: Back (z:1) + Interactive Hub (z:2) + Front Ghosted (z:3) */}
       <OrbitalLobbyStage
         lobbyStep={lobbyStep}
         countryCode={config.countryCode}
@@ -381,10 +564,10 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
             {lobbyStep === 'mode' ? (
               <motion.div
                 key="lobby-step-mode"
-                initial={{ opacity: 0, y: 12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -10, scale: 0.97 }}
-                transition={SPRING_TRANSITION}
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -10, scale: 0.97 }}
+                transition={prefersReducedMotion ? { duration: 0.12 } : SPRING_TRANSITION}
                 className="w-full flex flex-col items-center"
               >
                 <div
@@ -423,224 +606,421 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
               </motion.div>
             ) : (
               <motion.div
-                key="lobby-step-configure"
-                initial={{ opacity: 0, y: 14, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -10, scale: 0.98 }}
-                transition={SPRING_TRANSITION}
+                key="lobby-step-frameless-setup"
+                initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
+                animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: -8 }}
+                transition={prefersReducedMotion ? { duration: 0.12 } : { duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
                 aria-label="Pre-battle tournament setup"
-                className="gm-glass-panel w-full max-w-2xl p-4 sm:p-5 flex flex-col gap-3.5 text-left"
+                data-setup-step={lobbyStep}
+                className="gm-setup-frameless-stage"
               >
-                {/* Header Row: Back + Active Mode Pill */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#D4AF37]/25">
-                  <button
-                    type="button"
-                    aria-label="Change Mode"
-                    onClick={() => setLobbyStep('mode')}
-                    className="gm-hud-btn text-xs"
-                  >
-                    <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Back</span>
-                  </button>
+                {/* Frameless Top Step-Rail Navigation */}
+                <nav
+                  role="navigation"
+                  aria-label="Tournament setup steps"
+                  className="gm-setup-step-rail"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <button
+                      type="button"
+                      aria-label="Change Mode"
+                      onClick={() => setLobbyStep('mode')}
+                      className="gm-setup-back-link"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Change Mode</span>
+                    </button>
 
-                  <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-[#18140d]/90 border border-[#D4AF37]/40 text-[#F3DF9C]">
-                    {renderModeIcon(activeMode.value, 18)}
-                    <span className="text-xs font-mono font-bold uppercase tracking-wider text-[#F5F5F5]">
-                      {activeMode.label}
+                    <span className="gm-setup-mode-badge">
+                      {renderModeIcon(activeMode.value, 15)}
+                      <span>{activeMode.label}</span>
                     </span>
                   </div>
-                </div>
 
-                {/* Portal Selectors: Country / Genre / Era */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
-                      Country
-                    </span>
-                    <CountrySelectorMenu
-                      countries={countries}
-                      selectedCode={config.countryCode}
-                      atlasManifest={liveManifest}
-                      fullWidth
-                      onSelect={(countryCode) => onUpdateConfig({ countryCode })}
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
-                      Genre
-                    </span>
-                    <GenreSelectorMenu
-                      selectedGenreId={config.genreId}
-                      fullWidth
-                      onSelect={(genreId) => onUpdateConfig({ genreId })}
-                    />
-                  </div>
-
-                  <div className="space-y-1">
-                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
-                      Era
-                    </span>
-                    <EraSelectorMenu
-                      selectedEraId={config.eraPreset}
-                      fullWidth
-                      onSelect={(preset) =>
-                        onUpdateConfig({ eraPreset: preset.id, yearFilter: preset.yearFilter })
-                      }
-                    />
-                  </div>
-                </div>
-
-                {/* Bracket Size (8 / 16 / 32 / 64 / 128) */}
-                <div className="space-y-1.5">
-                  <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
-                    Bracket Size
-                  </span>
-                  <div
-                    className="grid grid-cols-5 gap-1.5"
-                    role="group"
-                    aria-label="Bracket size"
-                  >
-                    {INTRO_BRACKET_SIZES.map((size) => {
-                      const active = config.bracketSize === size;
+                  <div className="gm-setup-step-indicators" role="list">
+                    {SETUP_STEPS.map((step, index) => {
+                      const isActive = lobbyStep === step.id;
+                      const isCompleted = currentStepIndex > index;
                       return (
                         <button
-                          key={size}
+                          key={step.id}
                           type="button"
-                          aria-pressed={active}
-                          data-active={active ? 'true' : 'false'}
-                          onClick={() => onUpdateConfig({ bracketSize: size })}
-                          className="nl-mb-chrome-chip min-h-[40px] text-xs font-mono font-bold tabular-nums cursor-pointer"
+                          role="listitem"
+                          aria-current={isActive ? 'step' : undefined}
+                          data-active={isActive ? 'true' : 'false'}
+                          data-completed={isCompleted ? 'true' : 'false'}
+                          onClick={() => advanceToStep(step.id)}
+                          className="gm-setup-step-pill"
                         >
-                          {size}
+                          <span className="gm-setup-step-num">{step.number}</span>
+                          <span>{step.label}</span>
                         </button>
                       );
                     })}
                   </div>
-                </div>
+                </nav>
 
-                {/* Listen Gate + Blind Audio */}
-                <div className="flex flex-wrap items-end justify-between gap-3">
-                  <div className="space-y-1.5">
-                    <span className="block text-[10px] font-mono font-bold uppercase tracking-[0.18em] text-[#C0C0C0]">
-                      Listen Gate
-                    </span>
-                    <div
-                      className="inline-flex items-center gap-1.5"
-                      role="group"
-                      aria-label="Listen gate duration"
-                    >
-                      {INTRO_GATE_DURATIONS.map((sec) => {
-                        const active = config.durationTierSec === sec;
-                        return (
+                {/* Single-Cell Rack-Focus Optical Dissolve Stage */}
+                <div className="gm-setup-rack-grid">
+                  <AnimatePresence mode="popLayout" initial={false}>
+                    {lobbyStep === 'country' ? (
+                      <RackFocusStep
+                        key="setup-step-country"
+                        stepKey="setup-step-country"
+                        isMobile={isMobileViewport}
+                        prefersReducedMotion={prefersReducedMotion}
+                        ariaLabel="Step 1: Select battle market"
+                      >
+                        <div className="gm-setup-hero-focus">
+                          <span className="gm-setup-kicker">
+                            01 / Choose Battle Market
+                          </span>
+                          <div className="w-full max-w-md mx-auto">
+                            <CountrySelectorMenu
+                              variant="frameless"
+                              countries={countries}
+                              selectedCode={config.countryCode}
+                              atlasManifest={liveManifest}
+                              fullWidth
+                              onSelect={(countryCode) => onUpdateConfig({ countryCode })}
+                              onCountryCommitted={() => advanceToStep('style')}
+                            />
+                          </div>
+                          <p className="gm-setup-subcaption">
+                            Select a market to continue to Genre &amp; Era, or launch immediately.
+                          </p>
+                        </div>
+
+                        <div className="gm-setup-footer">
                           <button
-                            key={sec}
                             type="button"
-                            aria-pressed={active}
-                            data-active={active ? 'true' : 'false'}
-                            onClick={() => onUpdateConfig({ durationTierSec: sec })}
-                            className="nl-mb-chrome-chip min-h-[40px] px-3.5 text-xs font-mono font-bold tabular-nums cursor-pointer"
+                            onClick={() => advanceToStep('style')}
+                            className="gm-setup-next-btn"
                           >
-                            {sec}s
+                            <span>Next: Genre &amp; Era</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>
-                        );
-                      })}
-                    </div>
-                  </div>
 
-                  <button
-                    type="button"
-                    aria-pressed={config.blindMode}
-                    data-active={config.blindMode ? 'true' : 'false'}
-                    onClick={() => onUpdateConfig({ blindMode: !config.blindMode })}
-                    className="nl-mb-chrome-chip inline-flex items-center gap-2 min-h-[40px] px-3.5 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
-                  >
-                    {config.blindMode ? (
-                      <EyeSlash size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
-                    ) : (
-                      <Eye size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
-                    )}
-                    <span>Blind Audio: {config.blindMode ? 'ON' : 'OFF'}</span>
-                  </button>
+                          <button
+                            type="button"
+                            disabled={!canEnter}
+                            onClick={onEnterArena}
+                            className="gm-setup-quick-launch"
+                          >
+                            <PhosphorPlay size={14} weight="fill" className="shrink-0" aria-hidden="true" />
+                            <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
+                          </button>
+                        </div>
+                      </RackFocusStep>
+                    ) : null}
+
+                    {lobbyStep === 'style' ? (
+                      <RackFocusStep
+                        key="setup-step-style"
+                        stepKey="setup-step-style"
+                        isMobile={isMobileViewport}
+                        prefersReducedMotion={prefersReducedMotion}
+                        ariaLabel="Step 2: Select genre and era"
+                      >
+                        <div className="flex flex-col gap-4 w-full text-left">
+                          {/* Genre Inline Borderless Pills */}
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="gm-setup-kicker">02 / Genre</span>
+                              <span className="text-[11px] font-mono text-[#F3DF9C]/85 truncate">
+                                {activeGenre.labelEn}
+                              </span>
+                            </div>
+                            <div
+                              className="gm-setup-pill-cloud"
+                              role="group"
+                              aria-label="Battle genre"
+                            >
+                              {BATTLE_GENRES.map((genre) => {
+                                const active = config.genreId === genre.id;
+                                return (
+                                  <button
+                                    key={genre.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    data-active={active ? 'true' : 'false'}
+                                    onClick={() => onUpdateConfig({ genreId: genre.id })}
+                                    className="gm-setup-pill"
+                                  >
+                                    {genre.labelEn}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Era Inline Borderless Hairline Pills */}
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="gm-setup-kicker">Era</span>
+                              <span className="text-[11px] font-mono text-[#C0C0C0]/80">
+                                {activeEra.yearFilter
+                                  ? `${activeEra.yearFilter.from}-${activeEra.yearFilter.to}`
+                                  : 'All-Time'}
+                              </span>
+                            </div>
+                            <div
+                              className="gm-setup-pill-row"
+                              role="group"
+                              aria-label="Battle era"
+                            >
+                              {BATTLE_ERA_PRESETS.map((preset) => {
+                                const active = (config.eraPreset ?? 'all') === preset.id;
+                                return (
+                                  <button
+                                    key={preset.id}
+                                    type="button"
+                                    aria-pressed={active}
+                                    data-active={active ? 'true' : 'false'}
+                                    onClick={() =>
+                                      onUpdateConfig({
+                                        eraPreset: preset.id,
+                                        yearFilter: preset.yearFilter,
+                                      })
+                                    }
+                                    className="gm-setup-pill gm-setup-pill--era"
+                                  >
+                                    {ERA_PILL_LABELS[preset.id]}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Live Atlas Readout */}
+                          {activeAtlasCounts ? (
+                            <div className="gm-setup-atlas-readout" aria-live="polite">
+                              <span className="gm-live-dot" aria-hidden="true" />
+                              <span>
+                                {activeAtlasCounts.scopeLabel}:{' '}
+                                <strong className="text-[#F5F5F5]">
+                                  {NUMBER_FMT.format(activeAtlasCounts.artists)}
+                                </strong>{' '}
+                                artists /{' '}
+                                <strong className="text-[#F5F5F5]">
+                                  {NUMBER_FMT.format(activeAtlasCounts.tracks)}
+                                </strong>{' '}
+                                tracks /{' '}
+                                <strong className="text-[#F5F5F5]">
+                                  {NUMBER_FMT.format(activeAtlasCounts.albums)}
+                                </strong>{' '}
+                                albums
+                              </span>
+                            </div>
+                          ) : null}
+                        </div>
+
+                        <div className="gm-setup-footer">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => advanceToStep('country')}
+                              className="gm-setup-back-link"
+                            >
+                              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              <span>Back</span>
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => advanceToStep('rules')}
+                              className="gm-setup-next-btn"
+                            >
+                              <span>Next: Battle Rules</span>
+                              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            </button>
+                          </div>
+
+                          <button
+                            type="button"
+                            disabled={!canEnter}
+                            onClick={onEnterArena}
+                            className="gm-setup-quick-launch"
+                          >
+                            <PhosphorPlay size={14} weight="fill" className="shrink-0" aria-hidden="true" />
+                            <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
+                          </button>
+                        </div>
+                      </RackFocusStep>
+                    ) : null}
+
+                    {lobbyStep === 'rules' ? (
+                      <RackFocusStep
+                        key="setup-step-rules"
+                        stepKey="setup-step-rules"
+                        isMobile={isMobileViewport}
+                        prefersReducedMotion={prefersReducedMotion}
+                        ariaLabel="Step 3: Battle rules and launch"
+                      >
+                        <div className="flex flex-col gap-4 w-full text-left">
+                          {/* Bracket Size (8 / 16 / 32 / 64 / 128) */}
+                          <div className="space-y-2">
+                            <span className="gm-setup-kicker">03 / Bracket Size</span>
+                            <div
+                              className="grid grid-cols-5 gap-2"
+                              role="group"
+                              aria-label="Bracket size"
+                            >
+                              {INTRO_BRACKET_SIZES.map((size) => {
+                                const active = config.bracketSize === size;
+                                return (
+                                  <button
+                                    key={size}
+                                    type="button"
+                                    aria-pressed={active}
+                                    data-active={active ? 'true' : 'false'}
+                                    onClick={() => onUpdateConfig({ bracketSize: size })}
+                                    className="gm-setup-pill gm-setup-pill--rule justify-center font-mono font-bold tabular-nums"
+                                  >
+                                    {size}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Listen Gate + Blind Audio */}
+                          <div className="flex flex-wrap items-end justify-between gap-3">
+                            <div className="space-y-2">
+                              <span className="gm-setup-kicker">Listen Gate</span>
+                              <div
+                                className="inline-flex items-center gap-2"
+                                role="group"
+                                aria-label="Listen gate duration"
+                              >
+                                {INTRO_GATE_DURATIONS.map((sec) => {
+                                  const active = config.durationTierSec === sec;
+                                  return (
+                                    <button
+                                      key={sec}
+                                      type="button"
+                                      aria-pressed={active}
+                                      data-active={active ? 'true' : 'false'}
+                                      onClick={() => onUpdateConfig({ durationTierSec: sec })}
+                                      className="gm-setup-pill gm-setup-pill--rule px-4 font-mono font-bold tabular-nums"
+                                    >
+                                      {sec}s
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              aria-pressed={config.blindMode}
+                              data-active={config.blindMode ? 'true' : 'false'}
+                              onClick={() => onUpdateConfig({ blindMode: !config.blindMode })}
+                              className="gm-setup-pill gm-setup-pill--rule inline-flex items-center gap-2 px-4 font-mono font-semibold whitespace-nowrap"
+                            >
+                              {config.blindMode ? (
+                                <EyeSlash size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Eye size={16} weight="duotone" className="shrink-0" aria-hidden="true" />
+                              )}
+                              <span>Blind Audio: {config.blindMode ? 'ON' : 'OFF'}</span>
+                            </button>
+                          </div>
+
+                          {eraExpandedNotice ? (
+                            <p
+                              role="status"
+                              className="text-xs font-mono text-[#F5F5F5] px-3 py-2 rounded-lg bg-[#480048]/30 border border-[#C0C0C0]/20"
+                            >
+                              {eraExpandedNotice}
+                            </p>
+                          ) : null}
+
+                          {/* Primary Crimson CTA or Inline Error Recovery */}
+                          {status === 'error' ? (
+                            <div
+                              role="alert"
+                              className="rounded-lg p-4 bg-[#101013]/85 border border-[#8B0000]/70 flex flex-col items-center text-center gap-3"
+                            >
+                              <Sword size={24} weight="duotone" className="text-[#C0C0C0]" aria-hidden="true" />
+                              <div className="space-y-1">
+                                <p className="text-sm font-semibold text-[#F5F5F5] leading-relaxed">
+                                  {errorMessage ?? 'Could not fetch enough verified contenders for this configuration.'}
+                                </p>
+                                {insufficientPool ? (
+                                  <p className="text-xs font-mono text-[#C0C0C0]">
+                                    Found {insufficientPool.foundCount} verified {activeMode.nounPlural} (need at least{' '}
+                                    {insufficientPool.requiredCount}).
+                                  </p>
+                                ) : null}
+                              </div>
+                              <div className="flex flex-wrap items-center justify-center gap-2">
+                                {showWidenEra ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
+                                    className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
+                                  >
+                                    <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                                    <span>Widen Era</span>
+                                  </button>
+                                ) : null}
+                                {showAllGenresInCountry ? (
+                                  <button
+                                    type="button"
+                                    onClick={() => onUpdateConfig({ genreId: 'all' })}
+                                    className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
+                                  >
+                                    <Layers className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
+                                    <span>All Genres in {selectedCountryLabel}</span>
+                                  </button>
+                                ) : null}
+                                <button
+                                  type="button"
+                                  onClick={onRestart}
+                                  className="gm-hud-btn text-xs"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
+                                  <span>Retry Draw</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={onBroadenFilters}
+                                  className="gm-hud-btn text-xs"
+                                >
+                                  <Globe className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
+                                  <span>Global Arena</span>
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="gm-setup-rules-actions">
+                              <button
+                                type="button"
+                                onClick={() => advanceToStep('style')}
+                                className="gm-setup-back-link"
+                              >
+                                <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>Back</span>
+                              </button>
+
+                              <button
+                                type="button"
+                                disabled={!canEnter}
+                                onClick={onEnterArena}
+                                className="gm-cta-crimson flex-1 min-h-[48px] px-5 py-3 flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
+                              >
+                                <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+                                <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      </RackFocusStep>
+                    ) : null}
+                  </AnimatePresence>
                 </div>
-
-                {eraExpandedNotice ? (
-                  <p
-                    role="status"
-                    className="text-xs font-mono text-[#F5F5F5] px-3 py-2 rounded-lg bg-[#480048]/35 border border-[#C0C0C0]/25"
-                  >
-                    {eraExpandedNotice}
-                  </p>
-                ) : null}
-
-                {/* Primary Crimson CTA or Error Recovery */}
-                {status === 'error' ? (
-                  <div
-                    role="alert"
-                    className="rounded-lg p-4 bg-[#101013]/92 border border-[#8B0000]/75 flex flex-col items-center text-center gap-3"
-                  >
-                    <Sword size={24} weight="duotone" className="text-[#C0C0C0]" aria-hidden="true" />
-                    <div className="space-y-1">
-                      <p className="text-sm font-semibold text-[#F5F5F5] leading-relaxed">
-                        {errorMessage ?? 'Could not fetch enough verified contenders for this configuration.'}
-                      </p>
-                      {insufficientPool ? (
-                        <p className="text-xs font-mono text-[#C0C0C0]">
-                          Found {insufficientPool.foundCount} verified {activeMode.nounPlural} (need at least{' '}
-                          {insufficientPool.requiredCount}).
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-center gap-2">
-                      {showWidenEra ? (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
-                          className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
-                        >
-                          <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
-                          <span>Widen Era</span>
-                        </button>
-                      ) : null}
-                      {showAllGenresInCountry ? (
-                        <button
-                          type="button"
-                          onClick={() => onUpdateConfig({ genreId: 'all' })}
-                          className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
-                        >
-                          <Layers className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
-                          <span>All Genres in {selectedCountryLabel}</span>
-                        </button>
-                      ) : null}
-                      <button
-                        type="button"
-                        onClick={onRestart}
-                        className="gm-hud-btn text-xs"
-                      >
-                        <RotateCcw className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
-                        <span>Retry Draw</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onBroadenFilters}
-                        className="gm-hud-btn text-xs"
-                      >
-                        <Globe className="w-3.5 h-3.5" strokeWidth={1.8} aria-hidden="true" />
-                        <span>Global Arena</span>
-                      </button>
-                    </div>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={!canEnter}
-                    onClick={onEnterArena}
-                    className="gm-cta-crimson w-full min-h-[48px] px-5 py-3 flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
-                  >
-                    <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
-                    <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
-                  </button>
-                )}
               </motion.div>
             )}
           </AnimatePresence>

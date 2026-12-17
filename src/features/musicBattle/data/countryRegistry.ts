@@ -1,6 +1,53 @@
 import type { BattleCountryEntry, BattleRegion } from '../types/battleTypes';
 
+const FEATURED_PRIORITY_ORDER: readonly string[] = [
+  'MA',
+  'ALL',
+  'EG',
+  'SA',
+  'DZ',
+  'TN',
+  'LB',
+  'AE',
+  'QA',
+  'KW',
+  'JO',
+  'IQ',
+  'OM',
+  'LY',
+  'PS',
+  'SY',
+  'US',
+  'FR',
+  'GB',
+  'DE',
+  'ES',
+  'BR',
+  'NG',
+  'JP',
+  'KR',
+];
+
+export const FEATURED_COUNTRY_PRIORITY: Readonly<Record<string, number>> = Object.freeze(
+  Object.fromEntries(FEATURED_PRIORITY_ORDER.map((code, index) => [code, index + 1])),
+);
+
+export function getFeaturedCountryPriority(code: string): number {
+  const rank = FEATURED_COUNTRY_PRIORITY[code.toUpperCase()];
+  return rank ?? Number.MAX_SAFE_INTEGER;
+}
+
 export const FALLBACK_BATTLE_COUNTRIES: readonly BattleCountryEntry[] = [
+  {
+    code: 'MA',
+    nameEn: 'Morocco',
+    nameAr: 'المغرب',
+    region: 'MENA',
+    appleStorefront: 'ma',
+    deezerHint: 'morocco-rap-top',
+    featuredGenres: ['hiphop_rap', 'arab_oriental', 'pop'],
+    isPinned: true,
+  },
   {
     code: 'ALL',
     nameEn: 'Global Arena',
@@ -12,13 +59,23 @@ export const FALLBACK_BATTLE_COUNTRIES: readonly BattleCountryEntry[] = [
     isPinned: true,
   },
   {
-    code: 'MA',
-    nameEn: 'Morocco',
-    nameAr: 'المغرب',
+    code: 'EG',
+    nameEn: 'Egypt',
+    nameAr: 'مصر',
     region: 'MENA',
-    appleStorefront: 'ma',
-    deezerHint: 'morocco-rap-top',
-    featuredGenres: ['hiphop_rap', 'arab_oriental', 'pop'],
+    appleStorefront: 'eg',
+    deezerHint: 'egypt-mahraganat-pop',
+    featuredGenres: ['arab_oriental', 'hiphop_rap', 'pop'],
+    isPinned: true,
+  },
+  {
+    code: 'SA',
+    nameEn: 'Saudi Arabia',
+    nameAr: 'السعودية',
+    region: 'MENA',
+    appleStorefront: 'sa',
+    deezerHint: 'saudi-khaliji-top',
+    featuredGenres: ['arab_oriental', 'pop', 'hiphop_rap'],
     isPinned: true,
   },
   {
@@ -49,26 +106,6 @@ export const FALLBACK_BATTLE_COUNTRIES: readonly BattleCountryEntry[] = [
     appleStorefront: 'gb',
     deezerHint: 'uk-top-charts',
     featuredGenres: ['pop', 'hiphop_rap', 'rock_alt', 'electronic'],
-    isPinned: true,
-  },
-  {
-    code: 'EG',
-    nameEn: 'Egypt',
-    nameAr: 'مصر',
-    region: 'MENA',
-    appleStorefront: 'eg',
-    deezerHint: 'egypt-mahraganat-pop',
-    featuredGenres: ['arab_oriental', 'hiphop_rap', 'pop'],
-    isPinned: true,
-  },
-  {
-    code: 'SA',
-    nameEn: 'Saudi Arabia',
-    nameAr: 'السعودية',
-    region: 'MENA',
-    appleStorefront: 'sa',
-    deezerHint: 'saudi-khaliji-top',
-    featuredGenres: ['arab_oriental', 'pop', 'hiphop_rap'],
     isPinned: true,
   },
 ];
@@ -150,6 +187,24 @@ export function normalizeArabicSearch(text: string): string {
     .trim();
 }
 
+function getSearchMatchTier(entry: BattleCountryEntry, normalizedQuery: string): number {
+  const codeLower = entry.code.toLowerCase();
+  const enLower = entry.nameEn.toLowerCase();
+  const arNorm = normalizeArabicSearch(entry.nameAr);
+
+  if (codeLower === normalizedQuery || enLower === normalizedQuery || arNorm === normalizedQuery) {
+    return 0;
+  }
+  if (
+    codeLower.startsWith(normalizedQuery) ||
+    enLower.startsWith(normalizedQuery) ||
+    arNorm.startsWith(normalizedQuery)
+  ) {
+    return 1;
+  }
+  return 2;
+}
+
 export function filterBattleCountries(
   countries: readonly BattleCountryEntry[],
   query: string,
@@ -171,9 +226,22 @@ export function filterBattleCountries(
   });
 
   return [...filtered].sort((a, b) => {
+    if (normalizedQuery) {
+      const tierDiff = getSearchMatchTier(a, normalizedQuery) - getSearchMatchTier(b, normalizedQuery);
+      if (tierDiff !== 0) {
+        return tierDiff;
+      }
+    }
+
+    const priorityDiff = getFeaturedCountryPriority(a.code) - getFeaturedCountryPriority(b.code);
+    if (priorityDiff !== 0) {
+      return priorityDiff;
+    }
+
     if (a.isPinned !== b.isPinned) {
       return a.isPinned ? -1 : 1;
     }
-    return 0;
+
+    return a.nameEn.localeCompare(b.nameEn, 'en', { sensitivity: 'base' });
   });
 }

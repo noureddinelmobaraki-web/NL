@@ -184,6 +184,10 @@
     background-color 200ms ease;
 }
 
+.nl-gta-wheel-overlay [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card {
+  background: rgba(20, 24, 38, 0.82);
+}
+
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered {
