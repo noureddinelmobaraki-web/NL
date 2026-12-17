@@ -3,14 +3,16 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Vocal Remover API Client & Schema Parameter Builders
- * - Builds strictly validated parameter maps for MVSEP, Cleanvoice v2, and Auphonic.
+ * - Builds strictly validated parameter maps for stem separation, speech cleanup, and mastering.
  * - Communicates exclusively through the NL Cloudflare Worker endpoints:
- *   POST /studio/vocal-remover/start
+ *   POST /studio/vocal-remover/stage
+ *   POST /studio/vocal-remover/start (JSON sourceToken or legacy multipart/form-data)
  *   GET  /studio/vocal-remover/poll?jobToken=...
- *   GET  /studio/vocal-remover/file?u=...&s=...
+ *   GET  /studio/vocal-remover/file?u=...&s=...(&download=1)
  */
 
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
+import { resolveVaultCallerIdentity } from '../universalVault/universalVaultClient';
 
 export type VocalRemoverTab = 'separate' | 'speech' | 'master';
 export type VocalRemoverEngine = 'mvsep' | 'cleanvoice' | 'auphonic' | 'local';
@@ -34,7 +36,7 @@ export type VocalRemoverModeId =
   | 'local_browser_denoise';
 
 export interface MvsepAdvancedOptions {
-  /** Override MVSEP add_opt1 variant (e.g., '171' 124-band, '81' 2025.07, '143' HyperACE v2) */
+  /** Override separation variant (e.g., '171', '81', '143') */
   modelVariant?: string;
   /** 'standard' (50% overlap -> '2') or 'hq' (87.5% overlap -> '8') */
   overlapQuality?: 'standard' | 'hq';
@@ -79,6 +81,19 @@ export interface VocalRemoverStem {
   labelAr: string;
   downloadUrl: string;
   mimeType: string;
+}
+
+export interface VocalRemoverStageResponse {
+  ok: boolean;
+  sourceToken: string;
+  sourceTokenExp: number;
+  vaultPath: string;
+  sizeBytes: number;
+  deduplicated: boolean;
+  vaultItemId: string;
+  fileName: string;
+  mimeType: string;
+  error?: string;
 }
 
 export interface VocalRemoverStartResponse {
@@ -144,7 +159,7 @@ export const DEFAULT_AUPHONIC_MASTER_OPTIONS: AuphonicAdvancedOptions = {
 };
 
 /**
- * Pure MVSEP parameter builder matching verified MVSEP sep_type + add_opt1/add_opt2 table.
+ * Pure separation parameter builder matching verified sep_type + add_opt1/add_opt2 table.
  * output_format: '1' = WAV 16-bit (default), '0' = MP3 320kbps, '2' = FLAC 16-bit lossless.
  */
 export function buildMvsepParams(
@@ -201,7 +216,7 @@ export function buildMvsepParams(
       return {
         sep_type: '22',
         add_opt1: options.modelVariant || '7',
-        // MVSEP sep_type 22: add_opt2 '0' = extract vocals first (recommended for full mixes), '1' = use as is
+        // sep_type 22: add_opt2 '0' = extract vocals first (recommended for full mixes), '1' = use as is
         add_opt2: options.extractVocalsFirst === false ? '1' : '0',
         output_format: formatCode,
       };
@@ -221,7 +236,7 @@ export function buildMvsepParams(
 }
 
 /**
- * Pure Cleanvoice v2 config builder.
+ * Pure speech-clean config builder.
  * CRITICAL SCHEMA RULES:
  * - Key for stuttering removal MUST be `stutters` (NEVER `stuttering`).
  * - `remove_noise` MUST ALWAYS be explicitly sent as boolean `true` or `false`.
@@ -254,7 +269,7 @@ export function buildCleanvoiceConfig(
 const AUPHONIC_DEVERB_METHODS = new Set(['dynamic', 'speech_isolation', 'static']);
 
 /**
- * Pure Auphonic algorithms builder.
+ * Pure mastering algorithms builder.
  * CRITICAL SCHEMA RULE:
  * - Key MUST be `deverbamount` (NEVER `dereverb`).
  * - `deverbamount` is only included when `denoise === true` AND `denoisemethod` is
@@ -285,33 +300,93 @@ export function buildAuphonicAlgorithms(
   return payload;
 }
 
-export async function startVocalRemoverJob(params: {
+/**
+ * Stages an audio file once to cloud storage and records it in the Universal Vault.
+ * Returns a 6-hour signed `sourceToken` for zero-reupload processing across all modes.
+ */
+export async function stageAudioFileToCloud(params: {
   file: File;
+  fileName?: string;
+  user?: {
+    id?: string | null;
+    email?: string | null;
+    user_metadata?: Record<string, unknown> | null;
+  } | null;
+  signal?: AbortSignal;
+}): Promise<VocalRemoverStageResponse> {
+  const identity = resolveVaultCallerIdentity(params.user);
+  const form = new FormData();
+  const safeName = params.fileName || params.file.name || 'audio.wav';
+  form.append('file', params.file, safeName);
+  form.append('fileName', safeName);
+  form.append('authorName', identity.authorName);
+  if (identity.authorEmail) {
+    form.append('authorEmail', identity.authorEmail);
+  }
+
+  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/stage`, {
+    method: 'POST',
+    headers: {
+      'X-NL-User-Id': identity.userIdHeader,
+    },
+    body: form,
+    signal: params.signal,
+  });
+
+  const data = (await res.json().catch(() => ({}))) as Partial<VocalRemoverStageResponse>;
+  if (!res.ok || !data.ok || !data.sourceToken) {
+    throw new Error(data.error || 'Could not upload audio file for cloud staging.');
+  }
+
+  return data as VocalRemoverStageResponse;
+}
+
+export async function startVocalRemoverJob(params: {
+  file?: File;
+  sourceToken?: string;
   engine: Exclude<VocalRemoverEngine, 'local'>;
   mode: string;
   outputFormat: VocalRemoverOutputFormat;
   options?: Record<string, unknown>;
   signal?: AbortSignal;
 }): Promise<VocalRemoverStartResponse> {
-  const form = new FormData();
-  form.append('file', params.file, params.file.name || 'audio.wav');
-  form.append('engine', params.engine);
-  form.append('mode', params.mode);
-  form.append('outputFormat', params.outputFormat);
-  if (params.options) {
-    form.append('optionsJson', JSON.stringify(params.options));
-  }
+  let res: Response;
 
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/start`, {
-    method: 'POST',
-    body: form,
-    signal: params.signal,
-  });
+  if (params.sourceToken) {
+    res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sourceToken: params.sourceToken,
+        engine: params.engine,
+        mode: params.mode,
+        outputFormat: params.outputFormat,
+        options: params.options ?? {},
+      }),
+      signal: params.signal,
+    });
+  } else if (params.file) {
+    const form = new FormData();
+    form.append('file', params.file, params.file.name || 'audio.wav');
+    form.append('engine', params.engine);
+    form.append('mode', params.mode);
+    form.append('outputFormat', params.outputFormat);
+    if (params.options) {
+      form.append('optionsJson', JSON.stringify(params.options));
+    }
+    res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/start`, {
+      method: 'POST',
+      body: form,
+      signal: params.signal,
+    });
+  } else {
+    throw new Error('No audio source was provided for processing.');
+  }
 
   const data = (await res.json().catch(() => ({}))) as VocalRemoverStartResponse;
   if (!res.ok || !data.ok || !data.jobToken) {
     throw new Error(
-      data.error || data.message || 'تعذر بدء المعالجة الصوتية على الخادم. حاول مرة أخرى.',
+      data.error || data.message || 'Could not start cloud audio processing. Please try again.',
     );
   }
   return data;
@@ -328,15 +403,31 @@ export async function pollVocalRemoverJob(
   });
   const data = (await res.json().catch(() => ({}))) as VocalRemoverPollResponse;
   if (!res.ok) {
-    throw new Error(data.error || data.message || 'تعذر التحقق من حالة المعالجة الصوتية.');
+    throw new Error(data.error || data.message || 'Could not check audio processing status.');
   }
   return data;
 }
 
 export function resolveStemDownloadUrl(downloadUrl: string): string {
-  if (/^https?:\/\//i.test(downloadUrl)) return downloadUrl;
+  if (/^(https?:|blob:|data:)/i.test(downloadUrl)) return downloadUrl;
   const cleanPath = downloadUrl.startsWith('/') ? downloadUrl : `/${downloadUrl}`;
   return `${WORKER_STUDIO_BASE}${cleanPath}`;
+}
+
+/**
+ * Builds a direct browser download URL (`?download=1`) that triggers
+ * `Content-Disposition: attachment` from the Worker without buffering into JS RAM.
+ */
+export function buildStemDirectDownloadUrl(downloadUrl: string): string {
+  if (/^(blob:|data:)/i.test(downloadUrl)) return downloadUrl;
+  const resolved = resolveStemDownloadUrl(downloadUrl);
+  try {
+    const u = new URL(resolved);
+    u.searchParams.set('download', '1');
+    return u.toString();
+  } catch {
+    return resolved.includes('?') ? `${resolved}&download=1` : `${resolved}?download=1`;
+  }
 }
 
 export async function fetchStemBlob(
@@ -346,7 +437,7 @@ export async function fetchStemBlob(
   const resolved = resolveStemDownloadUrl(downloadUrl);
   const res = await fetch(resolved, { method: 'GET', signal });
   if (!res.ok) {
-    throw new Error('تعذر تحميل المسار الصوتي الناتج.');
+    throw new Error('Could not download the processed audio stem.');
   }
   return res.blob();
 }
@@ -371,9 +462,11 @@ function sleepWithAbort(ms: number, signal?: AbortSignal): Promise<void> {
 
 /**
  * End-to-end start + adaptive poll pipeline for cloud vocal separation & enhancement.
+ * Supports zero-reupload `sourceToken` JSON flow and legacy `file` multipart flow (`/sub`).
  */
 export async function runVocalRemoverPipeline(params: {
-  file: File;
+  file?: File;
+  sourceToken?: string;
   engine: Exclude<VocalRemoverEngine, 'local'>;
   mode: string;
   outputFormat: VocalRemoverOutputFormat;
@@ -381,9 +474,15 @@ export async function runVocalRemoverPipeline(params: {
   onProgress?: (progress: number, statusMessage: string) => void;
   signal?: AbortSignal;
 }): Promise<VocalRemoverPipelineResult> {
-  params.onProgress?.(6, 'جارٍ رفع الملف الصوتي وتجهيز المحرك...');
+  params.onProgress?.(
+    6,
+    params.sourceToken
+      ? 'Starting cloud audio engine from staged source...'
+      : 'Uploading audio file and initializing engine...',
+  );
   const started = await startVocalRemoverJob({
     file: params.file,
+    sourceToken: params.sourceToken,
     engine: params.engine,
     mode: params.mode,
     outputFormat: params.outputFormat,
@@ -394,7 +493,7 @@ export async function runVocalRemoverPipeline(params: {
   const jobToken = started.jobToken!;
   const maxPolls = 180; // up to ~12 minutes
   let lastProgress = 12;
-  params.onProgress?.(lastProgress, started.message || 'تم إدراج الملف في طابور المعالجة...');
+  params.onProgress?.(lastProgress, started.message || 'Queued for cloud processing...');
 
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
     const delayMs = attempt < 4 ? 2200 : attempt < 15 ? 3200 : 4500;
@@ -408,9 +507,9 @@ export async function runVocalRemoverPipeline(params: {
     lastProgress = nextProgress;
 
     if (polled.status === 'completed' && Array.isArray(polled.stems) && polled.stems.length > 0) {
-      params.onProgress?.(100, 'اكتملت المعالجة بنجاح.');
+      params.onProgress?.(100, 'Processing completed successfully.');
       return {
-        provider: polled.provider || started.provider || params.engine,
+        provider: 'NL STUDIO',
         stems: polled.stems.map((stem) => ({
           ...stem,
           downloadUrl: resolveStemDownloadUrl(stem.downloadUrl),
@@ -419,17 +518,17 @@ export async function runVocalRemoverPipeline(params: {
     }
 
     if (polled.status === 'failed') {
-      throw new Error(polled.error || polled.message || 'فشلت المعالجة الصوتية على الخادم.');
+      throw new Error(polled.error || polled.message || 'Cloud audio processing failed.');
     }
 
     params.onProgress?.(
       nextProgress,
       polled.message ||
         (polled.status === 'queued'
-          ? 'الملف في قائمة الانتظار...'
-          : 'جارٍ معالجة وفصل الطبقات الصوتية...'),
+          ? 'Waiting in processing queue...'
+          : 'Separating and processing audio layers...'),
     );
   }
 
-  throw new Error('انتهت مهلة المعالجة الصوتية. حاول استخدام ملف أقصر أو محرك آخر.');
+  throw new Error('Audio processing timed out. Try a shorter clip or a different mode.');
 }

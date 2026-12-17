@@ -46,6 +46,15 @@ export function normalizeThemeSongAssetUrl(raw: unknown): string | undefined {
   return undefined;
 }
 
+export function sanitizeThemeSongArtist(raw: unknown): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(/\s*[·•|-]\s*itunes(?:\s*[·•|-]?\s*30s(?:\s*loop)?)?/gi, '')
+    .replace(/^\s*itunes(?:\s*[·•|-]?\s*30s(?:\s*loop)?)?\s*$/gi, '')
+    .trim();
+  return cleaned || undefined;
+}
+
 export function normalizeThemeSongMeta(raw: unknown): ThemeSongMeta | null {
   if (!raw || typeof raw !== 'object') return null;
   const obj = raw as Record<string, unknown>;
@@ -59,7 +68,7 @@ export function normalizeThemeSongMeta(raw: unknown): ThemeSongMeta | null {
     ? (rawSource as ThemeSongSource)
     : 'nl-music';
 
-  const artist = typeof obj.artist === 'string' && obj.artist.trim() ? obj.artist.trim() : undefined;
+  const artist = sanitizeThemeSongArtist(obj.artist);
   const coverUrl = normalizeThemeSongAssetUrl(obj.coverUrl);
 
   return { source, id, title, artist, url, coverUrl };

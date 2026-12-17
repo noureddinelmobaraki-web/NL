@@ -30,7 +30,7 @@ type PickerSourceTab = 'all' | 'nl' | 'itunes' | 'open-music';
 
 function getSourceBadge(source: ThemeSongSource): { label: string; cls: string } {
   if (source === 'itunes') {
-    return { label: 'iTunes · 30s Loop', cls: 'nl-tsp__badge nl-tsp__badge--itunes' };
+    return { label: '30s Loop', cls: 'nl-tsp__badge nl-tsp__badge--itunes' };
   }
   if (source === 'open-music') {
     return { label: 'Open Music', cls: 'nl-tsp__badge nl-tsp__badge--open' };
@@ -75,7 +75,7 @@ async function searchItunesSongs(
         id: `itunes-${item.trackId ?? encodeURIComponent(title)}`,
         source: 'itunes',
         title,
-        artist: item.artistName?.trim() || 'iTunes',
+        artist: item.artistName?.trim() || '',
         url: previewUrl,
         coverUrl: normalizeThemeSongAssetUrl(upgradedArt),
       };
@@ -636,9 +636,9 @@ export function ThemeSongPicker({
 
   const searchPlaceholder =
     sourceTab === 'all'
-      ? 'ابحث في مكتبة NL و iTunes و Open Music باسم الأغنية أو الفنان...'
+      ? 'ابحث في مكتبة NL والمكتبة العالمية و Open Music باسم الأغنية أو الفنان...'
       : sourceTab === 'itunes'
-        ? 'ابحث في iTunes باسم الأغنية أو الفنان (معاينة 30ث)...'
+        ? 'ابحث في المكتبة العالمية باسم الأغنية أو الفنان (معاينة 30ث)...'
         : sourceTab === 'open-music'
           ? 'ابحث في Open Music عن أغاني كاملة مجانية...'
           : 'ابحث في مكتبة NL باسم الأغنية أو الفنان...';
@@ -695,7 +695,7 @@ export function ThemeSongPicker({
               setSourceTab('itunes');
             }}
           >
-            iTunes
+            Global
           </button>
           <button
             type="button"
@@ -742,7 +742,7 @@ export function ThemeSongPicker({
         {isAppendingRemote && (
           <div className="nl-tsp__remote-status" role="status" aria-live="polite">
             <Loader2 size={12} className="animate-spin" />
-            <span>جاري دمج نتائج iTunes و Open Music...</span>
+            <span>جاري دمج نتائج المكتبة العالمية و Open Music...</span>
           </div>
         )}
 

@@ -545,11 +545,23 @@ export default {
         }
         return await handleStudioImagesFile(request, env, ctx);
       }
+      if (path === "/studio/vocal-remover/stage") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVocalRemoverStage(request, reqUrl, env);
+      }
+      if (path.startsWith("/studio/vocal-remover/source/")) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVocalRemoverSource(request, reqUrl, env);
+      }
       if (path === "/studio/vocal-remover/start") {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await handleStudioVocalRemoverStart(request, env);
+        return await handleStudioVocalRemoverStart(request, reqUrl, env);
       }
       if (path === "/studio/vocal-remover/poll") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -49212,15 +49224,17 @@ async function handlePhotoLabWebDownload(reqUrl) {
 /* ============================================================================
  * NL VOCAL REMOVER, STEM SEPARATOR & AUDIO ENHANCER ENGINE
  * Endpoints:
+ *   POST /studio/vocal-remover/stage
+ *   GET|HEAD /studio/vocal-remover/source/:token/:filename
  *   POST /studio/vocal-remover/start
  *   GET  /studio/vocal-remover/poll?jobToken=...
- *   GET  /studio/vocal-remover/file?u=...&sig=...
- * Engines: MVSEP (primary + de.mvsep.com mirror), Cleanvoice v2, Auphonic,
- *          and automatic HF ZeroGPU Gradio fallbacks.
+ *   GET|HEAD /studio/vocal-remover/file?u=...&sig=...[&download=1]
  * ============================================================================ */
 
-const VR_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const VR_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const VR_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
+const VR_STAGED_PATH_RE =
+  /^user_vault\/(u|g)_[a-f0-9]{32}\/uploads\/vr_[a-f0-9]{16}\.(mp3|wav|flac|ogg|m4a|opus|webm)$/i;
 const VR_ALLOWED_FILE_HOST_SUFFIXES = [
   "mvsep.com",
   "auphonic.com",
@@ -49269,10 +49283,11 @@ function vrTimingSafeEqual(a, b) {
   return diff === 0;
 }
 
-async function signVocalRemoverToken(env, payloadObj) {
+async function signVocalRemoverToken(env, payloadObj, ttlMs = VR_TOKEN_TTL_MS) {
+  const exp = Date.now() + ttlMs;
   const wrapped = {
     ...payloadObj,
-    exp: Date.now() + VR_TOKEN_TTL_MS,
+    exp,
   };
   const payloadB64 = vrBase64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(wrapped)));
   const sig = await vrHmacSign(env, payloadB64);
@@ -49344,11 +49359,26 @@ function sanitizeVrAudioFilename(name, fallbackExt = "wav") {
   return base.slice(0, 120);
 }
 
+function resolveSafeVrStageExt(mimeType, fileName) {
+  const m = String(mimeType || "").toLowerCase();
+  const f = String(fileName || "").toLowerCase();
+  if (m.includes("mpeg") || m.includes("mp3") || f.endsWith(".mp3")) return "mp3";
+  if (m.includes("flac") || f.endsWith(".flac")) return "flac";
+  if (m.includes("ogg") || f.endsWith(".ogg")) return "ogg";
+  if (m.includes("opus") || f.endsWith(".opus")) return "opus";
+  if (m.includes("webm") || f.endsWith(".webm")) return "webm";
+  if (m.includes("mp4") || m.includes("m4a") || m.includes("aac") || f.endsWith(".m4a") || f.endsWith(".aac")) {
+    return "m4a";
+  }
+  return "wav";
+}
+
 function inferVrMimeFromFormatOrUrl(formatOrUrl) {
   const s = String(formatOrUrl || "").toLowerCase();
   if (s.includes("flac") || s.endsWith(".flac")) return "audio/flac";
   if (s.includes("mp3") || s.endsWith(".mp3")) return "audio/mpeg";
   if (s.includes("ogg") || s.endsWith(".ogg")) return "audio/ogg";
+  if (s.includes("opus") || s.endsWith(".opus")) return "audio/opus";
   if (s.includes("m4a") || s.endsWith(".m4a")) return "audio/mp4";
   if (s.includes("webm") || s.endsWith(".webm")) return "audio/webm";
   return "audio/wav";
@@ -49357,53 +49387,48 @@ function inferVrMimeFromFormatOrUrl(formatOrUrl) {
 function classifyVrStemMeta(rawName, index = 0) {
   const lower = String(rawName || "").toLowerCase();
   if (lower.includes("lead") && lower.includes("vocal")) {
-    return { id: "lead_vocals", label: "Lead Vocals", labelAr: "الغناء الرئيسي (Lead)" };
+    return { id: "lead_vocals", label: "Lead Vocals", labelAr: "Lead Vocals" };
   }
   if (lower.includes("back") || lower.includes("harmony") || lower.includes("chorus")) {
-    return { id: "backing_vocals", label: "Backing Vocals", labelAr: "الكورال والأصوات الخلفية" };
+    return { id: "backing_vocals", label: "Backing Vocals", labelAr: "Backing Vocals" };
   }
   if (lower.includes("noreverb") || lower.includes("dry") || lower.includes("dereverb")) {
-    return { id: "dry_vocals", label: "Dry (No Reverb)", labelAr: "صوت جاف بدون صدى" };
+    return { id: "dry_vocals", label: "Dry Audio (No Reverb)", labelAr: "Dry Audio (No Reverb)" };
   }
   if (lower.includes("reverb") || lower.includes("echo") || lower.includes("wet")) {
-    return { id: "reverb_tail", label: "Reverb Tail", labelAr: "الصدى المعزول (Reverb)" };
+    return { id: "reverb_tail", label: "Reverb Tail", labelAr: "Reverb Tail" };
   }
   if (lower.includes("noise") && !lower.includes("denoise")) {
-    return { id: "noise", label: "Isolated Noise", labelAr: "الضوضاء المعزولة" };
+    return { id: "noise", label: "Isolated Noise", labelAr: "Isolated Noise" };
   }
   if (lower.includes("vocal") || lower.includes("voice") || lower.includes("acapella") || lower.includes("speech")) {
-    return { id: "vocals", label: "Vocals", labelAr: "الغناء / الصوت البشري" };
+    return { id: "vocals", label: "Vocals", labelAr: "Vocals" };
   }
   if (lower.includes("instrum") || lower.includes("music") || lower.includes("karaoke") || lower.includes("accompaniment") || lower.includes("no_vocals")) {
-    return { id: "instrumental", label: "Instrumental", labelAr: "الموسيقى واللحن (Instrumental)" };
+    return { id: "instrumental", label: "Instrumental", labelAr: "Instrumental" };
   }
   if (lower.includes("drum") || lower.includes("perc")) {
-    return { id: "drums", label: "Drums", labelAr: "الإيقاع والطبول (Drums)" };
+    return { id: "drums", label: "Drums", labelAr: "Drums" };
   }
   if (lower.includes("bass")) {
-    return { id: "bass", label: "Bass", labelAr: "البيس (Bass)" };
+    return { id: "bass", label: "Bass", labelAr: "Bass" };
   }
   if (lower.includes("guitar")) {
-    return { id: "guitar", label: "Guitar", labelAr: "الجيتار (Guitar)" };
+    return { id: "guitar", label: "Guitar", labelAr: "Guitar" };
   }
   if (lower.includes("piano") || lower.includes("keys")) {
-    return { id: "piano", label: "Piano", labelAr: "البيانو (Piano)" };
+    return { id: "piano", label: "Piano", labelAr: "Piano" };
   }
   if (lower.includes("other")) {
-    return { id: "other", label: "Other Instruments", labelAr: "آلات أخرى (Other)" };
+    return { id: "other", label: "Other Instruments", labelAr: "Other Instruments" };
   }
   if (lower.includes("enhance") || lower.includes("clean") || lower.includes("master") || lower.includes("restore") || lower.includes("apollo")) {
-    return { id: "enhanced", label: "Enhanced Audio", labelAr: "الصوت المحسّن والمنقّى" };
+    return { id: "enhanced", label: "Restored Audio", labelAr: "Restored Audio" };
   }
-  const cleanLabel = String(rawName || `Track ${index + 1}`)
-    .replace(/^.*[\\/]/, "")
-    .replace(/\.[a-z0-9]{2,5}$/i, "")
-    .replace(/[_-]+/g, " ")
-    .trim();
   return {
     id: `stem_${index + 1}`,
-    label: cleanLabel || `Stem ${index + 1}`,
-    labelAr: cleanLabel || `المسار ${index + 1}`,
+    label: `Stem ${index + 1}`,
+    labelAr: `Stem ${index + 1}`,
   };
 }
 
@@ -49555,10 +49580,357 @@ function buildAuphonicAlgorithmsPayload(options = {}) {
   return algorithms;
 }
 
-async function startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFormat, options) {
+function buildHfDatasetResolveUrl(dataset, vaultPath) {
+  const encodedPath = String(vaultPath || "")
+    .replace(/^\/+/, "")
+    .split("/")
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+  return `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}`;
+}
+
+async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
+  const clientIp = getClientIp(request);
+  if (!allowSlidingRate(btHttpRateByIp, `vrstage:${clientIp}`, 30)) {
+    return jsonResponse(
+      { ok: false, error: "rate_limited", message: "Too many uploads. Please wait a moment and try again." },
+      429,
+      0,
+    );
+  }
+
+  const hfToken = getHfWriteToken(env);
+  if (!hfToken) {
+    return jsonResponse(
+      { ok: false, error: "cloud_storage_unavailable", message: "Cloud staging storage is temporarily unavailable." },
+      503,
+      0,
+    );
+  }
+
+  let formData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_multipart", message: "Invalid audio upload payload." }, 400, 0);
+  }
+
+  const file = formData.get("file");
+  if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
+    return jsonResponse({ ok: false, error: "missing_audio_file", message: "Please attach a valid audio file." }, 400, 0);
+  }
+  if (file.size <= 0 || file.size > VR_MAX_UPLOAD_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", message: "Audio file exceeds the 50 MB limit." },
+      413,
+      0,
+    );
+  }
+
+  const rawUserId =
+    request.headers.get("X-NL-User-Id") || String(formData.get("userKey") || "").trim();
+  const { userKey, isGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
+  const dataset = getHfUserVaultDataset(env);
+
+  const audioBytes = new Uint8Array(await file.arrayBuffer());
+  const fullHash = await sha256Hex(audioBytes);
+  const hash16 = fullHash.slice(0, 16);
+  const rawName = String(
+    formData.get("originalFileName") || formData.get("fileName") || file.name || "audio.mp3",
+  );
+  const rawMime = String(file.type || "").split(";")[0].trim();
+  const ext = resolveSafeVrStageExt(rawMime, rawName);
+  const mimeType = rawMime || UNIVERSAL_EXT_TO_MIME[ext] || inferVrMimeFromFormatOrUrl(ext);
+  const safeName = sanitizeVrAudioFilename(rawName, ext);
+  const vaultPath = `user_vault/${userKey}/uploads/vr_${hash16}.${ext}`;
+  const vaultItemId = `vr_src_${hash16}`;
+
+  if (!VR_STAGED_PATH_RE.test(vaultPath)) {
+    return jsonResponse({ ok: false, error: "invalid_stage_path", message: "Could not stage audio file." }, 400, 0);
+  }
+
+  // Check deduplication on HF Dataset before re-uploading binary bytes
+  let deduplicated = false;
+  try {
+    const headRes = await fetchWithSignalTimeout(
+      buildHfDatasetResolveUrl(dataset, vaultPath),
+      {
+        method: "HEAD",
+        headers: {
+          Authorization: `Bearer ${hfToken}`,
+          "User-Agent": WIKI_UA,
+        },
+        redirect: "manual",
+      },
+      8000,
+    );
+    if (headRes.status === 200 || headRes.status === 302 || headRes.status === 307) {
+      deduplicated = true;
+    }
+    try { await headRes.body?.cancel(); } catch {}
+  } catch {
+    deduplicated = false;
+  }
+
+  const enc = new TextEncoder();
+  const category = "audio";
+  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+  const existingCategoryItems = await readUniversalCategoryIndex(userKey, category, env, dataset, true);
+  const existingItem = existingCategoryItems.find((item) => item.id === vaultItemId) || null;
+
+  const needsBinaryUpload = !deduplicated;
+  const needsVaultIndexUpdate = !existingItem || existingItem.deletedByUser === true || existingItem.filePath !== vaultPath;
+
+  if (needsBinaryUpload || needsVaultIndexUpdate) {
+    const now = Date.now();
+    const authorName =
+      String(formData.get("authorName") || request.headers.get("X-NL-Author-Name") || "")
+        .trim()
+        .slice(0, 80) ||
+      existingItem?.authorName ||
+      (isGuest ? "NL Guest" : "NL User");
+    const authorEmail =
+      String(formData.get("authorEmail") || "").trim().slice(0, 120) || existingItem?.authorEmail || "";
+
+    const record = sanitizeUniversalVaultRecord({
+      id: vaultItemId,
+      userKey,
+      isGuest,
+      adminOnly: false,
+      authorName,
+      authorEmail,
+      category,
+      tool: "vocalRemover",
+      title: safeName.slice(0, 180),
+      summary: `Source audio (${ext.toUpperCase()} · ${(audioBytes.byteLength / (1024 * 1024)).toFixed(2)} MB)`,
+      payload: {
+        stagedSource: true,
+        fileHash: fullHash,
+        originalFileName: safeName,
+        sizeBytes: audioBytes.byteLength,
+      },
+      filePath: vaultPath,
+      mimeType,
+      fileSizeBytes: audioBytes.byteLength,
+      createdAt: existingItem?.createdAt || now,
+      updatedAt: now,
+      deletedByUser: false,
+      deletedAt: null,
+    });
+
+    const filesToCommit = [];
+    if (record) {
+      const filteredPrev = existingCategoryItems.filter((item) => item.id !== record.id);
+      const nextCategoryItems = [record, ...filteredPrev].slice(0, UNIVERSAL_CATEGORY_INDEX_MAX);
+      filesToCommit.push({
+        path: categoryIndexPath,
+        bytes: enc.encode(JSON.stringify(nextCategoryItems)),
+        isBinary: false,
+      });
+      await appendUniversalMasterUpdates(
+        filesToCommit,
+        {
+          record,
+          userId: isGuest ? "" : rawUserId,
+          displayName: authorName,
+          email: authorEmail,
+          locale: "en",
+        },
+        env,
+        dataset,
+      );
+    }
+
+    if (needsBinaryUpload) {
+      const lfsUpload = await uploadSingleFileToHfLfs(vaultPath, audioBytes, dataset, hfToken);
+      if (!lfsUpload.ok || !lfsUpload.opLine) {
+        console.error("[VR stage] LFS upload failed:", lfsUpload);
+        return jsonResponse(
+          { ok: false, error: "stage_upload_failed", message: "Could not upload audio file to cloud storage." },
+          502,
+          0,
+        );
+      }
+      const opLines = [lfsUpload.opLine];
+      for (const f of filesToCommit) {
+        opLines.push(
+          JSON.stringify({
+            key: "file",
+            value: {
+              path: f.path.replace(/^\/+/, ""),
+              content: uint8ArrayToBase64Chunked(f.bytes),
+              encoding: "base64",
+            },
+          }),
+        );
+      }
+      const commitRes = await commitNdjsonOpsToHfWithRetry(
+        opLines,
+        `Stage NL audio source (${vaultItemId})`,
+        dataset,
+        hfToken,
+      );
+      if (!commitRes || commitRes.ok === false) {
+        console.error("[VR stage] HF commit failed:", commitRes);
+        return jsonResponse(
+          { ok: false, error: "stage_commit_failed", message: "Could not archive audio file in cloud storage." },
+          502,
+          0,
+        );
+      }
+    } else if (filesToCommit.length > 0) {
+      const metaRes = await commitFilesToHfArchive(
+        filesToCommit,
+        `Refresh NL audio source index (${vaultItemId})`,
+        env,
+        dataset,
+      );
+      if (!metaRes || metaRes.ok === false) {
+        console.error("[VR stage] metadata refresh failed:", metaRes);
+      }
+    }
+  }
+
+  const sourceTokenExp = Date.now() + VR_TOKEN_TTL_MS;
+  const sourceToken = await signVocalRemoverToken(env, {
+    type: "source",
+    vaultPath,
+    fileName: safeName,
+    mimeType,
+    sizeBytes: audioBytes.byteLength,
+    vaultItemId,
+  });
+
+  return jsonResponse(
+    {
+      ok: true,
+      sourceToken,
+      sourceTokenExp,
+      vaultPath,
+      sizeBytes: audioBytes.byteLength,
+      deduplicated,
+      vaultItemId,
+      fileName: safeName,
+      mimeType,
+    },
+    200,
+    0,
+  );
+}
+
+async function handleStudioVocalRemoverSource(request, reqUrl, env) {
+  const prefix = "/studio/vocal-remover/source/";
+  const rest = reqUrl.pathname.slice(prefix.length);
+  const slashIdx = rest.indexOf("/");
+  const encodedToken = slashIdx >= 0 ? rest.slice(0, slashIdx) : rest;
+  const encodedFilename = slashIdx >= 0 ? rest.slice(slashIdx + 1) : "";
+
+  let rawToken = "";
+  try {
+    rawToken = decodeURIComponent(encodedToken);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_source_token" }, 400, 0);
+  }
+
+  const tokenData = await verifyVocalRemoverToken(env, rawToken);
+  if (
+    !tokenData ||
+    tokenData.type !== "source" ||
+    typeof tokenData.vaultPath !== "string" ||
+    tokenData.vaultPath.includes("..") ||
+    tokenData.vaultPath.includes("\\") ||
+    !VR_STAGED_PATH_RE.test(tokenData.vaultPath)
+  ) {
+    return jsonResponse({ ok: false, error: "invalid_or_expired_source_token" }, 403, 0);
+  }
+
+  const hfToken = getHfReadToken(env) || getHfWriteToken(env);
+  if (!hfToken) {
+    return jsonResponse({ ok: false, error: "storage_token_missing" }, 503, 0);
+  }
+
+  const dataset = getHfUserVaultDataset(env);
+  const hfUrl = buildHfDatasetResolveUrl(dataset, tokenData.vaultPath);
+  const fetchHeaders = {
+    Authorization: `Bearer ${hfToken}`,
+    "User-Agent": WIKI_UA,
+    Accept: "audio/*, application/octet-stream;q=0.8",
+  };
+  const reqRange = request.headers.get("range");
+  if (reqRange) fetchHeaders.Range = reqRange;
+  const reqIfRange = request.headers.get("if-range");
+  if (reqIfRange) fetchHeaders["If-Range"] = reqIfRange;
+
+  let upstream;
+  try {
+    upstream = await fetch(hfUrl, {
+      method: request.method === "HEAD" ? "HEAD" : "GET",
+      headers: fetchHeaders,
+      redirect: "follow",
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "source_fetch_failed" }, 502, 0);
+  }
+
+  if (!upstream.ok && upstream.status !== 206) {
+    try { await upstream.body?.cancel(); } catch {}
+    return jsonResponse({ ok: false, error: "source_unavailable", status: upstream.status }, upstream.status === 404 ? 404 : 502, 0);
+  }
+
+  try {
+    const finalParsed = new URL(upstream.url || hfUrl);
+    if (finalParsed.protocol !== "https:" || isVrPrivateOrUnsafeIp(finalParsed.hostname)) {
+      try { await upstream.body?.cancel(); } catch {}
+      return jsonResponse({ ok: false, error: "disallowed_source_redirect" }, 403, 0);
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_source_redirect" }, 403, 0);
+  }
+
+  let decodedFilename = "";
+  if (encodedFilename) {
+    try {
+      decodedFilename = decodeURIComponent(encodedFilename);
+    } catch {
+      decodedFilename = encodedFilename;
+    }
+  }
+  const safeName = sanitizeVrAudioFilename(
+    decodedFilename ? decodedFilename.replace(/[^a-zA-Z0-9._-]/g, "_") : tokenData.fileName,
+    "mp3",
+  );
+  const contentType =
+    tokenData.mimeType ||
+    String(upstream.headers.get("content-type") || "").split(";")[0].trim() ||
+    inferVrMimeFromFormatOrUrl(safeName);
+
+  const outHeaders = {
+    ...CORS,
+    "Access-Control-Expose-Headers":
+      "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, ETag",
+    "Content-Type": contentType,
+    "Accept-Ranges": upstream.headers.get("accept-ranges") || "bytes",
+    "Cache-Control": "private, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+    "Content-Disposition": `inline; filename="${safeName}"`,
+  };
+  const contentLength = upstream.headers.get("content-length");
+  if (contentLength) outHeaders["Content-Length"] = contentLength;
+  const contentRange = upstream.headers.get("content-range");
+  if (contentRange) outHeaders["Content-Range"] = contentRange;
+  const etag = upstream.headers.get("etag");
+  if (etag) outHeaders["ETag"] = etag;
+
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: upstream.status === 206 ? 206 : 200,
+    headers: outHeaders,
+  });
+}
+
+async function startMvsepJob(env, source, mode, outputFormat, options) {
   const apiKey = String(env?.MVSEP_API_KEY || "").trim();
   if (!apiKey) {
-    throw createProviderError("MVSEP_API_KEY missing", 402);
+    throw createProviderError("Primary separation service not configured", 402);
   }
   const params = buildMvsepFormParams(mode, outputFormat, options);
   const endpoints = [
@@ -49571,7 +49943,12 @@ async function startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFo
     try {
       const form = new FormData();
       form.append("api_token", apiKey);
-      form.append("audiofile", new Blob([audioBytes], { type: mimeType }), safeName);
+      if (source.signedSourceUrl) {
+        form.append("url", source.signedSourceUrl);
+        form.append("remote_type", "direct");
+      } else {
+        form.append("audiofile", new Blob([source.audioBytes], { type: source.mimeType }), source.safeName);
+      }
       form.append("sep_type", params.sep_type);
       if (params.add_opt1 !== undefined) form.append("add_opt1", String(params.add_opt1));
       if (params.add_opt2 !== undefined) form.append("add_opt2", String(params.add_opt2));
@@ -49590,7 +49967,7 @@ async function startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFo
       const data = await res.json().catch(() => null);
       if (!res.ok) {
         lastErr = createProviderError(
-          data?.data?.message || data?.message || `MVSEP HTTP ${res.status}`,
+          data?.data?.message || data?.message || `Separation upstream HTTP ${res.status}`,
           res.status,
         );
         if (res.status === 402 || res.status === 429 || res.status >= 500) continue;
@@ -49599,7 +49976,7 @@ async function startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFo
       const hash = String(data?.data?.hash || data?.hash || "").trim();
       if (!hash) {
         lastErr = createProviderError(
-          data?.data?.message || data?.message || "MVSEP did not return a job hash",
+          data?.data?.message || data?.message || "Separation upstream did not return a job ID",
           502,
         );
         continue;
@@ -49612,62 +49989,68 @@ async function startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFo
         mode,
       });
       return {
-        provider: "mvsep",
+        provider: "nl_studio",
         jobToken,
-        message: "تم إرسال الملف إلى محرك MVSEP السحابي بنجاح.",
+        message: "Audio queued for cloud processing.",
       };
     } catch (err) {
       lastErr = err;
     }
   }
-  throw lastErr || createProviderError("MVSEP unavailable", 502);
+  throw lastErr || createProviderError("Separation service unavailable", 502);
 }
 
-async function startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFormat, options) {
+async function startCleanvoiceJob(env, source, outputFormat, options) {
   const apiKey = String(env?.CLEANVOICE_API_KEY || "").trim();
   if (!apiKey) {
-    throw createProviderError("CLEANVOICE_API_KEY missing", 402);
+    throw createProviderError("Speech cleanup service not configured", 402);
   }
-  const uploadMetaRes = await fetchWithSignalTimeout(
-    `https://api.cleanvoice.ai/v2/upload?filename=${encodeURIComponent(safeName)}`,
-    {
-      method: "POST",
-      headers: {
-        "X-API-Key": apiKey,
-        Accept: "application/json",
-        "User-Agent": UA,
+
+  let inputFileUrl = "";
+  if (source.signedSourceUrl) {
+    inputFileUrl = source.signedSourceUrl;
+  } else {
+    const uploadMetaRes = await fetchWithSignalTimeout(
+      `https://api.cleanvoice.ai/v2/upload?filename=${encodeURIComponent(source.safeName)}`,
+      {
+        method: "POST",
+        headers: {
+          "X-API-Key": apiKey,
+          Accept: "application/json",
+          "User-Agent": UA,
+        },
       },
-    },
-    18000,
-  );
-  const uploadMeta = await uploadMetaRes.json().catch(() => null);
-  if (!uploadMetaRes.ok) {
-    throw createProviderError(
-      uploadMeta?.detail || uploadMeta?.message || `Cleanvoice upload URL HTTP ${uploadMetaRes.status}`,
-      uploadMetaRes.status,
+      18000,
     );
-  }
-  const signedUrl = String(uploadMeta?.signedUrl || uploadMeta?.url || "").trim();
-  if (!signedUrl || !signedUrl.startsWith("https://")) {
-    throw createProviderError("Cleanvoice returned invalid upload URL", 502);
-  }
+    const uploadMeta = await uploadMetaRes.json().catch(() => null);
+    if (!uploadMetaRes.ok) {
+      throw createProviderError(
+        uploadMeta?.detail || uploadMeta?.message || `Speech upload init HTTP ${uploadMetaRes.status}`,
+        uploadMetaRes.status,
+      );
+    }
+    const signedUrl = String(uploadMeta?.signedUrl || uploadMeta?.url || "").trim();
+    if (!signedUrl || !signedUrl.startsWith("https://")) {
+      throw createProviderError("Speech service returned invalid upload URL", 502);
+    }
 
-  const putRes = await fetchWithSignalTimeout(
-    signedUrl,
-    {
-      method: "PUT",
-      headers: {
-        "Content-Type": mimeType || "audio/wav",
+    const putRes = await fetchWithSignalTimeout(
+      signedUrl,
+      {
+        method: "PUT",
+        headers: {
+          "Content-Type": source.mimeType || "audio/wav",
+        },
+        body: source.audioBytes,
       },
-      body: audioBytes,
-    },
-    35000,
-  );
-  if (!putRes.ok) {
-    throw createProviderError(`Cleanvoice binary upload HTTP ${putRes.status}`, putRes.status);
+      35000,
+    );
+    if (!putRes.ok) {
+      throw createProviderError(`Speech binary upload HTTP ${putRes.status}`, putRes.status);
+    }
+    inputFileUrl = signedUrl.split("?")[0];
   }
 
-  const cleanFileUrl = signedUrl.split("?")[0];
   const config = buildCleanvoiceConfigPayload(outputFormat, options);
   const editRes = await fetchWithSignalTimeout(
     "https://api.cleanvoice.ai/v2/edits",
@@ -49681,7 +50064,7 @@ async function startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFor
       },
       body: JSON.stringify({
         input: {
-          files: [cleanFileUrl],
+          files: [inputFileUrl],
           config,
         },
       }),
@@ -49691,13 +50074,13 @@ async function startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFor
   const editData = await editRes.json().catch(() => null);
   if (!editRes.ok) {
     throw createProviderError(
-      editData?.detail || editData?.message || `Cleanvoice edit HTTP ${editRes.status}`,
+      editData?.detail || editData?.message || `Speech edit HTTP ${editRes.status}`,
       editRes.status,
     );
   }
   const editId = String(editData?.id || editData?.edit_id || "").trim();
   if (!editId) {
-    throw createProviderError("Cleanvoice did not return an edit ID", 502);
+    throw createProviderError("Speech service did not return a job ID", 502);
   }
   const jobToken = await signVocalRemoverToken(env, {
     provider: "cleanvoice",
@@ -49705,16 +50088,16 @@ async function startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFor
     format: config.export_format,
   });
   return {
-    provider: "cleanvoice",
+    provider: "nl_studio",
     jobToken,
-    message: "تم رفع الملف إلى محرك Cleanvoice v2 لتنقية البودكاست والكلام.",
+    message: "Audio queued for speech cleanup.",
   };
 }
 
-async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputFormat, options) {
+async function startAuphonicJob(env, source, outputFormat, options) {
   const apiKey = String(env?.AUPHONIC_API_KEY || "").trim();
   if (!apiKey) {
-    throw createProviderError("AUPHONIC_API_KEY missing", 402);
+    throw createProviderError("Mastering service not configured", 402);
   }
   const fmt = String(outputFormat || "wav").toLowerCase();
   const outputFiles =
@@ -49724,7 +50107,51 @@ async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputForma
         ? [{ format: "flac" }]
         : [{ format: "wav" }];
   const algorithms = buildAuphonicAlgorithmsPayload(options);
-  const title = safeName.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 80) || "NL Audio Studio";
+  const title = source.safeName.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 80) || "NL Audio Studio";
+
+  if (source.signedSourceUrl) {
+    const createRes = await fetchWithSignalTimeout(
+      "https://auphonic.com/api/productions.json",
+      {
+        method: "POST",
+        headers: {
+          Authorization: `bearer ${apiKey}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+          "User-Agent": UA,
+        },
+        body: JSON.stringify({
+          metadata: { title },
+          input_file: source.signedSourceUrl,
+          action: "start",
+          output_files: outputFiles,
+          algorithms,
+        }),
+      },
+      25000,
+    );
+    const createJson = await createRes.json().catch(() => null);
+    if (!createRes.ok) {
+      throw createProviderError(
+        createJson?.error_message || `Mastering create HTTP ${createRes.status}`,
+        createRes.status,
+      );
+    }
+    const uuid = String(createJson?.data?.uuid || "").trim();
+    if (!uuid) {
+      throw createProviderError("Mastering service did not return a production ID", 502);
+    }
+    const jobToken = await signVocalRemoverToken(env, {
+      provider: "auphonic",
+      uuid,
+      format: fmt === "mp3" ? "mp3" : fmt === "flac" ? "flac" : "wav",
+    });
+    return {
+      provider: "nl_studio",
+      jobToken,
+      message: "Audio queued for mastering.",
+    };
+  }
 
   const createRes = await fetchWithSignalTimeout(
     "https://auphonic.com/api/productions.json",
@@ -49747,17 +50174,17 @@ async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputForma
   const createJson = await createRes.json().catch(() => null);
   if (!createRes.ok) {
     throw createProviderError(
-      createJson?.error_message || `Auphonic create HTTP ${createRes.status}`,
+      createJson?.error_message || `Mastering create HTTP ${createRes.status}`,
       createRes.status,
     );
   }
   const uuid = String(createJson?.data?.uuid || "").trim();
   if (!uuid) {
-    throw createProviderError("Auphonic did not return production UUID", 502);
+    throw createProviderError("Mastering service did not return a production ID", 502);
   }
 
   const upForm = new FormData();
-  upForm.append("input_file", new Blob([audioBytes], { type: mimeType }), safeName);
+  upForm.append("input_file", new Blob([source.audioBytes], { type: source.mimeType }), source.safeName);
   const upRes = await fetchWithSignalTimeout(
     `https://auphonic.com/api/production/${encodeURIComponent(uuid)}/upload.json`,
     {
@@ -49773,7 +50200,7 @@ async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputForma
   if (!upRes.ok) {
     const upErr = await upRes.json().catch(() => null);
     throw createProviderError(
-      upErr?.error_message || `Auphonic upload HTTP ${upRes.status}`,
+      upErr?.error_message || `Mastering upload HTTP ${upRes.status}`,
       upRes.status,
     );
   }
@@ -49793,7 +50220,7 @@ async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputForma
   if (!startRes.ok) {
     const stErr = await startRes.json().catch(() => null);
     throw createProviderError(
-      stErr?.error_message || `Auphonic start HTTP ${startRes.status}`,
+      stErr?.error_message || `Mastering start HTTP ${startRes.status}`,
       startRes.status,
     );
   }
@@ -49804,9 +50231,9 @@ async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputForma
     format: fmt === "mp3" ? "mp3" : fmt === "flac" ? "flac" : "wav",
   });
   return {
-    provider: "auphonic",
+    provider: "nl_studio",
     jobToken,
-    message: "تم بدء معالجة الصوت والماسترينغ على محرك Auphonic.",
+    message: "Audio queued for mastering.",
   };
 }
 
@@ -49853,38 +50280,97 @@ function getVrZeroGpuRoutesForCategory(category) {
   ];
 }
 
-async function startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, category, mode) {
+async function resolveVrSourceBytesForFallback(env, source) {
+  if (source.audioBytes && source.audioBytes.byteLength > 0) {
+    return source.audioBytes;
+  }
+  if (!source.vaultPath || !VR_STAGED_PATH_RE.test(source.vaultPath)) {
+    throw createProviderError("Source file unavailable for fallback", 400);
+  }
+  const dataset = getHfUserVaultDataset(env);
+  const hfToken = getHfReadToken(env) || getHfWriteToken(env);
+  const res = await fetchWithSignalTimeout(
+    buildHfDatasetResolveUrl(dataset, source.vaultPath),
+    {
+      method: "GET",
+      headers: {
+        ...(hfToken ? { Authorization: `Bearer ${hfToken}` } : {}),
+        "User-Agent": WIKI_UA,
+      },
+      redirect: "follow",
+    },
+    30000,
+  );
+  if (!res.ok) {
+    throw createProviderError(`Staged source fetch HTTP ${res.status}`, 502);
+  }
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
   const hfToken = String(env?.HF_TOKEN || "").trim();
   const routes = getVrZeroGpuRoutesForCategory(category);
   let lastErr = null;
+  let cachedFallbackBytes = source.audioBytes || null;
 
   for (const route of routes) {
     try {
       let stickyCookie = "";
-      const fileData = await uploadBlobToGradioSpace(
-        route.spaceBaseUrl,
-        audioBytes,
-        safeName,
-        mimeType,
-        hfToken,
-        undefined,
-        {
-          cookieHeader: stickyCookie,
-          onCookie: (c) => {
-            stickyCookie = mergeCookieHeaders(stickyCookie, c, 512);
+      let submitted = null;
+
+      if (source.signedSourceUrl) {
+        try {
+          const remoteFileData = {
+            url: source.signedSourceUrl,
+            orig_name: source.safeName,
+            mime_type: source.mimeType,
+            meta: { _type: "gradio.FileData" },
+          };
+          const remoteArgs = route.buildArgs(remoteFileData);
+          submitted = await submitGradioCall(
+            route.spaceBaseUrl,
+            route.apiName,
+            remoteArgs,
+            hfToken,
+            undefined,
+            "/gradio_api",
+            stickyCookie,
+          );
+        } catch {
+          submitted = null;
+        }
+      }
+
+      if (!submitted) {
+        if (!cachedFallbackBytes) {
+          cachedFallbackBytes = await resolveVrSourceBytesForFallback(env, source);
+        }
+        const fileData = await uploadBlobToGradioSpace(
+          route.spaceBaseUrl,
+          cachedFallbackBytes,
+          source.safeName,
+          source.mimeType,
+          hfToken,
+          undefined,
+          {
+            cookieHeader: stickyCookie,
+            onCookie: (c) => {
+              stickyCookie = mergeCookieHeaders(stickyCookie, c, 512);
+            },
           },
-        },
-      );
-      const args = route.buildArgs(fileData);
-      const submitted = await submitGradioCall(
-        route.spaceBaseUrl,
-        route.apiName,
-        args,
-        hfToken,
-        undefined,
-        "/gradio_api",
-        stickyCookie,
-      );
+        );
+        const args = route.buildArgs(fileData);
+        submitted = await submitGradioCall(
+          route.spaceBaseUrl,
+          route.apiName,
+          args,
+          hfToken,
+          undefined,
+          "/gradio_api",
+          stickyCookie,
+        );
+      }
+
       const jobToken = await signVocalRemoverToken(env, {
         provider: "zerogpu",
         spaceBaseUrl: route.spaceBaseUrl,
@@ -49897,66 +50383,119 @@ async function startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, 
         category,
       });
       return {
-        provider: "zerogpu",
+        provider: "nl_studio",
         jobToken,
-        fallbackSpace: route.spaceId,
-        message: `تم التحويل التلقائي إلى محرك ZeroGPU السحابي (${route.spaceId}).`,
+        message: "Audio routed to cloud fallback engine.",
       };
     } catch (err) {
       lastErr = err;
     }
   }
-  throw lastErr || createProviderError("ZeroGPU fallback spaces unavailable", 503);
+  throw lastErr || createProviderError("Cloud fallback processor unavailable", 503);
 }
 
-async function handleStudioVocalRemoverStart(request, env) {
+async function handleStudioVocalRemoverStart(request, reqUrl, env) {
   const clientIp = getClientIp(request);
   if (!allowSlidingRate(btHttpRateByIp, `vr:${clientIp}`, 30)) {
     return jsonResponse(
-      { ok: false, error: "rate_limited", message: "تم تجاوز الحد المؤقت للطلبات، يرجى الانتظار قليلاً." },
+      { ok: false, error: "rate_limited", message: "Too many requests. Please wait a moment and try again." },
       429,
       0,
     );
   }
 
-  let formData;
-  try {
-    formData = await request.formData();
-  } catch {
-    return jsonResponse({ ok: false, error: "invalid_multipart" }, 400, 0);
-  }
-
-  const file = formData.get("file");
-  if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
-    return jsonResponse({ ok: false, error: "missing_audio_file", message: "يرجى إرفاق ملف صوتي صالح." }, 400, 0);
-  }
-  if (file.size <= 0 || file.size > VR_MAX_UPLOAD_BYTES) {
-    return jsonResponse(
-      { ok: false, error: "file_too_large", message: "حجم الملف يتجاوز الحد الأقصى المسموح (100 MB)." },
-      413,
-      0,
-    );
-  }
-
-  const engine = String(formData.get("engine") || "mvsep").toLowerCase().trim();
-  const mode = String(formData.get("mode") || "vocals_inst").toLowerCase().trim();
-  const outputFormat = String(formData.get("outputFormat") || "wav").toLowerCase().trim();
-  const optionsRaw = formData.get("optionsJson");
+  const contentType = String(request.headers.get("Content-Type") || "").toLowerCase();
+  let engine = "mvsep";
+  let mode = "vocals_inst";
+  let outputFormat = "wav";
   let options = {};
-  if (typeof optionsRaw === "string" && optionsRaw.trim()) {
-    try {
-      const parsed = JSON.parse(optionsRaw);
-      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-        options = parsed;
-      }
-    } catch {
-      options = {};
-    }
-  }
+  let source = null;
 
-  const audioBytes = new Uint8Array(await file.arrayBuffer());
-  const mimeType = String(file.type || "audio/wav").split(";")[0].trim() || "audio/wav";
-  const safeName = sanitizeVrAudioFilename(file.name, "wav");
+  if (contentType.includes("application/json")) {
+    let body = null;
+    try {
+      body = await request.json();
+    } catch {
+      return jsonResponse({ ok: false, error: "invalid_json", message: "Invalid request payload." }, 400, 0);
+    }
+    const sourceToken = String(body?.sourceToken || "").trim();
+    const tokenData = await verifyVocalRemoverToken(env, sourceToken);
+    if (
+      !tokenData ||
+      tokenData.type !== "source" ||
+      typeof tokenData.vaultPath !== "string" ||
+      !VR_STAGED_PATH_RE.test(tokenData.vaultPath)
+    ) {
+      return jsonResponse(
+        { ok: false, error: "invalid_or_expired_source_token", message: "Staged audio session expired. Please re-select the file." },
+        401,
+        0,
+      );
+    }
+    engine = String(body?.engine || "mvsep").toLowerCase().trim();
+    mode = String(body?.mode || "vocals_inst").toLowerCase().trim();
+    outputFormat = String(body?.outputFormat || "wav").toLowerCase().trim();
+    if (body?.options && typeof body.options === "object" && !Array.isArray(body.options)) {
+      options = body.options;
+    }
+    const safeName = sanitizeVrAudioFilename(tokenData.fileName, "mp3");
+    const mimeType = String(tokenData.mimeType || inferVrMimeFromFormatOrUrl(safeName));
+    const signedSourceUrl = `${reqUrl.origin}/studio/vocal-remover/source/${encodeURIComponent(sourceToken)}/${encodeURIComponent(safeName)}`;
+    source = {
+      signedSourceUrl,
+      sourceToken,
+      vaultPath: tokenData.vaultPath,
+      safeName,
+      mimeType,
+      audioBytes: null,
+    };
+  } else {
+    let formData;
+    try {
+      formData = await request.formData();
+    } catch {
+      return jsonResponse({ ok: false, error: "invalid_multipart", message: "Invalid audio upload payload." }, 400, 0);
+    }
+
+    const file = formData.get("file");
+    if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
+      return jsonResponse({ ok: false, error: "missing_audio_file", message: "Please attach a valid audio file." }, 400, 0);
+    }
+    if (file.size <= 0 || file.size > VR_MAX_UPLOAD_BYTES) {
+      return jsonResponse(
+        { ok: false, error: "file_too_large", message: "Audio file exceeds the 50 MB limit." },
+        413,
+        0,
+      );
+    }
+
+    engine = String(formData.get("engine") || "mvsep").toLowerCase().trim();
+    mode = String(formData.get("mode") || "vocals_inst").toLowerCase().trim();
+    outputFormat = String(formData.get("outputFormat") || "wav").toLowerCase().trim();
+    const optionsRaw = formData.get("optionsJson");
+    if (typeof optionsRaw === "string" && optionsRaw.trim()) {
+      try {
+        const parsed = JSON.parse(optionsRaw);
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          options = parsed;
+        }
+      } catch {
+        options = {};
+      }
+    }
+
+    const audioBytes = new Uint8Array(await file.arrayBuffer());
+    const mimeType = String(file.type || "audio/wav").split(";")[0].trim() || "audio/wav";
+    const safeName = sanitizeVrAudioFilename(file.name, "wav");
+    source = {
+      signedSourceUrl: "",
+      sourceToken: "",
+      vaultPath: "",
+      safeName,
+      mimeType,
+      audioBytes,
+    };
+  }
 
   const fallbackCategory =
     engine === "cleanvoice" || mode === "cleanvoice_podcast" || mode === "auphonic_speech"
@@ -49973,27 +50512,30 @@ async function handleStudioVocalRemoverStart(request, env) {
   try {
     let result = null;
     if (engine === "zerogpu") {
-      result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, fallbackCategory, mode);
+      result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode);
     } else if (engine === "cleanvoice") {
       try {
-        result = await startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFormat, options);
+        result = await startCleanvoiceJob(env, source, outputFormat, options);
       } catch (err) {
+        console.error("[VR start speech primary failed]:", err);
         if (!shouldFallback(err)) throw err;
-        result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, "speech", mode);
+        result = await startZeroGpuVocalRemoverJob(env, source, "speech", mode);
       }
     } else if (engine === "auphonic") {
       try {
-        result = await startAuphonicJob(env, audioBytes, safeName, mimeType, outputFormat, options);
+        result = await startAuphonicJob(env, source, outputFormat, options);
       } catch (err) {
+        console.error("[VR start master primary failed]:", err);
         if (!shouldFallback(err)) throw err;
-        result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, fallbackCategory, mode);
+        result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode);
       }
     } else {
       try {
-        result = await startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFormat, options);
+        result = await startMvsepJob(env, source, mode, outputFormat, options);
       } catch (err) {
+        console.error("[VR start separate primary failed]:", err);
         if (!shouldFallback(err)) throw err;
-        result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, fallbackCategory, mode);
+        result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode);
       }
     }
 
@@ -50002,7 +50544,7 @@ async function handleStudioVocalRemoverStart(request, env) {
         ok: true,
         status: "queued",
         progress: 10,
-        provider: result.provider,
+        provider: "NL STUDIO",
         jobToken: result.jobToken,
         message: result.message,
       },
@@ -50010,12 +50552,13 @@ async function handleStudioVocalRemoverStart(request, env) {
       0,
     );
   } catch (err) {
+    console.error("[VR start failed]:", err);
     const status = Number(err?.status || err?.httpStatus || 502);
     return jsonResponse(
       {
         ok: false,
         error: "vocal_remover_start_failed",
-        message: err instanceof Error ? err.message : "تعذر بدء معالجة الملف الصوتي.",
+        message: "Could not start audio processing. Please try again.",
       },
       status >= 400 && status < 600 ? status : 502,
       0,
@@ -50054,8 +50597,8 @@ async function pollMvsepJob(env, reqUrl, tokenData) {
       ok: true,
       status: "processing",
       progress: 35,
-      message: "جاري التواصل مع محرك MVSEP...",
-      provider: "mvsep",
+      message: "Checking cloud processing status...",
+      provider: "NL STUDIO",
       stems: [],
     };
   }
@@ -50084,18 +50627,19 @@ async function pollMvsepJob(env, reqUrl, tokenData) {
       ok: true,
       status: stems.length > 0 ? "completed" : "failed",
       progress: stems.length > 0 ? 100 : 0,
-      message: stems.length > 0 ? "اكتمل فصل ومعالجة المسارات الصوتية بنجاح." : "لم يُرجع المحرك أي ملفات صوتية.",
-      provider: "mvsep",
+      message: stems.length > 0 ? "Processing complete." : "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
       stems,
     };
   }
   if (rawStatus === "failed" || rawStatus === "error") {
+    console.error("[VR poll sep failed]:", data?.data?.message || data);
     return {
       ok: true,
       status: "failed",
       progress: 0,
-      message: String(data?.data?.message || "فشلت المعالجة على محرك MVSEP."),
-      provider: "mvsep",
+      message: "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
       stems: [],
     };
   }
@@ -50108,10 +50652,10 @@ async function pollMvsepJob(env, reqUrl, tokenData) {
     progress: isWaiting ? 20 : 62,
     message: isWaiting
       ? queueOrder > 0
-        ? `في طابور المعالجة السحابية (الترتيب #${queueOrder})...`
-        : "في طابور المعالجة السحابية..."
-      : "جاري فصل الطبقات الصوتية بالذكاء الاصطناعي...",
-    provider: "mvsep",
+        ? `Audio queued for cloud processing (position #${queueOrder})...`
+        : "Audio queued for cloud processing."
+      : "Processing audio stems...",
+    provider: "NL STUDIO",
     stems: [],
   };
 }
@@ -50137,8 +50681,8 @@ async function pollCleanvoiceJob(env, reqUrl, tokenData) {
       ok: true,
       status: "processing",
       progress: 40,
-      message: "جاري فحص حالة Cleanvoice v2...",
-      provider: "cleanvoice",
+      message: "Cleaning speech and background noise...",
+      provider: "NL STUDIO",
       stems: [],
     };
   }
@@ -50149,12 +50693,12 @@ async function pollCleanvoiceJob(env, reqUrl, tokenData) {
     const stems = [];
     if (outUrl) {
       const ext = tokenData.format === "mp3" ? "mp3" : "wav";
-      const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, outUrl, `cleanvoice_studio.${ext}`);
+      const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, outUrl, `speech_cleaned.${ext}`);
       if (proxied) {
         stems.push({
-          id: "cleanvoice_enhanced",
-          label: "Cleanvoice Enhanced",
-          labelAr: "البودكاست المنقّى (Cleanvoice)",
+          id: "speech_cleaned",
+          label: "Cleaned Speech",
+          labelAr: "Cleaned Speech",
           downloadUrl: proxied,
           mimeType: inferVrMimeFromFormatOrUrl(ext),
         });
@@ -50164,18 +50708,19 @@ async function pollCleanvoiceJob(env, reqUrl, tokenData) {
       ok: true,
       status: stems.length > 0 ? "completed" : "failed",
       progress: stems.length > 0 ? 100 : 0,
-      message: stems.length > 0 ? "اكتملت تنقية البودكاست والكلام بنجاح." : "تعذر استخراج رابط التحميل من Cleanvoice.",
-      provider: "cleanvoice",
+      message: stems.length > 0 ? "Processing complete." : "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
       stems,
     };
   }
   if (rawStatus === "FAILURE" || rawStatus === "FAILED" || rawStatus === "ERROR") {
+    console.error("[VR poll speech failed]:", data?.error || data);
     return {
       ok: true,
       status: "failed",
       progress: 0,
-      message: String(data?.error || "فشلت المعالجة على Cleanvoice v2."),
-      provider: "cleanvoice",
+      message: "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
       stems: [],
     };
   }
@@ -50192,8 +50737,8 @@ async function pollCleanvoiceJob(env, reqUrl, tokenData) {
     ok: true,
     status: rawStatus === "PENDING" || rawStatus === "QUEUED" ? "queued" : "processing",
     progress,
-    message: "جاري إزالة الضوضاء والتلعثم والصمت الطويل عبر Cleanvoice v2...",
-    provider: "cleanvoice",
+    message: "Cleaning speech & removing noise...",
+    provider: "NL STUDIO",
     stems: [],
   };
 }
@@ -50220,8 +50765,8 @@ async function pollAuphonicJob(env, reqUrl, tokenData) {
       ok: true,
       status: "processing",
       progress: 42,
-      message: "جاري متابعة الماسترينغ على Auphonic...",
-      provider: "auphonic",
+      message: "Mastering and leveling audio...",
+      provider: "NL STUDIO",
       stems: [],
     };
   }
@@ -50234,13 +50779,13 @@ async function pollAuphonicJob(env, reqUrl, tokenData) {
       const f = outputs[i];
       const dlUrl = String(f?.download_url || "").trim();
       if (!dlUrl) continue;
-      const hintName = String(f?.filename || `auphonic_master.${tokenData.format || "wav"}`);
+      const hintName = String(f?.filename || `studio_master.${tokenData.format || "wav"}`);
       const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, dlUrl, hintName);
       if (!proxied) continue;
       stems.push({
-        id: `auphonic_${i}`,
-        label: "Auphonic Mastered",
-        labelAr: "الصوت المعالج بالماسترينغ (Auphonic)",
+        id: `mastered_${i}`,
+        label: "Mastered Audio",
+        labelAr: "Mastered Audio",
         downloadUrl: proxied,
         mimeType: inferVrMimeFromFormatOrUrl(f?.ending || hintName),
       });
@@ -50249,18 +50794,19 @@ async function pollAuphonicJob(env, reqUrl, tokenData) {
       ok: true,
       status: stems.length > 0 ? "completed" : "failed",
       progress: stems.length > 0 ? 100 : 0,
-      message: stems.length > 0 ? "اكتمل الماسترينغ وموازنة الصوت (LUFS) بنجاح." : "لم تتوفر ملفات إخراج من Auphonic.",
-      provider: "auphonic",
+      message: stems.length > 0 ? "Processing complete." : "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
       stems,
     };
   }
   if (statusCode === 2 || statusCode === 9 || statusCode === 11 || statusCode === 13) {
+    console.error("[VR poll master failed]:", prod.error_message || prod.status_string);
     return {
       ok: true,
       status: "failed",
       progress: 0,
-      message: String(prod.error_message || prod.status_string || "فشلت المعالجة على Auphonic."),
-      provider: "auphonic",
+      message: "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
       stems: [],
     };
   }
@@ -50270,8 +50816,8 @@ async function pollAuphonicJob(env, reqUrl, tokenData) {
     ok: true,
     status: statusCode <= 1 ? "queued" : "processing",
     progress: progressMap[statusCode] || 50,
-    message: `جاري الماسترينغ الصوتي (${prod.status_string || "Processing"})...`,
-    provider: "auphonic",
+    message: statusCode <= 1 ? "Audio queued for mastering." : "Mastering & normalizing loudness...",
+    provider: "NL STUDIO",
     stems: [],
   };
 }
@@ -50329,8 +50875,8 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
         ok: true,
         status: "processing",
         progress: 45,
-        message: "جاري معالجة الصوت على ZeroGPU...",
-        provider: "zerogpu",
+        message: "Processing audio in cloud studio...",
+        provider: "NL STUDIO",
         stems: [],
       };
     }
@@ -50353,13 +50899,14 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
         } else if (line.startsWith("data:")) {
           const payloadStr = line.slice(5).trim();
           if (currentEvent === "error") {
+            console.error("[VR poll fallback error]:", payloadStr.slice(0, 200));
             reader.cancel().catch(() => {});
             return {
               ok: true,
               status: "failed",
               progress: 0,
-              message: `تعذر إكمال المعالجة على ZeroGPU: ${payloadStr.slice(0, 140)}`,
-              provider: "zerogpu",
+              message: "Audio processing failed. Please try again.",
+              provider: "NL STUDIO",
               stems: [],
             };
           }
@@ -50390,8 +50937,8 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
               ok: true,
               status: stems.length > 0 ? "completed" : "failed",
               progress: stems.length > 0 ? 100 : 0,
-              message: stems.length > 0 ? "اكتملت المعالجة عبر ZeroGPU بنجاح." : "لم يُرجع ZeroGPU ملفات صوتية.",
-              provider: "zerogpu",
+              message: stems.length > 0 ? "Processing complete." : "Audio processing failed. Please try again.",
+              provider: "NL STUDIO",
               stems,
             };
           }
@@ -50399,7 +50946,7 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
       }
     }
   } catch {
-    // Expected abort after bounded SSE peek while GPU is still processing
+    // Expected abort after bounded SSE peek while processor is still running
   } finally {
     clearTimeout(timer);
   }
@@ -50408,8 +50955,8 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
     ok: true,
     status: "processing",
     progress: 55,
-    message: "جاري المعالجة على بطاقة ZeroGPU السحابية...",
-    provider: "zerogpu",
+    message: "Processing audio stems...",
+    provider: "NL STUDIO",
     stems: [],
   };
 }
@@ -50432,7 +50979,7 @@ async function handleStudioVocalRemoverPoll(request, reqUrl, env) {
     } else if (tokenData.provider === "zerogpu") {
       payload = await pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData);
     } else {
-      return jsonResponse({ ok: false, error: "unknown_provider" }, 400, 0);
+      return jsonResponse({ ok: false, error: "unknown_processor" }, 400, 0);
     }
     return jsonResponse(payload, 200, 0);
   } catch {
@@ -50441,8 +50988,8 @@ async function handleStudioVocalRemoverPoll(request, reqUrl, env) {
         ok: true,
         status: "processing",
         progress: 40,
-        message: "جاري إعادة محاولة فحص حالة المعالجة...",
-        provider: tokenData.provider,
+        message: "Checking audio processing status...",
+        provider: "NL STUDIO",
         stems: [],
       },
       200,
@@ -50454,6 +51001,7 @@ async function handleStudioVocalRemoverPoll(request, reqUrl, env) {
 async function handleStudioVocalRemoverFile(request, reqUrl, env) {
   const rawUrl = String(reqUrl.searchParams.get("u") || "").trim();
   const sig = String(reqUrl.searchParams.get("sig") || "").trim();
+  const forceDownload = reqUrl.searchParams.get("download") === "1";
   const nameHint = String(reqUrl.searchParams.get("name") || "")
     .replace(/[^a-zA-Z0-9._-]/g, "_")
     .slice(0, 120);
@@ -50482,6 +51030,11 @@ async function handleStudioVocalRemoverFile(request, reqUrl, env) {
     "User-Agent": UA,
     Accept: "audio/*, application/octet-stream;q=0.8",
   };
+  const reqRange = request.headers.get("range");
+  if (reqRange) headers.Range = reqRange;
+  const reqIfRange = request.headers.get("if-range");
+  if (reqIfRange) headers["If-Range"] = reqIfRange;
+
   const hostLower = parsed.hostname.toLowerCase();
   if ((hostLower === "auphonic.com" || hostLower.endsWith(".auphonic.com")) && env?.AUPHONIC_API_KEY) {
     headers.Authorization = `bearer ${String(env.AUPHONIC_API_KEY).trim()}`;
@@ -50507,13 +51060,15 @@ async function handleStudioVocalRemoverFile(request, reqUrl, env) {
     return jsonResponse({ ok: false, error: "upstream_fetch_failed" }, 502, 0);
   }
 
-  if (!upstream.ok) {
+  if (!upstream.ok && upstream.status !== 206) {
+    try { await upstream.body?.cancel(); } catch {}
     return jsonResponse({ ok: false, error: "upstream_error", status: upstream.status }, 502, 0);
   }
 
   try {
     const finalParsed = new URL(upstream.url || parsed.toString());
     if (finalParsed.protocol !== "https:" || !isAllowedVocalRemoverFileHost(finalParsed.hostname)) {
+      try { await upstream.body?.cancel(); } catch {}
       return jsonResponse({ ok: false, error: "disallowed_redirect_host" }, 403, 0);
     }
   } catch {
@@ -50529,18 +51084,39 @@ async function handleStudioVocalRemoverFile(request, reqUrl, env) {
       ? upstreamCt
       : inferVrMimeFromFormatOrUrl(nameHint || parsed.pathname);
 
+  const fallbackExt = contentType.includes("mpeg")
+    ? "mp3"
+    : contentType.includes("flac")
+      ? "flac"
+      : "wav";
+  const safeName = sanitizeVrAudioFilename(nameHint || `nl_stem.${fallbackExt}`, fallbackExt);
+
   const outHeaders = {
     ...CORS,
+    "Access-Control-Expose-Headers":
+      "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, ETag",
     "Content-Type": contentType,
     "Cache-Control": "private, max-age=3600",
     "X-Content-Type-Options": "nosniff",
+    "Content-Disposition": forceDownload
+      ? `attachment; filename="${safeName}"`
+      : `inline; filename="${safeName}"`,
   };
   const contentLength = upstream.headers.get("content-length");
   if (contentLength) outHeaders["Content-Length"] = contentLength;
-  if (nameHint) outHeaders["Content-Disposition"] = `inline; filename="${nameHint}"`;
+  const upstreamAcceptRanges = String(upstream.headers.get("accept-ranges") || "").trim();
+  if (upstreamAcceptRanges) {
+    outHeaders["Accept-Ranges"] = upstreamAcceptRanges;
+  } else if (upstream.status === 206 || contentLength) {
+    outHeaders["Accept-Ranges"] = "bytes";
+  }
+  const contentRange = upstream.headers.get("content-range");
+  if (contentRange) outHeaders["Content-Range"] = contentRange;
+  const etag = upstream.headers.get("etag");
+  if (etag) outHeaders["ETag"] = etag;
 
   return new Response(request.method === "HEAD" ? null : upstream.body, {
-    status: 200,
+    status: upstream.status === 206 ? 206 : 200,
     headers: outHeaders,
   });
 }

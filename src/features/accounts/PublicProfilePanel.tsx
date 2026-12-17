@@ -497,17 +497,15 @@ export function PublicProfilePanel({
                 </div>
                 </div>
                 {Boolean(p.theme_song_id || p.theme_song_meta) && (
-                  <div className="relative z-20">
-                    <ThemeSongBar
-                      variant="dock"
-                      songId={p.theme_song_id}
-                      themeSongMeta={p.theme_song_meta}
-                      start={p.theme_song_start}
-                      end={p.theme_song_end}
-                      canRemove={admin}
-                      onRemove={admin ? handleAdminClearThemeSong : undefined}
-                    />
-                  </div>
+                  <ThemeSongBar
+                    variant="dock"
+                    songId={p.theme_song_id}
+                    themeSongMeta={p.theme_song_meta}
+                    start={p.theme_song_start}
+                    end={p.theme_song_end}
+                    canRemove={admin}
+                    onRemove={admin ? handleAdminClearThemeSong : undefined}
+                  />
                 )}
               </div>
 

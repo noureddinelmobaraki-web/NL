@@ -168,7 +168,7 @@ export const ROUTE_SEO_META: Record<RouteSeoKey, RouteSeoMeta> = {
   'vocal-remover': routeEntry(
     'vocal-remover',
     'فصل الصوت عن الموسيقى وتنقية البودكاست والماسترينغ مجاناً | Free AI Vocal Remover & Stem Separator — NL',
-    'استوديو فصل الصوت عن اللحن (BS-RoFormer وDemucs 4/6 مسارات وكاريوكي) وتنظيف البودكاست (Cleanvoice) والماسترينغ الإذاعي (Auphonic) مع تنقية صوت محلية مجانية بواجهة ويندوز 95 الكلاسيكية. Free AI vocal remover, stem separator, podcast cleaner, and audio mastering studio.',
+    'Free AI vocal remover, 2/4/6-stem separator, karaoke maker, podcast speech cleaner, and broadcast audio mastering studio with classic Windows 95 interface.',
   ),
   'ai-music': routeEntry(
     'ai-music',

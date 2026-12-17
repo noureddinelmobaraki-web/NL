@@ -244,6 +244,10 @@
   width: clamp(120px, 38%, 175px);
 }
 
+.nl-pub-hero-card > .nl-song-dock {
+  z-index: 25;
+}
+
 .nl-song-dock__art {
   position: absolute;
   inset: 0;

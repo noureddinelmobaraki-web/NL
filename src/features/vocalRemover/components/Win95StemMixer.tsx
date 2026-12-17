@@ -2,12 +2,13 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Win95StemMixer — Synchronized Multi-Track Web Audio Stem Mixer
- * - Shared AudioContext + AudioBuffer decoding for Original + all output stems
- * - Glitch-free A/B Instant Compare (Original vs Processed Mix) via GainNode crossfade
- * - Per-stem Mute, Solo, Volume (0% - 150%), Canvas Waveform + Retro VU Meter
- * - Individual & ZIP archive downloads (`buildZipBlob`)
- * - 3 Cross-Studio Handoff buttons (/sub, /voice-cloning, /audio-lab)
+ * Win95StemMixer — Instant Streaming Synchronized Multi-Track Stem Mixer
+ * - Streams original + processed stems via native `<audio>` elements (HTTP Range 206)
+ *   wired into a shared Web Audio `AudioContext` (`createMediaElementSource -> GainNode -> Bus -> Analyser`).
+ * - Glitch-free A/B Instant Compare (Original vs Processed Mix) via GainNode crossfade.
+ * - Master-clock drift correction (250ms) + multi-element buffering coordinator (`waiting`/`canplay`).
+ * - Decoupled one-time waveform extraction on `[originalFile]` with immediate temporary AudioContext cleanup.
+ * - Zero-RAM direct `<a download>` per-stem downloads; lazy `fetchStemBlob` ONLY for ZIP & Cross-Studio Handoffs.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -27,7 +28,11 @@ import {
   VolumeX,
 } from 'lucide-react';
 import { buildZipBlob } from '../../sub/zipBuilder';
-import { fetchStemBlob } from '../vocalRemoverClient';
+import {
+  buildStemDirectDownloadUrl,
+  fetchStemBlob,
+  resolveStemDownloadUrl,
+} from '../vocalRemoverClient';
 
 export interface ReadyStemAsset {
   id: string;
@@ -54,6 +59,14 @@ interface TrackControlState {
   solo: boolean;
 }
 
+interface MediaTrackNode {
+  key: string;
+  isOriginal: boolean;
+  audioEl: HTMLAudioElement;
+  sourceNode: MediaElementAudioSourceNode;
+  gainNode: GainNode;
+}
+
 function formatTimecode(seconds: number): string {
   if (!Number.isFinite(seconds) || seconds < 0) return '00:00.0';
   const mins = Math.floor(seconds / 60);
@@ -72,7 +85,9 @@ function guessExtension(mimeType: string, fallback = 'wav'): string {
 }
 
 function buildStemFileName(baseFileName: string, stemId: string, mimeType: string): string {
-  const base = (baseFileName || 'nl_audio').replace(/\.[^.]+$/, '').replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]+/g, '_');
+  const base = (baseFileName || 'nl_audio')
+    .replace(/\.[^.]+$/, '')
+    .replace(/[^a-zA-Z0-9_\-\u0600-\u06FF]+/g, '_');
   const ext = guessExtension(mimeType);
   return `${base}_${stemId}.${ext}`;
 }
@@ -85,8 +100,8 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
   onHandoffToVoiceCloning,
   onHandoffToAudioLab,
 }) => {
-  const [isDecoding, setIsDecoding] = useState(false);
-  const [decodeError, setDecodeError] = useState<string | null>(null);
+  const [isBuffering, setIsBuffering] = useState(false);
+  const [playbackError, setPlaybackError] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [duration, setDuration] = useState(0);
   const [currentTime, setCurrentTime] = useState(0);
@@ -97,21 +112,38 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
   const [waveformPeaks, setWaveformPeaks] = useState<Float32Array | null>(null);
 
   const audioCtxRef = useRef<AudioContext | null>(null);
-  const originalBufferRef = useRef<AudioBuffer | null>(null);
-  const stemBuffersRef = useRef<Map<string, AudioBuffer>>(new Map());
-  const stemBlobsRef = useRef<Map<string, Blob>>(new Map());
-  const activeSourcesRef = useRef<AudioBufferSourceNode[]>([]);
-  const stemGainNodesRef = useRef<Map<string, GainNode>>(new Map());
-  const originalGainNodeRef = useRef<GainNode | null>(null);
-  const outputBusGainRef = useRef<GainNode | null>(null);
   const analyserRef = useRef<AnalyserNode | null>(null);
-  const startCtxTimeRef = useRef<number>(0);
-  const offsetSecRef = useRef<number>(0);
-  const rafRef = useRef<number>(0);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const durationRef = useRef<number>(0);
+  const outputBusGainRef = useRef<GainNode | null>(null);
+  const originalBusGainRef = useRef<GainNode | null>(null);
 
-  const stemKey = useMemo(() => stems.map((s) => `${s.id}:${s.downloadUrl}`).join('|'), [stems]);
+  const tracksRef = useRef<MediaTrackNode[]>([]);
+  const masterTrackRef = useRef<MediaTrackNode | null>(null);
+  const originalObjectUrlRef = useRef<string | null>(null);
+  const stemBlobsRef = useRef<Map<string, Blob>>(new Map());
+
+  const wantPlayingRef = useRef<boolean>(false);
+  const waitingTracksRef = useRef<Set<string>>(new Set());
+  const playheadSecRef = useRef<number>(0);
+  const durationRef = useRef<number>(0);
+  const lastUiTimeSyncRef = useRef<number>(0);
+  const rafRef = useRef<number>(0);
+  const driftIntervalRef = useRef<number | null>(null);
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const controlsRef = useRef<Record<string, TrackControlState>>({});
+  const compareModeRef = useRef<'output' | 'original'>('output');
+
+  const stemKey = useMemo(
+    () => stems.map((s) => `${s.id}:${s.objectUrl || s.downloadUrl}`).join('|'),
+    [stems],
+  );
+
+  useEffect(() => {
+    controlsRef.current = controls;
+  }, [controls]);
+
+  useEffect(() => {
+    compareModeRef.current = compareMode;
+  }, [compareMode]);
 
   // Reset per-stem controls when stem list changes
   useEffect(() => {
@@ -120,141 +152,11 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       next[s.id] = { volume: 1, muted: false, solo: false };
     }
     setControls(next);
+    controlsRef.current = next;
     setCompareMode('output');
+    compareModeRef.current = 'output';
     setHandoffNotice(null);
   }, [stemKey, stems]);
-
-  const stopPlaybackNodes = useCallback(() => {
-    for (const src of activeSourcesRef.current) {
-      try {
-        src.onended = null;
-        src.stop();
-        src.disconnect();
-      } catch {
-        // already stopped
-      }
-    }
-    activeSourcesRef.current = [];
-    stemGainNodesRef.current.clear();
-    originalGainNodeRef.current = null;
-    outputBusGainRef.current = null;
-  }, []);
-
-  // Decode original file and all output stems into a shared AudioContext
-  useEffect(() => {
-    let cancelled = false;
-    const ac = new AbortController();
-
-    stopPlaybackNodes();
-    setIsPlaying(false);
-    setCurrentTime(0);
-    offsetSecRef.current = 0;
-    setDecodeError(null);
-    stemBuffersRef.current.clear();
-    stemBlobsRef.current.clear();
-    originalBufferRef.current = null;
-
-    if (!originalFile && stems.length === 0) {
-      setDuration(0);
-      durationRef.current = 0;
-      setWaveformPeaks(null);
-      return () => {
-        cancelled = true;
-        ac.abort();
-      };
-    }
-
-    const decodeAll = async () => {
-      setIsDecoding(true);
-      try {
-        const AudioCtx =
-          window.AudioContext ||
-          (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
-        if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
-          audioCtxRef.current = new AudioCtx();
-        }
-        const ctx = audioCtxRef.current;
-
-        let maxDur = 0;
-        let primaryForWaveform: AudioBuffer | null = null;
-
-        if (originalFile) {
-          const origBytes = await originalFile.arrayBuffer();
-          if (cancelled) return;
-          const origBuf = await ctx.decodeAudioData(origBytes.slice(0));
-          if (cancelled) return;
-          originalBufferRef.current = origBuf;
-          maxDur = Math.max(maxDur, origBuf.duration);
-          primaryForWaveform = origBuf;
-        }
-
-        for (const stem of stems) {
-          if (cancelled) return;
-          const blob = stem.blob ?? (await fetchStemBlob(stem.downloadUrl, ac.signal));
-          if (cancelled) return;
-          stemBlobsRef.current.set(stem.id, blob);
-          const bytes = await blob.arrayBuffer();
-          if (cancelled) return;
-          const decoded = await ctx.decodeAudioData(bytes.slice(0));
-          if (cancelled) return;
-          stemBuffersRef.current.set(stem.id, decoded);
-          maxDur = Math.max(maxDur, decoded.duration);
-          if (!primaryForWaveform) primaryForWaveform = decoded;
-        }
-
-        if (!cancelled) {
-          setDuration(maxDur);
-          durationRef.current = maxDur;
-          if (primaryForWaveform) {
-            const channel = primaryForWaveform.getChannelData(0);
-            const buckets = 160;
-            const step = Math.max(1, Math.floor(channel.length / buckets));
-            const peaks = new Float32Array(buckets);
-            for (let b = 0; b < buckets; b += 1) {
-              let peak = 0;
-              const start = b * step;
-              const end = Math.min(channel.length, start + step);
-              for (let i = start; i < end; i += 1) {
-                const abs = Math.abs(channel[i]);
-                if (abs > peak) peak = abs;
-              }
-              peaks[b] = peak;
-            }
-            setWaveformPeaks(peaks);
-          }
-        }
-      } catch (err) {
-        if (!cancelled && !(err instanceof DOMException && err.name === 'AbortError')) {
-          setDecodeError(
-            err instanceof Error
-              ? err.message
-              : 'تعذر فك ترميز المسارات الصوتية في المازج.',
-          );
-        }
-      } finally {
-        if (!cancelled) setIsDecoding(false);
-      }
-    };
-
-    void decodeAll();
-
-    return () => {
-      cancelled = true;
-      ac.abort();
-      stopPlaybackNodes();
-    };
-  }, [originalFile, stemKey, stems, stopPlaybackNodes]);
-
-  // Cleanup AudioContext on unmount
-  useEffect(() => {
-    return () => {
-      cancelAnimationFrame(rafRef.current);
-      stopPlaybackNodes();
-      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
-        void audioCtxRef.current.close().catch(() => undefined);
-      }
-    };
-  }, [stopPlaybackNodes]);
 
   // Real-time gain update whenever Mute / Solo / Volume / A-B Compare changes
   const applyMixerGains = useCallback(
@@ -263,26 +165,22 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       if (!ctx) return;
       const now = ctx.currentTime;
       const anySolo = Object.values(nextControls).some((c) => c.solo);
+      const hasStems = stems.length > 0;
 
-      for (const [stemId, gainNode] of stemGainNodesRef.current.entries()) {
-        const ctrl = nextControls[stemId] ?? { volume: 1, muted: false, solo: false };
+      for (const track of tracksRef.current) {
+        if (track.isOriginal) continue;
+        const ctrl = nextControls[track.key] ?? { volume: 1, muted: false, solo: false };
         const effective = ctrl.muted || (anySolo && !ctrl.solo) ? 0 : ctrl.volume;
-        gainNode.gain.setTargetAtTime(effective, now, 0.015);
+        track.gainNode.gain.setTargetAtTime(effective, now, 0.015);
       }
 
-      if (originalGainNodeRef.current) {
-        originalGainNodeRef.current.gain.setTargetAtTime(
-          mode === 'original' ? 1 : 0,
-          now,
-          0.018,
-        );
+      if (originalBusGainRef.current) {
+        const target = !hasStems || mode === 'original' ? 1 : 0;
+        originalBusGainRef.current.gain.setTargetAtTime(target, now, 0.018);
       }
       if (outputBusGainRef.current) {
-        outputBusGainRef.current.gain.setTargetAtTime(
-          mode === 'output' || stems.length === 0 ? (stems.length === 0 ? 0 : 1) : 0,
-          now,
-          0.018,
-        );
+        const target = hasStems && mode === 'output' ? 1 : 0;
+        outputBusGainRef.current.gain.setTargetAtTime(target, now, 0.018);
       }
     },
     [stems.length],
@@ -292,114 +190,460 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     applyMixerGains(controls, compareMode);
   }, [controls, compareMode, applyMixerGains]);
 
+  const stopDriftTimer = useCallback(() => {
+    if (driftIntervalRef.current !== null) {
+      window.clearInterval(driftIntervalRef.current);
+      driftIntervalRef.current = null;
+    }
+  }, []);
+
+  const teardownStreamingGraph = useCallback(() => {
+    stopDriftTimer();
+    wantPlayingRef.current = false;
+    waitingTracksRef.current.clear();
+
+    for (const track of tracksRef.current) {
+      try {
+        track.audioEl.pause();
+        track.audioEl.onloadedmetadata = null;
+        track.audioEl.onwaiting = null;
+        track.audioEl.oncanplay = null;
+        track.audioEl.onplaying = null;
+        track.audioEl.onended = null;
+        track.audioEl.onerror = null;
+        track.audioEl.removeAttribute('src');
+        track.audioEl.load();
+      } catch {
+        // ignore element cleanup errors
+      }
+      try {
+        track.sourceNode.disconnect();
+        track.gainNode.disconnect();
+      } catch {
+        // ignore graph disconnect errors
+      }
+    }
+    tracksRef.current = [];
+    masterTrackRef.current = null;
+
+    if (originalObjectUrlRef.current) {
+      URL.revokeObjectURL(originalObjectUrlRef.current);
+      originalObjectUrlRef.current = null;
+    }
+  }, [stopDriftTimer]);
+
+  // Decoupled one-time waveform extraction on [originalFile] only (with immediate temp AudioContext close)
+  useEffect(() => {
+    let cancelled = false;
+    if (!originalFile) {
+      setWaveformPeaks(null);
+      return;
+    }
+
+    const extractPeaks = async () => {
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+      if (!AudioCtx) return;
+
+      let tempCtx: AudioContext | null = null;
+      try {
+        const bytes = await originalFile.arrayBuffer();
+        if (cancelled) return;
+        tempCtx = new AudioCtx();
+        const decoded = await tempCtx.decodeAudioData(bytes.slice(0));
+        if (cancelled) return;
+
+        if (decoded.duration > 0 && durationRef.current <= 0) {
+          durationRef.current = decoded.duration;
+          setDuration(decoded.duration);
+        }
+
+        const channel = decoded.getChannelData(0);
+        const buckets = 160;
+        const step = Math.max(1, Math.floor(channel.length / buckets));
+        const peaks = new Float32Array(buckets);
+        for (let b = 0; b < buckets; b += 1) {
+          let peak = 0;
+          const start = b * step;
+          const end = Math.min(channel.length, start + step);
+          for (let i = start; i < end; i += 1) {
+            const abs = Math.abs(channel[i]);
+            if (abs > peak) peak = abs;
+          }
+          peaks[b] = peak;
+        }
+        if (!cancelled) {
+          setWaveformPeaks(peaks);
+        }
+      } catch {
+        // Waveform preview is purely decorative; streaming playback still works via <audio>
+      } finally {
+        if (tempCtx && tempCtx.state !== 'closed') {
+          void tempCtx.close().catch(() => undefined);
+        }
+      }
+    };
+
+    void extractPeaks();
+    return () => {
+      cancelled = true;
+    };
+  }, [originalFile]);
+
+  // Build streaming <audio> graph whenever originalFile or stems change (zero full-blob decoding)
+  useEffect(() => {
+    teardownStreamingGraph();
+    stemBlobsRef.current.clear();
+    setIsPlaying(false);
+    setIsBuffering(false);
+    setPlaybackError(null);
+    playheadSecRef.current = 0;
+    setCurrentTime(0);
+
+    if (!originalFile && stems.length === 0) {
+      durationRef.current = 0;
+      setDuration(0);
+      return;
+    }
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) {
+      setPlaybackError('Web Audio API is not supported in this browser.');
+      return;
+    }
+
+    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
+      audioCtxRef.current = new AudioCtx();
+    }
+    const ctx = audioCtxRef.current;
+
+    if (!analyserRef.current) {
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.connect(ctx.destination);
+      analyserRef.current = analyser;
+    }
+    const analyser = analyserRef.current;
+
+    if (!outputBusGainRef.current) {
+      const outputBus = ctx.createGain();
+      outputBus.connect(analyser);
+      outputBusGainRef.current = outputBus;
+    }
+    if (!originalBusGainRef.current) {
+      const originalBus = ctx.createGain();
+      originalBus.connect(analyser);
+      originalBusGainRef.current = originalBus;
+    }
+
+    const nextTracks: MediaTrackNode[] = [];
+
+    const registerMediaTrack = (
+      key: string,
+      srcUrl: string,
+      isOriginal: boolean,
+      targetBus: GainNode,
+    ): MediaTrackNode => {
+      const audioEl = document.createElement('audio');
+      // CRITICAL: crossOrigin MUST be set strictly BEFORE setting .src
+      audioEl.crossOrigin = 'anonymous';
+      audioEl.preload = 'auto';
+      audioEl.src = srcUrl;
+
+      const sourceNode = ctx.createMediaElementSource(audioEl);
+      const gainNode = ctx.createGain();
+      gainNode.gain.value = 1;
+      sourceNode.connect(gainNode);
+      gainNode.connect(targetBus);
+
+      audioEl.onloadedmetadata = () => {
+        if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
+          const nextDur = Math.max(durationRef.current, audioEl.duration);
+          durationRef.current = nextDur;
+          setDuration(nextDur);
+        }
+      };
+
+      audioEl.onwaiting = () => {
+        if (!wantPlayingRef.current) return;
+        waitingTracksRef.current.add(key);
+        setIsBuffering(true);
+        // Pause sibling tracks so none drift ahead while one stream buffers
+        for (const t of tracksRef.current) {
+          if (t.key !== key && !t.audioEl.paused) {
+            t.audioEl.pause();
+          }
+        }
+      };
+
+      const onTrackReady = () => {
+        if (!waitingTracksRef.current.has(key)) return;
+        waitingTracksRef.current.delete(key);
+        if (waitingTracksRef.current.size === 0) {
+          setIsBuffering(false);
+          if (wantPlayingRef.current) {
+            const masterTime = masterTrackRef.current?.audioEl.currentTime ?? playheadSecRef.current;
+            for (const t of tracksRef.current) {
+              if (Math.abs(t.audioEl.currentTime - masterTime) > 0.04) {
+                try {
+                  t.audioEl.currentTime = masterTime;
+                } catch {
+                  // ignore seek error on unloaded track
+                }
+              }
+              t.audioEl.playbackRate = 1.0;
+              void t.audioEl.play().catch(() => undefined);
+            }
+          }
+        }
+      };
+
+      audioEl.oncanplay = onTrackReady;
+      audioEl.onplaying = onTrackReady;
+
+      audioEl.onerror = () => {
+        if (wantPlayingRef.current) {
+          setPlaybackError('Could not stream one of the audio tracks. Try downloading directly.');
+        }
+      };
+
+      return { key, isOriginal, audioEl, sourceNode, gainNode };
+    };
+
+    if (originalFile) {
+      const objUrl = URL.createObjectURL(originalFile);
+      originalObjectUrlRef.current = objUrl;
+      nextTracks.push(registerMediaTrack('__original__', objUrl, true, originalBusGainRef.current));
+    }
+
+    for (const stem of stems) {
+      if (stem.blob) {
+        stemBlobsRef.current.set(stem.id, stem.blob);
+      }
+      const streamUrl = stem.objectUrl || resolveStemDownloadUrl(stem.downloadUrl);
+      nextTracks.push(registerMediaTrack(stem.id, streamUrl, false, outputBusGainRef.current));
+    }
+
+    tracksRef.current = nextTracks;
+    const master =
+      nextTracks.find((t) => !t.isOriginal) ?? nextTracks.find((t) => t.isOriginal) ?? null;
+    masterTrackRef.current = master;
+
+    if (master) {
+      master.audioEl.onended = () => {
+        wantPlayingRef.current = false;
+        stopDriftTimer();
+        for (const t of tracksRef.current) {
+          t.audioEl.pause();
+          t.audioEl.playbackRate = 1.0;
+          try {
+            t.audioEl.currentTime = 0;
+          } catch {
+            // ignore
+          }
+        }
+        playheadSecRef.current = 0;
+        setCurrentTime(0);
+        setIsPlaying(false);
+        setIsBuffering(false);
+      };
+    }
+
+    applyMixerGains(controlsRef.current, compareModeRef.current);
+
+    return () => {
+      teardownStreamingGraph();
+    };
+  }, [originalFile, stemKey, stems, applyMixerGains, stopDriftTimer, teardownStreamingGraph]);
+
+  // Cleanup AudioContext on unmount
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+      teardownStreamingGraph();
+      if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
+        void audioCtxRef.current.close().catch(() => undefined);
+      }
+    };
+  }, [teardownStreamingGraph]);
+
+  // 250ms master-clock drift correction while playing
+  const startDriftTimer = useCallback(() => {
+    stopDriftTimer();
+    driftIntervalRef.current = window.setInterval(() => {
+      if (!wantPlayingRef.current || waitingTracksRef.current.size > 0) return;
+      const master = masterTrackRef.current;
+      if (!master || master.audioEl.paused) return;
+      const masterTime = master.audioEl.currentTime;
+
+      for (const track of tracksRef.current) {
+        if (track === master || track.audioEl.paused) continue;
+        if (track.audioEl.readyState < 2) continue;
+        const drift = track.audioEl.currentTime - masterTime;
+        const absDrift = Math.abs(drift);
+        if (absDrift < 0.015) {
+          track.audioEl.playbackRate = 1.0;
+        } else if (absDrift < 0.06) {
+          track.audioEl.playbackRate = drift > 0 ? 0.98 : 1.02;
+        } else {
+          try {
+            track.audioEl.currentTime = masterTime;
+          } catch {
+            // ignore
+          }
+          track.audioEl.playbackRate = 1.0;
+        }
+      }
+    }, 250);
+  }, [stopDriftTimer]);
+
+  const waitForTrackReady = (audioEl: HTMLAudioElement, timeoutMs = 4000): Promise<void> => {
+    if (audioEl.readyState >= HTMLMediaElement.HAVE_FUTURE_DATA) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        audioEl.removeEventListener('canplay', done);
+        audioEl.removeEventListener('loadeddata', done);
+        audioEl.removeEventListener('error', done);
+        resolve();
+      };
+      const timer = window.setTimeout(done, timeoutMs);
+      audioEl.addEventListener('canplay', done, { once: true });
+      audioEl.addEventListener('loadeddata', done, { once: true });
+      audioEl.addEventListener('error', done, { once: true });
+    });
+  };
+
   const startPlaybackAt = useCallback(
     async (seekSec: number) => {
       const ctx = audioCtxRef.current;
-      if (!ctx) return;
+      const tracks = tracksRef.current;
+      if (!ctx || tracks.length === 0) return;
+
+      setPlaybackError(null);
       if (ctx.state === 'suspended') {
         await ctx.resume();
       }
-      stopPlaybackNodes();
 
-      const analyser = analyserRef.current ?? ctx.createAnalyser();
-      analyser.fftSize = 256;
-      analyserRef.current = analyser;
-      analyser.connect(ctx.destination);
+      const maxTarget = durationRef.current > 0 ? Math.max(0, durationRef.current - 0.05) : seekSec;
+      const clampedSeek = Math.max(0, Math.min(seekSec, maxTarget));
+      playheadSecRef.current = clampedSeek;
+      setCurrentTime(clampedSeek);
 
-      const outputBus = ctx.createGain();
-      outputBus.gain.value = compareMode === 'output' && stems.length > 0 ? 1 : 0;
-      outputBus.connect(analyser);
-      outputBusGainRef.current = outputBus;
+      wantPlayingRef.current = true;
+      waitingTracksRef.current.clear();
+      setIsBuffering(true);
 
-      const origGain = ctx.createGain();
-      origGain.gain.value = compareMode === 'original' || stems.length === 0 ? 1 : 0;
-      origGain.connect(analyser);
-      originalGainNodeRef.current = origGain;
-
-      const clampedOffset = Math.max(0, Math.min(seekSec, Math.max(0, durationRef.current - 0.05)));
-      const anySolo = Object.values(controls).some((c) => c.solo);
-      const sources: AudioBufferSourceNode[] = [];
-      let primarySource: AudioBufferSourceNode | null = null;
-
-      if (originalBufferRef.current) {
-        const src = ctx.createBufferSource();
-        src.buffer = originalBufferRef.current;
-        src.connect(origGain);
-        src.start(0, clampedOffset);
-        sources.push(src);
-        primarySource = src;
-      }
-
-      for (const stem of stems) {
-        const buf = stemBuffersRef.current.get(stem.id);
-        if (!buf) continue;
-        const src = ctx.createBufferSource();
-        src.buffer = buf;
-        const gainNode = ctx.createGain();
-        const ctrl = controls[stem.id] ?? { volume: 1, muted: false, solo: false };
-        gainNode.gain.value = ctrl.muted || (anySolo && !ctrl.solo) ? 0 : ctrl.volume;
-        src.connect(gainNode);
-        gainNode.connect(outputBus);
-        src.start(0, clampedOffset);
-        stemGainNodesRef.current.set(stem.id, gainNode);
-        sources.push(src);
-        if (!primarySource) primarySource = src;
-      }
-
-      if (sources.length === 0) return;
-
-      activeSourcesRef.current = sources;
-      startCtxTimeRef.current = ctx.currentTime - clampedOffset;
-      offsetSecRef.current = clampedOffset;
-      setIsPlaying(true);
-
-      if (primarySource) {
-        primarySource.onended = () => {
-          const elapsed = ctx.currentTime - startCtxTimeRef.current;
-          if (elapsed >= durationRef.current - 0.15) {
-            stopPlaybackNodes();
-            offsetSecRef.current = 0;
-            setCurrentTime(0);
-            setIsPlaying(false);
+      for (const track of tracks) {
+        track.audioEl.preload = 'auto';
+        track.audioEl.playbackRate = 1.0;
+        if (Math.abs(track.audioEl.currentTime - clampedSeek) > 0.04) {
+          try {
+            track.audioEl.currentTime = clampedSeek;
+          } catch {
+            // Some browsers reject seek before metadata is loaded
           }
-        };
+        }
+      }
+
+      // Wait for all tracks to reach HAVE_FUTURE_DATA (with safe 4s fallback for 200-only streams)
+      await Promise.all(tracks.map((t) => waitForTrackReady(t.audioEl, 4000)));
+      if (!wantPlayingRef.current) {
+        setIsBuffering(false);
+        return;
+      }
+
+      applyMixerGains(controlsRef.current, compareModeRef.current);
+
+      try {
+        await Promise.all(tracks.map((t) => t.audioEl.play()));
+        setIsBuffering(false);
+        setIsPlaying(true);
+        startDriftTimer();
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setIsBuffering(false);
+        setIsPlaying(false);
+        wantPlayingRef.current = false;
+        setPlaybackError('Could not start synchronized playback. Click Play again to retry.');
       }
     },
-    [compareMode, controls, stems, stopPlaybackNodes],
+    [applyMixerGains, startDriftTimer],
   );
 
   const handleTogglePlay = useCallback(() => {
-    const ctx = audioCtxRef.current;
-    if (!ctx) return;
-    if (isPlaying) {
-      offsetSecRef.current = Math.min(durationRef.current, ctx.currentTime - startCtxTimeRef.current);
-      setCurrentTime(offsetSecRef.current);
-      stopPlaybackNodes();
+    if (tracksRef.current.length === 0) return;
+    if (isPlaying || wantPlayingRef.current) {
+      wantPlayingRef.current = false;
+      stopDriftTimer();
+      const master = masterTrackRef.current;
+      if (master) {
+        playheadSecRef.current = master.audioEl.currentTime;
+        setCurrentTime(playheadSecRef.current);
+      }
+      for (const track of tracksRef.current) {
+        track.audioEl.pause();
+        track.audioEl.playbackRate = 1.0;
+      }
       setIsPlaying(false);
+      setIsBuffering(false);
     } else {
-      void startPlaybackAt(offsetSecRef.current);
+      void startPlaybackAt(playheadSecRef.current);
     }
-  }, [isPlaying, startPlaybackAt, stopPlaybackNodes]);
+  }, [isPlaying, startPlaybackAt, stopDriftTimer]);
 
   const handleStop = useCallback(() => {
-    stopPlaybackNodes();
-    offsetSecRef.current = 0;
+    wantPlayingRef.current = false;
+    stopDriftTimer();
+    waitingTracksRef.current.clear();
+    for (const track of tracksRef.current) {
+      track.audioEl.pause();
+      track.audioEl.playbackRate = 1.0;
+      try {
+        track.audioEl.currentTime = 0;
+      } catch {
+        // ignore
+      }
+    }
+    playheadSecRef.current = 0;
     setCurrentTime(0);
     setIsPlaying(false);
-  }, [stopPlaybackNodes]);
+    setIsBuffering(false);
+  }, [stopDriftTimer]);
 
   const handleScrub = useCallback(
     (nextSec: number) => {
-      offsetSecRef.current = nextSec;
-      setCurrentTime(nextSec);
-      if (isPlaying) {
-        void startPlaybackAt(nextSec);
+      const clamped = Math.max(0, Math.min(nextSec, durationRef.current || nextSec));
+      playheadSecRef.current = clamped;
+      setCurrentTime(clamped);
+      if (isPlaying || wantPlayingRef.current) {
+        for (const track of tracksRef.current) {
+          track.audioEl.pause();
+        }
+        void startPlaybackAt(clamped);
+      } else {
+        for (const track of tracksRef.current) {
+          try {
+            track.audioEl.currentTime = clamped;
+            track.audioEl.playbackRate = 1.0;
+          } catch {
+            // ignore
+          }
+        }
       }
     },
     [isPlaying, startPlaybackAt],
   );
 
-  // Waveform + Retro Win95 VU Meter canvas render loop
+  // Waveform + Retro Win95 VU Meter canvas render loop (ref-driven playhead; NO currentTime in deps)
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -427,15 +671,18 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       ctx2d.lineTo(w, h / 2);
       ctx2d.stroke();
 
-      let activeSec = offsetSecRef.current;
-      if (isPlaying && audioCtxRef.current) {
-        activeSec = Math.min(
-          durationRef.current,
-          Math.max(0, audioCtxRef.current.currentTime - startCtxTimeRef.current),
-        );
-        setCurrentTime(activeSec);
+      const master = masterTrackRef.current;
+      if (isPlaying && master && !master.audioEl.paused) {
+        const activeSec = master.audioEl.currentTime;
+        playheadSecRef.current = activeSec;
+        const nowMs = performance.now();
+        if (nowMs - lastUiTimeSyncRef.current >= 100) {
+          lastUiTimeSyncRef.current = nowMs;
+          setCurrentTime(activeSec);
+        }
       }
 
+      const activeSec = playheadSecRef.current;
       const progressRatio = durationRef.current > 0 ? activeSec / durationRef.current : 0;
 
       // Draw precomputed waveform peaks
@@ -484,7 +731,54 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     return () => {
       cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, waveformPeaks, compareMode, currentTime]);
+  }, [isPlaying, waveformPeaks, compareMode, duration]);
+
+  // Repaint static canvas immediately on manual scrub while paused
+  useEffect(() => {
+    if (isPlaying) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx2d = canvas.getContext('2d');
+    if (!ctx2d) return;
+
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx2d.fillStyle = '#0e1418';
+    ctx2d.fillRect(0, 0, w, h);
+
+    ctx2d.strokeStyle = 'rgba(0, 210, 120, 0.14)';
+    ctx2d.lineWidth = 1;
+    for (let x = 0; x < w; x += 24) {
+      ctx2d.beginPath();
+      ctx2d.moveTo(x, 0);
+      ctx2d.lineTo(x, h);
+      ctx2d.stroke();
+    }
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, h / 2);
+    ctx2d.lineTo(w, h / 2);
+    ctx2d.stroke();
+
+    const progressRatio = durationRef.current > 0 ? playheadSecRef.current / durationRef.current : 0;
+    if (waveformPeaks && waveformPeaks.length > 0) {
+      const barW = w / waveformPeaks.length;
+      for (let i = 0; i < waveformPeaks.length; i += 1) {
+        const amp = Math.max(0.04, waveformPeaks[i]);
+        const barH = amp * (h * 0.72);
+        const x = i * barW;
+        const played = i / waveformPeaks.length <= progressRatio;
+        ctx2d.fillStyle = played
+          ? compareMode === 'original'
+            ? '#f59e0b'
+            : '#00e676'
+          : '#2c5e54';
+        ctx2d.fillRect(x, (h - barH) / 2, Math.max(1, barW - 1), barH);
+      }
+    }
+    const cursorX = Math.round(progressRatio * w);
+    ctx2d.fillStyle = '#ffffff';
+    ctx2d.fillRect(cursorX, 0, 2, h);
+  }, [currentTime, isPlaying, waveformPeaks, compareMode]);
 
   const updateTrack = (stemId: string, patch: Partial<TrackControlState>) => {
     setControls((prev) => ({
@@ -493,32 +787,21 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     }));
   };
 
+  // Lazy blob fetch ONLY for ZIP archive creation and Cross-Studio Handoffs
   const getStemAsFile = useCallback(
     async (stem: ReadyStemAsset): Promise<File> => {
       const existing = stemBlobsRef.current.get(stem.id) ?? stem.blob;
       const blob = existing ?? (await fetchStemBlob(stem.downloadUrl));
       stemBlobsRef.current.set(stem.id, blob);
-      const name = buildStemFileName(originalFile?.name || 'nl_audio', stem.id, stem.mimeType || blob.type);
+      const name = buildStemFileName(
+        originalFile?.name || 'nl_audio',
+        stem.id,
+        stem.mimeType || blob.type,
+      );
       return new File([blob], name, { type: stem.mimeType || blob.type || 'audio/wav' });
     },
     [originalFile?.name],
   );
-
-  const handleDownloadStem = async (stem: ReadyStemAsset) => {
-    try {
-      const file = await getStemAsFile(stem);
-      const url = URL.createObjectURL(file);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = file.name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    } catch {
-      setDecodeError('تعذر تنزيل المسار الصوتي.');
-    }
-  };
 
   const handleDownloadZip = async () => {
     if (stems.length === 0 || zipping) return;
@@ -541,7 +824,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch {
-      setDecodeError('تعذر إنشاء ملف ZIP لجميع المسارات.');
+      setPlaybackError('Could not build the ZIP archive for all stems.');
     } finally {
       setZipping(false);
     }
@@ -552,10 +835,9 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     stem: ReadyStemAsset,
   ) => {
     try {
-      setHandoffNotice(`جارٍ تجهيز المسار «${stem.labelAr || stem.label}» للانتقال...`);
+      setHandoffNotice(`Preparing "${stem.label || stem.id}" for studio handoff...`);
       const file = await getStemAsFile(stem);
-      stopPlaybackNodes();
-      setIsPlaying(false);
+      handleStop();
       if (target === 'sub') {
         onHandoffToSub(file, stem);
       } else if (target === 'voiceCloning') {
@@ -564,7 +846,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
         onHandoffToAudioLab(file, stem);
       }
     } catch {
-      setHandoffNotice('تعذر نقل المسار إلى الاستوديو المستهدف.');
+      setHandoffNotice('Could not transfer the stem to the target studio.');
     }
   };
 
@@ -572,12 +854,12 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
   const canCompare = Boolean(originalFile && stems.length > 0);
 
   return (
-    <section className="vr-window flex flex-col" aria-label="المازج الصوتي والمخرجات">
+    <section className="vr-window flex flex-col" aria-label="Studio Output and Stem Mixer">
       <div className="vr-titlebar">
         <div className="flex items-center gap-2 min-w-0">
           <SlidersHorizontal className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span className="vr-display-font text-[10px] sm:text-[11px] truncate">
-            STEM_MIXER.EXE — الاستوديو والمازج المتزامن
+            STEM_MIXER.EXE — Studio &amp; Multi-Track Mixer
           </span>
         </div>
         {providerLabel && (
@@ -601,7 +883,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
               const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
               handleScrub(ratio * duration);
             }}
-            aria-label="الموجة الصوتية ومقياس الإشارة"
+            aria-label="Audio waveform and live VU meter"
           />
         </div>
 
@@ -611,36 +893,36 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
             <button
               type="button"
               className="vr-btn vr-btn-primary"
-              disabled={!hasAudio || isDecoding}
+              disabled={!hasAudio}
               onClick={handleTogglePlay}
-              aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل متزامن'}
+              aria-label={isPlaying ? 'Pause' : 'Play synchronized stems'}
             >
-              {isDecoding ? (
+              {isBuffering ? (
                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
               ) : isPlaying ? (
                 <Pause className="w-4 h-4" aria-hidden="true" />
               ) : (
                 <Play className="w-4 h-4" aria-hidden="true" />
               )}
-              <span>{isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}</span>
+              <span>{isBuffering ? 'Buffering...' : isPlaying ? 'Pause' : 'Play'}</span>
             </button>
 
             <button
               type="button"
               className="vr-btn"
-              disabled={!hasAudio || isDecoding}
+              disabled={!hasAudio}
               onClick={handleStop}
-              aria-label="إيقاف"
+              aria-label="Stop"
             >
               <Square className="w-4 h-4" aria-hidden="true" />
-              <span>إيقاف</span>
+              <span>Stop</span>
             </button>
 
             {/* A/B Instant Compare */}
             <button
               type="button"
               className={`vr-btn ${compareMode === 'original' ? 'vr-btn-pressed' : ''}`}
-              disabled={!canCompare || isDecoding}
+              disabled={!canCompare}
               aria-pressed={compareMode === 'original'}
               onClick={() =>
                 setCompareMode((prev) => (prev === 'output' ? 'original' : 'output'))
@@ -648,7 +930,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
             >
               <ArrowLeftRight className="w-4 h-4" aria-hidden="true" />
               <span>
-                {compareMode === 'original' ? 'A: الصوت الأصلي' : 'B: النتيجة المعالجة'}
+                {compareMode === 'original' ? 'A: Original Audio' : 'B: Processed Mix'}
               </span>
             </button>
           </div>
@@ -673,14 +955,14 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
               value={currentTime}
               onChange={(e) => handleScrub(Number(e.target.value))}
               className="vr-slider"
-              aria-label="شريط التمرير الزمني"
+              aria-label="Timeline scrubber"
             />
           </div>
         )}
 
-        {decodeError && (
+        {playbackError && (
           <div className="vr-inset p-2.5 text-sm font-bold text-[#990000]" role="alert">
-            {decodeError}
+            {playbackError}
           </div>
         )}
 
@@ -690,18 +972,18 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
             <Headphones className="w-8 h-8 text-[#000080]" aria-hidden="true" />
             <p className="font-bold text-[#1A1A1A] m-0">
               {originalFile
-                ? 'الملف جاهز للمعاينة — اختر الوضع ثم اضغط «بدء المعالجة»'
-                : 'ارفع ملفاً صوتياً في نافذة التحكم لعزل الصوت أو تنقيته ومزج المسارات هنا.'}
+                ? 'Audio ready for preview — choose a mode and press Start Processing'
+                : 'Drop or select an audio file in the Control Deck to separate, clean, or master tracks.'}
             </p>
             <p className="text-sm text-[#404040] m-0">
-              يدعم المازج التشغيل المتزامن للمسارات، والمقارنة الفورية A/B، والتصدير بصيغة WAV 16-bit أو ZIP.
+              Supports instant streaming playback, A/B compare, lossless WAV/FLAC export, and ZIP bundles.
             </p>
           </div>
         ) : (
           <div className="flex flex-col gap-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-bold text-[#1A1A1A] m-0">
-                المسارات الناتجة ({stems.length})
+                Output Stems ({stems.length})
               </h3>
               <button
                 type="button"
@@ -714,13 +996,20 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                 ) : (
                   <Archive className="w-4 h-4" aria-hidden="true" />
                 )}
-                <span>تنزيل الكل (ZIP)</span>
+                <span>Download All (ZIP)</span>
               </button>
             </div>
 
             {stems.map((stem) => {
               const ctrl = controls[stem.id] ?? { volume: 1, muted: false, solo: false };
               const pct = Math.round(ctrl.volume * 100);
+              const directHref = stem.objectUrl || buildStemDirectDownloadUrl(stem.downloadUrl);
+              const downloadName = buildStemFileName(
+                originalFile?.name || 'nl_audio',
+                stem.id,
+                stem.mimeType,
+              );
+
               return (
                 <div
                   key={stem.id}
@@ -729,10 +1018,10 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="font-bold text-[#1A1A1A] truncate">
-                        {stem.labelAr || stem.label}
+                        {stem.label || stem.id}
                       </span>
                       <span className="vr-mono-font text-sm px-1.5 bg-white border border-[#808080] text-[#404040]">
-                        {stem.label}
+                        {guessExtension(stem.mimeType).toUpperCase()}
                       </span>
                     </div>
 
@@ -742,7 +1031,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                         className={`vr-btn min-w-[44px] px-2.5 ${ctrl.muted ? 'vr-btn-pressed' : ''}`}
                         aria-pressed={ctrl.muted}
                         onClick={() => updateTrack(stem.id, { muted: !ctrl.muted })}
-                        title="كتم المسار (Mute)"
+                        title="Mute track"
                       >
                         {ctrl.muted ? (
                           <VolumeX className="w-4 h-4 text-[#990000]" aria-hidden="true" />
@@ -757,20 +1046,20 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                         className={`vr-btn min-w-[44px] px-2.5 ${ctrl.solo ? 'vr-btn-pressed' : ''}`}
                         aria-pressed={ctrl.solo}
                         onClick={() => updateTrack(stem.id, { solo: !ctrl.solo })}
-                        title="تشغيل منفرد (Solo)"
+                        title="Solo track"
                       >
                         <span>S</span>
                       </button>
 
-                      <button
-                        type="button"
-                        className="vr-btn px-3"
-                        onClick={() => void handleDownloadStem(stem)}
-                        title={`تنزيل ${stem.labelAr || stem.label}`}
+                      <a
+                        href={directHref}
+                        download={downloadName}
+                        className="vr-btn px-3 no-underline"
+                        title={`Download ${stem.label || stem.id}`}
                       >
                         <Download className="w-4 h-4" aria-hidden="true" />
-                        <span>تنزيل</span>
-                      </button>
+                        <span>Download</span>
+                      </a>
                     </div>
                   </div>
 
@@ -788,7 +1077,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                         updateTrack(stem.id, { volume: Number(e.target.value) })
                       }
                       className="vr-slider"
-                      aria-label={`مستوى صوت ${stem.labelAr || stem.label}`}
+                      aria-label={`Volume for ${stem.label || stem.id}`}
                     />
                   </div>
 
@@ -800,7 +1089,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                       onClick={() => void triggerHandoffForStem('sub', stem)}
                     >
                       <Captions className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>أرسل للترجمة /sub</span>
+                      <span>Send to Subtitles (/sub)</span>
                     </button>
                     <button
                       type="button"
@@ -808,7 +1097,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                       onClick={() => void triggerHandoffForStem('voiceCloning', stem)}
                     >
                       <Mic className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>أرسل لاستنساخ الصوت /voice-cloning</span>
+                      <span>Send to Voice Cloning (/voice-cloning)</span>
                     </button>
                     <button
                       type="button"
@@ -816,7 +1105,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                       onClick={() => void triggerHandoffForStem('audioLab', stem)}
                     >
                       <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>افتح في SoundCraft /audio-lab</span>
+                      <span>Open in Audio Lab (/audio-lab)</span>
                     </button>
                   </div>
                 </div>

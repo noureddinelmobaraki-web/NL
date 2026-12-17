@@ -407,6 +407,14 @@
   align-items: start;
 }
 
+@media (min-width: 768px) {
+  [data-nl-skin="vocal-remover-win95"] .vr-studio-grid > :nth-child(2) {
+    position: sticky;
+    top: 1.25rem;
+    align-self: start;
+  }
+}
+
 @media (max-width: 767px) {
   [data-nl-skin="vocal-remover-win95"] .vr-studio-grid {
     grid-template-columns: minmax(0, 1fr);
