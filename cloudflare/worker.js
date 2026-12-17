@@ -549,7 +549,7 @@ export default {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await handleStudioVocalRemoverStage(request, reqUrl, env);
+        return await handleStudioVocalRemoverStage(request, reqUrl, env, ctx);
       }
       if (path.startsWith("/studio/vocal-remover/source/")) {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -5810,6 +5810,13 @@ function getHfCraftSuiteDataset(env) {
   return VALID_HF_DATASET_RE.test(raw) ? raw : DEFAULT_HF_CRAFT_SUITE_DATASET;
 }
 
+const DEFAULT_HF_STUDIO_ASSETS_DATASET = "Nordinegb/nl-studio-assets";
+
+function getHfStudioAssetsDataset(env) {
+  const raw = String(env?.HF_STUDIO_ASSETS_DATASET || env?.NL_HF_RENDERS_REPO || "").trim();
+  return VALID_HF_DATASET_RE.test(raw) ? raw : DEFAULT_HF_STUDIO_ASSETS_DATASET;
+}
+
 function getHfReadToken(env) {
   if (!env || typeof env !== "object") return "";
   if (typeof env.HF_TOKEN === "string" && env.HF_TOKEN.trim()) return env.HF_TOKEN.trim();
@@ -5823,15 +5830,11 @@ function getHfWriteToken(env) {
 }
 
 function uint8ArrayToBase64Chunked(bytes) {
-  const chunkSize = 0x8000;
+  const chunk = 0x2000;
   const parts = [];
-  for (let i = 0; i < bytes.byteLength; i += chunkSize) {
-    const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.byteLength));
-    let bin = "";
-    for (let j = 0; j < sub.length; j += 1) {
-      bin += String.fromCharCode(sub[j]);
-    }
-    parts.push(bin);
+  for (let i = 0; i < bytes.byteLength; i += chunk) {
+    const sub = bytes.subarray(i, Math.min(i + chunk, bytes.byteLength));
+    parts.push(String.fromCharCode.apply(null, sub));
   }
   return btoa(parts.join(""));
 }
@@ -6105,9 +6108,12 @@ async function commitNdjsonOpsToHfWithRetry(opLines, commitSummary, dataset, tok
   return { ok: false, step: "commit", status: lastStatus };
 }
 
-async function uploadSingleFileToHfLfs(filePath, bytes, dataset, token) {
+async function uploadSingleFileToHfLfs(filePath, bytes, dataset, token, precomputedSha256 = null) {
   const cleanPath = String(filePath || "").replace(/^\/+/, "");
-  const oid = await sha256Hex(bytes);
+  const oid =
+    typeof precomputedSha256 === "string" && /^[a-f0-9]{64}$/i.test(precomputedSha256)
+      ? precomputedSha256.toLowerCase()
+      : await sha256Hex(bytes);
   const batchRes = await fetchWithTimeout(
     `https://huggingface.co/datasets/${dataset}.git/info/lfs/objects/batch`,
     {
@@ -39280,7 +39286,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "profileAvatar",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|audio|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|flac|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf|zip)|profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov)))$/i;
+  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|audio|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|flac|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf|zip)|vocal-remover\/uploads\/vr_[a-f0-9]{16}\.(mp3|wav|flac|ogg|m4a|opus|webm)|profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov)))$/i;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
@@ -40305,7 +40311,9 @@ async function handleUniversalVaultFile(request, env, ctx) {
     } catch {}
   }
 
-  const dataset = getHfUserVaultDataset(env);
+  const dataset = rawPath.startsWith("vocal-remover/uploads/")
+    ? getHfStudioAssetsDataset(env)
+    : getHfUserVaultDataset(env);
   const upstreamRes = await readFromHfArchive(
     rawPath,
     env,
@@ -40602,13 +40610,17 @@ async function handleUniversalVaultAdminPurge(request, env, _ctx) {
     actTarget?.audioFilePath ||
     (STUDIO_VAULT_SAFE_FILE_PATH_RE.test(providedAudioFilePath) ? providedAudioFilePath : "");
 
+  const isPublicVrAsset = Boolean(
+    targetFilePath && targetFilePath.startsWith("vocal-remover/uploads/"),
+  );
   const pathsToDelete = [];
-  if (targetFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetFilePath)) {
+  if (targetFilePath && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetFilePath) && !isPublicVrAsset) {
     pathsToDelete.push(targetFilePath);
   }
   if (
     targetAudioFilePath &&
     STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetAudioFilePath) &&
+    !targetAudioFilePath.startsWith("vocal-remover/uploads/") &&
     !pathsToDelete.includes(targetAudioFilePath)
   ) {
     pathsToDelete.push(targetAudioFilePath);
@@ -40648,6 +40660,20 @@ async function handleUniversalVaultAdminPurge(request, env, _ctx) {
     dataset,
     updatedIndexFiles,
   );
+
+  if (isPublicVrAsset && STUDIO_VAULT_SAFE_FILE_PATH_RE.test(targetFilePath)) {
+    const stillReferenced = nextActivity.some(
+      (entry) => entry && (entry.filePath === targetFilePath || entry.audioFilePath === targetFilePath),
+    );
+    if (!stillReferenced) {
+      await deleteFilesFromHfDataset(
+        [targetFilePath],
+        `NL Admin purge unreferenced studio asset ${id}`,
+        env,
+        getHfStudioAssetsDataset(env),
+      );
+    }
+  }
 
   if (targetFilePath) {
     await purgeUniversalVaultFileEdgeCache(workerOrigin, targetFilePath);
@@ -49234,7 +49260,7 @@ async function handlePhotoLabWebDownload(reqUrl) {
 const VR_MAX_UPLOAD_BYTES = 50 * 1024 * 1024;
 const VR_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 const VR_STAGED_PATH_RE =
-  /^user_vault\/(u|g)_[a-f0-9]{32}\/uploads\/vr_[a-f0-9]{16}\.(mp3|wav|flac|ogg|m4a|opus|webm)$/i;
+  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/uploads\/vr_[a-f0-9]{16}\.(mp3|wav|flac|ogg|m4a|opus|webm)|vocal-remover\/uploads\/vr_[a-f0-9]{16}\.(mp3|wav|flac|ogg|m4a|opus|webm))$/i;
 const VR_ALLOWED_FILE_HOST_SUFFIXES = [
   "mvsep.com",
   "auphonic.com",
@@ -49589,7 +49615,7 @@ function buildHfDatasetResolveUrl(dataset, vaultPath) {
   return `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}`;
 }
 
-async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
+async function handleStudioVocalRemoverStage(request, _reqUrl, env, ctx) {
   const clientIp = getClientIp(request);
   if (!allowSlidingRate(btHttpRateByIp, `vrstage:${clientIp}`, 30)) {
     return jsonResponse(
@@ -49630,7 +49656,8 @@ async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
   const rawUserId =
     request.headers.get("X-NL-User-Id") || String(formData.get("userKey") || "").trim();
   const { userKey, isGuest } = await deriveSafeVaultUserKeyOrGuest(rawUserId, request);
-  const dataset = getHfUserVaultDataset(env);
+  const publicDataset = getHfStudioAssetsDataset(env);
+  const vaultDataset = getHfUserVaultDataset(env);
 
   const audioBytes = new Uint8Array(await file.arrayBuffer());
   const fullHash = await sha256Hex(audioBytes);
@@ -49642,18 +49669,19 @@ async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
   const ext = resolveSafeVrStageExt(rawMime, rawName);
   const mimeType = rawMime || UNIVERSAL_EXT_TO_MIME[ext] || inferVrMimeFromFormatOrUrl(ext);
   const safeName = sanitizeVrAudioFilename(rawName, ext);
-  const vaultPath = `user_vault/${userKey}/uploads/vr_${hash16}.${ext}`;
+  const publicAssetPath = `vocal-remover/uploads/vr_${hash16}.${ext}`;
+  const publicAssetUrl = buildHfDatasetResolveUrl(publicDataset, publicAssetPath);
   const vaultItemId = `vr_src_${hash16}`;
 
-  if (!VR_STAGED_PATH_RE.test(vaultPath)) {
+  if (!VR_STAGED_PATH_RE.test(publicAssetPath)) {
     return jsonResponse({ ok: false, error: "invalid_stage_path", message: "Could not stage audio file." }, 400, 0);
   }
 
-  // Check deduplication on HF Dataset before re-uploading binary bytes
+  // Check deduplication on public HF Dataset before re-uploading binary bytes
   let deduplicated = false;
   try {
     const headRes = await fetchWithSignalTimeout(
-      buildHfDatasetResolveUrl(dataset, vaultPath),
+      publicAssetUrl,
       {
         method: "HEAD",
         headers: {
@@ -49662,7 +49690,7 @@ async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
         },
         redirect: "manual",
       },
-      8000,
+      6000,
     );
     if (headRes.status === 200 || headRes.status === 302 || headRes.status === 307) {
       deduplicated = true;
@@ -49672,54 +49700,130 @@ async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
     deduplicated = false;
   }
 
-  const enc = new TextEncoder();
-  const category = "audio";
-  const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
-  const existingCategoryItems = await readUniversalCategoryIndex(userKey, category, env, dataset, true);
-  const existingItem = existingCategoryItems.find((item) => item.id === vaultItemId) || null;
+  if (!deduplicated) {
+    const lfsUpload = await uploadSingleFileToHfLfs(
+      publicAssetPath,
+      audioBytes,
+      publicDataset,
+      hfToken,
+      fullHash,
+    );
+    if (!lfsUpload.ok || !lfsUpload.opLine) {
+      console.error("[VR stage] LFS upload failed:", lfsUpload);
+      return jsonResponse(
+        { ok: false, error: "stage_upload_failed", message: "Could not upload audio file to cloud storage." },
+        502,
+        0,
+      );
+    }
 
-  const needsBinaryUpload = !deduplicated;
-  const needsVaultIndexUpdate = !existingItem || existingItem.deletedByUser === true || existingItem.filePath !== vaultPath;
+    const commitRes = await commitNdjsonOpsToHfWithRetry(
+      [lfsUpload.opLine],
+      `Stage NL audio source (${vaultItemId})`,
+      publicDataset,
+      hfToken,
+    );
+    if (!commitRes || commitRes.ok === false) {
+      console.error("[VR stage] HF commit failed:", commitRes);
+      return jsonResponse(
+        { ok: false, error: "stage_commit_failed", message: "Could not archive audio file in cloud storage." },
+        502,
+        0,
+      );
+    }
 
-  if (needsBinaryUpload || needsVaultIndexUpdate) {
-    const now = Date.now();
-    const authorName =
-      String(formData.get("authorName") || request.headers.get("X-NL-Author-Name") || "")
-        .trim()
-        .slice(0, 80) ||
-      existingItem?.authorName ||
-      (isGuest ? "NL Guest" : "NL User");
-    const authorEmail =
-      String(formData.get("authorEmail") || "").trim().slice(0, 120) || existingItem?.authorEmail || "";
+    // Quick post-commit HEAD check (up to 2 attempts, 300ms apart) so immediate Start clicks avoid transient CDN 404
+    for (let verifyAttempt = 0; verifyAttempt < 2; verifyAttempt += 1) {
+      try {
+        const verifyRes = await fetchWithSignalTimeout(
+          publicAssetUrl,
+          {
+            method: "HEAD",
+            headers: {
+              Authorization: `Bearer ${hfToken}`,
+              "User-Agent": WIKI_UA,
+            },
+            redirect: "manual",
+          },
+          4000,
+        );
+        const ready =
+          verifyRes.status === 200 || verifyRes.status === 302 || verifyRes.status === 307;
+        try { await verifyRes.body?.cancel(); } catch {}
+        if (ready) break;
+      } catch {
+        // retry once after short pause
+      }
+      if (verifyAttempt === 0) {
+        await new Promise((resolve) => setTimeout(resolve, 300));
+      }
+    }
+  }
 
-    const record = sanitizeUniversalVaultRecord({
-      id: vaultItemId,
-      userKey,
-      isGuest,
-      adminOnly: false,
-      authorName,
-      authorEmail,
-      category,
-      tool: "vocalRemover",
-      title: safeName.slice(0, 180),
-      summary: `Source audio (${ext.toUpperCase()} · ${(audioBytes.byteLength / (1024 * 1024)).toFixed(2)} MB)`,
-      payload: {
-        stagedSource: true,
-        fileHash: fullHash,
-        originalFileName: safeName,
-        sizeBytes: audioBytes.byteLength,
-      },
-      filePath: vaultPath,
-      mimeType,
-      fileSizeBytes: audioBytes.byteLength,
-      createdAt: existingItem?.createdAt || now,
-      updatedAt: now,
-      deletedByUser: false,
-      deletedAt: null,
-    });
+  const authorNameInput = String(
+    formData.get("authorName") || request.headers.get("X-NL-Author-Name") || "",
+  )
+    .trim()
+    .slice(0, 80);
+  const authorEmailInput = String(formData.get("authorEmail") || "").trim().slice(0, 120);
+  const sizeBytes = audioBytes.byteLength;
 
-    const filesToCommit = [];
-    if (record) {
+  // Decouple Universal Vault metadata indexing off the hot path via ctx.waitUntil
+  const vaultIndexTask = (async () => {
+    try {
+      const enc = new TextEncoder();
+      const category = "audio";
+      const categoryIndexPath = `user_vault/${userKey}/${category}/index.json`;
+      const existingCategoryItems = await readUniversalCategoryIndex(
+        userKey,
+        category,
+        env,
+        vaultDataset,
+        true,
+      );
+      const existingItem = existingCategoryItems.find((item) => item.id === vaultItemId) || null;
+      const needsVaultIndexUpdate =
+        !existingItem ||
+        existingItem.deletedByUser === true ||
+        existingItem.filePath !== publicAssetPath;
+
+      if (!needsVaultIndexUpdate) return;
+
+      const now = Date.now();
+      const authorName =
+        authorNameInput || existingItem?.authorName || (isGuest ? "NL Guest" : "NL User");
+      const authorEmail = authorEmailInput || existingItem?.authorEmail || "";
+
+      const record = sanitizeUniversalVaultRecord({
+        id: vaultItemId,
+        userKey,
+        isGuest,
+        adminOnly: false,
+        authorName,
+        authorEmail,
+        category,
+        tool: "vocalRemover",
+        title: safeName.slice(0, 180),
+        summary: `Source audio (${ext.toUpperCase()} · ${(sizeBytes / (1024 * 1024)).toFixed(2)} MB)`,
+        payload: {
+          stagedSource: true,
+          fileHash: fullHash,
+          originalFileName: safeName,
+          sizeBytes,
+          publicAssetUrl,
+          publicDataset,
+        },
+        filePath: publicAssetPath,
+        mimeType,
+        fileSizeBytes: sizeBytes,
+        createdAt: existingItem?.createdAt || now,
+        updatedAt: now,
+        deletedByUser: false,
+        deletedAt: null,
+      });
+
+      if (!record) return;
+      const filesToCommit = [];
       const filteredPrev = existingCategoryItems.filter((item) => item.id !== record.id);
       const nextCategoryItems = [record, ...filteredPrev].slice(0, UNIVERSAL_CATEGORY_INDEX_MAX);
       filesToCommit.push({
@@ -49737,67 +49841,40 @@ async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
           locale: "en",
         },
         env,
-        dataset,
+        vaultDataset,
       );
-    }
 
-    if (needsBinaryUpload) {
-      const lfsUpload = await uploadSingleFileToHfLfs(vaultPath, audioBytes, dataset, hfToken);
-      if (!lfsUpload.ok || !lfsUpload.opLine) {
-        console.error("[VR stage] LFS upload failed:", lfsUpload);
-        return jsonResponse(
-          { ok: false, error: "stage_upload_failed", message: "Could not upload audio file to cloud storage." },
-          502,
-          0,
+      if (filesToCommit.length > 0) {
+        const metaRes = await commitFilesToHfArchive(
+          filesToCommit,
+          `Index NL audio source (${vaultItemId})`,
+          env,
+          vaultDataset,
         );
+        if (!metaRes || metaRes.ok === false) {
+          console.error("[VR stage] background vault index failed:", metaRes);
+        }
       }
-      const opLines = [lfsUpload.opLine];
-      for (const f of filesToCommit) {
-        opLines.push(
-          JSON.stringify({
-            key: "file",
-            value: {
-              path: f.path.replace(/^\/+/, ""),
-              content: uint8ArrayToBase64Chunked(f.bytes),
-              encoding: "base64",
-            },
-          }),
-        );
-      }
-      const commitRes = await commitNdjsonOpsToHfWithRetry(
-        opLines,
-        `Stage NL audio source (${vaultItemId})`,
-        dataset,
-        hfToken,
-      );
-      if (!commitRes || commitRes.ok === false) {
-        console.error("[VR stage] HF commit failed:", commitRes);
-        return jsonResponse(
-          { ok: false, error: "stage_commit_failed", message: "Could not archive audio file in cloud storage." },
-          502,
-          0,
-        );
-      }
-    } else if (filesToCommit.length > 0) {
-      const metaRes = await commitFilesToHfArchive(
-        filesToCommit,
-        `Refresh NL audio source index (${vaultItemId})`,
-        env,
-        dataset,
-      );
-      if (!metaRes || metaRes.ok === false) {
-        console.error("[VR stage] metadata refresh failed:", metaRes);
-      }
+    } catch (err) {
+      console.error("[VR stage] background vault index error:", err);
     }
+  })();
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(vaultIndexTask);
+  } else {
+    void vaultIndexTask;
   }
 
   const sourceTokenExp = Date.now() + VR_TOKEN_TTL_MS;
   const sourceToken = await signVocalRemoverToken(env, {
     type: "source",
-    vaultPath,
+    vaultPath: publicAssetPath,
+    publicAssetUrl,
+    publicDataset,
     fileName: safeName,
     mimeType,
-    sizeBytes: audioBytes.byteLength,
+    sizeBytes,
     vaultItemId,
   });
 
@@ -49806,8 +49883,10 @@ async function handleStudioVocalRemoverStage(request, _reqUrl, env) {
       ok: true,
       sourceToken,
       sourceTokenExp,
-      vaultPath,
-      sizeBytes: audioBytes.byteLength,
+      vaultPath: publicAssetPath,
+      publicAssetUrl,
+      publicDataset,
+      sizeBytes,
       deduplicated,
       vaultItemId,
       fileName: safeName,
@@ -49849,7 +49928,9 @@ async function handleStudioVocalRemoverSource(request, reqUrl, env) {
     return jsonResponse({ ok: false, error: "storage_token_missing" }, 503, 0);
   }
 
-  const dataset = getHfUserVaultDataset(env);
+  const dataset = tokenData.vaultPath.startsWith("vocal-remover/uploads/")
+    ? getHfStudioAssetsDataset(env)
+    : getHfUserVaultDataset(env);
   const hfUrl = buildHfDatasetResolveUrl(dataset, tokenData.vaultPath);
   const fetchHeaders = {
     Authorization: `Bearer ${hfToken}`,
@@ -49867,6 +49948,7 @@ async function handleStudioVocalRemoverSource(request, reqUrl, env) {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       headers: fetchHeaders,
       redirect: "follow",
+      signal: AbortSignal.timeout(20000),
     });
   } catch {
     return jsonResponse({ ok: false, error: "source_fetch_failed" }, 502, 0);
@@ -49962,7 +50044,7 @@ async function startMvsepJob(env, source, mode, outputFormat, options) {
           headers: { "User-Agent": UA },
           body: form,
         },
-        30000,
+        15000,
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -50287,7 +50369,9 @@ async function resolveVrSourceBytesForFallback(env, source) {
   if (!source.vaultPath || !VR_STAGED_PATH_RE.test(source.vaultPath)) {
     throw createProviderError("Source file unavailable for fallback", 400);
   }
-  const dataset = getHfUserVaultDataset(env);
+  const dataset = source.vaultPath.startsWith("vocal-remover/uploads/")
+    ? getHfStudioAssetsDataset(env)
+    : getHfUserVaultDataset(env);
   const hfToken = getHfReadToken(env) || getHfWriteToken(env);
   const res = await fetchWithSignalTimeout(
     buildHfDatasetResolveUrl(dataset, source.vaultPath),
@@ -50299,7 +50383,7 @@ async function resolveVrSourceBytesForFallback(env, source) {
       },
       redirect: "follow",
     },
-    30000,
+    18000,
   );
   if (!res.ok) {
     throw createProviderError(`Staged source fetch HTTP ${res.status}`, 502);
@@ -50310,15 +50394,17 @@ async function resolveVrSourceBytesForFallback(env, source) {
 async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
   const hfToken = String(env?.HF_TOKEN || "").trim();
   const routes = getVrZeroGpuRoutesForCategory(category);
+  const deadline = Date.now() + 25000;
   let lastErr = null;
   let cachedFallbackBytes = source.audioBytes || null;
 
   for (const route of routes) {
+    if (Date.now() >= deadline) break;
     try {
       let stickyCookie = "";
       let submitted = null;
 
-      if (source.signedSourceUrl) {
+      if (source.signedSourceUrl && Date.now() < deadline) {
         try {
           const remoteFileData = {
             url: source.signedSourceUrl,
@@ -50341,10 +50427,11 @@ async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
         }
       }
 
-      if (!submitted) {
+      if (!submitted && Date.now() < deadline) {
         if (!cachedFallbackBytes) {
           cachedFallbackBytes = await resolveVrSourceBytesForFallback(env, source);
         }
+        if (Date.now() >= deadline) break;
         const fileData = await uploadBlobToGradioSpace(
           route.spaceBaseUrl,
           cachedFallbackBytes,
@@ -50359,6 +50446,7 @@ async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
             },
           },
         );
+        if (Date.now() >= deadline) break;
         const args = route.buildArgs(fileData);
         submitted = await submitGradioCall(
           route.spaceBaseUrl,
@@ -50370,6 +50458,8 @@ async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
           stickyCookie,
         );
       }
+
+      if (!submitted) continue;
 
       const jobToken = await signVocalRemoverToken(env, {
         provider: "zerogpu",
@@ -50440,7 +50530,9 @@ async function handleStudioVocalRemoverStart(request, reqUrl, env) {
     }
     const safeName = sanitizeVrAudioFilename(tokenData.fileName, "mp3");
     const mimeType = String(tokenData.mimeType || inferVrMimeFromFormatOrUrl(safeName));
-    const signedSourceUrl = `${reqUrl.origin}/studio/vocal-remover/source/${encodeURIComponent(sourceToken)}/${encodeURIComponent(safeName)}`;
+    const signedSourceUrl = tokenData.vaultPath.startsWith("vocal-remover/uploads/")
+      ? buildHfDatasetResolveUrl(getHfStudioAssetsDataset(env), tokenData.vaultPath)
+      : `${reqUrl.origin}/studio/vocal-remover/source/${encodeURIComponent(sourceToken)}/${encodeURIComponent(safeName)}`;
     source = {
       signedSourceUrl,
       sourceToken,
@@ -50825,7 +50917,7 @@ async function pollAuphonicJob(env, reqUrl, tokenData) {
 function extractAudioUrlsFromGradioPayload(node, spaceBaseUrl, outList = []) {
   if (!node) return outList;
   if (typeof node === "string") {
-    const resolved = resolveGradioAssetUrl(node, spaceBaseUrl);
+    const resolved = resolveGradioFileUrl(spaceBaseUrl, node);
     if (resolved && /\.(wav|mp3|flac|ogg|m4a|webm)(?:\?|$)/i.test(resolved)) {
       outList.push({ url: resolved, name: node });
     }
@@ -50838,7 +50930,7 @@ function extractAudioUrlsFromGradioPayload(node, spaceBaseUrl, outList = []) {
   if (typeof node === "object") {
     if (typeof node.url === "string" || typeof node.path === "string") {
       const candidate = node.url || node.path;
-      const resolved = resolveGradioAssetUrl(candidate, spaceBaseUrl);
+      const resolved = resolveGradioFileUrl(spaceBaseUrl, candidate);
       if (resolved) {
         outList.push({ url: resolved, name: node.orig_name || node.path || candidate });
       }

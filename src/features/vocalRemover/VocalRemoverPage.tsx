@@ -13,15 +13,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  CheckCircle2,
   ChevronDown,
   ChevronUp,
-  CloudUpload,
   Cpu,
   Disc3,
   FileAudio,
   Layers,
-  Loader2,
   Mic2,
   Play,
   RotateCcw,
@@ -100,8 +97,6 @@ interface ModePresetOption {
   subtitle: string;
   badge: string;
 }
-
-type StagingState = 'idle' | 'compressing' | 'uploading' | 'ready' | 'error';
 
 const MODE_PRESETS: readonly ModePresetOption[] = [
   // Tab 1: Stem Separation
@@ -215,8 +210,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
   const [sourceToken, setSourceToken] = useState<string | null>(null);
   const [sourceTokenExp, setSourceTokenExp] = useState<number>(0);
   const [vaultItemId, setVaultItemId] = useState<string | null>(null);
-  const [stagingState, setStagingState] = useState<StagingState>('idle');
-  const [stagingDetail, setStagingDetail] = useState<string>('');
   const [cachedHit, setCachedHit] = useState(false);
 
   // Engine-specific advanced option states (isolated per mode to prevent cross-mode bleed)
@@ -243,11 +236,12 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
   // Processing & output state
   const [isProcessing, setIsProcessing] = useState(false);
   const [progress, setProgress] = useState(0);
-  const [statusMessage, setStatusMessage] = useState('Ready for an audio file.');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [stems, setStems] = useState<ReadyStemAsset[]>([]);
   const [providerLabel, setProviderLabel] = useState<string | undefined>(undefined);
 
+  const userRef = useRef(auth?.user);
+  userRef.current = auth?.user;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const stagingAbortRef = useRef<AbortController | null>(null);
@@ -372,42 +366,24 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
             setSourceToken(cached.sourceToken);
             setSourceTokenExp(cached.sourceTokenExp);
             setVaultItemId(cached.vaultItemId || null);
-            setStagingState('ready');
-            setStagingDetail('Ready & Cloud Archived (Cached)');
             return cached.sourceToken;
           }
 
-          setStagingState('compressing');
-          setStagingDetail('Preparing audio...');
           const compressed = await compressAudioForStaging(file, {
             keepLossless: losslessMode,
-            onProgress: (pct) => {
-              if (!ac.signal.aborted) {
-                setStagingDetail(`Compressing stereo 320 kbps... ${pct}%`);
-              }
-            },
             signal: ac.signal,
           });
           if (ac.signal.aborted) return null;
 
           if (compressed.file.size > MAX_FILE_BYTES) {
-            setStagingState('error');
-            setStagingDetail('File exceeds the 50 MB cloud limit.');
             setErrorMessage('File exceeds the 50 MB maximum upload limit.');
             return null;
           }
 
-          setStagingState('uploading');
-          setStagingDetail(
-            compressed.wasCompressed
-              ? `Uploading optimized stereo (${formatBytes(compressed.finalBytes)})...`
-              : `Uploading (${formatBytes(compressed.finalBytes)})...`,
-          );
-
           const staged = await stageAudioFileToCloud({
             file: compressed.file,
             fileName: compressed.file.name,
-            user: auth?.user,
+            user: userRef.current,
             signal: ac.signal,
           });
           if (ac.signal.aborted) return null;
@@ -415,12 +391,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
           setSourceToken(staged.sourceToken);
           setSourceTokenExp(staged.sourceTokenExp);
           setVaultItemId(staged.vaultItemId || null);
-          setStagingState('ready');
-          setStagingDetail(
-            staged.deduplicated
-              ? 'Ready & Cloud Archived (Instant Match)'
-              : 'Ready & Cloud Archived',
-          );
 
           await saveStagedSourceToCache({
             fileHash: hash,
@@ -442,8 +412,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
           if (err instanceof DOMException && err.name === 'AbortError') {
             return null;
           }
-          setStagingState('error');
-          setStagingDetail('Background upload failed — will retry on start.');
+          console.warn('[VocalRemover] background stage failed:', err);
           return null;
         }
       })();
@@ -451,10 +420,10 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       stagingPromiseRef.current = task;
       return task;
     },
-    [auth?.user],
+    [],
   );
 
-  // Quiet studio audio mode + canonical clean URL + page title + reload cache restore
+  // Quiet studio audio mode + canonical clean URL + page title + reload cache restore (strict [] deps)
   useEffect(() => {
     syncCleanUrl({ page: 'vocalRemover' }, 'replace');
     introAudioController.fadeOut(300);
@@ -481,13 +450,10 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       setFileHash(cached.fileHash);
       setKeepLossless(Boolean(cached.lossless));
       setVaultItemId(cached.vaultItemId || null);
-      setStatusMessage(`Restored file: ${restoredFile.name} (${formatBytes(restoredFile.size)})`);
 
       if (cached.sourceToken && cached.sourceTokenExp > Date.now() + 60_000) {
         setSourceToken(cached.sourceToken);
         setSourceTokenExp(cached.sourceTokenExp);
-        setStagingState('ready');
-        setStagingDetail('Ready & Cloud Archived');
       } else {
         void stageFileInBackground(restoredFile, Boolean(cached.lossless), cached.fileHash);
       }
@@ -508,7 +474,8 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       }
       localUrlsRef.current = [];
     };
-  }, [stageFileInBackground]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Auto-check IndexedDB stem_results whenever fileHash or active mode/options change
   useEffect(() => {
@@ -532,7 +499,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
         setProviderLabel('NL STUDIO');
         setCachedHit(true);
         setProgress(100);
-        setStatusMessage(`Restored ${cached.stems.length} cached stem(s) instantly.`);
       } else {
         setCachedHit(false);
       }
@@ -578,9 +544,8 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       setSourceTokenExp(0);
       setVaultItemId(null);
       setProgress(0);
-      setStatusMessage(`Loaded: ${file.name} (${formatBytes(file.size)})`);
 
-      // Instant background staging on drop/select
+      // Instant silent background staging on drop/select
       void stageFileInBackground(file, keepLossless, null);
     },
     [keepLossless, stageFileInBackground],
@@ -618,14 +583,11 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
     setSourceToken(null);
     setSourceTokenExp(0);
     setVaultItemId(null);
-    setStagingState('idle');
-    setStagingDetail('');
     setStems([]);
     setProviderLabel(undefined);
     setCachedHit(false);
     setProgress(0);
     setErrorMessage(null);
-    setStatusMessage('Ready for an audio file.');
     if (fileInputRef.current) fileInputRef.current.value = '';
 
     saveLastActiveFileHash(null);
@@ -634,17 +596,16 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
     }
     if (vaultIdToSoftDelete) {
       void softDeleteUniversalItem({
-        user: auth?.user,
+        user: userRef.current,
         category: 'audio',
         id: vaultIdToSoftDelete,
       }).catch(() => undefined);
     }
-  }, [auth?.user, fileHash, vaultItemId]);
+  }, [fileHash, vaultItemId]);
 
   const handleCancel = useCallback(() => {
     abortRef.current?.abort();
     setIsProcessing(false);
-    setStatusMessage('Processing cancelled.');
   }, []);
 
   const handleStartProcessing = useCallback(
@@ -668,9 +629,8 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
             strength: localStrength,
             highPassHz: localHighPassHz,
             vocalPresence: true,
-            onProgress: (pct, msg) => {
+            onProgress: (pct) => {
               setProgress(pct);
-              setStatusMessage(msg);
             },
             signal: ac.signal,
           });
@@ -689,10 +649,9 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
           setStems([readyStem]);
           setProviderLabel('LOCAL');
           setProgress(100);
-          setStatusMessage('Local cleanup completed (1 track ready).');
 
           void recordUniversalVaultItem({
-            user: auth?.user,
+            user: userRef.current,
             category: 'audio',
             tool: 'vocalRemover',
             title: `Local Speech Clean — ${audioFile.name}`,
@@ -730,7 +689,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
             setProviderLabel('NL STUDIO');
             setCachedHit(true);
             setProgress(100);
-            setStatusMessage(`Restored ${cachedResult.stems.length} cached stem(s) instantly.`);
             return;
           }
         }
@@ -740,12 +698,10 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
           sourceToken && sourceTokenExp > Date.now() + 60_000 ? sourceToken : null;
 
         if (!activeToken && stagingPromiseRef.current) {
-          setStatusMessage('Waiting for cloud upload to finish...');
           activeToken = await stagingPromiseRef.current;
         }
 
         if (!activeToken) {
-          setStatusMessage('Staging audio file to cloud...');
           activeToken = await stageFileInBackground(audioFile, keepLossless, resolvedHash);
         }
 
@@ -758,9 +714,8 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
           mode: effectiveMode,
           outputFormat: effectiveFormat,
           options: optionsPayload,
-          onProgress: (pct, msg) => {
+          onProgress: (pct) => {
             setProgress(pct);
-            setStatusMessage(msg);
           },
           signal: ac.signal,
         });
@@ -768,7 +723,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
         setStems(result.stems);
         setProviderLabel('NL STUDIO');
         setProgress(100);
-        setStatusMessage(`Completed (${result.stems.length} stem(s) ready).`);
 
         // Cache stems in IndexedDB for instant reload/mode switch restore
         void saveStemResultToCache({
@@ -815,7 +769,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
               }
             }
             await recordUniversalVaultItem({
-              user: auth?.user,
+              user: userRef.current,
               category: 'audio',
               tool: 'vocalRemover',
               title: `${activePreset.title} — ${audioFile.name}`,
@@ -843,7 +797,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
             ? err.message
             : 'An unexpected error occurred while processing audio.',
         );
-        setStatusMessage('Processing stopped due to an error.');
       } finally {
         setIsProcessing(false);
       }
@@ -853,7 +806,6 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       activePreset.id,
       activePreset.title,
       audioFile,
-      auth?.user,
       currentJobConfig,
       fileHash,
       isProcessing,
@@ -1046,58 +998,30 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                     onChange={(e) => handlePickFile(e.target.files?.[0] ?? null)}
                   />
                   {audioFile ? (
-                    <div className="flex flex-col gap-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <FileAudio className="w-6 h-6 text-[#000080] shrink-0" aria-hidden="true" />
-                          <div className="min-w-0">
-                            <div className="font-bold text-sm text-[#1A1A1A] truncate">
-                              {audioFile.name}
-                            </div>
-                            <div className="vr-mono-font text-base text-[#404040]">
-                              {formatBytes(audioFile.size)}
-                            </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FileAudio className="w-6 h-6 text-[#000080] shrink-0" aria-hidden="true" />
+                        <div className="min-w-0">
+                          <div className="font-bold text-sm text-[#1A1A1A] truncate">
+                            {audioFile.name}
+                          </div>
+                          <div className="vr-mono-font text-base text-[#404040]">
+                            {formatBytes(audioFile.size)}
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="vr-btn px-2.5"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleClearFile();
-                          }}
-                          aria-label="Remove file"
-                          title="Remove file and clear local cache"
-                        >
-                          <Trash2 className="w-4 h-4" aria-hidden="true" />
-                        </button>
                       </div>
-
-                      {/* Instant Cloud Staging Status Strip */}
-                      {stagingState !== 'idle' && (
-                        <div className="flex items-center gap-1.5 text-xs font-bold border-t border-[#808080]/40 pt-1.5">
-                          {(stagingState === 'compressing' || stagingState === 'uploading') && (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#000080] shrink-0" aria-hidden="true" />
-                          )}
-                          {stagingState === 'ready' && (
-                            <CheckCircle2 className="w-3.5 h-3.5 text-[#006400] shrink-0" aria-hidden="true" />
-                          )}
-                          {stagingState === 'error' && (
-                            <CloudUpload className="w-3.5 h-3.5 text-[#990000] shrink-0" aria-hidden="true" />
-                          )}
-                          <span
-                            className={
-                              stagingState === 'ready'
-                                ? 'text-[#006400]'
-                                : stagingState === 'error'
-                                  ? 'text-[#990000]'
-                                  : 'text-[#000080]'
-                            }
-                          >
-                            {stagingDetail}
-                          </span>
-                        </div>
-                      )}
+                      <button
+                        type="button"
+                        className="vr-btn px-2.5"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleClearFile();
+                        }}
+                        aria-label="Remove file"
+                        title="Remove file"
+                      >
+                        <Trash2 className="w-4 h-4" aria-hidden="true" />
+                      </button>
                     </div>
                   ) : (
                     <div className="flex flex-col items-center text-center gap-1.5 py-2">
@@ -1658,10 +1582,9 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                   )}
                 </div>
 
-                {/* 5. Win95 Chunky Segmented Progress Bar */}
+                {/* 5. Win95 Chunky Segmented Progress Bar (Percentage-Only) */}
                 <div className="flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between text-xs font-bold">
-                    <span className="truncate">{statusMessage}</span>
+                  <div className="flex items-center justify-end text-xs font-bold text-[#1A1A1A]">
                     <span className="vr-mono-font text-base text-[#000080]" dir="ltr">
                       {Math.round(progress)}%
                     </span>
@@ -1701,7 +1624,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                         onClick={() => void handleStartProcessing(false)}
                       >
                         <Sparkles className="w-4 h-4" aria-hidden="true" />
-                        <span>{cachedHit ? 'Load Cached Result' : 'Start Processing'}</span>
+                        <span>Start Processing</span>
                       </button>
                       {cachedHit && (
                         <button
@@ -1709,7 +1632,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                           className="vr-btn py-2.5 px-3 shrink-0"
                           disabled={!audioFile}
                           onClick={() => void handleStartProcessing(true)}
-                          title="Bypass local cache and process fresh on cloud"
+                          title="Reprocess"
                         >
                           <RotateCcw className="w-4 h-4" aria-hidden="true" />
                           <span>Force Re-run</span>

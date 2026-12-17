@@ -88,6 +88,8 @@ export interface VocalRemoverStageResponse {
   sourceToken: string;
   sourceTokenExp: number;
   vaultPath: string;
+  publicAssetUrl?: string;
+  publicDataset?: string;
   sizeBytes: number;
   deduplicated: boolean;
   vaultItemId: string;
@@ -300,6 +302,46 @@ export function buildAuphonicAlgorithms(
   return payload;
 }
 
+async function fetchWithRetry(
+  url: string,
+  init: RequestInit,
+  options?: { maxRetries?: number; externalSignal?: AbortSignal },
+): Promise<Response> {
+  const maxRetries = options?.maxRetries ?? 2;
+  const externalSignal = options?.externalSignal ?? (init.signal ?? undefined);
+  const backoffs = [1000, 2500];
+
+  for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
+    if (externalSignal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError');
+    }
+    try {
+      const res = await fetch(url, init);
+      if (
+        (res.status === 502 || res.status === 503 || res.status === 504) &&
+        attempt < maxRetries
+      ) {
+        await sleepWithAbort(backoffs[attempt] ?? 2500, externalSignal);
+        continue;
+      }
+      return res;
+    } catch (err) {
+      if (
+        externalSignal?.aborted ||
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError')
+      ) {
+        throw err;
+      }
+      if (attempt >= maxRetries) {
+        throw err;
+      }
+      await sleepWithAbort(backoffs[attempt] ?? 2500, externalSignal);
+    }
+  }
+  throw new Error('Network request failed.');
+}
+
 /**
  * Stages an audio file once to cloud storage and records it in the Universal Vault.
  * Returns a 6-hour signed `sourceToken` for zero-reupload processing across all modes.
@@ -319,19 +361,24 @@ export async function stageAudioFileToCloud(params: {
   const safeName = params.fileName || params.file.name || 'audio.wav';
   form.append('file', params.file, safeName);
   form.append('fileName', safeName);
+  form.append('originalFileName', safeName);
   form.append('authorName', identity.authorName);
   if (identity.authorEmail) {
     form.append('authorEmail', identity.authorEmail);
   }
 
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/stage`, {
-    method: 'POST',
-    headers: {
-      'X-NL-User-Id': identity.userIdHeader,
+  const res = await fetchWithRetry(
+    `${WORKER_STUDIO_BASE}/studio/vocal-remover/stage`,
+    {
+      method: 'POST',
+      headers: {
+        'X-NL-User-Id': identity.userIdHeader,
+      },
+      body: form,
+      signal: params.signal,
     },
-    body: form,
-    signal: params.signal,
-  });
+    { maxRetries: 2, externalSignal: params.signal },
+  );
 
   const data = (await res.json().catch(() => ({}))) as Partial<VocalRemoverStageResponse>;
   if (!res.ok || !data.ok || !data.sourceToken) {
@@ -353,18 +400,22 @@ export async function startVocalRemoverJob(params: {
   let res: Response;
 
   if (params.sourceToken) {
-    res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/start`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        sourceToken: params.sourceToken,
-        engine: params.engine,
-        mode: params.mode,
-        outputFormat: params.outputFormat,
-        options: params.options ?? {},
-      }),
-      signal: params.signal,
-    });
+    res = await fetchWithRetry(
+      `${WORKER_STUDIO_BASE}/studio/vocal-remover/start`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceToken: params.sourceToken,
+          engine: params.engine,
+          mode: params.mode,
+          outputFormat: params.outputFormat,
+          options: params.options ?? {},
+        }),
+        signal: params.signal,
+      },
+      { maxRetries: 2, externalSignal: params.signal },
+    );
   } else if (params.file) {
     const form = new FormData();
     form.append('file', params.file, params.file.name || 'audio.wav');
@@ -374,11 +425,15 @@ export async function startVocalRemoverJob(params: {
     if (params.options) {
       form.append('optionsJson', JSON.stringify(params.options));
     }
-    res = await fetch(`${WORKER_STUDIO_BASE}/studio/vocal-remover/start`, {
-      method: 'POST',
-      body: form,
-      signal: params.signal,
-    });
+    res = await fetchWithRetry(
+      `${WORKER_STUDIO_BASE}/studio/vocal-remover/start`,
+      {
+        method: 'POST',
+        body: form,
+        signal: params.signal,
+      },
+      { maxRetries: 2, externalSignal: params.signal },
+    );
   } else {
     throw new Error('No audio source was provided for processing.');
   }
@@ -397,10 +452,14 @@ export async function pollVocalRemoverJob(
   signal?: AbortSignal,
 ): Promise<VocalRemoverPollResponse> {
   const url = `${WORKER_STUDIO_BASE}/studio/vocal-remover/poll?jobToken=${encodeURIComponent(jobToken)}`;
-  const res = await fetch(url, {
-    method: 'GET',
-    signal,
-  });
+  const res = await fetchWithRetry(
+    url,
+    {
+      method: 'GET',
+      signal,
+    },
+    { maxRetries: 2, externalSignal: signal },
+  );
   const data = (await res.json().catch(() => ({}))) as VocalRemoverPollResponse;
   if (!res.ok) {
     throw new Error(data.error || data.message || 'Could not check audio processing status.');
@@ -495,11 +554,31 @@ export async function runVocalRemoverPipeline(params: {
   let lastProgress = 12;
   params.onProgress?.(lastProgress, started.message || 'Queued for cloud processing...');
 
+  let consecutivePollErrors = 0;
+
   for (let attempt = 0; attempt < maxPolls; attempt += 1) {
     const delayMs = attempt < 4 ? 2200 : attempt < 15 ? 3200 : 4500;
     await sleepWithAbort(delayMs, params.signal);
 
-    const polled = await pollVocalRemoverJob(jobToken, params.signal);
+    let polled: VocalRemoverPollResponse;
+    try {
+      polled = await pollVocalRemoverJob(jobToken, params.signal);
+      consecutivePollErrors = 0;
+    } catch (err) {
+      if (
+        params.signal?.aborted ||
+        (err instanceof DOMException && err.name === 'AbortError') ||
+        (err instanceof Error && err.name === 'AbortError')
+      ) {
+        throw err;
+      }
+      consecutivePollErrors += 1;
+      if (consecutivePollErrors <= 5) {
+        continue;
+      }
+      throw err;
+    }
+
     const nextProgress = Math.max(
       lastProgress,
       Math.min(98, typeof polled.progress === 'number' ? polled.progress : lastProgress + 2),
