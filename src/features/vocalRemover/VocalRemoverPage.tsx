@@ -213,7 +213,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
   const [cachedHit, setCachedHit] = useState(false);
 
   // Engine-specific advanced option states (isolated per mode to prevent cross-mode bleed)
-  const [vocalsVariant, setVocalsVariant] = useState<'171' | '81' | '143' | 'mel:4' | 'mel:11'>('171');
+  const [vocalsVariant, setVocalsVariant] = useState<'171' | '81' | '143' | 'mel:4' | 'mel:11'>('81');
   const [overlapQuality, setOverlapQuality] = useState<'standard' | 'hq'>('standard');
   const [stems4Engine, setStems4Engine] = useState<'htdemucs_ft' | 'htdemucs' | 'sc_former'>('htdemucs_ft');
   const [stems6Engine, setStems6Engine] = useState<'bs_roformer_6s' | 'htdemucs_6s'>('bs_roformer_6s');
@@ -1178,8 +1178,8 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                                     )
                                   }
                                 >
-                                  <option value="171">Ultra Precision (Default)</option>
-                                  <option value="81">Balanced &amp; Fast</option>
+                                  <option value="81">Balanced &amp; Fast (Default)</option>
+                                  <option value="171">Ultra Precision (Deep Mode)</option>
                                   <option value="143">Complex Mix Mode</option>
                                   <option value="mel:4">Smooth Vocal Isolation</option>
                                   <option value="mel:11">Smooth Vocal Alt</option>

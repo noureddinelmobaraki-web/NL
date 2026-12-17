@@ -95,6 +95,7 @@ export interface VocalRemoverStageResponse {
   vaultItemId: string;
   fileName: string;
   mimeType: string;
+  message?: string;
   error?: string;
 }
 
@@ -382,7 +383,7 @@ export async function stageAudioFileToCloud(params: {
 
   const data = (await res.json().catch(() => ({}))) as Partial<VocalRemoverStageResponse>;
   if (!res.ok || !data.ok || !data.sourceToken) {
-    throw new Error(data.error || 'Could not upload audio file for cloud staging.');
+    throw new Error(data.message || data.error || 'Could not upload audio file for cloud staging.');
   }
 
   return data as VocalRemoverStageResponse;
@@ -441,7 +442,7 @@ export async function startVocalRemoverJob(params: {
   const data = (await res.json().catch(() => ({}))) as VocalRemoverStartResponse;
   if (!res.ok || !data.ok || !data.jobToken) {
     throw new Error(
-      data.error || data.message || 'Could not start cloud audio processing. Please try again.',
+      data.message || data.error || 'Could not start audio processing. Please try again.',
     );
   }
   return data;
@@ -462,7 +463,7 @@ export async function pollVocalRemoverJob(
   );
   const data = (await res.json().catch(() => ({}))) as VocalRemoverPollResponse;
   if (!res.ok) {
-    throw new Error(data.error || data.message || 'Could not check audio processing status.');
+    throw new Error(data.message || data.error || 'Could not check audio processing status.');
   }
   return data;
 }

@@ -50069,6 +50069,7 @@ async function startMvsepJob(env, source, mode, outputFormat, options) {
         format: String(outputFormat || "wav").toLowerCase(),
         mirror: ep.mirror,
         mode,
+        startedAt: Date.now(),
       });
       return {
         provider: "nl_studio",
@@ -50319,47 +50320,88 @@ async function startAuphonicJob(env, source, outputFormat, options) {
   };
 }
 
-function getVrZeroGpuRoutesForCategory(category) {
-  if (category === "speech") {
-    return [
-      {
-        spaceId: "ResembleAI/resemble-enhance",
-        spaceBaseUrl: "https://resembleai-resemble-enhance.hf.space",
-        apiName: "partial",
-        buildArgs: (fileData) => [fileData, "Midpoint", 64, 0.5, false],
-      },
-    ];
+function getVrZeroGpuRoutesForCategory(category, mode = "vocals_inst", outputFormat = "wav") {
+  const normalizedMode = String(mode || "").toLowerCase().trim();
+  const normalizedFmt = String(outputFormat || "wav").toLowerCase().trim();
+  const targetFormat =
+    normalizedFmt === "mp3" ? "MP3" : normalizedFmt === "flac" ? "FLAC" : "WAV";
+  const isKaraoke = normalizedMode === "karaoke";
+  const isDereverb = normalizedMode === "dereverb";
+
+  const leapRoformerRoute = {
+    spaceId: "hugging-apps/bs-roformer-leap-audio-separator",
+    spaceBaseUrl: "https://hugging-apps-bs-roformer-leap-audio-separator.hf.space",
+    apiName: "separate",
+    buildArgs: (fileData) => [fileData, "Standard — Vocals"],
+  };
+
+  const r3gmSeparatorRoute = {
+    spaceId: "r3gm/Audio_separator",
+    spaceBaseUrl: "https://r3gm-audio-separator.hf.space",
+    apiName: "sound_separate",
+    buildArgs: (fileData) => [
+      fileData,
+      ["vocal"],
+      isKaraoke,
+      isDereverb,
+      false,
+      false,
+      0.15,
+      0.7,
+      0.8,
+      0.2,
+      0.0,
+      0.0,
+      -15,
+      4.0,
+      1.0,
+      100,
+      0,
+      120,
+      11000,
+      0.1,
+      0.5,
+      0.25,
+      -15,
+      4.0,
+      15,
+      60,
+      0,
+      targetFormat,
+    ],
+  };
+
+  const apolloRoute = {
+    spaceId: "patriotyk/Apollo",
+    spaceBaseUrl: "https://patriotyk-apollo.hf.space",
+    apiName: "predict",
+    buildArgs: (fileData) => ["apollo", fileData],
+  };
+
+  const novaSrRoute = {
+    spaceId: "YatharthS/NovaSR",
+    spaceBaseUrl: "https://yatharths-novasr.hf.space",
+    apiName: "super_resolve",
+    buildArgs: (fileData) => [fileData],
+  };
+
+  const resembleEnhanceRoute = {
+    spaceId: "ResembleAI/resemble-enhance",
+    spaceBaseUrl: "https://resembleai-resemble-enhance.hf.space",
+    apiName: "partial",
+    buildArgs: (fileData) => [fileData, "Midpoint", 64, 0.5, false],
+  };
+
+  if (category === "master" || normalizedMode === "apollo") {
+    return [apolloRoute, novaSrRoute];
   }
-  if (category === "master") {
-    return [
-      {
-        spaceId: "patriotyk/Apollo",
-        spaceBaseUrl: "https://patriotyk-apollo.hf.space",
-        apiName: "predict",
-        buildArgs: (fileData) => [fileData, 10, 2],
-      },
-      {
-        spaceId: "YatharthS/NovaSR",
-        spaceBaseUrl: "https://yatharths-novasr.hf.space",
-        apiName: "super_resolve",
-        buildArgs: (fileData) => [fileData],
-      },
-    ];
+  if (category === "speech" || normalizedMode === "denoise") {
+    return [resembleEnhanceRoute];
   }
-  return [
-    {
-      spaceId: "r3gm/Audio_separator",
-      spaceBaseUrl: "https://r3gm-audio-separator.hf.space",
-      apiName: "sound_separate",
-      buildArgs: (fileData) => [fileData, "BS-RoFormer-Viperx-1297", "wav", 1, false],
-    },
-    {
-      spaceId: "hugging-apps/bs-roformer-leap-audio-separator",
-      spaceBaseUrl: "https://hugging-apps-bs-roformer-leap-audio-separator.hf.space",
-      apiName: "separate",
-      buildArgs: (fileData) => [fileData],
-    },
-  ];
+  if (isKaraoke || isDereverb) {
+    return [r3gmSeparatorRoute, leapRoformerRoute];
+  }
+  return [leapRoformerRoute, r3gmSeparatorRoute];
 }
 
 async function resolveVrSourceBytesForFallback(env, source) {
@@ -50391,10 +50433,17 @@ async function resolveVrSourceBytesForFallback(env, source) {
   return new Uint8Array(await res.arrayBuffer());
 }
 
-async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
+async function startZeroGpuVocalRemoverJob(
+  env,
+  source,
+  category,
+  mode,
+  outputFormat = "wav",
+  budgetMs = 25000,
+) {
   const hfToken = String(env?.HF_TOKEN || "").trim();
-  const routes = getVrZeroGpuRoutesForCategory(category);
-  const deadline = Date.now() + 25000;
+  const routes = getVrZeroGpuRoutesForCategory(category, mode, outputFormat);
+  const deadline = Date.now() + Math.max(8000, Number(budgetMs || 25000));
   let lastErr = null;
   let cachedFallbackBytes = source.audioBytes || null;
 
@@ -50471,17 +50520,18 @@ async function startZeroGpuVocalRemoverJob(env, source, category, mode) {
         cookieHeader: submitted.cookieHeader || stickyCookie,
         mode,
         category,
+        startedAt: Date.now(),
       });
       return {
         provider: "nl_studio",
         jobToken,
-        message: "Audio routed to cloud fallback engine.",
+        message: "Audio queued for cloud processing.",
       };
     } catch (err) {
       lastErr = err;
     }
   }
-  throw lastErr || createProviderError("Cloud fallback processor unavailable", 503);
+  throw lastErr || createProviderError("Cloud audio processor unavailable", 503);
 }
 
 async function handleStudioVocalRemoverStart(request, reqUrl, env) {
@@ -50598,20 +50648,39 @@ async function handleStudioVocalRemoverStart(request, reqUrl, env) {
 
   const shouldFallback = (err) => {
     const status = Number(err?.status || err?.httpStatus || 0);
-    return status === 0 || status === 402 || status === 429 || status >= 500;
+    return (
+      status === 0 ||
+      status === 400 ||
+      status === 402 ||
+      status === 408 ||
+      status === 422 ||
+      status === 429 ||
+      status >= 500
+    );
   };
+
+  const preferFastGpu =
+    engine === "mvsep" &&
+    (mode === "apollo" ||
+      mode === "dereverb" ||
+      mode === "karaoke" ||
+      ((mode === "vocals_inst" || mode === "vocals_inst_mel") &&
+        String(options?.add_opt1 || "") !== "171" &&
+        String(options?.variant || "") !== "flagship_124" &&
+        String(options?.quality || "") !== "hq" &&
+        String(options?.add_opt2 || "") !== "8"));
 
   try {
     let result = null;
     if (engine === "zerogpu") {
-      result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode);
+      result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode, outputFormat);
     } else if (engine === "cleanvoice") {
       try {
         result = await startCleanvoiceJob(env, source, outputFormat, options);
       } catch (err) {
         console.error("[VR start speech primary failed]:", err);
         if (!shouldFallback(err)) throw err;
-        result = await startZeroGpuVocalRemoverJob(env, source, "speech", mode);
+        result = await startZeroGpuVocalRemoverJob(env, source, "speech", mode, outputFormat);
       }
     } else if (engine === "auphonic") {
       try {
@@ -50619,7 +50688,21 @@ async function handleStudioVocalRemoverStart(request, reqUrl, env) {
       } catch (err) {
         console.error("[VR start master primary failed]:", err);
         if (!shouldFallback(err)) throw err;
-        result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode);
+        result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode, outputFormat);
+      }
+    } else if (preferFastGpu) {
+      try {
+        result = await startZeroGpuVocalRemoverJob(
+          env,
+          source,
+          fallbackCategory,
+          mode,
+          outputFormat,
+          20000,
+        );
+      } catch (err) {
+        console.error("[VR start fast GPU lane failed, falling back to primary queue]:", err);
+        result = await startMvsepJob(env, source, mode, outputFormat, options);
       }
     } else {
       try {
@@ -50627,7 +50710,7 @@ async function handleStudioVocalRemoverStart(request, reqUrl, env) {
       } catch (err) {
         console.error("[VR start separate primary failed]:", err);
         if (!shouldFallback(err)) throw err;
-        result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode);
+        result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode, outputFormat);
       }
     }
 
@@ -50696,6 +50779,25 @@ async function pollMvsepJob(env, reqUrl, tokenData) {
   }
 
   const rawStatus = String(data?.status || data?.data?.status || "").toLowerCase();
+  const isExplicitFailure =
+    data?.success === false ||
+    rawStatus === "failed" ||
+    rawStatus === "error" ||
+    rawStatus === "canceled" ||
+    rawStatus === "cancelled" ||
+    rawStatus === "not_found";
+  if (isExplicitFailure) {
+    console.error("[VR poll sep failed]:", data?.data?.message || data);
+    return {
+      ok: true,
+      status: "failed",
+      progress: 0,
+      message: "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
+      stems: [],
+    };
+  }
+
   if (rawStatus === "done" || rawStatus === "completed") {
     const rawFiles = Array.isArray(data?.data?.files) ? data.data.files : [];
     const stems = [];
@@ -50724,24 +50826,20 @@ async function pollMvsepJob(env, reqUrl, tokenData) {
       stems,
     };
   }
-  if (rawStatus === "failed" || rawStatus === "error") {
-    console.error("[VR poll sep failed]:", data?.data?.message || data);
-    return {
-      ok: true,
-      status: "failed",
-      progress: 0,
-      message: "Audio processing failed. Please try again.",
-      provider: "NL STUDIO",
-      stems: [],
-    };
-  }
 
+  const elapsedSec = Math.max(0, (Date.now() - Number(tokenData.startedAt || Date.now())) / 1000);
   const queueOrder = Number(data?.data?.current_order || 0);
   const isWaiting = rawStatus === "waiting" || rawStatus === "queued";
+  const isPreparing = rawStatus === "distributing" || rawStatus === "downloading";
+  const progress = isWaiting
+    ? Math.min(35, 16 + Math.floor(elapsedSec / 3))
+    : isPreparing
+      ? Math.min(48, 32 + Math.floor(elapsedSec / 2))
+      : Math.min(92, 46 + Math.floor(elapsedSec * 0.7));
   return {
     ok: true,
     status: isWaiting ? "queued" : "processing",
-    progress: isWaiting ? 20 : 62,
+    progress,
     message: isWaiting
       ? queueOrder > 0
         ? `Audio queued for cloud processing (position #${queueOrder})...`
@@ -50914,33 +51012,81 @@ async function pollAuphonicJob(env, reqUrl, tokenData) {
   };
 }
 
-function extractAudioUrlsFromGradioPayload(node, spaceBaseUrl, outList = []) {
+function extractAudioUrlsFromGradioPayload(node, spaceBaseUrl, outList = [], seenUrls = new Set()) {
   if (!node) return outList;
   if (typeof node === "string") {
     const resolved = resolveGradioFileUrl(spaceBaseUrl, node);
-    if (resolved && /\.(wav|mp3|flac|ogg|m4a|webm)(?:\?|$)/i.test(resolved)) {
-      outList.push({ url: resolved, name: node });
+    if (resolved && /\.(wav|mp3|flac|ogg|m4a|opus|webm)(?:\?|$)/i.test(resolved) && !seenUrls.has(resolved)) {
+      seenUrls.add(resolved);
+      outList.push({ url: resolved, name: node, mimeType: "" });
     }
     return outList;
   }
   if (Array.isArray(node)) {
-    for (const item of node) extractAudioUrlsFromGradioPayload(item, spaceBaseUrl, outList);
+    for (const item of node) extractAudioUrlsFromGradioPayload(item, spaceBaseUrl, outList, seenUrls);
     return outList;
   }
   if (typeof node === "object") {
     if (typeof node.url === "string" || typeof node.path === "string") {
       const candidate = node.url || node.path;
       const resolved = resolveGradioFileUrl(spaceBaseUrl, candidate);
-      if (resolved) {
-        outList.push({ url: resolved, name: node.orig_name || node.path || candidate });
+      const mime = String(node.mime_type || "").toLowerCase();
+      const looksLikeAudio =
+        !mime ||
+        mime.startsWith("audio/") ||
+        mime === "application/octet-stream" ||
+        /\.(wav|mp3|flac|ogg|m4a|opus|webm)(?:\?|$)/i.test(resolved || "") ||
+        /\.(wav|mp3|flac|ogg|m4a|opus|webm)$/i.test(String(node.orig_name || node.path || ""));
+      if (resolved && looksLikeAudio && !seenUrls.has(resolved)) {
+        seenUrls.add(resolved);
+        outList.push({
+          url: resolved,
+          name: node.orig_name || node.path || candidate,
+          mimeType: mime && mime.startsWith("audio/") ? mime : "",
+        });
       }
       return outList;
     }
     for (const val of Object.values(node)) {
-      extractAudioUrlsFromGradioPayload(val, spaceBaseUrl, outList);
+      extractAudioUrlsFromGradioPayload(val, spaceBaseUrl, outList, seenUrls);
     }
   }
   return outList;
+}
+
+function resolveZeroGpuStemMeta(rawName, index, tokenData) {
+  const baseMeta = classifyVrStemMeta(rawName, index);
+  const spaceId = String(tokenData?.spaceId || "");
+  const mode = String(tokenData?.mode || "").toLowerCase();
+
+  if (spaceId === "patriotyk/Apollo" || spaceId === "YatharthS/NovaSR" || mode === "apollo") {
+    return { id: "enhanced", label: "Restored Audio", labelAr: "Restored Audio" };
+  }
+  if (spaceId === "ResembleAI/resemble-enhance") {
+    if (index === 0 && baseMeta.id.startsWith("stem_")) {
+      return { id: "denoised", label: "De-Noised Speech", labelAr: "De-Noised Speech" };
+    }
+    if (index === 1 && baseMeta.id.startsWith("stem_")) {
+      return { id: "enhanced", label: "Enhanced Speech", labelAr: "Enhanced Speech" };
+    }
+  }
+  if (
+    (spaceId === "hugging-apps/bs-roformer-leap-audio-separator" || spaceId === "r3gm/Audio_separator") &&
+    baseMeta.id.startsWith("stem_")
+  ) {
+    if (mode === "dereverb") {
+      return index === 0
+        ? { id: "dry_vocals", label: "Dry Audio (No Reverb)", labelAr: "Dry Audio (No Reverb)" }
+        : { id: "instrumental", label: "Instrumental / Background", labelAr: "Instrumental / Background" };
+    }
+    if (index === 0) {
+      return { id: "vocals", label: "Vocals", labelAr: "Vocals" };
+    }
+    if (index === 1) {
+      return { id: "instrumental", label: "Instrumental", labelAr: "Instrumental" };
+    }
+  }
+  return baseMeta;
 }
 
 async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
@@ -50948,6 +51094,8 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
   const baseUrl = normalizeSpaceBaseUrl(tokenData.spaceBaseUrl);
   const prefix = tokenData.apiPrefix === "" ? "" : "/gradio_api";
   const streamUrl = `${baseUrl}${prefix}/call/${tokenData.apiName}/${tokenData.eventId}`;
+  const elapsedSec = Math.max(0, (Date.now() - Number(tokenData.startedAt || Date.now())) / 1000);
+  const pendingProgress = Math.min(92, 18 + Math.floor(elapsedSec * 2.5));
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8500);
@@ -50966,7 +51114,7 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
       return {
         ok: true,
         status: "processing",
-        progress: 45,
+        progress: pendingProgress,
         message: "Processing audio in cloud studio...",
         provider: "NL STUDIO",
         stems: [],
@@ -51014,7 +51162,7 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
             const stems = [];
             for (let i = 0; i < extracted.length; i++) {
               const item = extracted[i];
-              const meta = classifyVrStemMeta(item.name, i);
+              const meta = resolveZeroGpuStemMeta(item.name, i, tokenData);
               const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, item.url, item.name);
               if (!proxied) continue;
               stems.push({
@@ -51022,7 +51170,7 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
                 label: meta.label,
                 labelAr: meta.labelAr,
                 downloadUrl: proxied,
-                mimeType: inferVrMimeFromFormatOrUrl(item.url),
+                mimeType: item.mimeType || inferVrMimeFromFormatOrUrl(item.url),
               });
             }
             return {
@@ -51046,7 +51194,7 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
   return {
     ok: true,
     status: "processing",
-    progress: 55,
+    progress: pendingProgress,
     message: "Processing audio stems...",
     provider: "NL STUDIO",
     stems: [],
