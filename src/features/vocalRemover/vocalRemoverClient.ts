@@ -111,6 +111,7 @@ export interface VocalRemoverStartResponse {
 export interface VocalRemoverPollResponse {
   ok: boolean;
   status: 'queued' | 'processing' | 'completed' | 'failed';
+  fallbackRecommended?: boolean;
   progress: number;
   message?: string;
   provider?: string;
@@ -183,7 +184,7 @@ export function buildMvsepParams(
     case 'vocals_inst':
       return {
         sep_type: '40',
-        add_opt1: options.modelVariant || '171',
+        add_opt1: options.modelVariant || '81',
         add_opt2: overlapOpt,
         output_format: formatCode,
       };
@@ -550,7 +551,8 @@ export async function runVocalRemoverPipeline(params: {
     signal: params.signal,
   });
 
-  const jobToken = started.jobToken!;
+  let activeJobToken = started.jobToken!;
+  let hasFailedOver = false;
   const maxPolls = 180; // up to ~12 minutes
   let lastProgress = 12;
   params.onProgress?.(lastProgress, started.message || 'Queued for cloud processing...');
@@ -563,7 +565,7 @@ export async function runVocalRemoverPipeline(params: {
 
     let polled: VocalRemoverPollResponse;
     try {
-      polled = await pollVocalRemoverJob(jobToken, params.signal);
+      polled = await pollVocalRemoverJob(activeJobToken, params.signal);
       consecutivePollErrors = 0;
     } catch (err) {
       if (
@@ -578,6 +580,32 @@ export async function runVocalRemoverPipeline(params: {
         continue;
       }
       throw err;
+    }
+
+    if (polled.status === 'failed') {
+      if (polled.fallbackRecommended && !hasFailedOver && params.engine === 'mvsep') {
+        hasFailedOver = true;
+        const retryStarted = await startVocalRemoverJob({
+          file: params.file,
+          sourceToken: params.sourceToken,
+          engine: params.engine,
+          mode: params.mode,
+          outputFormat: params.outputFormat,
+          options: { ...(params.options ?? {}), forcePrimary: true },
+          signal: params.signal,
+        });
+        activeJobToken = retryStarted.jobToken!;
+        consecutivePollErrors = 0;
+        lastProgress = Math.max(lastProgress, 16);
+        params.onProgress?.(
+          lastProgress,
+          retryStarted.message || 'Audio queued for cloud processing...',
+        );
+        continue;
+      }
+      throw new Error(
+        polled.message || polled.error || 'Audio processing failed. Please try again.',
+      );
     }
 
     const nextProgress = Math.max(
@@ -595,10 +623,6 @@ export async function runVocalRemoverPipeline(params: {
           downloadUrl: resolveStemDownloadUrl(stem.downloadUrl),
         })),
       };
-    }
-
-    if (polled.status === 'failed') {
-      throw new Error(polled.error || polled.message || 'Cloud audio processing failed.');
     }
 
     params.onProgress?.(

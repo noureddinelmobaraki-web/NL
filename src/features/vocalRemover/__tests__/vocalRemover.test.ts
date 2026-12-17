@@ -29,6 +29,13 @@ describe('MVSEP parameter builder', () => {
   it('builds verified sep_type, add_opt1, and add_opt2 for all 8 modes', () => {
     expect(buildMvsepParams('vocals_inst', 'wav')).toEqual({
       sep_type: '40',
+      add_opt1: '81',
+      add_opt2: '2',
+      output_format: '1',
+    });
+
+    expect(buildMvsepParams('vocals_inst', 'wav', { modelVariant: '171' })).toEqual({
+      sep_type: '40',
       add_opt1: '171',
       add_opt2: '2',
       output_format: '1',

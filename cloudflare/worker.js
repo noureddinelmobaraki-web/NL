@@ -50015,6 +50015,10 @@ async function startMvsepJob(env, source, mode, outputFormat, options) {
     throw createProviderError("Primary separation service not configured", 402);
   }
   const params = buildMvsepFormParams(mode, outputFormat, options);
+  const audioBytes =
+    source.audioBytes && source.audioBytes.byteLength > 0
+      ? source.audioBytes
+      : await resolveVrSourceBytesForFallback(env, source);
   const endpoints = [
     { mirror: "main", url: "https://mvsep.com/api/separation/create" },
     { mirror: "de", url: "https://de.mvsep.com/api/separation/create" },
@@ -50025,12 +50029,11 @@ async function startMvsepJob(env, source, mode, outputFormat, options) {
     try {
       const form = new FormData();
       form.append("api_token", apiKey);
-      if (source.signedSourceUrl) {
-        form.append("url", source.signedSourceUrl);
-        form.append("remote_type", "direct");
-      } else {
-        form.append("audiofile", new Blob([source.audioBytes], { type: source.mimeType }), source.safeName);
-      }
+      form.append(
+        "audiofile",
+        new Blob([audioBytes], { type: source.mimeType || "audio/mpeg" }),
+        source.safeName || "audio.mp3",
+      );
       form.append("sep_type", params.sep_type);
       if (params.add_opt1 !== undefined) form.append("add_opt1", String(params.add_opt1));
       if (params.add_opt2 !== undefined) form.append("add_opt2", String(params.add_opt2));
@@ -50044,7 +50047,7 @@ async function startMvsepJob(env, source, mode, outputFormat, options) {
           headers: { "User-Agent": UA },
           body: form,
         },
-        15000,
+        25000,
       );
       const data = await res.json().catch(() => null);
       if (!res.ok) {
@@ -50052,8 +50055,16 @@ async function startMvsepJob(env, source, mode, outputFormat, options) {
           data?.data?.message || data?.message || `Separation upstream HTTP ${res.status}`,
           res.status,
         );
+        if (
+          res.status === 400 ||
+          res.status === 401 ||
+          res.status === 403 ||
+          res.status === 422
+        ) {
+          break;
+        }
         if (res.status === 402 || res.status === 429 || res.status >= 500) continue;
-        throw lastErr;
+        break;
       }
       const hash = String(data?.data?.hash || data?.hash || "").trim();
       if (!hash) {
@@ -50371,13 +50382,6 @@ function getVrZeroGpuRoutesForCategory(category, mode = "vocals_inst", outputFor
     ],
   };
 
-  const apolloRoute = {
-    spaceId: "patriotyk/Apollo",
-    spaceBaseUrl: "https://patriotyk-apollo.hf.space",
-    apiName: "predict",
-    buildArgs: (fileData) => ["apollo", fileData],
-  };
-
   const novaSrRoute = {
     spaceId: "YatharthS/NovaSR",
     spaceBaseUrl: "https://yatharths-novasr.hf.space",
@@ -50393,7 +50397,7 @@ function getVrZeroGpuRoutesForCategory(category, mode = "vocals_inst", outputFor
   };
 
   if (category === "master" || normalizedMode === "apollo") {
-    return [apolloRoute, novaSrRoute];
+    return [novaSrRoute];
   }
   if (category === "speech" || normalizedMode === "denoise") {
     return [resembleEnhanceRoute];
@@ -50456,6 +50460,7 @@ async function startZeroGpuVocalRemoverJob(
       if (source.signedSourceUrl && Date.now() < deadline) {
         try {
           const remoteFileData = {
+            path: source.signedSourceUrl,
             url: source.signedSourceUrl,
             orig_name: source.safeName,
             mime_type: source.mimeType,
@@ -50659,10 +50664,11 @@ async function handleStudioVocalRemoverStart(request, reqUrl, env) {
     );
   };
 
+  const forcePrimary = options?.forcePrimary === true;
   const preferFastGpu =
+    !forcePrimary &&
     engine === "mvsep" &&
-    (mode === "apollo" ||
-      mode === "dereverb" ||
+    (mode === "dereverb" ||
       mode === "karaoke" ||
       ((mode === "vocals_inst" || mode === "vocals_inst_mel") &&
         String(options?.add_opt1 || "") !== "171" &&
@@ -50709,7 +50715,7 @@ async function handleStudioVocalRemoverStart(request, reqUrl, env) {
         result = await startMvsepJob(env, source, mode, outputFormat, options);
       } catch (err) {
         console.error("[VR start separate primary failed]:", err);
-        if (!shouldFallback(err)) throw err;
+        if (forcePrimary || !shouldFallback(err)) throw err;
         result = await startZeroGpuVocalRemoverJob(env, source, fallbackCategory, mode, outputFormat);
       }
     }
@@ -51099,6 +51105,8 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8500);
+  let receivedHeartbeat = false;
+  let streamReachedCleanEof = false;
   try {
     const res = await fetch(streamUrl, {
       method: "GET",
@@ -51111,6 +51119,27 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
       signal: controller.signal,
     });
     if (!res.ok || !res.body) {
+      const status = Number(res.status || 0);
+      if (
+        status === 401 ||
+        status === 403 ||
+        status === 404 ||
+        status === 410 ||
+        status === 422 ||
+        status === 429 ||
+        status >= 500
+      ) {
+        console.error("[VR poll ZeroGPU HTTP failure]:", status, tokenData.spaceId);
+        return {
+          ok: true,
+          status: "failed",
+          fallbackRecommended: true,
+          progress: 0,
+          message: "Audio processing failed. Please try again.",
+          provider: "NL STUDIO",
+          stems: [],
+        };
+      }
       return {
         ok: true,
         status: "processing",
@@ -51127,23 +51156,32 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
     let currentEvent = "";
     while (true) {
       const { value, done } = await reader.read();
-      if (done) break;
+      if (done) {
+        streamReachedCleanEof = true;
+        break;
+      }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split(/\r?\n/);
       buffer = lines.pop() || "";
 
       for (const rawLine of lines) {
         const line = rawLine.trim();
-        if (line.startsWith("event:")) {
+        if (line.startsWith(":")) {
+          receivedHeartbeat = true;
+        } else if (line.startsWith("event:")) {
           currentEvent = line.slice(6).trim();
+          if (currentEvent === "heartbeat" || currentEvent === "generating") {
+            receivedHeartbeat = true;
+          }
         } else if (line.startsWith("data:")) {
           const payloadStr = line.slice(5).trim();
           if (currentEvent === "error") {
-            console.error("[VR poll fallback error]:", payloadStr.slice(0, 200));
+            console.error("[VR poll ZeroGPU error]:", payloadStr.slice(0, 300));
             reader.cancel().catch(() => {});
             return {
               ok: true,
               status: "failed",
+              fallbackRecommended: true,
               progress: 0,
               message: "Audio processing failed. Please try again.",
               provider: "NL STUDIO",
@@ -51176,6 +51214,7 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
             return {
               ok: true,
               status: stems.length > 0 ? "completed" : "failed",
+              ...(stems.length > 0 ? {} : { fallbackRecommended: true }),
               progress: stems.length > 0 ? 100 : 0,
               message: stems.length > 0 ? "Processing complete." : "Audio processing failed. Please try again.",
               provider: "NL STUDIO",
@@ -51189,6 +51228,19 @@ async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
     // Expected abort after bounded SSE peek while processor is still running
   } finally {
     clearTimeout(timer);
+  }
+
+  if (streamReachedCleanEof && (elapsedSec > 15 || !receivedHeartbeat)) {
+    console.error("[VR poll ZeroGPU clean EOF without completion]:", tokenData.spaceId);
+    return {
+      ok: true,
+      status: "failed",
+      fallbackRecommended: true,
+      progress: 0,
+      message: "Audio processing failed. Please try again.",
+      provider: "NL STUDIO",
+      stems: [],
+    };
   }
 
   return {
