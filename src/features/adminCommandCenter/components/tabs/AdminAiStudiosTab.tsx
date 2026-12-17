@@ -55,7 +55,7 @@ const BATCH2_HEALTH_ITEMS: ReadonlyArray<{
   { key: 'PEXELS_API_KEY', label: 'PEXELS_API_KEY', scope: 'Stock + B-Roll' },
   { key: 'PIXABAY_API_KEY', label: 'PIXABAY_API_KEY', scope: 'Photos / Vectors / Video' },
   { key: 'FANART_API_KEY', label: 'FANART_API_KEY', scope: 'HD ClearLogos' },
-  { key: 'GITHUB_TOKEN', label: 'GITHUB_TOKEN (Models)', scope: 'GPT-4.1-mini Failover' },
+  { key: 'GITHUB_TOKEN', label: 'GITHUB_TOKEN (Editorial Cloud)', scope: 'Editorial Cloud Render' },
   { key: 'WORKERS_AI', label: 'env.AI (Workers AI)', scope: 'Edge AI Binding' },
 ];
 

@@ -8,9 +8,9 @@
  */
 
 const TRANSFORMERS_CDN_URL =
-  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3';
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 const TRANSFORMERS_WASM_PATHS =
-  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3/dist/';
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/';
 
 interface WorkerRunMessage {
   type: 'run';

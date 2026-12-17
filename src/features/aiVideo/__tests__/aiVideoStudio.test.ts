@@ -153,5 +153,51 @@ describe('AI Video Studio Registry & Handoff Contract (Part 1 + Part 2 + Part 3)
       localStorage.removeItem('nl_admin_token');
     }
   });
-});
 
+  it('removes dead video Spaces from active routes, wires acvlab/FantasyTalking backups, and prioritizes free Zhipu cogvideox-flash over paid Pollinations video', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const workerSrc = fs.readFileSync(
+      path.resolve(process.cwd(), 'cloudflare/worker.js'),
+      'utf8',
+    );
+
+    const activeRegistrySlice = workerSrc.slice(
+      workerSrc.indexOf('const HF_ZEROGPU_PART3_EXPANSION = {'),
+      workerSrc.indexOf('const DEAD_404_HF_SPACES = new Set(['),
+    );
+    expect(activeRegistrySlice).not.toContain('Wan-AI/Wan2.2-TI2V-5B');
+    expect(activeRegistrySlice).not.toContain('PKU-YuanGroup/ConsisID');
+    expect(activeRegistrySlice).not.toContain('fffiloni/OutofLipSync');
+    expect(activeRegistrySlice).not.toContain('alexnasa/LTX-2-FaceSwap');
+    expect(activeRegistrySlice).not.toContain('ltx-community/ltx-2.3-upscaler');
+
+    const backupBlock = workerSrc.slice(
+      workerSrc.indexOf('const MODEL_EXTRA_BACKUP_ROUTES = {'),
+      workerSrc.indexOf('const DEAD_404_HF_SPACES = new Set(['),
+    );
+    expect(backupBlock).toContain('acvlab/FantasyTalking');
+    expect(backupBlock).toContain('omni_avatar:');
+    expect(backupBlock).toContain('echo_mimic:');
+    expect(backupBlock).toContain('seedvr2_7b_video:');
+
+    const deadBlock = workerSrc.slice(
+      workerSrc.indexOf('const DEAD_404_HF_SPACES = new Set(['),
+      workerSrc.indexOf('function buildOrderedModelRoutes('),
+    );
+    expect(deadBlock).toContain('"wan-ai/wan2.2-ti2v-5b"');
+    expect(deadBlock).toContain('"lightricks/ltx-2-video"');
+    expect(deadBlock).toContain('"alexnasa/ltx-2-faceswap"');
+    expect(deadBlock).toContain('"fffiloni/outoflipsync"');
+    expect(deadBlock).toContain('"pku-yuangroup/consisid"');
+    expect(deadBlock).toContain('"ltx-community/ltx-2.3-upscaler"');
+
+    const fastNonZeroGpuBlock = workerSrc.slice(
+      workerSrc.indexOf('async function tryFastNonZeroGpuVideoStart('),
+      workerSrc.indexOf('async function handleStudioVideoStart('),
+    );
+    expect(fastNonZeroGpuBlock).toContain('"api_zhipu_cogvideox_flash"');
+    expect(fastNonZeroGpuBlock).not.toContain('"api_poll_seedance_2_5_flash"');
+    expect(fastNonZeroGpuBlock).not.toContain('"api_poll_wan_3_0"');
+  });
+});

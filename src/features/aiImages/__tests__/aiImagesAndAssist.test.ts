@@ -736,6 +736,19 @@ describe('AI Images Super-Studio (/NL/ai-images), Vision, 3D (.glb), OCR & Smart
     expect(workerSrc).toContain('handleStudioImagesConfigPut');
     expect(workerSrc).toContain('STUDIO_IMAGE_SAFE_FILE_PATH_RE');
     expect(workerSrc).toContain('enhanceImagePromptFastGroq');
+
+    // December 2026 live Space repairs & free Pollinations / ZeroGPU upgrades
+    expect(workerSrc).not.toMatch(/spaceId:\s*"prs-eth\/marigold-lcm"/i);
+    expect(workerSrc).not.toMatch(/fallbackSpaceId:\s*"prs-eth\/marigold-lcm"/i);
+    expect(workerSrc).not.toMatch(/depth_anything_3:[^\n]*prs-eth\/marigold-lcm/i);
+    expect(workerSrc).toContain('"prs-eth/marigold-lcm"'); // listed in DEAD_404_HF_SPACES
+    expect(workerSrc).toContain('black-forest-labs/flux-3-image-klein');
+    expect(workerSrc).toContain('microsoft/mai-image-2.7');
+    expect(workerSrc).toContain(
+      'Yarl23/Qwen-2.1-Turbo-Qwen-Face-Swap-MOSS-Image-Edit-Outpaint-Qwen-Detail-Enhancer',
+    );
+    expect(workerSrc).toContain('kandinskylab/Kandinsky-ImageSR-2.0-Demo');
+    expect(workerSrc).toContain('VAST-AI/TripoSG');
   });
 
   it('runs different models in parallel while strictly serializing same-model jobs with a 30s cooldown and clean cancellation', async () => {

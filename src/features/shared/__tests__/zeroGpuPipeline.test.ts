@@ -351,7 +351,7 @@ describe('ZeroGPU Unified SSE Keepalive Engine, Worker Fixes & Batch Queue', () 
     expect(workerSrc).toContain('id: "song_generation_levo"');
     expect(workerSrc).toContain('spaceId: "tencent/SongGeneration"');
     expect(workerSrc).toContain('id: "wan_2_2_ti2v_5b"');
-    expect(workerSrc).toContain('spaceId: "Wan-AI/Wan2.2-TI2V-5B"');
+    expect(workerSrc).toContain('spaceId: "zerogpu-aoti/wan2-2-fp8da-aoti-faster"');
     expect(workerSrc).not.toContain('jobPayload.eventId,\n          hfToken,\n          13500,');
   });
 });

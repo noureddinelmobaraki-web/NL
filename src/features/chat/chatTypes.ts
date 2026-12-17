@@ -19,6 +19,7 @@ export type UnifiedChatProvider =
   | 'dashscope'
   | 'vercel_gateway'
   | 'gemini'
+  | 'sambanova'
   | 'cloudflare_ai';
 
 export interface UnifiedModelBackend {
@@ -87,6 +88,7 @@ export const CHAT_MODEL_GROUPS: readonly ChatModelGroup[] = [
 
 export const LEGACY_MODEL_ID_MAP: Readonly<Record<string, UnifiedChatModelId>> = {
   'gemini:gemini-3.8-flash': 'gemini-3.8-flash',
+  'gemini-4-hydrogen': 'gemini-3.8-flash',
   'groq:qwen/qwen3.8-27b': 'qwen-3.8',
   'groq:openai/gpt-oss-120b': 'gpt-oss-120b',
   'groq:llama-3.3-70b-versatile': 'llama-3.3-70b',
@@ -121,7 +123,7 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     backends: [
       { provider: 'nvidia', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b', supportsReasoning: true },
       { provider: 'requesty', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b', supportsReasoning: true },
-      { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3-ultra:free', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b:free', supportsReasoning: true },
       { provider: 'kilo_gateway', upstreamModel: 'nvidia/nemotron-3-ultra-550b-a55b:free', supportsReasoning: true },
     ],
   },
@@ -134,20 +136,22 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsVision: false,
     supportsReasoning: true,
     backends: [
-      { provider: 'nvidia', upstreamModel: 'deepseek-ai/deepseek-v4.1-flash', supportsReasoning: true },
       { provider: 'pollinations', upstreamModel: 'deepseek-v4-flash', supportsReasoning: true },
       { provider: 'cloudflare_ai', upstreamModel: '@cf/deepseek-ai/deepseek-r1-distill-qwen-32b', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3.5-lightning:free', supportsReasoning: true },
+      { provider: 'kilo_gateway', upstreamModel: 'nvidia/nemotron-3.5-lightning:free', supportsReasoning: true },
     ],
   },
   {
     id: 'gemini-3.8-flash',
     group: 'speed',
-    name: 'Gemini 3.8 Flash',
+    name: 'Gemini 4 Hydrogen / 3.8 Flash',
     subtitleAr: 'عربية ودارجة طبيعية فائقة السرعة · سياق 1M ورؤية مدمجة',
     badgeText: '1M • رؤية',
     supportsVision: true,
     supportsReasoning: true,
     backends: [
+      { provider: 'gemini', upstreamModel: 'gemini-4-hydrogen', supportsReasoning: true, supportsVision: true },
       { provider: 'gemini', upstreamModel: 'gemini-3.8-flash', supportsReasoning: true, supportsVision: true },
     ],
   },
@@ -160,10 +164,11 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsVision: false,
     supportsReasoning: true,
     backends: [
-      { provider: 'nvidia', upstreamModel: 'google/gemma-4-31b-it', supportsReasoning: true },
       { provider: 'requesty', upstreamModel: 'google/gemma-4-31b-it', supportsReasoning: true },
-      { provider: 'openrouter', upstreamModel: 'google/gemma-4-31b:free', supportsReasoning: true },
-      { provider: 'cloudflare_ai', upstreamModel: '@cf/google/gemma-4-26b-a4b', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'google/gemma-4-31b-it:free', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'google/gemma-4-26b-a4b-it:free', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/google/gemma-4-26b-a4b-it', supportsReasoning: true },
+      { provider: 'sambanova', upstreamModel: 'gemma-4-31b', supportsReasoning: true },
     ],
   },
   {
@@ -176,9 +181,12 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsReasoning: true,
     backends: [
       { provider: 'zai', upstreamModel: 'glm-4.7-flash', supportsReasoning: true },
-      { provider: 'nvidia', upstreamModel: 'z-ai/glm-5-3-flash', supportsReasoning: true, supportsVision: true },
+      { provider: 'nvidia', upstreamModel: 'z-ai/glm-5.3-flash', supportsReasoning: true, supportsVision: true },
       { provider: 'pollinations', upstreamModel: 'glm-5.3-flash', supportsReasoning: true },
-      { provider: 'cloudflare_ai', upstreamModel: '@cf/zai/glm-4.7-flash', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/zai-org/glm-5.3', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/zai-org/glm-4.7-flash', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'z-ai/glm-5.3:free', supportsReasoning: true },
+      { provider: 'kilo_gateway', upstreamModel: 'z-ai/glm-5.3:free', supportsReasoning: true },
     ],
   },
   {
@@ -190,8 +198,8 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsVision: false,
     supportsReasoning: true,
     backends: [
-      { provider: 'groq', upstreamModel: 'moonshotai/kimi-k2-instruct', supportsReasoning: true },
       { provider: 'nvidia', upstreamModel: 'moonshotai/kimi-k3.1-pro', supportsReasoning: true },
+      { provider: 'cloudflare_ai', upstreamModel: '@cf/moonshotai/kimi-k2.6', supportsReasoning: true },
     ],
   },
   {
@@ -205,6 +213,7 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     backends: [
       { provider: 'groq', upstreamModel: 'openai/gpt-oss-120b', supportsReasoning: true },
       { provider: 'cloudflare_ai', upstreamModel: '@cf/openai/gpt-oss-120b', supportsReasoning: true },
+      { provider: 'sambanova', upstreamModel: 'gpt-oss-120b', supportsReasoning: true },
       { provider: 'pollinations', upstreamModel: 'gpt-oss-20b', supportsReasoning: true },
     ],
   },
@@ -218,8 +227,9 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsReasoning: true,
     backends: [
       { provider: 'groq', upstreamModel: 'qwen/qwen3.8-27b', supportsReasoning: true },
-      { provider: 'dashscope', upstreamModel: 'qwen-plus', supportsReasoning: true },
       { provider: 'cloudflare_ai', upstreamModel: '@cf/qwen/qwen3.8-27b', supportsReasoning: true },
+      { provider: 'dashscope', upstreamModel: 'qwen-plus', supportsReasoning: true },
+      { provider: 'nvidia', upstreamModel: 'qwen/qwen4-35b-a3b', supportsReasoning: true },
     ],
   },
   {
@@ -231,8 +241,8 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsVision: true,
     supportsReasoning: false,
     backends: [
-      { provider: 'groq', upstreamModel: 'meta-llama/llama-4-scout-17b-16e-instruct', supportsVision: true },
       { provider: 'cloudflare_ai', upstreamModel: '@cf/meta/llama-4-scout-17b-16e-instruct', supportsVision: true },
+      { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free', supportsVision: true, supportsReasoning: true },
     ],
   },
   {
@@ -244,8 +254,10 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
     supportsVision: false,
     supportsReasoning: false,
     backends: [
-      { provider: 'groq', upstreamModel: 'llama-3.3-70b-versatile' },
       { provider: 'vercel_gateway', upstreamModel: 'meta/llama-3.3-70b-instruct' },
+      { provider: 'groq', upstreamModel: 'openai/gpt-oss-120b', supportsReasoning: true },
+      { provider: 'openrouter', upstreamModel: 'openrouter/free' },
+      { provider: 'kilo_gateway', upstreamModel: 'kilo-auto/free' },
     ],
   },
   {
@@ -274,6 +286,7 @@ export const CHAT_MODELS: readonly ChatModelSpec[] = [
       { provider: 'requesty', upstreamModel: 'nvidia/nemotron-3-super-120b-a12b', supportsReasoning: true, supportsVision: true },
       { provider: 'openrouter', upstreamModel: 'nvidia/nemotron-3.5-super-vl:free', supportsReasoning: true, supportsVision: true },
       { provider: 'zai', upstreamModel: 'glm-4.6v-flash', supportsReasoning: true, supportsVision: true },
+      { provider: 'kilo_gateway', upstreamModel: 'nvidia/nemotron-3.5-super-vl:free', supportsReasoning: true, supportsVision: true },
     ],
   },
 ] as const;

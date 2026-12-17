@@ -13,12 +13,12 @@ import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
 import type { BgEngineId, BgRemovalProgress, BgRemovalResult } from './bgReTypes';
 
 export const TRANSFORMERS_CDN_URL =
-  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3';
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1';
 export const TRANSFORMERS_WASM_PATHS =
-  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.3.3/dist/';
-export const IMGLY_CDN_URL = 'https://esm.sh/@imgly/background-removal@1.5.5';
+  'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/';
+export const IMGLY_CDN_URL = 'https://esm.sh/@imgly/background-removal@1.7.0';
 export const IMGLY_PUBLIC_PATH =
-  'https://staticimgly.com/@imgly/background-removal-data/1.5.5/dist/';
+  'https://staticimgly.com/@imgly/background-removal-data/1.7.0/dist/';
 export const GRADIO_CLIENT_CDN_URL = 'https://cdn.jsdelivr.net/npm/@gradio/client/+esm';
 export const CLOUD_SPACE_ID = 'not-lain/background-removal';
 export const CLOUD_TIMEOUT_MS = 25_000;
@@ -573,7 +573,7 @@ async function runSmartLocalEngine(
 }
 
 /**
- * Runs Engine 2 (`studio_local` via `@imgly/background-removal@1.5.5`),
+ * Runs Engine 2 (`studio_local` via `@imgly/background-removal@1.7.0`),
  * automatically falling back to Engine 1 (`smart_local`) on any browser error.
  */
 async function runStudioLocalEngine(

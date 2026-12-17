@@ -14464,7 +14464,7 @@ async function handleStudioWhisperTranscribe(request, env) {
   // 1. Primary: Groq Whisper
   // - tier === "accurate": tries "whisper-large-v3" first, with automatic fallback to "whisper-large-v3-turbo" on 429/5xx
   // - tier === "fast": routes directly to "whisper-large-v3-turbo"
-  // - tier === "alt": skips Groq and routes to Cloudflare Workers AI (@cf/deepgram/nova-3 -> @cf/openai/whisper-large-v3-turbo)
+  // - tier === "alt": skips Groq and routes to Cloudflare Workers AI (@cf/openai/whisper-large-v3-turbo -> @cf/deepgram/nova-3)
   if (tier !== "alt" && providerPref !== "workers_ai" && groqKeys.length > 0) {
     const groqModelsToTry =
       tier === "accurate"
@@ -14549,8 +14549,89 @@ async function handleStudioWhisperTranscribe(request, env) {
     }
   }
 
-  // 2. Cloudflare Workers AI (Primary when tier === "alt", or automatic fallback when Groq fails)
-  // Tries @cf/deepgram/nova-3 first when tier === "alt", then falls back to @cf/openai/whisper-large-v3-turbo.
+  let cachedAudioBuf = null;
+  const getAudioBuffer = async () => {
+    if (!cachedAudioBuf) {
+      cachedAudioBuf = await file.arrayBuffer();
+    }
+    return cachedAudioBuf;
+  };
+
+  // 1b. Optional Deepgram Direct API Fallback (only when DEEPGRAM_API_KEY is configured; skips cleanly when unset)
+  const deepgramKeys = parseSecretKeys(env?.DEEPGRAM_API_KEY);
+  if (providerPref !== "workers_ai" && deepgramKeys.length > 0) {
+    const dgParams = new URLSearchParams({
+      model: "nova-3",
+      smart_format: "true",
+      punctuate: "true",
+    });
+    if (language === "ar" || language === "en" || language === "fr") {
+      dgParams.set("language", language);
+    } else {
+      dgParams.set("detect_language", "true");
+    }
+    const dgUrl = `https://api.deepgram.com/v1/listen?${dgParams.toString()}`;
+    const dgContentType = rawMime || (safeExt === "mp3" ? "audio/mpeg" : "audio/wav");
+    const dgAudioBuf = await getAudioBuffer();
+
+    for (const dgKey of deepgramKeys) {
+      try {
+        const dgRes = await fetch(dgUrl, {
+          method: "POST",
+          headers: {
+            Authorization: `Token ${dgKey}`,
+            "Content-Type": dgContentType,
+          },
+          body: dgAudioBuf,
+        });
+        if (dgRes.ok) {
+          const dgData = await dgRes.json();
+          const dgAlt = dgData?.results?.channels?.[0]?.alternatives?.[0] || {};
+          const dgRawWords = Array.isArray(dgAlt.words) ? dgAlt.words : [];
+          const dgText = String(dgAlt.transcript || "").trim();
+          const { words, segments } = normalizeWhisperWords(dgRawWords, null, null);
+          const duration =
+            typeof dgData?.metadata?.duration === "number" &&
+            Number.isFinite(dgData.metadata.duration)
+              ? dgData.metadata.duration
+              : words.length > 0
+                ? words[words.length - 1].end
+                : 0;
+
+          if (words.length > 0 || dgText.length > 0) {
+            return jsonResponse(
+              {
+                provider: "deepgram",
+                model: "nova-3",
+                tier,
+                text: dgText || words.map((w) => w.word).join(" "),
+                words,
+                segments,
+                duration,
+              },
+              200,
+              0,
+            );
+          }
+        } else {
+          const status = dgRes.status;
+          try {
+            await dgRes.body?.cancel();
+          } catch {}
+          if (status === 429 || status >= 500) {
+            continue;
+          }
+          break;
+        }
+      } catch {
+        continue;
+      }
+    }
+  }
+
+  // 2. Cloudflare Workers AI (Primary when tier === "alt", or automatic fallback when Groq/Deepgram fail)
+  // Tries @cf/openai/whisper-large-v3-turbo first (46.63 Neurons/min = ~214 free min/day),
+  // falling back to @cf/deepgram/nova-3 only if Whisper returns an error or empty transcript.
   if (env && env.AI && typeof env.AI.run === "function") {
     if (fileSize > 4 * 1024 * 1024) {
       return jsonResponse(
@@ -14564,55 +14645,8 @@ async function handleStudioWhisperTranscribe(request, env) {
       );
     }
 
-    const arrayBuf = await file.arrayBuffer();
-
-    if (tier === "alt") {
-      try {
-        const dgRes = await env.AI.run("@cf/deepgram/nova-3", {
-          audio: {
-            body: Array.from(new Uint8Array(arrayBuf)),
-            contentType: rawMime || (safeExt === "mp3" ? "audio/mpeg" : "audio/wav"),
-          },
-          ...(language !== "auto" ? { language } : { detect_language: true }),
-          smart_format: true,
-        });
-
-        const dgAlt =
-          dgRes?.results?.channels?.[0]?.alternatives?.[0] ||
-          dgRes?.channels?.[0]?.alternatives?.[0] ||
-          dgRes;
-        const dgRawWords = Array.isArray(dgAlt?.words)
-          ? dgAlt.words
-          : Array.isArray(dgRes?.words)
-            ? dgRes.words
-            : [];
-        const dgText = String(
-          dgAlt?.transcript || dgRes?.text || dgRes?.transcript || "",
-        ).trim();
-        const { words, segments } = normalizeWhisperWords(
-          dgRawWords,
-          dgRes?.segments,
-          dgRes?.vtt,
-        );
-
-        if (words.length > 0 || dgText.length > 0) {
-          return jsonResponse(
-            {
-              provider: "workers_ai",
-              model: "@cf/deepgram/nova-3",
-              tier,
-              text: dgText || words.map((w) => w.word).join(" "),
-              words,
-              segments,
-            },
-            200,
-            0,
-          );
-        }
-      } catch {
-        // Automatic fallback to @cf/openai/whisper-large-v3-turbo below
-      }
-    }
+    const arrayBuf = await getAudioBuffer();
+    let lastWorkersAiErr = null;
 
     try {
       const base64 = arrayBufferToBase64Chunked(arrayBuf);
@@ -14628,30 +14662,82 @@ async function handleStudioWhisperTranscribe(request, env) {
         aiRes && aiRes.segments,
         aiRes && aiRes.vtt,
       );
+      const whisperText = String((aiRes && aiRes.text) || "").trim();
 
-      return jsonResponse(
-        {
-          provider: "workers_ai",
-          model: "@cf/openai/whisper-large-v3-turbo",
-          tier,
-          text: String((aiRes && aiRes.text) || "").trim(),
-          words,
-          segments,
-        },
-        200,
-        0,
-      );
+      if (words.length > 0 || whisperText.length > 0) {
+        return jsonResponse(
+          {
+            provider: "workers_ai",
+            model: "@cf/openai/whisper-large-v3-turbo",
+            tier,
+            text: whisperText || words.map((w) => w.word).join(" "),
+            words,
+            segments,
+          },
+          200,
+          0,
+        );
+      }
     } catch (err) {
-      return jsonResponse(
-        {
-          error: "workers_ai_failed",
-          detail: String((err && err.message) || err),
-          groqFallbackReason: lastGroqError || undefined,
-        },
-        502,
-        0,
-      );
+      lastWorkersAiErr = err;
     }
+
+    // Secondary Workers AI fallback: @cf/deepgram/nova-3 only if Whisper errored or returned empty
+    try {
+      const dgRes = await env.AI.run("@cf/deepgram/nova-3", {
+        audio: {
+          body: Array.from(new Uint8Array(arrayBuf)),
+          contentType: rawMime || (safeExt === "mp3" ? "audio/mpeg" : "audio/wav"),
+        },
+        ...(language !== "auto" ? { language } : { detect_language: true }),
+        smart_format: true,
+      });
+
+      const dgAlt =
+        dgRes?.results?.channels?.[0]?.alternatives?.[0] ||
+        dgRes?.channels?.[0]?.alternatives?.[0] ||
+        dgRes;
+      const dgRawWords = Array.isArray(dgAlt?.words)
+        ? dgAlt.words
+        : Array.isArray(dgRes?.words)
+          ? dgRes.words
+          : [];
+      const dgText = String(
+        dgAlt?.transcript || dgRes?.text || dgRes?.transcript || "",
+      ).trim();
+      const { words, segments } = normalizeWhisperWords(
+        dgRawWords,
+        dgRes?.segments,
+        dgRes?.vtt,
+      );
+
+      if (words.length > 0 || dgText.length > 0) {
+        return jsonResponse(
+          {
+            provider: "workers_ai",
+            model: "@cf/deepgram/nova-3",
+            tier,
+            text: dgText || words.map((w) => w.word).join(" "),
+            words,
+            segments,
+          },
+          200,
+          0,
+        );
+      }
+    } catch (err) {
+      lastWorkersAiErr = err;
+    }
+
+    return jsonResponse(
+      {
+        error: "workers_ai_failed",
+        detail: String((lastWorkersAiErr && lastWorkersAiErr.message) || lastWorkersAiErr || "empty_transcript"),
+        groqFallbackReason: lastGroqError || undefined,
+      },
+      502,
+      0,
+    );
   }
 
   return jsonResponse(
@@ -15125,6 +15211,143 @@ async function callGroqGulfArabicTts(env, textInput) {
   return null;
 }
 
+async function callGroqOrpheusEnglishTts(env, textInput) {
+  const groqKeys = getGroqApiKeys(env);
+  if (groqKeys.length === 0) return null;
+  const cleanText = String(textInput || "").trim().slice(0, 1500);
+  if (!cleanText) return null;
+
+  const startIdx = studioGroqKeyCursor % groqKeys.length;
+  studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
+
+  for (let attempt = 0; attempt < groqKeys.length; attempt++) {
+    const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          model: "canopylabs/orpheus-v1-english",
+          voice: "tara",
+          input: cleanText,
+          response_format: "wav",
+        }),
+      });
+      if (res.ok) {
+        const buf = await res.arrayBuffer();
+        const bytes = new Uint8Array(buf);
+        if (bytes.byteLength > 500) {
+          return {
+            bytes,
+            model: "canopylabs/orpheus-v1-english",
+            contentType: "audio/wav",
+          };
+        }
+      }
+      const status = res.status;
+      try {
+        await res.body?.cancel();
+      } catch {}
+      if (status === 429 || status >= 500) {
+        continue;
+      }
+      break;
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+function detectMeloTtsLang(text) {
+  const sample = String(text || "");
+  if (/[\u4E00-\u9FFF]/.test(sample)) return "zh";
+  if (/[\u3040-\u30FF]/.test(sample)) return "jp";
+  if (/[\uAC00-\uD7AF]/.test(sample)) return "kr";
+  if (/[àâçéèêëîïôùûüÿœæ]/i.test(sample)) return "fr";
+  if (/[áéíóúñ¿¡]/i.test(sample)) return "es";
+  return "en";
+}
+
+async function callCloudflareMeloTts(env, textInput) {
+  if (!env || !env.AI || typeof env.AI.run !== "function") return null;
+  const cleanText = String(textInput || "").trim().slice(0, 1500);
+  if (!cleanText) return null;
+
+  try {
+    const lang = detectMeloTtsLang(cleanText);
+    const result = await env.AI.run("@cf/myshell-ai/melotts", {
+      prompt: cleanText,
+      lang,
+    });
+    let bytes = null;
+    if (result && typeof result.audio === "string" && result.audio.length > 64) {
+      const binStr = atob(result.audio);
+      const out = new Uint8Array(binStr.length);
+      for (let i = 0; i < binStr.length; i += 1) {
+        out[i] = binStr.charCodeAt(i);
+      }
+      bytes = out;
+    } else if (result instanceof Uint8Array) {
+      bytes = result;
+    } else if (result instanceof ArrayBuffer) {
+      bytes = new Uint8Array(result);
+    } else if (result && typeof result.arrayBuffer === "function") {
+      bytes = new Uint8Array(await result.arrayBuffer());
+    } else if (result && typeof result.getReader === "function") {
+      bytes = new Uint8Array(await new Response(result).arrayBuffer());
+    }
+    if (bytes && bytes.byteLength > 200) {
+      const isWav =
+        bytes.byteLength >= 12 &&
+        bytes[0] === 0x52 &&
+        bytes[1] === 0x49 &&
+        bytes[2] === 0x46 &&
+        bytes[3] === 0x46;
+      return {
+        bytes,
+        model: "@cf/myshell-ai/melotts",
+        contentType: isWav ? "audio/wav" : "audio/mpeg",
+      };
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function callFreeEmergencyTtsFailover(env, textInput) {
+  const cleanText = String(textInput || "")
+    .replace(/<[^>\n]{1,40}>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!cleanText) return null;
+
+  const isArabic = /[\u0600-\u06FF]/.test(cleanText);
+  if (getGroqApiKeys(env).length > 0) {
+    if (isArabic) {
+      const groqAr = await callGroqGulfArabicTts(env, cleanText.slice(0, 1500));
+      if (groqAr && groqAr.bytes && groqAr.bytes.byteLength > 500) {
+        return {
+          bytes: groqAr.bytes,
+          model: "canopylabs/orpheus-arabic-saudi",
+          contentType: "audio/wav",
+        };
+      }
+    } else {
+      const groqEn = await callGroqOrpheusEnglishTts(env, cleanText);
+      if (groqEn && groqEn.bytes && groqEn.bytes.byteLength > 500) {
+        return groqEn;
+      }
+    }
+  }
+
+  return callCloudflareMeloTts(env, cleanText);
+}
+
 async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   const rawVoice = String(reqUrl.searchParams.get("voice") || "").trim();
   const rawLang = String(reqUrl.searchParams.get("lang") || "").trim();
@@ -15249,7 +15472,7 @@ async function handleStudioTtsVoiceSample(request, reqUrl, env, ctx) {
   }
 
   // 4. First-ever miss: generate crisp natural preview phrase matching the voice's language
-  const sampleModels = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts"];
+  const sampleModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];
   const samplePhrase = resolveSamplePhraseForVoice(voice, rawLang);
   try {
     let generated = null;
@@ -15586,6 +15809,22 @@ async function handleStudioTtsSynthesize(request, env) {
       },
     });
   } catch (err) {
+    if (mode === "single" && typeof body.text === "string" && body.text.trim()) {
+      const freeFallback = await callFreeEmergencyTtsFailover(env, body.text);
+      if (freeFallback && freeFallback.bytes && freeFallback.bytes.byteLength > 200) {
+        return new Response(freeFallback.bytes, {
+          status: 200,
+          headers: {
+            ...CORS,
+            "Content-Type":
+              freeFallback.contentType === "audio/mpeg" ? "audio/mpeg" : "audio/wav",
+            "Content-Length": String(freeFallback.bytes.byteLength),
+            "Cache-Control": "no-store",
+            "X-TTS-Model": freeFallback.model,
+          },
+        });
+      }
+    }
     const status = err && typeof err.status === "number" ? err.status : 503;
     return jsonResponse(
       {
@@ -15655,15 +15894,16 @@ const DEEPSEEK_V4_FLASH_ACTIONS = new Set([
 ]);
 
 const STUDIO_GROQ_ASSIST_MODELS = [
-  "llama-3.3-70b-versatile",
+  "openai/gpt-oss-120b",
+  "qwen/qwen3.8-27b",
   "llama-3.1-8b-instant",
 ];
 
 const STUDIO_NVIDIA_ASSIST_MODELS = [
-  "deepseek-ai/deepseek-v4.1-flash",
+  "z-ai/glm-5.3-flash",
   "mistralai/mistral-large-4-1t-a52b",
   "moonshotai/kimi-k3.1-pro",
-  "minimaxai/minimax-m3.1-flash",
+  "qwen/qwen4-35b-a3b",
 ];
 
 function stripMarkdownFences(rawText) {
@@ -15798,14 +16038,14 @@ async function runDeepSeekV4FlashTextAssist(
     { role: "user", content: userPrompt },
   ];
 
-  // Primary lane: NVIDIA deepseek-ai/deepseek-v4.1-flash
+  // Primary lane: NVIDIA flagship models (STUDIO_NVIDIA_ASSIST_MODELS)
   const nvidiaKeys = getNvidiaApiKeys(env);
   if (nvidiaKeys.length > 0) {
     try {
       return await runNvidiaChatCompletionWithFailover(
         env,
         messages,
-        ["deepseek-ai/deepseek-v4.1-flash", ...STUDIO_NVIDIA_ASSIST_MODELS],
+        STUDIO_NVIDIA_ASSIST_MODELS,
         expectJson,
         2200,
       );
@@ -15858,7 +16098,6 @@ async function runDualProviderTextAssist(
   const groqKeys = getGroqApiKeys(env);
   const geminiKeys = getGeminiApiKeys(env);
   const zaiKeys = getZaiApiKeys(env);
-  const githubTokens = getGitHubModelTokens(env);
   const openrouterKeys = getOpenRouterApiKeys(env);
   const kiloKeys = getKiloGatewayApiKeys(env);
   const nvidiaKeys = getNvidiaApiKeys(env);
@@ -15884,7 +16123,7 @@ async function runDualProviderTextAssist(
     }
   }
 
-  // 1. FREE_AI_CHAIN Primary: Groq (llama-3.3-70b-versatile -> llama-3.1-8b-instant)
+  // 1. FREE_AI_CHAIN Primary: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b -> llama-3.1-8b-instant)
   if (groqKeys.length > 0) {
     const startIdx = studioGroqKeyCursor % groqKeys.length;
     studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
@@ -15950,9 +16189,9 @@ async function runDualProviderTextAssist(
     }
   }
 
-  // 2. FREE_AI_CHAIN: Gemini (gemini-2.5-flash -> gemini-2.0-flash)
+  // 2. FREE_AI_CHAIN: Gemini (gemini-4-hydrogen -> gemini-3.8-flash)
   if (geminiKeys.length > 0) {
-    const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
+    const geminiModels = ["gemini-4-hydrogen", "gemini-3.8-flash"];
     const startIdx = studioGeminiChatKeyCursor % geminiKeys.length;
     studioGeminiChatKeyCursor = (studioGeminiChatKeyCursor + 1) % geminiKeys.length;
 
@@ -16048,7 +16287,7 @@ async function runDualProviderTextAssist(
 
   // 4. FREE_AI_CHAIN: Cloudflare Workers AI (env.AI)
   if (env && env.AI && typeof env.AI.run === "function") {
-    const cfModels = ["@cf/meta/llama-3.1-8b-instruct", "@cf/zai/glm-4.7-flash"];
+    const cfModels = ["@cf/meta/llama-3.1-8b-instruct", "@cf/zai-org/glm-5.3", "@cf/zai-org/glm-4.7-flash"];
     for (const cfModel of cfModels) {
       try {
         const cfRes = await env.AI.run(cfModel, {
@@ -16069,46 +16308,57 @@ async function runDualProviderTextAssist(
     }
   }
 
-  // 5. FREE_AI_CHAIN: GitHub Models (https://models.github.ai/inference)
-  if (githubTokens.length > 0) {
-    for (const ghToken of githubTokens) {
-      try {
-        const ghPayload = {
-          model: "openai/gpt-4.1-mini",
-          messages,
-          temperature: 0.4,
-          max_tokens: 2048,
-        };
-        if (expectJson) {
-          ghPayload.response_format = { type: "json_object" };
-        }
-        const ghRes = await fetchWithTimeout(
-          "https://models.github.ai/inference/chat/completions",
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${ghToken}`,
-              "Content-Type": "application/json",
-              Accept: "application/json",
-            },
-            body: JSON.stringify(ghPayload),
-          },
-          16000,
-        );
-        if (ghRes.ok) {
-          const data = await ghRes.json();
-          const content = String(data?.choices?.[0]?.message?.content || "").trim();
-          if (content) {
-            return { content: stripMarkdownFences(content), engine: "github_models" };
+  // 5. FREE_AI_CHAIN: Kilo Gateway free fallback (keyless when KILO_GATEWAY_API_KEY is unset)
+  {
+    const kiloCandidates = kiloKeys.length > 0 ? kiloKeys : [""];
+    const kiloModels = [
+      "kilo-auto/free",
+      "nvidia/nemotron-3.5-lightning:free",
+      "z-ai/glm-5.3:free",
+    ];
+    for (const kiloModel of kiloModels) {
+      for (const apiKey of kiloCandidates) {
+        try {
+          const kiloHeaders = {
+            "Content-Type": "application/json",
+            Accept: "application/json",
+          };
+          if (apiKey) {
+            kiloHeaders.Authorization = `Bearer ${apiKey}`;
           }
-        } else {
-          lastErr = `GitHub Models HTTP ${ghRes.status}`;
-          try {
-            await ghRes.body?.cancel();
-          } catch {}
+          const kiloPayload = {
+            model: kiloModel,
+            messages,
+            temperature: 0.4,
+            max_tokens: 2048,
+          };
+          if (expectJson) {
+            kiloPayload.response_format = { type: "json_object" };
+          }
+          const kiloRes = await fetchWithTimeout(
+            STUDIO_CHAT_PROVIDER_ENDPOINTS.kilo_gateway,
+            {
+              method: "POST",
+              headers: kiloHeaders,
+              body: JSON.stringify(kiloPayload),
+            },
+            16000,
+          );
+          if (kiloRes.ok) {
+            const data = await kiloRes.json();
+            const content = String(data?.choices?.[0]?.message?.content || "").trim();
+            if (content) {
+              return { content: stripMarkdownFences(content), engine: "kilo_gateway" };
+            }
+          } else {
+            lastErr = `Kilo Gateway HTTP ${kiloRes.status}`;
+            try {
+              await kiloRes.body?.cancel();
+            } catch {}
+          }
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
         }
-      } catch (err) {
-        lastErr = String((err && err.message) || err);
       }
     }
   }
@@ -16117,8 +16367,9 @@ async function runDualProviderTextAssist(
   if (openrouterKeys.length > 0) {
     const orModels = [
       "openrouter/free",
-      "meta-llama/llama-3.3-70b-instruct:free",
-      "google/gemma-3-27b-it:free",
+      "google/gemma-4-31b-it:free",
+      "nvidia/nemotron-3-ultra-550b-a55b:free",
+      "z-ai/glm-5.3:free",
     ];
     for (const orModel of orModels) {
       for (const apiKey of openrouterKeys) {
@@ -16157,45 +16408,6 @@ async function runDualProviderTextAssist(
         } catch (err) {
           lastErr = String((err && err.message) || err);
         }
-      }
-    }
-  }
-
-  // 7. FREE_AI_CHAIN: Kilo Gateway (kilo-auto/free)
-  if (kiloKeys.length > 0) {
-    for (const apiKey of kiloKeys) {
-      try {
-        const res = await fetchWithTimeout(
-          STUDIO_CHAT_PROVIDER_ENDPOINTS.kilo_gateway,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              model: "kilo-auto/free",
-              messages,
-              temperature: 0.4,
-              max_tokens: 2048,
-            }),
-          },
-          16000,
-        );
-        if (res.ok) {
-          const data = await res.json();
-          const content = String(data?.choices?.[0]?.message?.content || "").trim();
-          if (content) {
-            return { content: stripMarkdownFences(content), engine: "kilo_gateway" };
-          }
-        } else {
-          lastErr = `Kilo Gateway HTTP ${res.status}`;
-          try {
-            await res.body?.cancel();
-          } catch {}
-        }
-      } catch (err) {
-        lastErr = String((err && err.message) || err);
       }
     }
   }
@@ -16631,27 +16843,16 @@ async function handleStudioOcrExtract(request, env) {
   let instruction =
     "Extract all visible text from this image accurately, preserving original line breaks and paragraph order. Return ONLY the extracted text with zero commentary.";
   let modelsOrder = [
-    "mistralai/mistral-large-4-1t-a52b",
-    "nvidia/nemotron-3.5-parse",
     "nvidia/nemotron-3.5-super-vl-120b-a12b",
+    "z-ai/glm-5.3-flash",
   ];
 
   if (mode === "diacritized_ar") {
     instruction =
       "Extract all Arabic and multilingual text from this image accurately, and apply full, grammatically accurate Arabic diacritics (التشكيل الكامل والدقيق) to all Arabic words while preserving exact line breaks. Return ONLY the extracted diacritized text with zero commentary.";
-    modelsOrder = [
-      "mistralai/mistral-large-4-1t-a52b",
-      "nvidia/nemotron-3.5-super-vl-120b-a12b",
-      "nvidia/nemotron-3.5-parse",
-    ];
   } else if (mode === "markdown_tables") {
     instruction =
       "Extract all text, structured layouts, and tables from this document image into clean Markdown format. Return ONLY the extracted Markdown content.";
-    modelsOrder = [
-      "nvidia/nemotron-3.5-parse",
-      "mistralai/mistral-large-4-1t-a52b",
-      "nvidia/nemotron-3.5-super-vl-120b-a12b",
-    ];
   }
 
   const messages = [
@@ -16669,20 +16870,12 @@ async function handleStudioOcrExtract(request, env) {
     },
   ];
 
-  try {
-    const { content } = await runNvidiaChatCompletionWithFailover(
-      env,
-      messages,
-      modelsOrder,
-      false,
-      3000,
-    );
-
-    return new Response(
+  const buildOcrSuccessResponse = (text) =>
+    new Response(
       JSON.stringify({
         ok: true,
         mode,
-        text: content.trim(),
+        text: String(text || "").trim(),
       }),
       {
         status: 200,
@@ -16693,7 +16886,135 @@ async function handleStudioOcrExtract(request, env) {
         },
       },
     );
+
+  try {
+    const { content } = await runNvidiaChatCompletionWithFailover(
+      env,
+      messages,
+      modelsOrder,
+      false,
+      3000,
+    );
+
+    return buildOcrSuccessResponse(content);
   } catch (err) {
+    // 1. Free Multimodal Failover: Gemini Vision (gemini-4-hydrogen -> gemini-3.8-flash)
+    const geminiKeys = getGeminiApiKeys(env);
+    if (geminiKeys.length > 0) {
+      const geminiOcrModels = ["gemini-4-hydrogen", "gemini-3.8-flash"];
+      for (const gemModel of geminiOcrModels) {
+        for (const apiKey of geminiKeys) {
+          try {
+            const gemRes = await fetchWithHeaderTimeout(
+              `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(gemModel)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+              {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  contents: [
+                    {
+                      role: "user",
+                      parts: [
+                        { text: instruction },
+                        { inlineData: { mimeType, data: rawBase64 } },
+                      ],
+                    },
+                  ],
+                  generationConfig: {
+                    temperature: 0.1,
+                    maxOutputTokens: 3000,
+                  },
+                }),
+              },
+              30000,
+            );
+            if (gemRes.ok) {
+              const gemData = await gemRes.json();
+              const extracted = (gemData?.candidates?.[0]?.content?.parts || [])
+                .map((p) => (typeof p?.text === "string" ? p.text : ""))
+                .join("")
+                .trim();
+              if (extracted) {
+                return buildOcrSuccessResponse(extracted);
+              }
+            } else {
+              const status = gemRes.status;
+              try {
+                await gemRes.body?.cancel();
+              } catch {}
+              if (status === 429 || status >= 500) continue;
+              break;
+            }
+          } catch {
+            continue;
+          }
+        }
+      }
+    }
+
+    // 2. Free Multimodal Failover: OpenRouter & Kilo Gateway (nvidia/nemotron-3.5-super-vl:free; Kilo works keyless)
+    const openRouterKeys = getOpenRouterApiKeys(env);
+    const kiloKeys = getKiloGatewayApiKeys(env);
+    const visionGateways = [
+      ...openRouterKeys.map((apiKey) => ({
+        endpoint: "https://openrouter.ai/api/v1/chat/completions",
+        apiKey,
+        model: "nvidia/nemotron-3.5-super-vl:free",
+      })),
+      ...(kiloKeys.length > 0
+        ? kiloKeys.map((apiKey) => ({
+            endpoint: "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+            apiKey,
+            model: "nvidia/nemotron-3.5-super-vl:free",
+          }))
+        : [
+            {
+              endpoint: "https://ai-gateway.kilo.ai/api/v1/chat/completions",
+              apiKey: "",
+              model: "nvidia/nemotron-3.5-super-vl:free",
+            },
+          ]),
+    ];
+
+    for (const gw of visionGateways) {
+      try {
+        const headers = {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        };
+        if (gw.apiKey) {
+          headers.Authorization = `Bearer ${gw.apiKey}`;
+        }
+        const gwRes = await fetchWithHeaderTimeout(
+          gw.endpoint,
+          {
+            method: "POST",
+            headers,
+            body: JSON.stringify({
+              model: gw.model,
+              messages,
+              temperature: 0.1,
+              max_tokens: 3000,
+            }),
+          },
+          30000,
+        );
+        if (gwRes.ok) {
+          const gwData = await gwRes.json();
+          const extracted = String(gwData?.choices?.[0]?.message?.content || "").trim();
+          if (extracted) {
+            return buildOcrSuccessResponse(extracted);
+          }
+        } else {
+          try {
+            await gwRes.body?.cancel();
+          } catch {}
+        }
+      } catch {
+        continue;
+      }
+    }
+
     return jsonResponse(
       {
         error: "ocr_extraction_failed",
@@ -16765,7 +17086,7 @@ const HF_ZEROGPU_VOICE_CLONING_PART2 = [
   { id: "lahgtna_omnivoice", rank: 16, spaceId: "oddadmix/Lahgtna-OmniVoice-Demo", repoUrl: "https://huggingface.co/spaces/oddadmix/Lahgtna-OmniVoice-Demo", arabicNative: true, dialectFocus: "arabic_dialects", zeroShotClone: true, controls: ["language", "speed"], license: "CC-BY-NC" },
   { id: "silma_tts_v1", rank: 17, spaceId: "silma-ai/silma-tts-v1-demo", repoUrl: "https://huggingface.co/spaces/silma-ai/silma-tts-v1-demo", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "tashkeel"], license: "Apache-2.0" },
   { id: "darija_xtts_2", rank: 18, spaceId: "medmac01/Darija-Arabic-TTS", repoUrl: "https://huggingface.co/spaces/medmac01/Darija-Arabic-TTS", arabicNative: true, dialectFocus: "moroccan_darija", zeroShotClone: true, controls: ["temperature"], license: "CPML NC" },
-  { id: "arabic_f5_tts_v2", rank: 19, spaceId: "IbrahimSalah/Arabic-F5-TTS", repoUrl: "https://huggingface.co/spaces/IbrahimSalah/Arabic-F5-TTS", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "tashkeel", "speed"], license: "FAIR NC" },
+  { id: "arabic_f5_tts_v2", rank: 19, spaceId: "ResembleAI/Chatterbox-Multilingual-TTS", fallbackSpaceId: "Qwen/Qwen3-TTS", deprecatedSpaceId: "IbrahimSalah/Arabic-F5-TTS", repoUrl: "https://huggingface.co/spaces/ResembleAI/Chatterbox-Multilingual-TTS", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "tashkeel", "speed"], license: "FAIR NC" },
   { id: "xtts_v2_multilingual", rank: 20, spaceId: "hasanbasbunar/Voice-Cloning-XTTS-v2", repoUrl: "https://huggingface.co/spaces/hasanbasbunar/Voice-Cloning-XTTS-v2", arabicNative: true, zeroShotClone: true, controls: ["language"], license: "CPML NC" },
   { id: "megatts_3", rank: 21, spaceId: "mrfakename/MegaTTS3-Voice-Cloning", repoUrl: "https://huggingface.co/spaces/mrfakename/MegaTTS3-Voice-Cloning", arabicNative: false, zeroShotClone: true, controls: ["accentIntensity", "steps"], license: "Apache-2.0" },
   { id: "voxcpm_0_5b", rank: 22, spaceId: "akhaliq/VoxCPM-0.5B", repoUrl: "https://huggingface.co/spaces/akhaliq/VoxCPM-0.5B", arabicNative: false, zeroShotClone: true, controls: ["refTranscript", "cfgWeight"], license: "Apache-2.0" },
@@ -16834,9 +17155,9 @@ const EXTERNAL_CARDLESS_VIDEO_MODELS = [
 const HF_ZEROGPU_PART3_EXPANSION = {
   videoUpscale: [
     { id: "flashvsr_plus_4k", rank: 1, spaceId: "hugging-apps/flashvsr-plus", fallbackSpaceId: "Juaisfy2783684/flashvsr-opti", repoUrl: "https://huggingface.co/spaces/hugging-apps/flashvsr-plus", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
-    { id: "seedvr2_7b_video", rank: 2, spaceId: "multimodalart/SeedVR2-7B", repoUrl: "https://huggingface.co/spaces/multimodalart/SeedVR2-7B", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "seedvr2_7b_video", rank: 2, spaceId: "multimodalart/SeedVR2-7B", fallbackSpaceId: "ymo2017/seedvr2-upscale", repoUrl: "https://huggingface.co/spaces/multimodalart/SeedVR2-7B", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
     { id: "swift_vr_video", rank: 3, spaceId: "hugging-apps/swift-vr", repoUrl: "https://huggingface.co/spaces/hugging-apps/swift-vr", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
-    { id: "ltx_2_3_spatial_upscaler", rank: 4, spaceId: "Lightricks/ltx-2-3-spatial-upscaler", fallbackSpaceId: "ltx-community/ltx-2.3-upscaler", repoUrl: "https://huggingface.co/spaces/Lightricks/ltx-2-3-spatial-upscaler", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
+    { id: "ltx_2_3_spatial_upscaler", rank: 4, spaceId: "Lightricks/ltx-2-3-spatial-upscaler", fallbackSpaceId: "hugging-apps/flashvsr-plus", repoUrl: "https://huggingface.co/spaces/Lightricks/ltx-2-3-spatial-upscaler", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
     { id: "ltx_2_3_deblur", rank: 5, spaceId: "ltx-community/ltx-2.3-deblur", repoUrl: "https://huggingface.co/spaces/ltx-community/ltx-2.3-deblur", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
     { id: "seedvr2_long_20s", rank: 6, spaceId: "ymo2017/seedvr2-upscale", repoUrl: "https://huggingface.co/spaces/ymo2017/seedvr2-upscale", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
     { id: "relay_vsr", rank: 7, spaceId: "Upsampler/relayvsr", repoUrl: "https://huggingface.co/spaces/Upsampler/relayvsr", modes: ["upscale_vfi", "video_upscale"], outputs: "video/mp4" },
@@ -16858,9 +17179,9 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "hunyuan_video_foley", rank: 7, spaceId: "tencent/HunyuanVideo-Foley", repoUrl: "https://huggingface.co/spaces/tencent/HunyuanVideo-Foley", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
     { id: "xiaomi_controlfoley", rank: 8, spaceId: "YJX-Xiaomi/controlfoley", repoUrl: "https://huggingface.co/spaces/YJX-Xiaomi/controlfoley", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
     { id: "mmaudio_foley", rank: 9, spaceId: "hkchengrex/MMAudio", repoUrl: "https://huggingface.co/spaces/hkchengrex/MMAudio", modes: ["relight_foley"], syncAudio: true, outputs: "video/mp4" },
-    { id: "outoflipsync_dub", rank: 10, spaceId: "alexnasa/OutofLipSync", fallbackSpaceId: "fffiloni/OutofLipSync", repoUrl: "https://huggingface.co/spaces/alexnasa/OutofLipSync", modes: ["avatar_dub_swap", "lipsync", "video_lipsync"], syncAudio: true, outputs: "video/mp4" },
-    { id: "ltx2_video_faceswap", rank: 11, spaceId: "mrfakename/ltx2-faceswap", fallbackSpaceId: "alexnasa/LTX-2-FaceSwap", repoUrl: "https://huggingface.co/spaces/mrfakename/ltx2-faceswap", modes: ["avatar_dub_swap", "lipsync"], outputs: "video/mp4" },
-    { id: "consis_id_portrait", rank: 12, spaceId: "BestWishYsh/ConsisID-preview-Space", fallbackSpaceId: "PKU-YuanGroup/ConsisID", repoUrl: "https://huggingface.co/spaces/BestWishYsh/ConsisID-preview-Space", modes: ["avatar_dub_swap", "i2v"], outputs: "video/mp4" },
+    { id: "outoflipsync_dub", rank: 10, spaceId: "alexnasa/OutofLipSync", fallbackSpaceId: "fffiloni/LatentSync", repoUrl: "https://huggingface.co/spaces/alexnasa/OutofLipSync", modes: ["avatar_dub_swap", "lipsync", "video_lipsync"], syncAudio: true, outputs: "video/mp4" },
+    { id: "ltx2_video_faceswap", rank: 11, spaceId: "mrfakename/ltx2-faceswap", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/mrfakename/ltx2-faceswap", modes: ["avatar_dub_swap", "lipsync"], outputs: "video/mp4" },
+    { id: "consis_id_portrait", rank: 12, spaceId: "BestWishYsh/ConsisID-preview-Space", fallbackSpaceId: "alexnasa/Wan2.2-Animate-ZEROGPU", repoUrl: "https://huggingface.co/spaces/BestWishYsh/ConsisID-preview-Space", modes: ["avatar_dub_swap", "i2v"], outputs: "video/mp4" },
   ],
   musicAudioPart2: [
     { id: "yue_7b_song", rank: 12, spaceId: "ACE-Step/Ace-Step-v1.5", fallbackSpaceId: "ASLP-lab/DiffRhythm2", deprecatedSpaceId: "multimodalart/YuE", repoUrl: "https://huggingface.co/spaces/ACE-Step/Ace-Step-v1.5", mode: "song_gen", controls: ["stylePrompt", "lyrics", "durationSec"], outputs: "audio/wav" },
@@ -16869,26 +17190,26 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "musicgen_melody_hum", rank: 15, spaceId: "facebook/MusicGen", fallbackSpaceId: "multimodalart/MusicGen", repoUrl: "https://huggingface.co/spaces/facebook/MusicGen", mode: "hum_live", controls: ["stylePrompt", "melodyAudio", "durationSec"], outputs: "audio/wav" },
     { id: "hum2song_studio", rank: 16, spaceId: "ASLP-lab/DiffRhythm2", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", repoUrl: "https://huggingface.co/spaces/ASLP-lab/DiffRhythm2", mode: "hum_live", controls: ["stylePrompt", "melodyAudio", "lyrics", "durationSec"], outputs: "audio/wav" },
     { id: "jam_along_backing", rank: 17, spaceId: "artificialguybr/Stable-Audio-Open-Zero", fallbackSpaceId: "facebook/MusicGen", repoUrl: "https://huggingface.co/spaces/artificialguybr/Stable-Audio-Open-Zero", mode: "hum_live", controls: ["stylePrompt", "melodyAudio", "bpm", "durationSec"], outputs: "audio/wav" },
-    { id: "rvc_singing_cover", rank: 18, spaceId: "lj1995/RVC-v2-Demo", fallbackSpaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/lj1995/RVC-v2-Demo", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift"], outputs: "audio/wav" },
-    { id: "yingmusic_svc", rank: 19, spaceId: "ASLP-lab/YingMusic-SVC", fallbackSpaceId: "Plachta/Seed-VC", repoUrl: "https://huggingface.co/spaces/ASLP-lab/YingMusic-SVC", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift", "autoF0"], outputs: "audio/wav" },
-    { id: "basic_pitch_midi", rank: 20, spaceId: "spotify/basic-pitch", fallbackSpaceId: "mimbres/YourMT3", repoUrl: "https://huggingface.co/spaces/spotify/basic-pitch", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "audio/midi" },
+    { id: "rvc_singing_cover", rank: 18, spaceId: "r3gm/rvc_zero", fallbackSpaceId: "Plachta/Seed-VC", deprecatedSpaceId: "lj1995/RVC-v2-Demo", repoUrl: "https://huggingface.co/spaces/r3gm/rvc_zero", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift"], outputs: "audio/wav" },
+    { id: "yingmusic_svc", rank: 19, spaceId: "Plachta/Seed-VC", fallbackSpaceId: "r3gm/rvc_zero", deprecatedSpaceId: "ASLP-lab/YingMusic-SVC", repoUrl: "https://huggingface.co/spaces/Plachta/Seed-VC", mode: "singing_vc", controls: ["sourceAudio", "referenceAudio", "pitchShift", "autoF0"], outputs: "audio/wav" },
+    { id: "basic_pitch_midi", rank: 20, spaceId: "mimbres/YourMT3", fallbackSpaceId: "skytnt/midi-composer", deprecatedSpaceId: "spotify/basic-pitch", repoUrl: "https://huggingface.co/spaces/mimbres/YourMT3", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "audio/midi" },
     { id: "yourmt3_multitrack", rank: 21, spaceId: "mimbres/YourMT3", repoUrl: "https://huggingface.co/spaces/mimbres/YourMT3", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "audio/midi" },
-    { id: "allin1_bpm_chords", rank: 22, spaceId: "taejunkim/allin1", repoUrl: "https://huggingface.co/spaces/taejunkim/allin1", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "application/json" },
-    { id: "audioldm2_sfx", rank: 23, spaceId: "haoheliu/audioldm2", fallbackSpaceId: "artificialguybr/Stable-Audio-Open-Zero", repoUrl: "https://huggingface.co/spaces/haoheliu/audioldm2", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec", "steps"], outputs: "audio/wav" },
-    { id: "tangoflux_foley", rank: 24, spaceId: "declare-lab/TangoFlux", fallbackSpaceId: "haoheliu/audioldm2", repoUrl: "https://huggingface.co/spaces/declare-lab/TangoFlux", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec"], outputs: "audio/wav" },
-    { id: "deepfilternet_denoise", rank: 25, spaceId: "hshr/DeepFilterNet", fallbackSpaceId: "kgout/asr", repoUrl: "https://huggingface.co/spaces/hshr/DeepFilterNet", mode: "sfx_clean_stems", controls: ["sourceAudio"], outputs: "audio/wav" },
+    { id: "allin1_bpm_chords", rank: 22, spaceId: "nvidia/music-flamingo", fallbackSpaceId: "mimbres/YourMT3", deprecatedSpaceId: "taejunkim/allin1", repoUrl: "https://huggingface.co/spaces/nvidia/music-flamingo", mode: "midi_analysis", controls: ["sourceAudio"], outputs: "application/json" },
+    { id: "audioldm2_sfx", rank: 23, spaceId: "OpenSound/EzAudio", fallbackSpaceId: "artificialguybr/Stable-Audio-Open-Zero", deprecatedSpaceId: "haoheliu/audioldm2", repoUrl: "https://huggingface.co/spaces/OpenSound/EzAudio", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec", "steps"], outputs: "audio/wav" },
+    { id: "tangoflux_foley", rank: 24, spaceId: "hkchengrex/MMAudio", fallbackSpaceId: "Zeyue7/AudioX", deprecatedSpaceId: "declare-lab/TangoFlux", repoUrl: "https://huggingface.co/spaces/hkchengrex/MMAudio", mode: "sfx_clean_stems", controls: ["stylePrompt", "durationSec"], outputs: "audio/wav" },
+    { id: "deepfilternet_denoise", rank: 25, spaceId: "ResembleAI/resemble-enhance", fallbackSpaceId: "kgout/asr", deprecatedSpaceId: "hshr/DeepFilterNet", repoUrl: "https://huggingface.co/spaces/ResembleAI/resemble-enhance", mode: "sfx_clean_stems", controls: ["sourceAudio"], outputs: "audio/wav" },
     { id: "minimax_music3_jam", rank: 1, spaceId: "victor/MiniMax-Music3-Jam", fallbackSpaceId: "ACE-Step/Ace-Step-v1.5", mode: "song_gen", outputs: "audio/wav" },
     { id: "yue2_3b_song", rank: 2, spaceId: "ACE-Step/Ace-Step-v1.5", fallbackSpaceId: "ASLP-lab/DiffRhythm2", deprecatedSpaceId: "mrfakename/yue2-3b", mode: "song_gen", outputs: "audio/wav" },
     { id: "yue2_hum_to_song", rank: 3, spaceId: "Mothersuperior/yue2-hum-to-song", fallbackSpaceId: "ASLP-lab/DiffRhythm2", mode: "hum_live", outputs: "audio/flac" },
-    { id: "magenta_rt_2", rank: 4, spaceId: "multimodalart/magenta-rt-jam-dev", fallbackSpaceId: "facebook/MusicGen", mode: "hum_live", outputs: "audio/wav" },
+    { id: "magenta_rt_2", rank: 4, spaceId: "facebook/MusicGen", fallbackSpaceId: "artificialguybr/Stable-Audio-Open-Zero", deprecatedSpaceId: "multimodalart/magenta-rt-jam-dev", mode: "hum_live", outputs: "audio/wav" },
     { id: "rvc_zero_vc", rank: 6, spaceId: "r3gm/rvc_zero", fallbackSpaceId: "Plachta/Seed-VC", mode: "singing_vc", outputs: "audio/wav" },
     { id: "skytnt_midi", rank: 7, spaceId: "skytnt/midi-composer", fallbackSpaceId: "mimbres/YourMT3", mode: "midi_analysis", outputs: "audio/midi" },
-    { id: "nvidia_music_flamingo", rank: 9, spaceId: "nvidia/music-flamingo", fallbackSpaceId: "taejunkim/allin1", mode: "midi_analysis", outputs: "text/plain" },
+    { id: "nvidia_music_flamingo", rank: 9, spaceId: "nvidia/music-flamingo", fallbackSpaceId: "mimbres/YourMT3", mode: "midi_analysis", outputs: "text/plain" },
     { id: "notagen_classical", rank: 10, spaceId: "manoskary/NotaGen-Inference", fallbackSpaceId: "skytnt/midi-composer", mode: "midi_analysis", outputs: "text/plain" },
     { id: "resemble_enhance", rank: 11, spaceId: "ResembleAI/resemble-enhance", fallbackSpaceId: "kgout/asr", mode: "sfx_clean_stems", outputs: "audio/wav" },
     { id: "nvidia_reuse_audio", rank: 12, spaceId: "nvidia/RE-USE", fallbackSpaceId: "ResembleAI/resemble-enhance", mode: "sfx_clean_stems", outputs: "audio/wav" },
-    { id: "audiox_sfx", rank: 13, spaceId: "Zeyue7/AudioX", fallbackSpaceId: "declare-lab/TangoFlux", mode: "sfx_clean_stems", outputs: "audio/wav" },
-    { id: "ezaudio_sfx", rank: 14, spaceId: "OpenSound/EzAudio", fallbackSpaceId: "declare-lab/TangoFlux", mode: "sfx_clean_stems", outputs: "audio/wav" },
+    { id: "audiox_sfx", rank: 13, spaceId: "Zeyue7/AudioX", fallbackSpaceId: "hkchengrex/MMAudio", mode: "sfx_clean_stems", outputs: "audio/wav" },
+    { id: "ezaudio_sfx", rank: 14, spaceId: "OpenSound/EzAudio", fallbackSpaceId: "artificialguybr/Stable-Audio-Open-Zero", mode: "sfx_clean_stems", outputs: "audio/wav" },
   ],
   styleLab: [
     // Window 1: Face Swap & Portrait Fusion (5)
@@ -16898,26 +17219,26 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "photomaker_v2_id", rank: 4, window: "face_swap", spaceId: "TencentARC/PhotoMaker-V2", fallbackSpaceId: "yanze/PuLID-FLUX", repoUrl: "https://huggingface.co/spaces/TencentARC/PhotoMaker-V2", outputs: "image/png" },
     { id: "pulid_flux_id", rank: 5, window: "face_swap", spaceId: "yanze/PuLID-FLUX", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/yanze/PuLID-FLUX", outputs: "image/png" },
     // Window 2: Virtual Try-On & Fashion (5)
-    { id: "catvton_flux_tryon", rank: 6, window: "fashion_tryon", spaceId: "zhengchong/CatVTON", fallbackSpaceId: "yisol/IDM-VTON", repoUrl: "https://huggingface.co/spaces/zhengchong/CatVTON", outputs: "image/png" },
-    { id: "idm_vton_hd", rank: 7, window: "fashion_tryon", spaceId: "yisol/IDM-VTON", fallbackSpaceId: "zhengchong/CatVTON", repoUrl: "https://huggingface.co/spaces/yisol/IDM-VTON", outputs: "image/png" },
+    { id: "catvton_flux_tryon", rank: 6, window: "fashion_tryon", spaceId: "franciszzj/Leffa", fallbackSpaceId: "yisol/IDM-VTON", repoUrl: "https://huggingface.co/spaces/franciszzj/Leffa", outputs: "image/png" },
+    { id: "idm_vton_hd", rank: 7, window: "fashion_tryon", spaceId: "yisol/IDM-VTON", fallbackSpaceId: "franciszzj/Leffa", repoUrl: "https://huggingface.co/spaces/yisol/IDM-VTON", outputs: "image/png" },
     { id: "ootdiffusion_outfit", rank: 8, window: "fashion_tryon", spaceId: "levihsu/OOTDiffusion", fallbackSpaceId: "yisol/IDM-VTON", repoUrl: "https://huggingface.co/spaces/levihsu/OOTDiffusion", outputs: "image/png" },
-    { id: "kolors_virtual_tryon", rank: 9, window: "fashion_tryon", spaceId: "Kwai-Kolors/Kolors-Virtual-Try-On", fallbackSpaceId: "zhengchong/CatVTON", repoUrl: "https://huggingface.co/spaces/Kwai-Kolors/Kolors-Virtual-Try-On", outputs: "image/png" },
+    { id: "kolors_virtual_tryon", rank: 9, window: "fashion_tryon", spaceId: "Kwai-Kolors/Kolors-Virtual-Try-On", fallbackSpaceId: "fashn-ai/fashn-vton-1.5", repoUrl: "https://huggingface.co/spaces/Kwai-Kolors/Kolors-Virtual-Try-On", outputs: "image/png" },
     { id: "fitdit_fashion", rank: 10, window: "fashion_tryon", spaceId: "BoyuanJiang/FitDiT", fallbackSpaceId: "levihsu/OOTDiffusion", repoUrl: "https://huggingface.co/spaces/BoyuanJiang/FitDiT", outputs: "image/png" },
     // Window 3: Hair, Age & Makeup (5)
     { id: "hairfast_gan_pro", rank: 11, window: "hair_age_makeup", spaceId: "AIRI-Institute/HairFastGAN", fallbackSpaceId: "multimodalart/FLUX.1-merged", repoUrl: "https://huggingface.co/spaces/AIRI-Institute/HairFastGAN", outputs: "image/png" },
     { id: "hairdeck_3d_hair", rank: 12, window: "hair_age_makeup", spaceId: "kadirnar/HairDeck-3D", fallbackSpaceId: "AIRI-Institute/HairFastGAN", repoUrl: "https://huggingface.co/spaces/kadirnar/HairDeck-3D", outputs: "model/gltf-binary" },
     { id: "barbershop_hair", rank: 13, window: "hair_age_makeup", spaceId: "wty-ustc/HairCLIPv2", fallbackSpaceId: "AIRI-Institute/HairFastGAN", repoUrl: "https://huggingface.co/spaces/wty-ustc/HairCLIPv2", outputs: "image/png" },
     { id: "sam_age_transform", rank: 14, window: "hair_age_makeup", spaceId: "yuval-alaluf/SAM", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/yuval-alaluf/SAM", outputs: "image/png" },
-    { id: "stable_makeup_pro", rank: 15, window: "hair_age_makeup", spaceId: "Xiaojiu-z/Stable-Makeup", fallbackSpaceId: "sky24h/Stable-Makeup-unofficial", repoUrl: "https://huggingface.co/spaces/Xiaojiu-z/Stable-Makeup", outputs: "image/png" },
+    { id: "stable_makeup_pro", rank: 15, window: "hair_age_makeup", spaceId: "sky24h/Stable-Makeup-unofficial", fallbackSpaceId: "AIRI-Institute/HairFastGAN", repoUrl: "https://huggingface.co/spaces/sky24h/Stable-Makeup-unofficial", outputs: "image/png" },
     // Window 4: Facial Expressions & Pose (4)
     { id: "liveportrait_image_expr", rank: 16, window: "expressions", spaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/KlingTeam/LivePortrait", outputs: "image/png" },
-    { id: "expression_editor_3d", rank: 17, window: "expressions", spaceId: "jonathandab/Expression-Editor", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/jonathandab/Expression-Editor", outputs: "image/png" },
+    { id: "expression_editor_3d", rank: 17, window: "expressions", spaceId: "fffiloni/expression-editor", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/fffiloni/expression-editor", outputs: "image/png" },
     { id: "arc2face_portrait", rank: 18, window: "expressions", spaceId: "FoivosPar/Arc2Face", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/FoivosPar/Arc2Face", outputs: "image/png" },
-    { id: "emoportrait_studio", rank: 19, window: "expressions", spaceId: "multimodalart/EmoPortrait", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/multimodalart/EmoPortrait", outputs: "image/png" },
+    { id: "emoportrait_studio", rank: 19, window: "expressions", spaceId: "fffiloni/expression-editor", fallbackSpaceId: "KlingTeam/LivePortrait", repoUrl: "https://huggingface.co/spaces/fffiloni/expression-editor", outputs: "image/png" },
     // Window 5: Character Sheets & Consistency (4)
     { id: "instant_character_sheet", rank: 20, window: "character_sheets", spaceId: "InstantX/InstantCharacter", fallbackSpaceId: "TencentARC/PhotoMaker-V2", repoUrl: "https://huggingface.co/spaces/InstantX/InstantCharacter", outputs: "image/png" },
-    { id: "consistent_character_multi", rank: 21, window: "character_sheets", spaceId: "fofr/consistent-character", fallbackSpaceId: "InstantX/InstantCharacter", repoUrl: "https://huggingface.co/spaces/fofr/consistent-character", outputs: "image/png" },
-    { id: "hunyuan_custom_id", rank: 22, window: "character_sheets", spaceId: "tencent/HunyuanCustom", fallbackSpaceId: "yanze/PuLID-FLUX", repoUrl: "https://huggingface.co/spaces/tencent/HunyuanCustom", outputs: "image/png" },
+    { id: "consistent_character_multi", rank: 21, window: "character_sheets", spaceId: "InstantX/InstantCharacter", fallbackSpaceId: "bytedance-research/UNO-FLUX", repoUrl: "https://huggingface.co/spaces/InstantX/InstantCharacter", outputs: "image/png" },
+    { id: "hunyuan_custom_id", rank: 22, window: "character_sheets", spaceId: "yanze/PuLID-FLUX", fallbackSpaceId: "ByteDance/DreamO", repoUrl: "https://huggingface.co/spaces/yanze/PuLID-FLUX", outputs: "image/png" },
     { id: "flux_kontext_portrait_sheet", rank: 23, window: "character_sheets", spaceId: "black-forest-labs/FLUX.1-Kontext-dev", fallbackSpaceId: "InstantX/InstantCharacter", repoUrl: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
     // Dec 2026 Expansion — 20 Verified Style Lab Spaces (additive)
     { id: "bfs_best_face_swap", rank: 24, window: "face_swap", spaceId: "linoyts/Flux2-Klein-Face-Swap", fallbackSpaceId: "tonyassi/face-swap", deprecatedSpaceId: "hugging-apps/bfs-best-face-swap", outputs: "image/png" },
@@ -16925,71 +17246,71 @@ const HF_ZEROGPU_PART3_EXPANSION = {
     { id: "minimax_h3_charswap", rank: 26, window: "face_swap", spaceId: "hugging-apps/minimax-h3-image-character-swap", fallbackSpaceId: "linoyts/Flux2-Klein-Face-Swap", outputs: "image/png" },
     { id: "uno_flux_multi", rank: 27, window: "face_swap", spaceId: "bytedance-research/UNO-FLUX", fallbackSpaceId: "yanze/PuLID-FLUX", outputs: "image/png" },
     { id: "dreamo_v1_1", rank: 28, window: "face_swap", spaceId: "ByteDance/DreamO", fallbackSpaceId: "bytedance-research/UNO-FLUX", outputs: "image/png" },
-    { id: "qwen21_turbo_faceswap", rank: 29, window: "face_swap", spaceId: "amisima/Qwen-2.1-Turbo-Qwen-Face-Swap-MOSS-Image-Edit-Outpaint-Qwen-Detail-Enhancer", fallbackSpaceId: "linoyts/Flux2-Klein-Face-Swap", outputs: "image/png" },
-    { id: "fk9b_headswap", rank: 30, window: "face_swap", spaceId: "raubatz/fk9b-headswap", fallbackSpaceId: "linoyts/Flux2-Klein-Face-Swap", outputs: "image/png" },
-    { id: "leffa_tryon", rank: 31, window: "fashion_tryon", spaceId: "franciszzj/Leffa", fallbackSpaceId: "zhengchong/CatVTON", outputs: "image/png" },
+    { id: "qwen21_turbo_faceswap", rank: 29, window: "face_swap", spaceId: "Yarl23/Qwen-2.1-Turbo-Qwen-Face-Swap-MOSS-Image-Edit-Outpaint-Qwen-Detail-Enhancer", fallbackSpaceId: "linoyts/Flux2-Klein-Face-Swap", outputs: "image/png" },
+    { id: "fk9b_headswap", rank: 30, window: "face_swap", spaceId: "linoyts/Flux2-Klein-Face-Swap", fallbackSpaceId: "tonyassi/face-swap", outputs: "image/png" },
+    { id: "leffa_tryon", rank: 31, window: "fashion_tryon", spaceId: "franciszzj/Leffa", fallbackSpaceId: "fashn-ai/fashn-vton-1.5", outputs: "image/png" },
     { id: "fashn_vton_1_5", rank: 32, window: "fashion_tryon", spaceId: "fashn-ai/fashn-vton-1.5", fallbackSpaceId: "franciszzj/Leffa", outputs: "image/png" },
-    { id: "tryoffdiff_extract", rank: 33, window: "fashion_tryon", spaceId: "rizavelioglu/TryOffDiff", fallbackSpaceId: "zhengchong/CatVTON", outputs: "image/png" },
+    { id: "tryoffdiff_extract", rank: 33, window: "fashion_tryon", spaceId: "rizavelioglu/TryOffDiff", fallbackSpaceId: "franciszzj/Leffa", outputs: "image/png" },
     { id: "hairdeck_3d", rank: 34, window: "hair_age_makeup", spaceId: "hyz317/HairDeck", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "model/gltf-binary" },
     { id: "qwen21_viggle_hair_age", rank: 35, window: "hair_age_makeup", spaceId: "Viggle/Qwen-Image-2.1-viggle-turbo", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "image/png" },
-    { id: "stable_makeup", rank: 36, window: "hair_age_makeup", spaceId: "sky24h/Stable-Makeup-unofficial", fallbackSpaceId: "Xiaojiu-z/Stable-Makeup", outputs: "image/png" },
-    { id: "expression_editor", rank: 37, window: "expressions", spaceId: "fffiloni/expression-editor", fallbackSpaceId: "jonathandab/Expression-Editor", outputs: "image/png" },
+    { id: "stable_makeup", rank: 36, window: "hair_age_makeup", spaceId: "sky24h/Stable-Makeup-unofficial", fallbackSpaceId: "AIRI-Institute/HairFastGAN", outputs: "image/png" },
+    { id: "expression_editor", rank: 37, window: "expressions", spaceId: "fffiloni/expression-editor", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
     { id: "ani_portrait", rank: 38, window: "expressions", spaceId: "ZJYang/AniPortrait_official", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
     { id: "x_portrait", rank: 39, window: "expressions", spaceId: "fffiloni/X-Portrait", fallbackSpaceId: "KlingTeam/LivePortrait", outputs: "image/png" },
-    { id: "character_forge_pro", rank: 40, window: "character_sheets", spaceId: "cronos3k/CharacterForgePro", fallbackSpaceId: "InstantX/InstantCharacter", outputs: "image/png" },
-    { id: "mv_adapter_sdxl", rank: 41, window: "character_sheets", spaceId: "VAST-AI/MV-Adapter-I2MV-SDXL", fallbackSpaceId: "huanngzh/MV-Adapter", outputs: "image/png" },
-    { id: "easycontrol_ghibli", rank: 42, window: "character_sheets", spaceId: "jamesliu1217/EasyControl_Ghibli", fallbackSpaceId: "jamesliu1217/EasyControl", outputs: "image/png" },
+    { id: "character_forge_pro", rank: 40, window: "character_sheets", spaceId: "InstantX/InstantCharacter", fallbackSpaceId: "ByteDance/DreamO", outputs: "image/png" },
+    { id: "mv_adapter_sdxl", rank: 41, window: "character_sheets", spaceId: "VAST-AI/MV-Adapter-I2MV-SDXL", fallbackSpaceId: "InstantX/InstantCharacter", outputs: "image/png" },
+    { id: "easycontrol_ghibli", rank: 42, window: "character_sheets", spaceId: "jamesliu1217/EasyControl_Ghibli", fallbackSpaceId: "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", outputs: "image/png" },
     { id: "qwen21_clay_sculpture", rank: 43, window: "character_sheets", spaceId: "prithivMLmods/Qwen-Image-2.1-LoRAs-PnP", fallbackSpaceId: "black-forest-labs/FLUX.1-Kontext-dev", outputs: "image/png" },
   ],
   creativeLabsUtility: [
     // Category 1: Sketch & Control (4)
-    { id: "flux_canny_depth", rank: 1, category: "sketch_control", spaceId: "InstantX/FLUX.1-dev-Controlnet-Union", fallbackSpaceId: "black-forest-labs/FLUX.1-dev", repoUrl: "https://huggingface.co/spaces/InstantX/FLUX.1-dev-Controlnet-Union", outputs: "image/png" },
-    { id: "scribble_to_cinema", rank: 2, category: "sketch_control", spaceId: "lllyasviel/ControlNet-v1-1", fallbackSpaceId: "InstantX/FLUX.1-dev-Controlnet-Union", repoUrl: "https://huggingface.co/spaces/lllyasviel/ControlNet-v1-1", outputs: "image/png" },
-    { id: "lineart_anime_pro", rank: 3, category: "sketch_control", spaceId: "huggingface-projects/ControlNet-Lineart", fallbackSpaceId: "InstantX/FLUX.1-dev-Controlnet-Union", repoUrl: "https://huggingface.co/spaces/huggingface-projects/ControlNet-Lineart", outputs: "image/png" },
-    { id: "pose_skeleton_studio", rank: 4, category: "sketch_control", spaceId: "hysts/ControlNet-OpenPose", fallbackSpaceId: "InstantX/FLUX.1-dev-Controlnet-Union", repoUrl: "https://huggingface.co/spaces/hysts/ControlNet-OpenPose", outputs: "image/png" },
+    { id: "flux_canny_depth", rank: 1, category: "sketch_control", spaceId: "AI4Editing/MagicQuillV2", fallbackSpaceId: "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", repoUrl: "https://huggingface.co/spaces/AI4Editing/MagicQuillV2", outputs: "image/png" },
+    { id: "scribble_to_cinema", rank: 2, category: "sketch_control", spaceId: "AI4Editing/MagicQuillV2", fallbackSpaceId: "Cierpliwy/krea2-lineart-edit-demo", repoUrl: "https://huggingface.co/spaces/AI4Editing/MagicQuillV2", outputs: "image/png" },
+    { id: "lineart_anime_pro", rank: 3, category: "sketch_control", spaceId: "Cierpliwy/krea2-lineart-edit-demo", fallbackSpaceId: "AI4Editing/MagicQuillV2", repoUrl: "https://huggingface.co/spaces/Cierpliwy/krea2-lineart-edit-demo", outputs: "image/png" },
+    { id: "pose_skeleton_studio", rank: 4, category: "sketch_control", spaceId: "linoyts/Qwen-Image-Edit-Angles", fallbackSpaceId: "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", repoUrl: "https://huggingface.co/spaces/linoyts/Qwen-Image-Edit-Angles", outputs: "image/png" },
     // Category 2: Outpaint & Fill (4)
-    { id: "flux_fill_inpaint", rank: 5, category: "outpaint_fill", spaceId: "black-forest-labs/FLUX.1-Fill-dev", fallbackSpaceId: "diffusers/Flux-Inpainting", repoUrl: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-Fill-dev", outputs: "image/png" },
+    { id: "flux_fill_inpaint", rank: 5, category: "outpaint_fill", spaceId: "black-forest-labs/FLUX.1-Fill-dev", fallbackSpaceId: "linoyts/Qwen-Image-Edit-Inpaint", repoUrl: "https://huggingface.co/spaces/black-forest-labs/FLUX.1-Fill-dev", outputs: "image/png" },
     { id: "diffusers_outpaint_hd", rank: 6, category: "outpaint_fill", spaceId: "fffiloni/diffusers-image-outpaint", fallbackSpaceId: "black-forest-labs/FLUX.1-Fill-dev", repoUrl: "https://huggingface.co/spaces/fffiloni/diffusers-image-outpaint", outputs: "image/png" },
-    { id: "magic_eraser_object", rank: 7, category: "outpaint_fill", spaceId: "Sanster/Lama-Cleaner-lama", fallbackSpaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/Sanster/Lama-Cleaner-lama", outputs: "image/png" },
-    { id: "lama_cleaner_pro", rank: 8, category: "outpaint_fill", spaceId: "akhaliq/lama", fallbackSpaceId: "Sanster/Lama-Cleaner-lama", repoUrl: "https://huggingface.co/spaces/akhaliq/lama", outputs: "image/png" },
+    { id: "magic_eraser_object", rank: 7, category: "outpaint_fill", spaceId: "jixin0101/ObjectClear", fallbackSpaceId: "linoyts/Qwen-Image-Edit-Inpaint", repoUrl: "https://huggingface.co/spaces/jixin0101/ObjectClear", outputs: "image/png" },
+    { id: "lama_cleaner_pro", rank: 8, category: "outpaint_fill", spaceId: "linoyts/Qwen-Image-Edit-Inpaint", fallbackSpaceId: "jixin0101/ObjectClear", repoUrl: "https://huggingface.co/spaces/linoyts/Qwen-Image-Edit-Inpaint", outputs: "image/png" },
     // Category 3: Relight & Color (4)
     { id: "ic_light_relight", rank: 9, category: "relight_color", spaceId: "lllyasviel/IC-Light", fallbackSpaceId: "finegrain/finegrain-image-enhancer", repoUrl: "https://huggingface.co/spaces/lllyasviel/IC-Light", outputs: "image/png" },
-    { id: "ddcolor_colorizer", rank: 10, category: "relight_color", spaceId: "piddnad/DDColor", fallbackSpaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/piddnad/DDColor", outputs: "image/png" },
-    { id: "deoldify_photo_restore", rank: 11, category: "relight_color", spaceId: "sczhou/CodeFormer", fallbackSpaceId: "piddnad/DDColor", repoUrl: "https://huggingface.co/spaces/sczhou/CodeFormer", outputs: "image/png" },
+    { id: "ddcolor_colorizer", rank: 10, category: "relight_color", spaceId: "fffiloni/Text-Guided-Image-Colorization", fallbackSpaceId: "sczhou/CodeFormer", repoUrl: "https://huggingface.co/spaces/fffiloni/Text-Guided-Image-Colorization", outputs: "image/png" },
+    { id: "deoldify_photo_restore", rank: 11, category: "relight_color", spaceId: "sczhou/CodeFormer", fallbackSpaceId: "fffiloni/Text-Guided-Image-Colorization", repoUrl: "https://huggingface.co/spaces/sczhou/CodeFormer", outputs: "image/png" },
     { id: "hdr_tone_studio", rank: 12, category: "relight_color", spaceId: "finegrain/finegrain-image-enhancer", fallbackSpaceId: "lllyasviel/IC-Light", repoUrl: "https://huggingface.co/spaces/finegrain/finegrain-image-enhancer", outputs: "image/png" },
     // Category 4: Stickers, Icons & SVG (4)
-    { id: "flux_sticker_maker", rank: 13, category: "stickers_svg", spaceId: "multimodalart/flux-lora-sticker-maker", fallbackSpaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/multimodalart/flux-lora-sticker-maker", outputs: "image/png" },
-    { id: "starvector_svg_maker", rank: 14, category: "stickers_svg", spaceId: "starvector/starvector-1b-im2svg", fallbackSpaceId: "multimodalart/flux-lora-sticker-maker", repoUrl: "https://huggingface.co/spaces/starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
-    { id: "icon_craft_3d", rank: 15, category: "stickers_svg", spaceId: "artificialguybr/3D-Icon-Flux", fallbackSpaceId: "multimodalart/flux-lora-sticker-maker", repoUrl: "https://huggingface.co/spaces/artificialguybr/3D-Icon-Flux", outputs: "image/png" },
+    { id: "flux_sticker_maker", rank: 13, category: "stickers_svg", spaceId: "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", fallbackSpaceId: "briaai/BRIA-RMBG-2.0", repoUrl: "https://huggingface.co/spaces/prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", outputs: "image/png" },
+    { id: "starvector_svg_maker", rank: 14, category: "stickers_svg", spaceId: "baidu/Unlimited-SVG", fallbackSpaceId: "OmniSVG/OmniSVG-3B", repoUrl: "https://huggingface.co/spaces/baidu/Unlimited-SVG", outputs: "image/svg+xml" },
+    { id: "icon_craft_3d", rank: 15, category: "stickers_svg", spaceId: "multimodalart/GLM-Image", fallbackSpaceId: "prithivMLmods/Qwen-Image-Edit-2511-LoRAs-Fast", repoUrl: "https://huggingface.co/spaces/multimodalart/GLM-Image", outputs: "image/png" },
     { id: "arabic_calligraphy_art", rank: 16, category: "stickers_svg", spaceId: "multimodalart/FLUX.1-merged", fallbackSpaceId: "black-forest-labs/FLUX.1-dev", repoUrl: "https://huggingface.co/spaces/multimodalart/FLUX.1-merged", outputs: "image/png" },
     // Category 5: Depth, PBR & Normals (5)
-    { id: "depth_anything_v2_pro", rank: 17, category: "depth_pbr", spaceId: "depth-anything/Depth-Anything-V2", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/depth-anything/Depth-Anything-V2", outputs: "image/png" },
-    { id: "marigold_normals_pbr", rank: 18, category: "depth_pbr", spaceId: "prs-eth/marigold-lcm", fallbackSpaceId: "depth-anything/Depth-Anything-V2", repoUrl: "https://huggingface.co/spaces/prs-eth/marigold-lcm", outputs: "image/png" },
-    { id: "chord_pbr_materials", rank: 19, category: "depth_pbr", spaceId: "gvecchio/MatSynth-PBR", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/gvecchio/MatSynth-PBR", outputs: "image/png" },
-    { id: "lotus_depth_studio", rank: 20, category: "depth_pbr", spaceId: "haodong2000/Lotus", fallbackSpaceId: "depth-anything/Depth-Anything-V2", repoUrl: "https://huggingface.co/spaces/haodong2000/Lotus", outputs: "image/png" },
-    { id: "normal_map_hd", rank: 21, category: "depth_pbr", spaceId: "Stable-X/Hi3DGen", fallbackSpaceId: "prs-eth/marigold-lcm", repoUrl: "https://huggingface.co/spaces/Stable-X/Hi3DGen", outputs: "image/png" },
+    { id: "depth_anything_v2_pro", rank: 17, category: "depth_pbr", spaceId: "depth-anything/Depth-Anything-V2", fallbackSpaceId: "depth-anything/Depth-Anything-3", repoUrl: "https://huggingface.co/spaces/depth-anything/Depth-Anything-V2", outputs: "image/png" },
+    { id: "marigold_normals_pbr", rank: 18, category: "depth_pbr", spaceId: "depth-anything/Depth-Anything-3", fallbackSpaceId: "Stable-X/Hi3DGen", repoUrl: "https://huggingface.co/spaces/depth-anything/Depth-Anything-3", outputs: "image/png" },
+    { id: "chord_pbr_materials", rank: 19, category: "depth_pbr", spaceId: "ksangk/chord-demo", fallbackSpaceId: "gvecchio/MatFuse", repoUrl: "https://huggingface.co/spaces/ksangk/chord-demo", outputs: "image/png" },
+    { id: "lotus_depth_studio", rank: 20, category: "depth_pbr", spaceId: "depth-anything/Depth-Anything-3", fallbackSpaceId: "depth-anything/Depth-Anything-V2", repoUrl: "https://huggingface.co/spaces/depth-anything/Depth-Anything-3", outputs: "image/png" },
+    { id: "normal_map_hd", rank: 21, category: "depth_pbr", spaceId: "Stable-X/Hi3DGen", fallbackSpaceId: "depth-anything/Depth-Anything-3", repoUrl: "https://huggingface.co/spaces/Stable-X/Hi3DGen", outputs: "image/png" },
     // Dec 2026 Expansion — 21 Rare Creative Utility Labs (additive)
-    { id: "bw_colorize_text", rank: 22, category: "colorize_art", spaceId: "fffiloni/Text-Guided-Image-Colorization", fallbackSpaceId: "piddnad/DDColor", outputs: "image/png" },
-    { id: "krea2_lineart_color", rank: 23, category: "colorize_art", spaceId: "Cierpliwy/krea2-lineart-edit-demo", fallbackSpaceId: "huggingface-projects/ControlNet-Lineart", outputs: "image/png" },
-    { id: "chord_pbr_maps", rank: 24, category: "game_pbr_pixel", spaceId: "ksangk/chord-demo", fallbackSpaceId: "Ubisoft/ubisoft-laforge-chord", outputs: "image/png" },
-    { id: "matfuse_pbr", rank: 25, category: "game_pbr_pixel", spaceId: "gvecchio/MatFuse", fallbackSpaceId: "gvecchio/MatSynth-PBR", outputs: "image/png" },
+    { id: "bw_colorize_text", rank: 22, category: "colorize_art", spaceId: "fffiloni/Text-Guided-Image-Colorization", fallbackSpaceId: "sczhou/CodeFormer", outputs: "image/png" },
+    { id: "krea2_lineart_color", rank: 23, category: "colorize_art", spaceId: "Cierpliwy/krea2-lineart-edit-demo", fallbackSpaceId: "AI4Editing/MagicQuillV2", outputs: "image/png" },
+    { id: "chord_pbr_maps", rank: 24, category: "game_pbr_pixel", spaceId: "ksangk/chord-demo", fallbackSpaceId: "gvecchio/MatFuse", outputs: "image/png" },
+    { id: "matfuse_pbr", rank: 25, category: "game_pbr_pixel", spaceId: "gvecchio/MatFuse", fallbackSpaceId: "ksangk/chord-demo", outputs: "image/png" },
     { id: "hex_game_maker", rank: 26, category: "game_pbr_pixel", spaceId: "Surn/HexGameMaker", fallbackSpaceId: "multimodalart/sprite-forge", outputs: "image/png" },
     { id: "face_to_pixel_art", rank: 27, category: "game_pbr_pixel", spaceId: "primerz/face-to-pixel-art", fallbackSpaceId: "NoCrypt/Pixelization", outputs: "image/png" },
-    { id: "object_clear_shadows", rank: 28, category: "erase_relight", spaceId: "jixin0101/ObjectClear", fallbackSpaceId: "Sanster/Lama-Cleaner-lama", outputs: "image/png" },
+    { id: "object_clear_shadows", rank: 28, category: "erase_relight", spaceId: "jixin0101/ObjectClear", fallbackSpaceId: "linoyts/Qwen-Image-Edit-Inpaint", outputs: "image/png" },
     { id: "lbm_relighting", rank: 29, category: "erase_relight", spaceId: "jasperai/LBM_relighting", fallbackSpaceId: "lllyasviel/IC-Light", outputs: "image/png" },
-    { id: "unlimited_svg", rank: 30, category: "svg_360_3d", spaceId: "baidu/Unlimited-SVG", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
-    { id: "omnisvg_3b", rank: 31, category: "svg_360_3d", spaceId: "OmniSVG/OmniSVG-3B", fallbackSpaceId: "starvector/starvector-1b-im2svg", outputs: "image/svg+xml" },
-    { id: "dit360_vr_pano", rank: 32, category: "svg_360_3d", spaceId: "Insta360-Research/DiT360", fallbackSpaceId: "multimodalart/FLUX.1-merged", outputs: "image/png" },
+    { id: "unlimited_svg", rank: 30, category: "svg_360_3d", spaceId: "baidu/Unlimited-SVG", fallbackSpaceId: "OmniSVG/OmniSVG-3B", outputs: "image/svg+xml" },
+    { id: "omnisvg_3b", rank: 31, category: "svg_360_3d", spaceId: "OmniSVG/OmniSVG-3B", fallbackSpaceId: "baidu/Unlimited-SVG", outputs: "image/svg+xml" },
+    { id: "dit360_vr_pano", rank: 32, category: "svg_360_3d", spaceId: "prs-eth/PaGeR", fallbackSpaceId: "black-forest-labs/FLUX.2-dev", outputs: "image/png" },
     { id: "pager_360_depth", rank: 33, category: "svg_360_3d", spaceId: "prs-eth/PaGeR", fallbackSpaceId: "depth-anything/Depth-Anything-V2", outputs: "image/png" },
     { id: "apple_sharp_3dgs", rank: 34, category: "svg_360_3d", spaceId: "gagndeep/Apple-Sharp-Image-to-3D-View-Synthesis", fallbackSpaceId: "notaneimu/ml-sharp-3d-viewer", outputs: "model/gltf-binary" },
-    { id: "depth_anything_3", rank: 35, category: "svg_360_3d", spaceId: "depth-anything/depth-anything-3", fallbackSpaceId: "depth-anything/Depth-Anything-V2", outputs: "image/png" },
+    { id: "depth_anything_3", rank: 35, category: "svg_360_3d", spaceId: "depth-anything/Depth-Anything-3", fallbackSpaceId: "depth-anything/Depth-Anything-V2", outputs: "image/png" },
     { id: "map_anything_3d", rank: 36, category: "svg_360_3d", spaceId: "facebook/map-anything", fallbackSpaceId: "prithivMLmods/Map-Anything-v1", outputs: "model/gltf-binary" },
     { id: "stable_design_rooms", rank: 37, category: "svg_360_3d", spaceId: "MykolaL/StableDesign", fallbackSpaceId: "black-forest-labs/FLUX.1-Fill-dev", outputs: "image/png" },
     { id: "magic_quill_sketch", rank: 38, category: "svg_360_3d", spaceId: "AI4Editing/MagicQuillV2", fallbackSpaceId: "AI4Editing/MagicQuill", outputs: "image/png" },
     { id: "inkling2_ui_code", rank: 39, category: "ocr_code_forensics", spaceId: "akhaliq/inkling-2-mini", fallbackSpaceId: "lightonai/LightOnOCR-3-Demo", outputs: "text/plain" },
     { id: "deepseek_ocr_md", rank: 40, category: "ocr_code_forensics", spaceId: "khang119966/DeepSeek-OCR-DEMO", fallbackSpaceId: "merterbak/DeepSeek-OCR-Demo", outputs: "text/plain" },
     { id: "lighton_ocr_3", rank: 41, category: "ocr_code_forensics", spaceId: "lightonai/LightOnOCR-3-Demo", fallbackSpaceId: "merterbak/DeepSeek-OCR-Demo", outputs: "text/plain" },
-    { id: "remot_ai_detector", rank: 42, category: "ocr_code_forensics", spaceId: "hugging-apps/remot-ai-image-detector", fallbackSpaceId: "umm-maybe/AI-image-detector", outputs: "text/plain" },
+    { id: "remot_ai_detector", rank: 42, category: "ocr_code_forensics", spaceId: "hugging-apps/remot-ai-image-detector", outputs: "text/plain" },
   ],
 };
 
@@ -17022,7 +17343,7 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "hunyuan_video_1_5", rank: 9, spaceId: "multimodalart/Hunyuan-Video-1-5", repoUrl: "https://huggingface.co/spaces/multimodalart/Hunyuan-Video-1-5", modes: ["i2v"], syncAudio: false, maxDurationSec: 5, defaultSteps: 6, outputs: "video/mp4" },
     { id: "framepack_f1", rank: 10, spaceId: "linoyts/FramePack-F1", repoUrl: "https://huggingface.co/spaces/linoyts/FramePack-F1", modes: ["i2v", "t2v"], syncAudio: false, maxDurationSec: 10, defaultSteps: 20, outputs: "video/mp4" },
     { id: "kandinsky_6_vsr", rank: 11, spaceId: "kandinskylab/Kandinsky-6.0-VSR-Demo", repoUrl: "https://huggingface.co/spaces/kandinskylab/Kandinsky-6.0-VSR-Demo", modes: ["video_upscale", "upscale_vfi"], syncAudio: false, outputs: "video/mp4" },
-    { id: "wan_2_2_ti2v_5b", rank: 12, spaceId: "Wan-AI/Wan2.2-TI2V-5B", fallbackSpaceId: "alexnasa/ltx-2-TURBO", repoUrl: "https://huggingface.co/spaces/Wan-AI/Wan2.2-TI2V-5B", modes: ["t2v", "i2v"], syncAudio: false, maxDurationSec: 4, defaultSteps: 8, outputs: "video/mp4" },
+    { id: "wan_2_2_ti2v_5b", rank: 12, spaceId: "zerogpu-aoti/wan2-2-fp8da-aoti-faster", fallbackSpaceId: "alexnasa/ltx-2-TURBO", repoUrl: "https://huggingface.co/spaces/zerogpu-aoti/wan2-2-fp8da-aoti-faster", modes: ["t2v", "i2v"], syncAudio: false, maxDurationSec: 4, defaultSteps: 8, outputs: "video/mp4" },
     ...HF_ZEROGPU_VIDEO_PART2.filter((m) => m.id !== "longcat_avatar_1_6"),
   ],
   videoUpscale: HF_ZEROGPU_PART3_EXPANSION.videoUpscale,
@@ -17040,13 +17361,13 @@ const HF_ZEROGPU_REGISTRY = {
     { id: "higgs_audio_v3", rank: 2, spaceId: "multimodalart/higgs-audio-v3-tts", repoUrl: "https://huggingface.co/spaces/multimodalart/higgs-audio-v3-tts", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "temperature"], license: "Non-Commercial" },
     { id: "index_tts_2_5", rank: 3, spaceId: "IndexTeam/IndexTTS-2.5-Demo", repoUrl: "https://huggingface.co/spaces/IndexTeam/IndexTTS-2.5-Demo", fallbackSpaceId: "IndexTeam/IndexTTS-2-Demo", arabicNative: true, zeroShotClone: true, controls: ["speed", "emotionMode", "emotionVectors", "emotionAudio"], license: "bilibili" },
     { id: "qwen3_tts", rank: 4, spaceId: "Qwen/Qwen3-TTS", repoUrl: "https://huggingface.co/spaces/Qwen/Qwen3-TTS", arabicNative: false, zeroShotClone: true, voiceDesign: true, controls: ["refTranscript", "voiceStylePrompt", "language"], license: "Apache-2.0" },
-    { id: "fish_speech_1_5", rank: 5, spaceId: "fishaudio/fish-speech-1", repoUrl: "https://huggingface.co/spaces/fishaudio/fish-speech-1", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "topP", "temperature", "repetitionPenalty"], license: "CC-BY-NC-SA-4.0" },
+    { id: "fish_speech_1_5", rank: 5, spaceId: "fishaudio/Drama-3", fallbackSpaceId: "artificialguybr/fish-s2-pro-zero", deprecatedSpaceId: "fishaudio/fish-speech-1", repoUrl: "https://huggingface.co/spaces/fishaudio/Drama-3", arabicNative: true, zeroShotClone: true, controls: ["refTranscript", "topP", "temperature", "repetitionPenalty"], license: "CC-BY-NC-SA-4.0" },
     { id: "f5_tts", rank: 6, spaceId: "mrfakename/E2-F5-TTS", repoUrl: "https://huggingface.co/spaces/mrfakename/E2-F5-TTS", arabicNative: false, zeroShotClone: true, controls: ["refTranscript", "removeSilence", "speed"], license: "MIT" },
     { id: "zyphra_zonos", rank: 7, spaceId: "multimodalart/Zonos-zerogpu", fallbackSpaceId: "Steveeeeeeen/Zonos", repoUrl: "https://huggingface.co/spaces/multimodalart/Zonos-zerogpu", arabicNative: false, zeroShotClone: true, controls: ["emotionSliders", "speakingRate", "pitchStd", "dnsmos"], license: "Apache-2.0" },
     { id: "cosyvoice_2", rank: 8, spaceId: "FunAudioLLM/Fun-CosyVoice3-0.5B", repoUrl: "https://huggingface.co/spaces/FunAudioLLM/Fun-CosyVoice3-0.5B", arabicNative: false, zeroShotClone: true, controls: ["mode", "instructText", "refTranscript", "speed"], license: "Apache-2.0" },
     { id: "vibevoice_1_5b", rank: 9, spaceId: "yasserrmd/VibeVoice", repoUrl: "https://huggingface.co/spaces/yasserrmd/VibeVoice", arabicNative: false, zeroShotClone: true, multiSpeakerPodcast: true, controls: ["speakers", "cfgScale"], license: "MIT" },
     { id: "kokoro_tts", rank: 10, spaceId: "hexgrad/Kokoro-TTS", repoUrl: "https://huggingface.co/spaces/hexgrad/Kokoro-TTS", arabicNative: false, zeroShotClone: false, presetVoicesOnly: true, controls: ["voicePreset", "speed"], license: "Apache-2.0" },
-    { id: "dia_1_6b", rank: 11, spaceId: "nari-labs/Dia-1.6B", repoUrl: "https://huggingface.co/spaces/nari-labs/Dia-1.6B", arabicNative: false, zeroShotClone: true, multiSpeakerDialogue: true, controls: ["dialogueTags", "cfgScale", "temperature"], license: "Apache-2.0" },
+    { id: "dia_1_6b", rank: 11, spaceId: "nari-labs/Dia-1.6B", fallbackSpaceId: "nari-labs/Dia2-2B", repoUrl: "https://huggingface.co/spaces/nari-labs/Dia-1.6B", arabicNative: false, zeroShotClone: true, multiSpeakerDialogue: true, controls: ["dialogueTags", "cfgScale", "temperature"], license: "Apache-2.0" },
     { id: "chatterbox_turbo", rank: 12, spaceId: "ResembleAI/chatterbox-turbo-demo", fallbackSpaceId: "ResembleAI/Chatterbox", repoUrl: "https://huggingface.co/spaces/ResembleAI/chatterbox-turbo-demo", arabicNative: false, zeroShotClone: true, controls: ["exaggeration", "cfgWeight", "paralinguisticTags"], license: "MIT" },
     ...HF_ZEROGPU_VOICE_CLONING_PART2,
   ],
@@ -17080,16 +17401,20 @@ const MODEL_EXTRA_BACKUP_ROUTES = {
   ltx_2_5: ["Lightricks/LTX-2-3", "linoyts/LTX-2-3-First-Last-Frame"],
   ltx_2_3: ["linoyts/LTX-2-3-First-Last-Frame", "Lightricks/LTX-2.5"],
   wan_2_2_faster: ["r3gm/wan2-2-fp8da-aoti-preview2", "multimodalart/Hunyuan-Video-1-5"],
-  wan_2_2_ti2v_5b: ["alexnasa/ltx-2-TURBO", "Lightricks/LTX-2-3"],
-  flashvsr_plus_4k: ["Juaisfy2783684/flashvsr-opti", "multimodalart/SeedVR2-7B"],
+  wan_2_2_ti2v_5b: ["r3gm/wan2-2-fp8da-aoti-preview2", "alexnasa/ltx-2-TURBO", "Lightricks/LTX-2-3"],
+  flashvsr_plus_4k: ["Juaisfy2783684/flashvsr-opti", "Upsampler/relayvsr", "Upsampler/media-upscaler"],
+  seedvr2_7b_video: ["ymo2017/seedvr2-upscale", "Upsampler/media-upscaler", "hugging-apps/flashvsr-plus"],
   latent_sync: ["Tech03/LatentSync-1.6", "alexnasa/OutofLipSync"],
-  outoflipsync_dub: ["fffiloni/OutofLipSync", "fffiloni/LatentSync"],
-  ltx2_video_faceswap: ["alexnasa/LTX-2-FaceSwap", "KlingTeam/LivePortrait"],
-  consis_id_portrait: ["PKU-YuanGroup/ConsisID", "KlingTeam/LivePortrait"],
+  outoflipsync_dub: ["fffiloni/LatentSync", "acvlab/FantasyTalking", "fffiloni/EchoMimic"],
+  ltx2_video_faceswap: ["KlingTeam/LivePortrait", "alexnasa/Wan2.2-Animate-ZEROGPU"],
+  consis_id_portrait: ["alexnasa/Wan2.2-Animate-ZEROGPU", "KlingTeam/LivePortrait"],
+  omni_avatar: ["acvlab/FantasyTalking", "fffiloni/EchoMimic", "KlingTeam/LivePortrait"],
+  echo_mimic: ["acvlab/FantasyTalking", "alexnasa/OmniAvatar", "KlingTeam/LivePortrait"],
   // Voice Cloning
   chatterbox_multilingual: ["ResembleAI/chatterbox-turbo-demo", "ResembleAI/Chatterbox"],
   index_tts_2_5: ["IndexTeam/IndexTTS-2-Demo", "ResembleAI/Chatterbox-Multilingual-TTS"],
   zyphra_zonos: ["Steveeeeeeen/Zonos", "ResembleAI/Chatterbox-Multilingual-TTS"],
+  dia_1_6b: ["nari-labs/Dia2-2B"],
   // Music & Singing
   ace_step_1_5: ["ACE-Step/ACE-Step", "ASLP-lab/DiffRhythm2"],
   song_generation_levo: ["ACE-Step/Ace-Step-v1.5", "ASLP-lab/DiffRhythm2"],
@@ -17100,8 +17425,14 @@ const MODEL_EXTRA_BACKUP_ROUTES = {
   inswapper_pro: ["linoyts/Flux2-Klein-Face-Swap", "TencentARC/PhotoMaker-V2", "yanze/PuLID-FLUX"],
   catvton_flux_tryon: ["yisol/IDM-VTON", "franciszzj/Leffa", "fashn-ai/fashn-vton-1.5"],
   // Creative Labs
-  depth_anything_3: ["depth-anything/Depth-Anything-V2", "prs-eth/marigold-lcm"],
-  object_clear_shadows: ["Sanster/Lama-Cleaner-lama", "akhaliq/lama"],
+  depth_anything_3: ["depth-anything/Depth-Anything-V2", "Stable-X/Hi3DGen"],
+  object_clear_shadows: ["linoyts/Qwen-Image-Edit-Inpaint", "black-forest-labs/FLUX.1-Fill-dev"],
+  // Image Upscalers & Detail Enhancers
+  finegrain_enhancer: ["kandinskylab/Kandinsky-ImageSR-2.0-Demo", "ByteDance-Seed/SeedVR2-3B"],
+  seedvr2_3b: ["kandinskylab/Kandinsky-ImageSR-2.0-Demo", "finegrain/finegrain-image-enhancer"],
+  // 3D Fast Fallbacks
+  trellis_2: ["VAST-AI/TripoSG", "tencent/Hunyuan3D-2.1"],
+  stable_fast_3d: ["VAST-AI/TripoSG", "microsoft/TRELLIS.2"],
 };
 
 const DEAD_404_HF_SPACES = new Set([
@@ -17112,6 +17443,29 @@ const DEAD_404_HF_SPACES = new Set([
   "jadechoghari/inspatiomusic",
   "mrfakename/yue2-3b",
   "hugging-apps/bfs-best-face-swap",
+  "prs-eth/marigold-lcm",
+  "amisima/qwen-2.1-turbo-qwen-face-swap-moss-image-edit-outpaint-qwen-detail-enhancer",
+  "sanster/lama-cleaner-lama",
+  "akhaliq/lama",
+  "piddnad/ddcolor",
+  "starvector/starvector-1b-im2svg",
+  "zhengchong/catvton",
+  "wan-ai/wan2.2-ti2v-5b",
+  "lightricks/ltx-2-video",
+  "alexnasa/ltx-2-faceswap",
+  "fffiloni/outoflipsync",
+  "pku-yuangroup/consisid",
+  "ltx-community/ltx-2.3-upscaler",
+  "aslp-lab/yingmusic-svc",
+  "declare-lab/tangoflux",
+  "haoheliu/audioldm2",
+  "multimodalart/magenta-rt-jam-dev",
+  "spotify/basic-pitch",
+  "taejunkim/allin1",
+  "ibrahimsalah/arabic-f5-tts",
+  "fishaudio/fish-speech-1",
+  "hshr/deepfilternet",
+  "lj1995/rvc-v2-demo",
 ]);
 
 function buildOrderedModelRoutes(spec) {
@@ -20324,6 +20678,7 @@ function getStudio3dSpaceCandidates(env) {
     "https://tencent-hunyuan3d-2-1.hf.space",
     "https://tencent-hunyuan3d-2.hf.space",
     "https://stabilityai-stable-fast-3d.hf.space",
+    "https://vast-ai-triposg.hf.space",
   ];
   const out = [];
   const seen = new Set();
@@ -21825,9 +22180,9 @@ async function analyzeStyleLabImagesWithVision({
     } catch {}
   }
 
-  // 2) Fallback to Gemini Vision (gemini-2.5-flash -> gemini-2.0-flash)
+  // 2) Fallback to Gemini Vision (gemini-4-hydrogen -> gemini-3.8-flash)
   const geminiKeys = typeof getGeminiApiKeys === "function" ? getGeminiApiKeys(env) : [];
-  const geminiModels = ["gemini-2.5-flash", "gemini-2.0-flash"];
+  const geminiModels = ["gemini-4-hydrogen", "gemini-3.8-flash"];
   for (const apiKey of geminiKeys) {
     for (const model of geminiModels) {
       try {
@@ -23790,12 +24145,16 @@ async function parseStudioRequestPayload(request) {
   return { fields, files, isMultipart: false };
 }
 
-async function tryFastNonZeroGpuVideoStart(env, { fields, prompt, durationSec, syncAudio, startImageBase64 }) {
-  const preferredNonZeroGpuIds = [
-    "api_zhipu_cogvideox_flash",
-    "api_poll_seedance_2_5_flash",
-    "api_poll_wan_3_0",
-  ];
+async function tryFastNonZeroGpuVideoStart(
+  env,
+  { fields, prompt, durationSec, syncAudio, startImageBase64, requestedModelId },
+) {
+  // Prioritize 100% ongoing free cardless Zhipu cogvideox-flash; never auto-fallback to paid_only Pollinations video models unless explicitly requested
+  const isExplicitPollinationsModel =
+    typeof requestedModelId === "string" && requestedModelId.startsWith("api_poll_");
+  const preferredNonZeroGpuIds = isExplicitPollinationsModel
+    ? ["api_zhipu_cogvideox_flash", requestedModelId]
+    : ["api_zhipu_cogvideox_flash"];
   for (const id of preferredNonZeroGpuIds) {
     const extSpec = EXTERNAL_CARDLESS_VIDEO_MODELS.find((m) => m.id === id);
     if (!extSpec) continue;
@@ -23938,7 +24297,7 @@ async function handleStudioVideoStart(request, env) {
       String(fields.forceRouteKey || fields.adminTestRouteKey || fields.adminTestSpaceId || "").trim(),
     );
 
-  // Prioritize fast non-ZeroGPU free providers (Zhipu cogvideox-flash / Pollinations) for text-to-video when requested or when ZeroGPU tokens are cooled down
+  // Prioritize 100% free cardless Zhipu cogvideox-flash for text-to-video when requested or when ZeroGPU tokens are cooled down
   const shouldPrioritizeNonZeroGpuVideo =
     mode === "t2v" &&
     !hasExplicitAdminTarget &&
@@ -23956,6 +24315,7 @@ async function handleStudioVideoStart(request, env) {
       durationSec,
       syncAudio,
       startImageBase64: startImageBase64Cache,
+      requestedModelId,
     });
     if (fastNonZeroGpu?.ok) {
       return jsonResponse(
@@ -24272,7 +24632,7 @@ async function handleStudioVideoStart(request, env) {
   });
 
   if (!started.ok) {
-    // Automatic non-ZeroGPU fallback (Zhipu cogvideox-flash / Pollinations) for t2v/i2v when ZeroGPU spaces are unavailable
+    // Automatic non-ZeroGPU fallback (100% free Zhipu cogvideox-flash first; no auto-fallback to paid Pollinations video)
     if ((mode === "t2v" || mode === "i2v") && !hasExplicitAdminTarget) {
       const fastFallback = await tryFastNonZeroGpuVideoStart(env, {
         fields,
@@ -24280,6 +24640,7 @@ async function handleStudioVideoStart(request, env) {
         durationSec: clampedVideo.durationSec,
         syncAudio,
         startImageBase64: startImageBase64Cache,
+        requestedModelId,
       });
       if (fastFallback?.ok) {
         return jsonResponse(
@@ -25784,13 +26145,13 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: false,
     steps: { min: 1, default: 4, max: 8 },
     providers: [
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell" },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1-schnell" },
-      { kind: "deapi", providerLabel: "deAPI", model: "flux-1-schnell" },
-      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "black-forest-labs/FLUX.1-schnell" },
-      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell" },
-      { kind: "ai_horde", providerLabel: "AI Horde", model: "FLUX.1-schnell", hordeModels: ["FLUX.1-schnell"] },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1-schnell", wave: 1 },
+      { kind: "deapi", providerLabel: "deAPI", model: "flux-1-schnell", wave: 1 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell", wave: 2 },
+      { kind: "ai_horde", providerLabel: "AI Horde", model: "FLUX.1-schnell", hordeModels: ["FLUX.1-schnell"], wave: 2 },
       { kind: "hf_inference", providerLabel: "HF Inference Router", model: "black-forest-labs/FLUX.1-schnell", wave: 3 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "black-forest-labs/FLUX.1-schnell", wave: 4 },
     ],
   },
   flux_2_klein: {
@@ -25801,10 +26162,20 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 4, default: 8, max: 20 },
     providers: [
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b" },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", textOnlyFallback: true },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux", textOnlyFallback: true },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.2-klein-4b", textOnlyFallback: true, wave: 1 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "black-forest-labs/FLUX.2-klein-4B",
+        spaceUrl: "https://black-forest-labs-flux-2-klein-4b.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        pollTimeoutMs: 60000,
+        wave: 2,
+      },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev", wave: 2 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", textOnlyFallback: true, wave: 3 },
     ],
   },
   flux_2_dev: {
@@ -25815,10 +26186,20 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 10, default: 20, max: 40 },
     providers: [
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b" },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux", textOnlyFallback: true },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", textOnlyFallback: true },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.2-flex", wave: 1 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "black-forest-labs/FLUX.2-dev",
+        spaceUrl: "https://black-forest-labs-flux-2-dev.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        pollTimeoutMs: 65000,
+        wave: 2,
+      },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-4b", wave: 2 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-1-schnell", textOnlyFallback: true, wave: 3 },
     ],
   },
   flux_1_dev: {
@@ -25838,11 +26219,12 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         supportsSamples: false,
         supportsCfg: true,
         supportsNegativePrompt: false,
+        wave: 1,
       },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
-      { kind: "deapi", providerLabel: "deAPI", model: "flux-1-dev" },
-      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell" },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev" },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1.1-pro", wave: 1 },
+      { kind: "deapi", providerLabel: "deAPI", model: "flux-1-dev", wave: 2 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "flux-schnell", wave: 2 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev", wave: 2 },
       { kind: "hf_inference", providerLabel: "HF Inference Router", model: "black-forest-labs/FLUX.1-dev", wave: 3 },
     ],
   },
@@ -25863,11 +26245,12 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         supportsSamples: false,
         supportsCfg: true,
         supportsNegativePrompt: true,
+        wave: 1,
       },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/stabilityai/stable-diffusion-xl-base-1.0" },
-      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "stabilityai/stable-diffusion-3-5-large" },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/stabilityai/stable-diffusion-xl-base-1.0", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 1 },
       { kind: "hf_inference", providerLabel: "HF Inference Router", model: "stabilityai/stable-diffusion-3.5-large", wave: 3 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "stabilityai/stable-diffusion-3-5-large", wave: 4 },
     ],
   },
   leonardo_lucid: {
@@ -25878,9 +26261,9 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 10, default: 20, max: 40 },
     providers: [
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin" },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "turbo" },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7-flash", wave: 1 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0", wave: 2 },
     ],
   },
   leonardo_phoenix: {
@@ -25891,9 +26274,9 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 10, default: 20, max: 40 },
     providers: [
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0" },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux" },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin" },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/phoenix-1.0", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 1 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/leonardo/lucid-origin", wave: 2 },
     ],
   },
   sdxl_horde: {
@@ -25925,6 +26308,17 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 4, default: 4, max: 4 },
     providers: [
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 1 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "black-forest-labs/FLUX.2-klein-9B",
+        spaceUrl: "https://black-forest-labs-flux-2-klein-9b.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        pollTimeoutMs: 60000,
+        wave: 2,
+      },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.2-klein-4b", textOnlyFallback: true, wave: 2 },
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-dev", wave: 2 },
     ],
   },
@@ -25937,7 +26331,17 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 4, default: 8, max: 20 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "flux-3-image-klein", wave: 1 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "black-forest-labs/flux-3-image-klein",
+        spaceUrl: "https://black-forest-labs-flux-3-image-klein.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        pollTimeoutMs: 60000,
+        wave: 1,
+      },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.2-klein-4b", wave: 1 },
       { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 2 },
     ],
   },
@@ -25950,9 +26354,29 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: false,
     steps: { min: 4, default: 8, max: 16 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "zimage", wave: 1 },
-      { kind: "deapi", providerLabel: "deAPI", model: "ZImageTurbo_INT8", wave: 1 },
-      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Tongyi-MAI/Z-Image-Turbo", wave: 2 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "tongyi-mai/z-image-turbo", wave: 1 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "mrfakename/Z-Image-Turbo",
+        spaceUrl: "https://mrfakename-z-image-turbo.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        pollTimeoutMs: 55000,
+        wave: 1,
+      },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "Tongyi-MAI/Z-Image-Turbo",
+        spaceUrl: "https://tongyi-mai-z-image-turbo.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate", "/predict"],
+        pollTimeoutMs: 55000,
+        wave: 1,
+      },
+      { kind: "deapi", providerLabel: "deAPI", model: "ZImageTurbo_INT8", wave: 2 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Tongyi-MAI/Z-Image-Turbo", wave: 4 },
     ],
   },
   qwen_image_2_1: {
@@ -25967,26 +26391,27 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
       {
         kind: "hf_space",
         providerLabel: "HF ZeroGPU",
-        model: "Qwen/Qwen-Image-2512",
+        model: "Qwen/Qwen-Image-2.1",
         spaceUrlEnvKey: "HF_QWEN_IMAGE_SPACE_URL",
-        spaceUrl: "https://qwen-qwen-image-2512.hf.space",
+        spaceUrl: "https://qwen-qwen-image-2-1.hf.space",
         preferGradioV2: false,
         preferredEndpoints: ["/infer", "/generate_image", "/predict"],
         pollTimeoutMs: 55000,
         wave: 1,
       },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "openmoss/moss-image", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 1 },
       {
         kind: "hf_space",
         providerLabel: "HF ZeroGPU",
-        model: "Qwen/Qwen-Image (Fallback)",
-        spaceUrl: "https://qwen-qwen-image.hf.space",
+        model: "hugging-apps/qwen-qwen-image-2-1-turbo",
+        spaceUrl: "https://hugging-apps-qwen-qwen-image-2-1-turbo.hf.space",
         preferGradioV2: false,
         preferredEndpoints: ["/infer", "/generate_image", "/predict"],
         pollTimeoutMs: 55000,
         wave: 2,
       },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "qwen-image", wave: 2 },
-      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image", wave: 2 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image", wave: 4 },
     ],
   },
   flux_kontext_edit: {
@@ -25999,10 +26424,32 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 8, default: 20, max: 35 },
     providers: [
       { kind: "pollinations", providerLabel: "Pollinations.ai", model: "kontext", wave: 1 },
-      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "wavespeed-ai/flux-kontext-dev-ultra-fast", wave: 1 },
-      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "wavespeed-ai/qwen-image/edit-plus", wave: 2 },
-      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image-Edit", wave: 2 },
-      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 2 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.2-flex", wave: 1 },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "Qwen/Qwen-Image-Edit-2511",
+        spaceUrl: "https://qwen-qwen-image-edit-2511.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/edit", "/generate", "/predict"],
+        pollTimeoutMs: 65000,
+        wave: 2,
+      },
+      {
+        kind: "hf_space",
+        providerLabel: "HF ZeroGPU",
+        model: "prithivMLmods/FireRed-Image-Edit-1.0-Fast",
+        spaceUrl: "https://prithivmlmods-firered-image-edit-1-0-fast.hf.space",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/edit", "/generate", "/predict"],
+        pollTimeoutMs: 65000,
+        wave: 2,
+      },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "wavespeed-ai/flux-kontext-dev-ultra-fast", wave: 2 },
+      { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "wavespeed-ai/qwen-image/edit-plus", wave: 3 },
+      { kind: "workers_ai", providerLabel: "Cloudflare Workers AI", model: "@cf/black-forest-labs/flux-2-klein-9b", wave: 3 },
+      { kind: "siliconflow", providerLabel: "SiliconFlow", model: "Qwen/Qwen-Image-Edit", wave: 4 },
     ],
   },
   // ---- Extended Secondary Models (Ranks 14-24) ----
@@ -26027,6 +26474,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         pollTimeoutMs: 65000,
         wave: 1,
       },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1.1-pro", wave: 2 },
     ],
   },
   minimax_h3_image: {
@@ -26047,7 +26495,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         pollTimeoutMs: 75000,
       },
       { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "minimax/h3-image/text-to-image", wave: 2 },
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "minimax-h3-image", wave: 2 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 2 },
     ],
   },
   ideogram_4_6_dev: {
@@ -26071,6 +26519,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
         wave: 1,
         pollTimeoutMs: 65000,
       },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "openmoss/moss-image", wave: 2 },
     ],
   },
   seedream_5_5: {
@@ -26082,7 +26531,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: true,
     steps: { min: 8, default: 20, max: 35 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "seedream", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1.1-pro", wave: 1 },
       { kind: "wavespeed", providerLabel: "WaveSpeedAI", model: "bytedance/seedream-v5.5", wave: 2 },
     ],
   },
@@ -26095,7 +26545,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: false,
     steps: { min: 4, default: 8, max: 20 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "recraft/recraft-v4.1-pro-vector", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "openmoss/moss-image", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7-flash", wave: 2 },
     ],
   },
   gpt_image_2_5: {
@@ -26107,7 +26558,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: false,
     steps: { min: 4, default: 12, max: 25 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "gptimage", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "openmoss/moss-image", wave: 2 },
     ],
   },
   grok_imagine: {
@@ -26119,7 +26571,8 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     supportsGuidance: false,
     steps: { min: 4, default: 12, max: 25 },
     providers: [
-      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "grok-imagine", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7-flash", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1.1-pro", wave: 2 },
     ],
   },
   ernie_image_turbo: {
@@ -26132,6 +26585,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 4, default: 8, max: 20 },
     providers: [
       { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "ERNIE-Image-Turbo", spaceUrl: "https://akhaliq-ernie-image-turbo.hf.space", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "microsoft/mai-image-2.7-flash", wave: 2 },
     ],
   },
   hidream_o1: {
@@ -26144,6 +26598,7 @@ const STUDIO_UNIFIED_IMAGE_MODELS = {
     steps: { min: 10, default: 20, max: 40 },
     providers: [
       { kind: "hf_space", providerLabel: "HF ZeroGPU", model: "HiDream-O1-Image", spaceUrl: "https://hidream-ai-hidream-o1-image.hf.space", wave: 1 },
+      { kind: "pollinations", providerLabel: "Pollinations.ai", model: "black-forest-labs/flux.1.1-pro", wave: 2 },
     ],
   },
   juggernaut_xl_horde: {
@@ -26190,15 +26645,21 @@ const ADMIN_ZEROGPU_IMAGE_SPACE_MAP = {
     label: "Qwen-Image 2512",
     spaces: [
       {
-        spaceUrl: "https://qwen-qwen-image-2512.hf.space",
+        spaceUrl: "https://qwen-qwen-image-2-1.hf.space",
         spaceUrlEnvKey: "HF_QWEN_IMAGE_SPACE_URL",
-        label: "Qwen/Qwen-Image-2512",
+        label: "Qwen/Qwen-Image-2.1",
         preferGradioV2: false,
         preferredEndpoints: ["/infer", "/generate_image", "/predict"],
       },
       {
-        spaceUrl: "https://qwen-qwen-image.hf.space",
-        label: "Qwen/Qwen-Image (Fallback)",
+        spaceUrl: "https://hugging-apps-qwen-qwen-image-2-1-turbo.hf.space",
+        label: "hugging-apps/qwen-qwen-image-2-1-turbo",
+        preferGradioV2: false,
+        preferredEndpoints: ["/infer", "/generate_image", "/predict"],
+      },
+      {
+        spaceUrl: "https://qwen-qwen-image-2512.hf.space",
+        label: "Qwen/Qwen-Image-2512 (Legacy Fallback)",
         preferGradioV2: false,
       },
     ],
@@ -29080,24 +29541,6 @@ function isStudioChatKeyInCooldown(provider, apiKey, now = Date.now()) {
   return true;
 }
 
-function getGitHubModelTokens(env) {
-  const keys = [];
-  const seen = new Set();
-  const addFrom = (raw) => {
-    for (const k of parseSecretKeys(raw)) {
-      if (!seen.has(k)) {
-        seen.add(k);
-        keys.push(k);
-      }
-    }
-  };
-  if (env) {
-    addFrom(env.GITHUB_TOKEN);
-    addFrom(env.GITHUB_MODELS_TOKEN);
-  }
-  return keys;
-}
-
 const STUDIO_CHAT_PROVIDER_ENDPOINTS = {
   requesty: "https://router.requesty.ai/v1/chat/completions",
   openrouter: "https://openrouter.ai/api/v1/chat/completions",
@@ -29108,7 +29551,7 @@ const STUDIO_CHAT_PROVIDER_ENDPOINTS = {
   nvidia: "https://integrate.api.nvidia.com/v1/chat/completions",
   groq: "https://api.groq.com/openai/v1/chat/completions",
   pollinations: "https://gen.pollinations.ai/v1/chat/completions",
-  github_models: "https://models.github.ai/inference/chat/completions",
+  sambanova: "https://api.sambanova.ai/v1/chat/completions",
 };
 
 function getProviderApiKeysForChat(provider, env) {
@@ -29136,8 +29579,8 @@ function getProviderApiKeysForChat(provider, env) {
       return getGeminiApiKeys(env);
     case "pollinations":
       return getPollinationsApiKeys(env);
-    case "github_models":
-      return getGitHubModelTokens(env);
+    case "sambanova":
+      return parseSecretKeys(env?.SAMBANOVA_API_KEY);
     case "cloudflare_ai":
       return env && env.AI && typeof env.AI.run === "function" ? ["__cf_ai__"] : [];
     default:
@@ -29180,7 +29623,7 @@ const UNIFIED_CHAT_MODELS = {
     backends: [
       { provider: "nvidia", upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b", supportsReasoning: true },
       { provider: "requesty", upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b", supportsReasoning: true },
-      { provider: "openrouter", upstreamModel: "nvidia/nemotron-3-ultra:free", supportsReasoning: true },
+      { provider: "openrouter", upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", supportsReasoning: true },
       { provider: "kilo_gateway", upstreamModel: "nvidia/nemotron-3-ultra-550b-a55b:free", supportsReasoning: true },
     ],
   },
@@ -29189,9 +29632,10 @@ const UNIFIED_CHAT_MODELS = {
     vision: false,
     maxTokens: 4096,
     backends: [
-      { provider: "nvidia", upstreamModel: "deepseek-ai/deepseek-v4.1-flash", supportsReasoning: true },
       { provider: "pollinations", upstreamModel: "deepseek-v4-flash", supportsReasoning: true },
       { provider: "cloudflare_ai", upstreamModel: "@cf/deepseek-ai/deepseek-r1-distill-qwen-32b", supportsReasoning: true },
+      { provider: "openrouter", upstreamModel: "nvidia/nemotron-3.5-lightning:free", supportsReasoning: true },
+      { provider: "kilo_gateway", upstreamModel: "nvidia/nemotron-3.5-lightning:free", supportsReasoning: true },
     ],
   },
   "gemini-3.8-flash": {
@@ -29199,6 +29643,7 @@ const UNIFIED_CHAT_MODELS = {
     vision: true,
     maxTokens: 8192,
     backends: [
+      { provider: "gemini", upstreamModel: "gemini-4-hydrogen", supportsReasoning: true, supportsVision: true },
       { provider: "gemini", upstreamModel: "gemini-3.8-flash", supportsReasoning: true, supportsVision: true },
     ],
   },
@@ -29207,10 +29652,11 @@ const UNIFIED_CHAT_MODELS = {
     vision: false,
     maxTokens: 4096,
     backends: [
-      { provider: "nvidia", upstreamModel: "google/gemma-4-31b-it", supportsReasoning: true },
       { provider: "requesty", upstreamModel: "google/gemma-4-31b-it", supportsReasoning: true },
-      { provider: "openrouter", upstreamModel: "google/gemma-4-31b:free", supportsReasoning: true },
-      { provider: "cloudflare_ai", upstreamModel: "@cf/google/gemma-4-26b-a4b", supportsReasoning: true },
+      { provider: "openrouter", upstreamModel: "google/gemma-4-31b-it:free", supportsReasoning: true },
+      { provider: "openrouter", upstreamModel: "google/gemma-4-26b-a4b-it:free", supportsReasoning: true },
+      { provider: "cloudflare_ai", upstreamModel: "@cf/google/gemma-4-26b-a4b-it", supportsReasoning: true },
+      { provider: "sambanova", upstreamModel: "gemma-4-31b", supportsReasoning: true },
     ],
   },
   "glm-flash": {
@@ -29219,9 +29665,12 @@ const UNIFIED_CHAT_MODELS = {
     maxTokens: 4096,
     backends: [
       { provider: "zai", upstreamModel: "glm-4.7-flash", supportsReasoning: true },
-      { provider: "nvidia", upstreamModel: "z-ai/glm-5-3-flash", supportsReasoning: true, supportsVision: true },
+      { provider: "nvidia", upstreamModel: "z-ai/glm-5.3-flash", supportsReasoning: true, supportsVision: true },
       { provider: "pollinations", upstreamModel: "glm-5.3-flash", supportsReasoning: true },
-      { provider: "cloudflare_ai", upstreamModel: "@cf/zai/glm-4.7-flash", supportsReasoning: true },
+      { provider: "cloudflare_ai", upstreamModel: "@cf/zai-org/glm-5.3", supportsReasoning: true },
+      { provider: "cloudflare_ai", upstreamModel: "@cf/zai-org/glm-4.7-flash", supportsReasoning: true },
+      { provider: "openrouter", upstreamModel: "z-ai/glm-5.3:free", supportsReasoning: true },
+      { provider: "kilo_gateway", upstreamModel: "z-ai/glm-5.3:free", supportsReasoning: true },
     ],
   },
   "kimi-k2-pro": {
@@ -29229,8 +29678,8 @@ const UNIFIED_CHAT_MODELS = {
     vision: false,
     maxTokens: 8192,
     backends: [
-      { provider: "groq", upstreamModel: "moonshotai/kimi-k2-instruct", supportsReasoning: true },
       { provider: "nvidia", upstreamModel: "moonshotai/kimi-k3.1-pro", supportsReasoning: true },
+      { provider: "cloudflare_ai", upstreamModel: "@cf/moonshotai/kimi-k2.6", supportsReasoning: true },
     ],
   },
   "gpt-oss-120b": {
@@ -29239,17 +29688,9 @@ const UNIFIED_CHAT_MODELS = {
     maxTokens: 4096,
     backends: [
       { provider: "groq", upstreamModel: "openai/gpt-oss-120b", supportsReasoning: true, supportsReasoningEffort: true },
-      { provider: "github_models", upstreamModel: "openai/gpt-4.1-mini" },
       { provider: "cloudflare_ai", upstreamModel: "@cf/openai/gpt-oss-120b", supportsReasoning: true },
+      { provider: "sambanova", upstreamModel: "gpt-oss-120b", supportsReasoning: true },
       { provider: "pollinations", upstreamModel: "gpt-oss-20b", supportsReasoning: true },
-    ],
-  },
-  "github-gpt-4.1-mini": {
-    id: "github-gpt-4.1-mini",
-    vision: true,
-    maxTokens: 4096,
-    backends: [
-      { provider: "github_models", upstreamModel: "openai/gpt-4.1-mini", supportsVision: true },
     ],
   },
   "qwen-3.8": {
@@ -29258,8 +29699,9 @@ const UNIFIED_CHAT_MODELS = {
     maxTokens: 4096,
     backends: [
       { provider: "groq", upstreamModel: "qwen/qwen3.8-27b", supportsReasoning: true, supportsReasoningEffort: true },
-      { provider: "dashscope", upstreamModel: "qwen-plus", supportsReasoning: true },
       { provider: "cloudflare_ai", upstreamModel: "@cf/qwen/qwen3.8-27b", supportsReasoning: true },
+      { provider: "dashscope", upstreamModel: "qwen-plus", supportsReasoning: true },
+      { provider: "nvidia", upstreamModel: "qwen/qwen4-35b-a3b", supportsReasoning: true },
     ],
   },
   "llama-4-scout": {
@@ -29267,8 +29709,8 @@ const UNIFIED_CHAT_MODELS = {
     vision: true,
     maxTokens: 4096,
     backends: [
-      { provider: "groq", upstreamModel: "meta-llama/llama-4-scout-17b-16e-instruct", supportsVision: true },
       { provider: "cloudflare_ai", upstreamModel: "@cf/meta/llama-4-scout-17b-16e-instruct", supportsVision: true },
+      { provider: "openrouter", upstreamModel: "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free", supportsVision: true, supportsReasoning: true },
     ],
   },
   "llama-3.3-70b": {
@@ -29276,8 +29718,10 @@ const UNIFIED_CHAT_MODELS = {
     vision: false,
     maxTokens: 4096,
     backends: [
-      { provider: "groq", upstreamModel: "llama-3.3-70b-versatile" },
       { provider: "vercel_gateway", upstreamModel: "meta/llama-3.3-70b-instruct" },
+      { provider: "groq", upstreamModel: "openai/gpt-oss-120b", supportsReasoning: true },
+      { provider: "openrouter", upstreamModel: "openrouter/free" },
+      { provider: "kilo_gateway", upstreamModel: "kilo-auto/free" },
     ],
   },
   "mistral-large": {
@@ -29298,12 +29742,14 @@ const UNIFIED_CHAT_MODELS = {
       { provider: "requesty", upstreamModel: "nvidia/nemotron-3-super-120b-a12b", supportsReasoning: true, supportsVision: true },
       { provider: "openrouter", upstreamModel: "nvidia/nemotron-3.5-super-vl:free", supportsReasoning: true, supportsVision: true },
       { provider: "zai", upstreamModel: "glm-4.6v-flash", supportsReasoning: true, supportsVision: true },
+      { provider: "kilo_gateway", upstreamModel: "nvidia/nemotron-3.5-super-vl:free", supportsReasoning: true, supportsVision: true },
     ],
   },
 };
 
 const LEGACY_CHAT_MODEL_ALIASES = {
   "gemini:gemini-3.8-flash": "gemini-3.8-flash",
+  "gemini-4-hydrogen": "gemini-3.8-flash",
   "groq:qwen/qwen3.8-27b": "qwen-3.8",
   "groq:openai/gpt-oss-120b": "gpt-oss-120b",
   "groq:llama-3.3-70b-versatile": "llama-3.3-70b",
@@ -29846,7 +30292,6 @@ function buildUnifiedChatCandidateChain(requestedModelRaw, contextInfo, thinking
       "nemotron-3-ultra-550b",
       "deepseek-v4-flash",
       "gemini-3.8-flash",
-      "github-gpt-4.1-mini",
       "kimi-k2-pro",
       "gpt-oss-120b",
       "gemma-4-31b",
@@ -29859,7 +30304,6 @@ function buildUnifiedChatCandidateChain(requestedModelRaw, contextInfo, thinking
       "gemini-3.8-flash",
       "qwen-3.8",
       "gpt-oss-120b",
-      "github-gpt-4.1-mini",
       "glm-flash",
       "deepseek-v4-flash",
       "nemotron-3-ultra-550b",
@@ -29877,7 +30321,6 @@ function buildUnifiedChatCandidateChain(requestedModelRaw, contextInfo, thinking
   const crossModelFailover = [
     "nemotron-3-ultra-550b",
     "gemini-3.8-flash",
-    "github-gpt-4.1-mini",
     "deepseek-v4-flash",
     "gpt-oss-120b",
     "glm-flash",
@@ -30518,8 +30961,9 @@ function handleUnifiedModelRaceStream({
       // Final stateless safety net: Cloudflare Workers AI
       if (env && env.AI && typeof env.AI.run === "function") {
         const cfModels = [
-          "@cf/meta/llama-3.3-70b-instruct-fp8-fast",
           "@cf/meta/llama-3.1-8b-instruct",
+          "@cf/zai-org/glm-5.3",
+          "@cf/zai-org/glm-4.7-flash",
         ];
         const textOnlyMessages = adaptMessagesForModel(directiveMessages, false);
         for (const cfModel of cfModels) {
@@ -31026,7 +31470,7 @@ async function handleStudioVaultChat(request, env, ctx) {
 /* Zero persistence: NEVER saves user scripts, commands, filters, or project summaries. Strict JSON only (zero eval). */
 
 const VID_AI_NVIDIA_MODELS = [
-  "z-ai/glm-5-3-flash",
+  "z-ai/glm-5.3-flash",
   "minimaxai/minimax-m3.1-flash",
   "mistralai/mistral-large-4-1t-a52b",
 ];
@@ -31595,62 +32039,73 @@ async function callGeminiFlashStructuredJson({
     .join("\n\n")
     .trim();
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${encodeURIComponent(apiKey)}`;
-  const payload = {
-    ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-    contents: [{ role: "user", parts: [{ text: userText }] }],
-    generationConfig: {
-      responseMimeType: "application/json",
-      temperature,
-      maxOutputTokens: maxTokens,
-      thinkingConfig: { thinkingBudget: 0 },
-    },
-  };
+  const geminiModels = ["gemini-4-hydrogen", "gemini-3.8-flash"];
+  let lastErr = null;
 
-  const res = await fetchWithHeaderTimeout(
-    endpoint,
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Accept: "application/json",
+  for (const model of geminiModels) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const payload = {
+      ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
+      contents: [{ role: "user", parts: [{ text: userText }] }],
+      generationConfig: {
+        responseMimeType: "application/json",
+        temperature,
+        maxOutputTokens: maxTokens,
+        thinkingConfig: { thinkingBudget: 0 },
       },
-      body: JSON.stringify(payload),
-    },
-    timeoutMs,
-  );
+    };
 
-  if (!res.ok) {
-    const status = res.status;
-    try {
-      await res.body?.cancel();
-    } catch {}
-    const err = new Error(`HTTP ${status}`);
-    err.httpStatus = status;
-    throw err;
-  }
+    const res = await fetchWithHeaderTimeout(
+      endpoint,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+      },
+      timeoutMs,
+    );
 
-  const data = await res.json();
-  const parts = data?.candidates?.[0]?.content?.parts;
-  const combined = Array.isArray(parts)
-    ? parts
-        .filter((p) => p && !p.thought && typeof p.text === "string")
-        .map((p) => p.text)
-        .join("")
-    : "";
-  const content = stripModelThinkingTags(combined);
-  if (!content) {
-    throw new Error("empty_gemini_output");
+    if (!res.ok) {
+      const status = res.status;
+      try {
+        await res.body?.cancel();
+      } catch {}
+      const err = new Error(`HTTP ${status}`);
+      err.httpStatus = status;
+      lastErr = err;
+      if (status === 400 || status === 404) {
+        continue;
+      }
+      throw err;
+    }
+
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts;
+    const combined = Array.isArray(parts)
+      ? parts
+          .filter((p) => p && !p.thought && typeof p.text === "string")
+          .map((p) => p.text)
+          .join("")
+      : "";
+    const content = stripModelThinkingTags(combined);
+    if (!content) {
+      lastErr = new Error("empty_gemini_output");
+      continue;
+    }
+    const parsed = extractFirstJsonObject(content);
+    return validate(parsed);
   }
-  const parsed = extractFirstJsonObject(content);
-  return validate(parsed);
+  throw lastErr || new Error("empty_gemini_output");
 }
 
 /**
  * Fast-First, Flagship-Quality Structured JSON Cascade shared by `/studio/vid-ai` and `/studio/design-ai`:
  *   1) Primary (~1-2s on LPU): Groq (`openai/gpt-oss-120b` -> `qwen/qwen3.8-27b`, 12s timeout)
- *   2) Secondary (~1.5-2.5s): Gemini 3.8 Flash (`thinkingBudget: 0`, `responseMimeType: "application/json"`, 12s timeout)
- *   3) Tertiary Fallback: NVIDIA (`z-ai/glm-5-3-flash` -> `minimaxai/minimax-m3.1-flash` -> `mistralai/mistral-large-4-1t-a52b`, 18s timeout)
+ *   2) Secondary (~1.5-2.5s): Gemini 4 Hydrogen -> Gemini 3.8 Flash (`thinkingBudget: 0`, `responseMimeType: "application/json"`, 12s timeout)
+ *   3) Tertiary Fallback: NVIDIA (`z-ai/glm-5.3-flash` -> `minimaxai/minimax-m3.1-flash` -> `mistralai/mistral-large-4-1t-a52b`, 18s timeout)
  */
 async function runFastStructuredJsonCascade({
   env,
@@ -31868,7 +32323,7 @@ async function handleStudioVidAi(request, env) {
 /* Zero persistence: NEVER saves user presentations, CVs, posters, or prompts to R2, HF, KV, or Supabase. */
 
 const DESIGN_AI_NVIDIA_MODELS = [
-  "z-ai/glm-5-3-flash",
+  "z-ai/glm-5.3-flash",
   "minimaxai/minimax-m3.1-flash",
   "mistralai/mistral-large-4-1t-a52b",
 ];
@@ -32543,8 +32998,9 @@ async function handleStudioDesignAi(request, env) {
 /* Zero persistence & zero file upload: receives ONLY file metadata + natural-language instruction. */
 
 const CONVERT_AI_NVIDIA_MODELS = [
-  "mistralai/mistral-large-4-1t-a52b",
+  "nvidia/nemotron-3-ultra-550b-a55b",
   "moonshotai/kimi-k3.1-pro",
+  "mistralai/mistral-large-4-1t-a52b",
 ];
 
 const CONVERT_AI_GROQ_MODELS = [
@@ -32928,72 +33384,24 @@ async function handleStudioConvertAi(request, env) {
     { role: "user", content: buildConvertAiUserPrompt(body) },
   ];
 
-  const nvidiaKeys = getNvidiaApiKeys(env);
   const groqKeys = getGroqApiKeys(env);
+  const nvidiaKeys = getNvidiaApiKeys(env);
+  const geminiKeys = getGeminiApiKeys(env);
   let lastErr = null;
 
-  // Primary: NVIDIA (mistral-large-4-1t-a52b -> kimi-k3.1-pro)
-  if (nvidiaKeys.length > 0) {
-    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
-    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
-    for (const model of CONVERT_AI_NVIDIA_MODELS) {
-      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
-        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
-        try {
-          const validated = await callConvertAiProviderAndValidate(
-            "https://integrate.api.nvidia.com/v1/chat/completions",
-            apiKey,
-            model,
-            messages,
-            true,
-          );
-          return new Response(JSON.stringify(validated), {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Pragma": "no-cache",
-              "X-Convert-Ai-Mode": validated.engine,
-            },
-          });
-        } catch (err) {
-          lastErr = String((err && err.message) || err);
-          const status = err && err.httpStatus;
-          if (status === 400 || status === 404 || status === 422) {
-            try {
-              const validated = await callConvertAiProviderAndValidate(
-                "https://integrate.api.nvidia.com/v1/chat/completions",
-                apiKey,
-                model,
-                messages,
-                false,
-              );
-              return new Response(JSON.stringify(validated), {
-                status: 200,
-                headers: {
-                  ...CORS,
-                  "Content-Type": "application/json; charset=utf-8",
-                  "Cache-Control": "no-store",
-                  "Pragma": "no-cache",
-                  "X-Convert-Ai-Mode": validated.engine,
-                },
-              });
-            } catch (retryErr) {
-              lastErr = String((retryErr && retryErr.message) || retryErr);
-            }
-            break;
-          }
-          if (status === 429 || (status && status >= 500)) {
-            continue;
-          }
-          break;
-        }
-      }
-    }
-  }
+  const buildConvertAiResponse = (validated) =>
+    new Response(JSON.stringify(validated), {
+      status: 200,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "no-store",
+        "Pragma": "no-cache",
+        "X-Convert-Ai-Mode": validated.engine,
+      },
+    });
 
-  // Secondary Failover: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b)
+  // 1. Primary: Groq (openai/gpt-oss-120b -> qwen/qwen3.8-27b — fastest live free JSON planner)
   if (groqKeys.length > 0) {
     const startIdx = studioGroqKeyCursor % groqKeys.length;
     studioGroqKeyCursor = (studioGroqKeyCursor + 1) % groqKeys.length;
@@ -33008,16 +33416,7 @@ async function handleStudioConvertAi(request, env) {
             messages,
             true,
           );
-          return new Response(JSON.stringify(validated), {
-            status: 200,
-            headers: {
-              ...CORS,
-              "Content-Type": "application/json; charset=utf-8",
-              "Cache-Control": "no-store",
-              "Pragma": "no-cache",
-              "X-Convert-Ai-Mode": validated.engine,
-            },
-          });
+          return buildConvertAiResponse(validated);
         } catch (err) {
           lastErr = String((err && err.message) || err);
           const status = err && err.httpStatus;
@@ -33027,6 +33426,118 @@ async function handleStudioConvertAi(request, env) {
           break;
         }
       }
+    }
+  }
+
+  // 2. Secondary: NVIDIA NIM (nvidia/nemotron-3-ultra-550b-a55b -> kimi-k3.1-pro -> mistral-large-4-1t-a52b)
+  if (nvidiaKeys.length > 0) {
+    const startIdx = studioNvidiaKeyCursor % nvidiaKeys.length;
+    studioNvidiaKeyCursor = (studioNvidiaKeyCursor + 1) % nvidiaKeys.length;
+    for (const model of CONVERT_AI_NVIDIA_MODELS) {
+      for (let attempt = 0; attempt < nvidiaKeys.length; attempt++) {
+        const apiKey = nvidiaKeys[(startIdx + attempt) % nvidiaKeys.length];
+        try {
+          const validated = await callConvertAiProviderAndValidate(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            apiKey,
+            model,
+            messages,
+            true,
+          );
+          return buildConvertAiResponse(validated);
+        } catch (err) {
+          lastErr = String((err && err.message) || err);
+          const status = err && err.httpStatus;
+          if (status === 400 || status === 404 || status === 422) {
+            try {
+              const validated = await callConvertAiProviderAndValidate(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                apiKey,
+                model,
+                messages,
+                false,
+              );
+              return buildConvertAiResponse(validated);
+            } catch (retryErr) {
+              lastErr = String((retryErr && retryErr.message) || retryErr);
+            }
+            break;
+          }
+          if (status === 429 || (status && status >= 500)) {
+            continue;
+          }
+          break;
+        }
+      }
+    }
+  }
+
+  // 3. Tertiary Failover: Gemini (gemini-4-hydrogen)
+  if (geminiKeys.length > 0) {
+    for (const apiKey of geminiKeys) {
+      try {
+        const gemRes = await fetchWithHeaderTimeout(
+          `https://generativelanguage.googleapis.com/v1beta/models/gemini-4-hydrogen:generateContent?key=${encodeURIComponent(apiKey)}`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              systemInstruction: { parts: [{ text: messages[0].content }] },
+              contents: [{ role: "user", parts: [{ text: messages[1].content }] }],
+              generationConfig: {
+                temperature: 0.2,
+                maxOutputTokens: 1200,
+                responseMimeType: "application/json",
+              },
+            }),
+          },
+          30000,
+        );
+        if (gemRes.ok) {
+          const gemData = await gemRes.json();
+          const content = (gemData?.candidates?.[0]?.content?.parts || [])
+            .map((p) => (typeof p?.text === "string" ? p.text : ""))
+            .join("")
+            .trim();
+          if (content) {
+            const validated = validateAndClampConvertAiPlan(extractFirstJsonObject(content));
+            return buildConvertAiResponse(validated);
+          }
+        } else {
+          const status = gemRes.status;
+          lastErr = `Gemini HTTP ${status}`;
+          try {
+            await gemRes.body?.cancel();
+          } catch {}
+          if (status === 429 || status >= 500) continue;
+          break;
+        }
+      } catch (err) {
+        lastErr = String((err && err.message) || err);
+        continue;
+      }
+    }
+  }
+
+  // 4. Final Free Failover: Cloudflare Workers AI (@cf/qwen/qwen3.8-27b)
+  if (env && env.AI && typeof env.AI.run === "function") {
+    try {
+      const cfRes = await env.AI.run("@cf/qwen/qwen3.8-27b", {
+        messages,
+        temperature: 0.2,
+        max_tokens: 1200,
+      });
+      const content = String(
+        cfRes?.response ||
+          cfRes?.choices?.[0]?.message?.content ||
+          (typeof cfRes === "string" ? cfRes : ""),
+      ).trim();
+      if (content) {
+        const validated = validateAndClampConvertAiPlan(extractFirstJsonObject(content));
+        return buildConvertAiResponse(validated);
+      }
+    } catch (err) {
+      lastErr = String((err && err.message) || err);
     }
   }
 

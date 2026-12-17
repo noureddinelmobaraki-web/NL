@@ -16,6 +16,7 @@ import {
   GRADIO_CLIENT_CDN_URL,
   IMGLY_CDN_URL,
   TRANSFORMERS_CDN_URL,
+  TRANSFORMERS_WASM_PATHS,
   removeImageBackground,
   resetAiBgEngineCache,
   setCustomEsmLoaderForTests,
@@ -314,5 +315,60 @@ describe('BG RE — Routing, Triple-Engine AI Failover, Multi-Layer Compositor &
     expect(zipBytes[0]).toBe(0x50); // 'P'
     expect(zipBytes[1]).toBe(0x4b); // 'K'
     expect(zipBytes.byteLength).toBeGreaterThan(100);
+  });
+
+  it('pins BgRe CDN libraries to @huggingface/transformers@3.8.1 and @imgly/background-removal@1.7.0 and verifies Whisper, OCR & Convert-AI worker priorities', () => {
+    expect(TRANSFORMERS_CDN_URL).toBe(
+      'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1',
+    );
+    expect(TRANSFORMERS_WASM_PATHS).toBe(
+      'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/',
+    );
+    expect(IMGLY_CDN_URL).toBe('https://esm.sh/@imgly/background-removal@1.7.0');
+
+    const bgWorkerSrc = fs.readFileSync(
+      path.resolve('src/features/bgRe/bgInference.worker.ts'),
+      'utf8',
+    );
+    expect(bgWorkerSrc).toContain(
+      'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1',
+    );
+    expect(bgWorkerSrc).toContain(
+      'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1/dist/',
+    );
+
+    const workerSrc = fs.readFileSync(path.resolve('cloudflare/worker.js'), 'utf8');
+
+    // /studio/whisper prioritizes @cf/openai/whisper-large-v3-turbo before @cf/deepgram/nova-3
+    const whisperStart = workerSrc.indexOf('async function handleStudioWhisperTranscribe(');
+    const whisperEnd = workerSrc.indexOf('error: "whisper_unavailable"', whisperStart);
+    const whisperBlock = workerSrc.slice(whisperStart, whisperEnd);
+    const whisperTurboIdx = whisperBlock.indexOf('env.AI.run("@cf/openai/whisper-large-v3-turbo"');
+    const deepgramNovaIdx = whisperBlock.indexOf('env.AI.run("@cf/deepgram/nova-3"');
+    expect(whisperTurboIdx).toBeGreaterThan(-1);
+    expect(deepgramNovaIdx).toBeGreaterThan(whisperTurboIdx);
+    expect(whisperBlock).toContain('env?.DEEPGRAM_API_KEY');
+    expect(whisperBlock).toContain('https://api.deepgram.com/v1/listen');
+
+    // /studio/ocr tries nvidia/nemotron-3.5-super-vl-120b-a12b first with Gemini & OpenRouter/Kilo failover
+    const ocrStart = workerSrc.indexOf('async function handleStudioOcrExtract(');
+    const ocrEnd = workerSrc.indexOf('error: "ocr_extraction_failed"', ocrStart);
+    const ocrBlock = workerSrc.slice(ocrStart, ocrEnd);
+    const nemotronVlIdx = ocrBlock.indexOf('"nvidia/nemotron-3.5-super-vl-120b-a12b"');
+    const glmFlashIdx = ocrBlock.indexOf('"z-ai/glm-5.3-flash"');
+    expect(nemotronVlIdx).toBeGreaterThan(-1);
+    expect(glmFlashIdx).toBeGreaterThan(nemotronVlIdx);
+    expect(ocrBlock).toContain('gemini-4-hydrogen');
+    expect(ocrBlock).toContain('nvidia/nemotron-3.5-super-vl:free');
+
+    // /studio/convert-ai puts live fast free models first while preserving required strings
+    const convertStart = workerSrc.indexOf('const CONVERT_AI_NVIDIA_MODELS = [');
+    const convertEnd = workerSrc.indexOf('error: "convert_ai_unavailable"', convertStart);
+    const convertBlock = workerSrc.slice(convertStart, convertEnd);
+    const nemotronUltraIdx = convertBlock.indexOf('"nvidia/nemotron-3-ultra-550b-a55b"');
+    const mistral4Idx = convertBlock.indexOf('"mistralai/mistral-large-4-1t-a52b"');
+    expect(nemotronUltraIdx).toBeGreaterThan(-1);
+    expect(mistral4Idx).toBeGreaterThan(nemotronUltraIdx);
+    expect(convertBlock).toContain('"@cf/qwen/qwen3.8-27b"');
   });
 });

@@ -128,6 +128,7 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
       'nemotron-vl-vision',
     ]);
     expect(normalizeChatModelId('gemini:gemini-3.8-flash')).toBe('gemini-3.8-flash');
+    expect(normalizeChatModelId('gemini-4-hydrogen')).toBe('gemini-3.8-flash');
     expect(normalizeChatModelId('groq:qwen/qwen3.8-27b')).toBe('qwen-3.8');
     expect(normalizeChatModelId('nvidia/nemotron-3.5-parse')).toBe('nemotron-vl-vision');
     expect(normalizeChatModelId('unknown-model-xyz')).toBe('auto');
@@ -453,5 +454,22 @@ describe('NL Chat Studio — Routing, Registry, Streaming, Image Orchestration &
     expect(workerSrc).toContain('const matchedSections = routeSiteKnowledgeByQuery(lastUserText, 2)');
     expect(workerSrc).toContain('[NL_SITE_CONTEXT]');
     expect(workerSrc).toContain('content: systemPrompt.trim().slice(0, 12000)');
+
+    // Dec 2026 LLM gateway repair & upgrade assertions
+    expect(workerSrc).not.toContain('models.github.ai/inference');
+    expect(workerSrc).not.toContain('github-gpt-4.1-mini');
+    expect(workerSrc).toContain('https://api.sambanova.ai/v1/chat/completions');
+    expect(workerSrc).toContain('SAMBANOVA_API_KEY');
+    expect(workerSrc).toContain('gemini-4-hydrogen');
+    expect(workerSrc).toContain('z-ai/glm-5.3-flash');
+    expect(workerSrc).toContain('@cf/zai-org/glm-5.3');
+    expect(workerSrc).toContain('@cf/google/gemma-4-26b-a4b-it');
+    expect(workerSrc).toContain('nvidia/nemotron-3-ultra-550b-a55b:free');
+    expect(workerSrc).toContain('google/gemma-4-31b-it:free');
+    expect(workerSrc).toContain('@cf/moonshotai/kimi-k2.6');
+    expect(workerSrc).toContain('qwen/qwen4-35b-a3b');
+
+    // Editorial Cloud Render GitHub Actions integration remains intact
+    expect(workerSrc).toContain('editorialCloudGitHub: Boolean(env.GITHUB_TOKEN)');
   });
 });

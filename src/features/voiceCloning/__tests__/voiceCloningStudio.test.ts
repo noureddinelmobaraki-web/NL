@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   VOICE_CLONING_MODELS,
@@ -328,6 +330,31 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract (Part 1 + Stag
       globalThis.fetch = originalFetch;
       localStorage.removeItem('nl_admin_token');
     }
+  });
+
+  it('wires repaired Voice Cloning Spaces, Dia2 backup, free-first Gemini TTS sample ordering, and Groq/MeloTTS failover in cloudflare/worker.js', async () => {
+    const workerSrc = await readFile(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+
+    expect(workerSrc).toContain(
+      'const sampleModels = ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"];',
+    );
+    expect(workerSrc).toContain('"@cf/myshell-ai/melotts"');
+    expect(workerSrc).toContain('"canopylabs/orpheus-v1-english"');
+    expect(workerSrc).toContain('"canopylabs/orpheus-arabic-saudi"');
+    expect(workerSrc).toContain('callFreeEmergencyTtsFailover(env, body.text)');
+
+    expect(workerSrc).toMatch(
+      /id:\s*"fish_speech_1_5"[^}]*spaceId:\s*"fishaudio\/Drama-3"[^}]*fallbackSpaceId:\s*"artificialguybr\/fish-s2-pro-zero"/,
+    );
+    expect(workerSrc).toMatch(
+      /id:\s*"arabic_f5_tts_v2"[^}]*spaceId:\s*"ResembleAI\/Chatterbox-Multilingual-TTS"[^}]*fallbackSpaceId:\s*"Qwen\/Qwen3-TTS"/,
+    );
+    expect(workerSrc).toMatch(
+      /id:\s*"dia_1_6b"[^}]*spaceId:\s*"nari-labs\/Dia-1\.6B"[^}]*fallbackSpaceId:\s*"nari-labs\/Dia2-2B"/,
+    );
+    expect(workerSrc).toContain('dia_1_6b: ["nari-labs/Dia2-2B"]');
+    expect(workerSrc).toContain('"ibrahimsalah/arabic-f5-tts"');
+    expect(workerSrc).toContain('"fishaudio/fish-speech-1"');
   });
 });
 

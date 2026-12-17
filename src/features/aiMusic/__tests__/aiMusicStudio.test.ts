@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   AI_MUSIC_MODELS,
@@ -230,6 +232,48 @@ describe('AI Music & Singing Studio Contract (/ai-music)', () => {
     } finally {
       globalThis.fetch = originalFetch;
     }
+  });
+
+  it('repairs all 8 dead Music & Audio Spaces and blocks dead IDs in cloudflare/worker.js', async () => {
+    const workerSrc = await readFile(path.resolve(process.cwd(), 'cloudflare/worker.js'), 'utf8');
+
+    const expectedRoutes: Array<[string, string]> = [
+      ['rvc_singing_cover', 'r3gm/rvc_zero'],
+      ['yingmusic_svc', 'Plachta/Seed-VC'],
+      ['basic_pitch_midi', 'mimbres/YourMT3'],
+      ['allin1_bpm_chords', 'nvidia/music-flamingo'],
+      ['audioldm2_sfx', 'OpenSound/EzAudio'],
+      ['tangoflux_foley', 'hkchengrex/MMAudio'],
+      ['deepfilternet_denoise', 'ResembleAI/resemble-enhance'],
+      ['magenta_rt_2', 'facebook/MusicGen'],
+    ];
+
+    for (const [modelId, primarySpace] of expectedRoutes) {
+      const escapedSpace = primarySpace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      expect(workerSrc).toMatch(
+        new RegExp(`id:\\s*"${modelId}"[^}]*spaceId:\\s*"${escapedSpace}"`),
+      );
+    }
+
+    const deadSpaces = [
+      'aslp-lab/yingmusic-svc',
+      'declare-lab/tangoflux',
+      'haoheliu/audioldm2',
+      'multimodalart/magenta-rt-jam-dev',
+      'spotify/basic-pitch',
+      'taejunkim/allin1',
+      'hshr/deepfilternet',
+      'lj1995/rvc-v2-demo',
+    ];
+    for (const dead of deadSpaces) {
+      expect(workerSrc).toContain(`"${dead}"`);
+    }
+
+    const part2Block = workerSrc.slice(
+      workerSrc.indexOf('musicAudioPart2: ['),
+      workerSrc.indexOf('styleLab: ['),
+    );
+    expect(part2Block).not.toMatch(/fallbackSpaceId:\s*"(?:taejunkim\/allin1|declare-lab\/TangoFlux|haoheliu\/audioldm2)"/);
   });
 });
 
