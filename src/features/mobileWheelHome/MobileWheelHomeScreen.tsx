@@ -7,6 +7,7 @@ import {
   useState,
   type KeyboardEvent,
   type MouseEvent,
+  type PointerEvent as ReactPointerEvent,
 } from 'react';
 import {
   Home,
@@ -25,7 +26,7 @@ import { useAppActions } from '../../context/AppContext';
 import type { OpenHandler } from '../../components/launcher/graph.config';
 import { warmLauncherAction } from '../../components/launcher/launcher.prefetch';
 import { triggerLuminousFlash } from '../../transitions/luminousFlash';
-import { MoireBackdropCanvas } from './MoireBackdropCanvas';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { MobileWheelAllWorldsSheet } from './MobileWheelAllWorldsSheet';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import { MobileWheelSearchSheet } from './MobileWheelSearchSheet';
@@ -56,6 +57,30 @@ const WEDGE_ICON_R = 104;
 const CRIMSON_ARC_R = 152;
 const HUB_RADIUS = 54;
 const DESKTOP_SPLIT_MEDIA_QUERY = '(min-width: 900px)';
+const HOVER_INTENT_DEBOUNCE_MS = 160;
+const POINTER_TRAIL_MAX_AGE_MS = 140;
+
+function sign2d(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
+  return (px - bx) * (ay - by) - (ax - bx) * (py - by);
+}
+
+function isPointInSafeTriangle(
+  px: number,
+  py: number,
+  ax: number,
+  ay: number,
+  bx: number,
+  by: number,
+  cx: number,
+  cy: number,
+): boolean {
+  const d1 = sign2d(px, py, ax, ay, bx, by);
+  const d2 = sign2d(px, py, bx, by, cx, cy);
+  const d3 = sign2d(px, py, cx, cy, ax, ay);
+  const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+  const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+  return !(hasNeg && hasPos);
+}
 
 interface SliceGeometry {
   slice: MobileWheelSlice;
@@ -148,7 +173,6 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
   const [activeIdx, setActiveIdx] = useState(0);
   const [lockedSliceIdx, setLockedSliceIdx] = useState<number | null>(null);
-  const [drawerExpanded, setDrawerExpanded] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [allWorldsOpen, setAllWorldsOpen] = useState(false);
@@ -156,6 +180,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
   const safeActiveIdx = slices.length > 0 ? Math.min(activeIdx, slices.length - 1) : 0;
   const activeSlice = slices[safeActiveIdx] ?? null;
 
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const activeIdxRef = useRef(safeActiveIdx);
   activeIdxRef.current = safeActiveIdx;
   const soundEnabledRef = useRef(true);
@@ -164,12 +189,25 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
   const warmedHandlersRef = useRef<Set<OpenHandler>>(new Set());
   const dockFirstCardRef = useRef<HTMLButtonElement | null>(null);
   const focusTimerRef = useRef<number | null>(null);
+  const hoverIntentTimerRef = useRef<number | null>(null);
+  const pointerTrailRef = useRef<Array<{ x: number; y: number; t: number }>>([]);
+
+  const clearHoverIntentTimer = useCallback(() => {
+    if (hoverIntentTimerRef.current !== null) {
+      window.clearTimeout(hoverIntentTimerRef.current);
+      hoverIntentTimerRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     return () => {
       if (focusTimerRef.current !== null) {
         window.clearTimeout(focusTimerRef.current);
         focusTimerRef.current = null;
+      }
+      if (hoverIntentTimerRef.current !== null) {
+        window.clearTimeout(hoverIntentTimerRef.current);
+        hoverIntentTimerRef.current = null;
       }
     };
   }, []);
@@ -185,9 +223,10 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       setSearchQuery('');
       setAllWorldsOpen(false);
       setLockedSliceIdx(null);
-      setDrawerExpanded(false);
+      clearHoverIntentTimer();
+      pointerTrailRef.current = [];
     }
-  }, [isOverlay, isOverlayOpen]);
+  }, [clearHoverIntentTimer, isOverlay, isOverlayOpen]);
 
   const warmHandlerOnce = useCallback((handler: OpenHandler) => {
     if (warmedHandlersRef.current.has(handler)) return;
@@ -230,6 +269,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     isDesktop: isDesktopSplit,
     anchorWheel: true,
     isActive: isInteractive,
+    ignoreTimeFreeze: isOverlay,
     onActiveSliceChange: setActiveIdx,
     onWedgeTap: useCallback(
       (index: number, origin?: { clientX?: number; clientY?: number }) => {
@@ -266,6 +306,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
   wedgeTapHandlerRef.current = (index) => {
     const targetSlice = slicesRef.current[index];
     if (!targetSlice) return;
+    clearHoverIntentTimer();
     try {
       navigator.vibrate?.(7);
     } catch {
@@ -273,7 +314,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     }
     selectSlice(index, { playSound: true, rotate: true });
     if (isDesktopSplit) {
-      setLockedSliceIdx((prev) => (prev === index ? null : index));
+      setLockedSliceIdx(index);
       if (focusTimerRef.current !== null) {
         window.clearTimeout(focusTimerRef.current);
       }
@@ -284,32 +325,87 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     }
   };
 
+  const handleWheelPointerMove = useCallback(
+    (e: ReactPointerEvent<HTMLDivElement>) => {
+      if (!isDesktopSplit || !isInteractive) return;
+      const now = performance.now();
+      const trail = pointerTrailRef.current;
+      trail.push({ x: e.clientX, y: e.clientY, t: now });
+      while (trail.length > 6 || (trail.length > 1 && now - trail[0].t > POINTER_TRAIL_MAX_AGE_MS)) {
+        trail.shift();
+      }
+    },
+    [isDesktopSplit, isInteractive],
+  );
+
+  const handleWheelPointerLeave = useCallback(() => {
+    clearHoverIntentTimer();
+    pointerTrailRef.current = [];
+  }, [clearHoverIntentTimer]);
+
   const handleSliceHover = useCallback(
-    (index: number) => {
+    (index: number, e: MouseEvent<SVGGElement>) => {
       const hoveredSlice = slicesRef.current[index];
       if (hoveredSlice) {
         prefetchSpiritSlice(hoveredSlice.id);
       }
+      clearHoverIntentTimer();
       if (!isDesktopSplit || !isInteractive) return;
       if (lockedSliceIdx !== null && lockedSliceIdx !== index) return;
       if (index === activeIdxRef.current) return;
+
+      const currX = e.clientX;
+      const currY = e.clientY;
+      const now = performance.now();
+      const trail = pointerTrailRef.current;
+      const prev = trail.find(
+        (pt) =>
+          now - pt.t <= POINTER_TRAIL_MAX_AGE_MS &&
+          (Math.abs(currX - pt.x) > 1 || Math.abs(currY - pt.y) > 1),
+      );
+
+      if (prev && currX > prev.x + 1) {
+        const constellationEl = rootRef.current?.querySelector('.mwh-spirit-constellation');
+        const rect = constellationEl?.getBoundingClientRect();
+        if (
+          rect &&
+          rect.width > 0 &&
+          rect.height > 0 &&
+          prev.x < rect.left &&
+          isPointInSafeTriangle(
+            currX,
+            currY,
+            prev.x,
+            prev.y,
+            rect.left,
+            rect.top,
+            rect.left,
+            rect.bottom,
+          )
+        ) {
+          hoverIntentTimerRef.current = window.setTimeout(() => {
+            hoverIntentTimerRef.current = null;
+            if (!isInteractive) return;
+            if (lockedSliceIdx !== null && lockedSliceIdx !== index) return;
+            if (index === activeIdxRef.current) return;
+            selectSlice(index, { playSound: false, rotate: false });
+          }, HOVER_INTENT_DEBOUNCE_MS);
+          return;
+        }
+      }
+
       selectSlice(index, { playSound: false, rotate: false });
     },
-    [isDesktopSplit, isInteractive, lockedSliceIdx, selectSlice],
+    [clearHoverIntentTimer, isDesktopSplit, isInteractive, lockedSliceIdx, selectSlice],
   );
 
   const handleHubToggle = useCallback(() => {
-    if (isDesktopSplit) {
-      setAllWorldsOpen((prev) => !prev);
-      playExpandSound(!allWorldsOpen, soundEnabledRef.current);
-      return;
-    }
-    setDrawerExpanded((prev) => {
+    setAllWorldsOpen((prev) => {
       const next = !prev;
       playExpandSound(next, soundEnabledRef.current);
       return next;
     });
-  }, [allWorldsOpen, isDesktopSplit]);
+  }, []);
 
   useEffect(() => {
     if (isOverlay) return;
@@ -319,10 +415,9 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     };
   }, [isOverlay]);
 
-  // Pre-warm first 3 destinations in the active slice & gently prefetch the adjacent slice when idle
+  // Gently prefetch only the adjacent spirit slice when idle
   useEffect(() => {
     if (!isInteractive || !activeSlice) return;
-    activeSlice.items.slice(0, 3).forEach((item) => warmHandlerOnce(item.handler));
 
     const nextSlice = slices[(safeActiveIdx + 1) % Math.max(1, slices.length)];
     if (!nextSlice || nextSlice.id === activeSlice.id) return;
@@ -339,9 +434,9 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     }
     const timerId = window.setTimeout(() => prefetchSpiritSlice(nextSlice.id), 450);
     return () => window.clearTimeout(timerId);
-  }, [activeSlice, isInteractive, safeActiveIdx, slices, warmHandlerOnce]);
+  }, [activeSlice, isInteractive, safeActiveIdx, slices]);
 
-  // Escape handling for inner sheets & drawer
+  // Escape handling for inner sheets & slice lock
   useEffect(() => {
     if (!isInteractive) return;
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
@@ -353,9 +448,6 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       } else if (allWorldsOpen) {
         e.stopPropagation();
         setAllWorldsOpen(false);
-      } else if (drawerExpanded) {
-        e.stopPropagation();
-        setDrawerExpanded(false);
       } else if (lockedSliceIdx !== null) {
         e.stopPropagation();
         setLockedSliceIdx(null);
@@ -365,7 +457,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [allWorldsOpen, drawerExpanded, isInteractive, isOverlay, lockedSliceIdx, onCloseOverlay, searchOpen]);
+  }, [allWorldsOpen, isInteractive, isOverlay, lockedSliceIdx, onCloseOverlay, searchOpen]);
 
   // Desktop keyboard navigation (ArrowLeft / ArrowRight + 1-9 instant launch + wheel spin)
   useEffect(() => {
@@ -419,7 +511,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       const target = e.target as HTMLElement | null;
       if (
         target?.closest(
-          '.mwh-split-dock-grid, .mwh-search-list, .mwh-allworlds-scroll, .mwh-thumb-drawer-grid, .nl-spirit-stage, .nl-spirit-arc-track, .mwh-spirit-constellation, .mwh-spirit-arc-track, .mwh-spirit-arc-grid',
+          '.mwh-search-list, .mwh-allworlds-scroll, .nl-spirit-stage, .mwh-spirit-constellation, .mwh-spirit-arc-grid',
         )
       ) {
         return;
@@ -516,25 +608,36 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     [slices],
   );
 
+  const activeSkinId = activeSlice ? resolveSliceSkin(activeSlice.id) : undefined;
+
   return (
     <div
-      className={`mwh-root${isDesktop ? ' mwh-desktop' : ''}${isDesktopSplit ? ' mwh-split-mode' : ' mwh-mobile-drawer-mode'}${isOverlay ? ' mwh-overlay-mode' : ''}${drawerExpanded ? ' is-drawer-expanded' : ''}`}
+      ref={rootRef}
+      className={`mwh-root${isDesktop ? ' mwh-desktop' : ''}${isDesktopSplit ? ' mwh-split-mode' : ' mwh-mobile-drawer-mode'}${isOverlay ? ' mwh-overlay-mode' : ''}`}
       data-variant={isDesktopSplit ? 'desktop' : 'mobile'}
       data-mode={mode}
       aria-label={isOverlay ? 'NL World Switcher' : isDesktop ? 'NL Radial Worlds Home' : 'NL Mobile Radial Home'}
       onPointerDown={(e) => {
-        if (isOverlay) {
-          backdropPointerDownRef.current = isBackdropElement(e.target);
-        }
+        backdropPointerDownRef.current = isBackdropElement(e.target);
       }}
       onClick={(e) => {
-        if (isOverlay && backdropPointerDownRef.current && isBackdropElement(e.target)) {
-          onCloseOverlay?.();
+        if (backdropPointerDownRef.current && isBackdropElement(e.target)) {
+          if (isOverlay) {
+            onCloseOverlay?.();
+          } else if (lockedSliceIdx !== null) {
+            setLockedSliceIdx(null);
+          }
         }
         backdropPointerDownRef.current = false;
       }}
     >
-      {!isOverlay && <MoireBackdropCanvas paused={!isInteractive || searchOpen || allWorldsOpen} />}
+      {!isOverlay && (
+        <PageSkinBackdrop
+          pageId="welcome-wheel"
+          variant="welcome-wheel-obsidian"
+          paused={searchOpen || allWorldsOpen}
+        />
+      )}
 
       <header className="mwh-topbar">
         {isOverlay ? (
@@ -680,6 +783,8 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
             ref={spring.wheelMoverRef}
             className="mwh-wheel-mover"
             onPointerDown={spring.handleWheelPointerDown}
+            onPointerMove={handleWheelPointerMove}
+            onPointerLeave={handleWheelPointerLeave}
           >
             <div className="mwh-wheel-shadow" aria-hidden="true" />
             <div ref={spring.wheelRotatorRef} className="mwh-wheel-rotator">
@@ -689,7 +794,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                 role="menu"
                 aria-label="NL Worlds Radial Wheel"
               >
-                <WorldWheelSkinDefs />
+                <WorldWheelSkinDefs activeSkinId={activeSkinId} />
                 {sliceGeometries.map(({ slice, index, wedge, crimson }) => {
                   const isActive = index === safeActiveIdx;
                   const skinId = resolveSliceSkin(slice.id);
@@ -704,7 +809,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                       tabIndex={0}
                       aria-label={`${slice.title} (${slice.items.length})`}
                       className={`mwh-wedge${isActive ? ' is-active' : ''}`}
-                      onMouseEnter={() => handleSliceHover(index)}
+                      onMouseEnter={(e) => handleSliceHover(index, e)}
                       onFocus={() => {
                         prefetchSpiritSlice(slice.id);
                         if (isDesktopSplit) {
@@ -736,12 +841,14 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                           style={isActive ? { fill: skinMeta.dryInkFill } : undefined}
                         />
                       ))}
-                      <g className="mwh-brush-group" aria-hidden="true">
-                        <path className="mwh-brush-main" d={crimson.mainD} />
-                        {crimson.tails.map((tailD, ti) => (
-                          <path key={ti} className="mwh-brush-tail" d={tailD} />
-                        ))}
-                      </g>
+                      {isActive && (
+                        <g className="mwh-brush-group" aria-hidden="true">
+                          <path className="mwh-brush-main" d={crimson.mainD} />
+                          {crimson.tails.map((tailD, ti) => (
+                            <path key={ti} className="mwh-brush-tail" d={tailD} />
+                          ))}
+                        </g>
+                      )}
                     </g>
                   );
                 })}
@@ -785,13 +892,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                 type="button"
                 className="mwh-hub"
                 onClick={handleHubToggle}
-                aria-label={
-                  isDesktopSplit
-                    ? `Open All Worlds map from ${activeSlice.title}`
-                    : drawerExpanded
-                      ? 'Collapse world drawer'
-                      : `Expand ${activeSlice.title} drawer`
-                }
+                aria-label={`Open All Worlds map from ${activeSlice.title}`}
               >
                 <svg className="mwh-hub-bg" viewBox="-62 -62 124 124" aria-hidden="true">
                   <path className="mwh-hub-ring" d={hubPaths.ringD} />
@@ -799,18 +900,13 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                   <path className="mwh-hub-dry" d={hubPaths.dryArc2} />
                 </svg>
 
-                <div className="mwh-hub-hole" aria-hidden="true">
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                  <i />
-                </div>
+                {isInteractive && (
+                  <div className="mwh-hub-hole" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </div>
+                )}
 
                 <div className="mwh-hub-content">
                   <span className="mwh-hub-code">{activeSlice.code}</span>
@@ -820,13 +916,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                     {activeSlice.items.length} {activeSlice.items.length === 1 ? 'world' : 'worlds'}
                   </span>
                   <span className="mwh-hub-cta">
-                    {isDesktopSplit
-                      ? lockedSliceIdx === safeActiveIdx
-                        ? 'LOCKED'
-                        : 'ALL WORLDS'
-                      : drawerExpanded
-                        ? 'COMPACT'
-                        : 'EXPAND'}
+                    {isDesktopSplit && lockedSliceIdx === safeActiveIdx ? 'LOCKED' : 'ALL WORLDS'}
                   </span>
                 </div>
               </button>
@@ -834,15 +924,12 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
           </div>
         </div>
 
-        {/* Borderless 46-Page Spirit-Cards Constellation (Desktop Orbital Arc + Mobile Thumb-Zone Arc) */}
-        {activeSlice && (
+        {/* Borderless 46-Page Spirit-Cards Constellation (Desktop Orbital Arc + Permanent Mobile Grid) */}
+        {isInteractive && activeSlice && (
           <SpiritConstellationStage
             activeSlice={activeSlice}
             isDesktop={isDesktopSplit}
             isLocked={lockedSliceIdx !== null}
-            drawerExpanded={drawerExpanded}
-            onToggleExpanded={() => setDrawerExpanded((prev) => !prev)}
-            onSetExpanded={setDrawerExpanded}
             isAdminUser={isAdminUser}
             hiddenOrbSet={hiddenOrbSet}
             dockFirstCardRef={dockFirstCardRef}

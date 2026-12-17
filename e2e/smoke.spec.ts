@@ -31,7 +31,7 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     await playSlice.focus();
     await playSlice.press('Enter');
 
-    const gamesDestination = page.locator('a[href$="/games/"], button:has-text("Games")').first();
+    const gamesDestination = page.locator('[data-spirit-id="games"], button:has-text("Games")').first();
     await expect(gamesDestination).toBeVisible({ timeout: 15000 });
     await gamesDestination.click();
 
@@ -54,13 +54,16 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     await page.keyboard.press('Shift+M');
     const switcherDialog = page.locator('div[role="dialog"][aria-label="NL World Switcher"]');
     await expect(switcherDialog).toBeVisible({ timeout: 15000 });
+    await expect(switcherDialog).toHaveAttribute('data-overlay-state', 'open', { timeout: 15000 });
 
     const utilitiesSlice = switcherDialog.locator('[role="menuitem"][aria-label^="Office & Utilities"]').first();
     await expect(utilitiesSlice).toBeVisible({ timeout: 15000 });
     await utilitiesSlice.focus();
     await utilitiesSlice.press('Enter');
 
-    const converterLink = switcherDialog.locator('a[href$="/converter/"], button:has-text("Converter")').first();
+    const converterLink = switcherDialog
+      .locator('[data-spirit-id="converter"], button:has-text("Converter")')
+      .first();
     await expect(converterLink).toBeVisible({ timeout: 15000 });
     await converterLink.click();
 

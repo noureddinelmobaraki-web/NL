@@ -2,9 +2,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
-  useRef,
   useState,
-  type RefObject,
 } from 'react';
 import type { SpiritConstellationSlot } from '../spiritCardTypes';
 
@@ -90,8 +88,8 @@ interface ComputedConstellation {
 
 /**
  * Computes organic 2-column staggered orbital arc slots for 5, 7, and 8 cards
- * (with graceful scaling for any count). Safely clamped for 1280x720 and 1440x900
- * so cards bow naturally around the World Wheel's right hemisphere without clipping.
+ * (with graceful scaling for any count). Safely clamped against actual available
+ * column-2 width from 900px through 1440px+ so Column 1 cards never clip.
  */
 function computeDesktopOrbitalSlots(
   itemCount: number,
@@ -102,18 +100,29 @@ function computeDesktopOrbitalSlots(
     return { slots: [], stageWidth: 0, stageHeight: 0 };
   }
 
-  // Available constellation field budget: leaves clearance for wheel on left, topbar, header, and bottom hint.
   const isCompactHeight = viewport.height <= 760;
-  const maxFieldWidth = clamp(Math.round(viewport.width * 0.46), 430, 620);
+
+  // Match .mwh-root.mwh-split-mode .mwh-orbital-layout geometry to prevent 900px-940px clipping
+  const layoutPadX = clamp(viewport.width * 0.032, 20, 44) * 2;
+  const layoutGap = clamp(viewport.width * 0.03, 20, 48);
+  const usableLayoutW = Math.max(0, Math.min(viewport.width, 1280) - layoutPadX - layoutGap);
+  const wheelColMinW = Math.min(380, usableLayoutW * 0.46);
+  const availableCol2Width = Math.max(
+    340,
+    Math.floor(Math.min(usableLayoutW - wheelColMinW, viewport.width * 0.48) - 16),
+  );
+
+  const maxFieldWidth = clamp(availableCol2Width, 340, 620);
   const maxFieldHeight = clamp(viewport.height - (isCompactHeight ? 216 : 240), 340, 560);
 
   const isEightCard = itemCount >= 8;
   const isFiveCard = itemCount <= 5;
 
-  const colGap = clamp(Math.round(maxFieldWidth * 0.065), 22, 38);
+  const colGap = clamp(Math.round(maxFieldWidth * 0.055), 14, 36);
+  const maxBowBudget = clamp(Math.round((viewport.width - 900) / 14), 6, 32);
   const baseCardWidth = clamp(
-    Math.floor((maxFieldWidth - colGap - 44) / 2),
-    196,
+    Math.floor((maxFieldWidth - colGap - maxBowBudget - 12) / 2),
+    152,
     244,
   );
 
@@ -185,9 +194,15 @@ function computeDesktopOrbitalSlots(
     const presetTable = column === 0 ? innerArcXPresets : outerArcXPresets;
     const arcOffsetX = presetTable[colRowCount]?.[row] ?? fallbackArc;
 
-    // Scale horizontal bow slightly on narrower desktop viewports (900px-1180px)
-    const widthScale = clamp((viewport.width - 900) / 380, 0.55, 1);
-    const bowX = Math.round(arcOffsetX * widthScale);
+    // Scale and clamp horizontal bow against available column-2 width
+    const widthScale = clamp((viewport.width - 900) / 380, 0.2, 1);
+    const maxSlotBow = Math.max(
+      0,
+      column === 0
+        ? maxFieldWidth - baseCardWidth - 12
+        : maxFieldWidth - baseCardWidth * 2 - colGap - 12,
+    );
+    const bowX = Math.min(Math.round(arcOffsetX * widthScale), maxSlotBow);
 
     const x = column === 0 ? bowX : baseCardWidth + colGap + bowX;
     const baseY = row * pitchY + (column === 1 ? scaledStaggerY : 0);
@@ -221,7 +236,7 @@ function computeDesktopOrbitalSlots(
 
   return {
     slots,
-    stageWidth: maxX + 12,
+    stageWidth: Math.min(maxFieldWidth, maxX + 12),
     stageHeight: maxY + 12,
   };
 }
@@ -230,7 +245,6 @@ export interface UseSpiritConstellationMotionOptions {
   sliceId: string;
   itemCount: number;
   isDesktop: boolean;
-  drawerExpanded: boolean;
 }
 
 export interface UseSpiritConstellationMotionResult {
@@ -240,9 +254,7 @@ export interface UseSpiritConstellationMotionResult {
   hoveredId: string | null;
   focusedId: string | null;
   activeHighlightId: string | null;
-  activeSnapIndex: number;
   prefersReducedMotion: boolean;
-  mobileTrackRef: RefObject<HTMLDivElement | null>;
   setHoveredId: (id: string | null) => void;
   setFocusedId: (id: string | null) => void;
   isCardDimmed: (itemId: string) => boolean;
@@ -252,26 +264,18 @@ export function useSpiritConstellationMotion({
   sliceId,
   itemCount,
   isDesktop,
-  drawerExpanded,
 }: UseSpiritConstellationMotionOptions): UseSpiritConstellationMotionResult {
   const prefersReducedMotion = usePrefersReducedMotion();
   const viewport = useViewportSize(isDesktop);
 
   const [hoveredId, setHoveredIdState] = useState<string | null>(null);
   const [focusedId, setFocusedIdState] = useState<string | null>(null);
-  const [activeSnapIndex, setActiveSnapIndex] = useState(0);
-  const mobileTrackRef = useRef<HTMLDivElement | null>(null);
 
-  // Reset hover/focus/snap cleanly when switching world slices
+  // Reset hover/focus cleanly when switching world slices
   useEffect(() => {
     setHoveredIdState(null);
     setFocusedIdState(null);
-    setActiveSnapIndex(0);
-    const track = mobileTrackRef.current;
-    if (track && !isDesktop && !drawerExpanded) {
-      track.scrollTo({ left: 0, behavior: 'auto' });
-    }
-  }, [sliceId, isDesktop, drawerExpanded]);
+  }, [sliceId, isDesktop]);
 
   const setHoveredId = useCallback((id: string | null) => {
     setHoveredIdState(id);
@@ -300,87 +304,6 @@ export function useSpiritConstellationMotion({
     [isDesktop, itemCount, viewport, prefersReducedMotion],
   );
 
-  // Mobile thumb-zone scroll-snap active index tracker (IntersectionObserver + passive scroll fallback)
-  useEffect(() => {
-    if (isDesktop || drawerExpanded) return;
-    const track = mobileTrackRef.current;
-    if (!track) return;
-
-    const cards = Array.from(
-      track.querySelectorAll<HTMLElement>('[data-spirit-index]'),
-    );
-    if (cards.length === 0) return;
-
-    if (typeof IntersectionObserver !== 'undefined') {
-      const observer = new IntersectionObserver(
-        (entries) => {
-          let bestIndex: number | null = null;
-          let bestRatio = 0.5;
-          for (const entry of entries) {
-            if (entry.isIntersecting && entry.intersectionRatio >= bestRatio) {
-              const rawIdx = entry.target.getAttribute('data-spirit-index');
-              const parsed = rawIdx !== null ? Number.parseInt(rawIdx, 10) : Number.NaN;
-              if (!Number.isNaN(parsed)) {
-                bestRatio = entry.intersectionRatio;
-                bestIndex = parsed;
-              }
-            }
-          }
-          if (bestIndex !== null) {
-            setActiveSnapIndex(bestIndex);
-          }
-        },
-        {
-          root: track,
-          threshold: [0.55, 0.75, 0.9],
-        },
-      );
-
-      cards.forEach((el) => observer.observe(el));
-      return () => {
-        observer.disconnect();
-      };
-    }
-
-    // Fallback only when IntersectionObserver is unavailable (uses cached offset metrics, zero gBCR in scroll)
-    let cardCenters = cards.map((el) => el.offsetLeft + el.offsetWidth * 0.5);
-    let trackHalfWidth = track.clientWidth * 0.5;
-    const syncMetrics = () => {
-      cardCenters = cards.map((el) => el.offsetLeft + el.offsetWidth * 0.5);
-      trackHalfWidth = track.clientWidth * 0.5;
-    };
-
-    let rafId: number | null = null;
-    const onScroll = () => {
-      if (rafId !== null) return;
-      rafId = window.requestAnimationFrame(() => {
-        rafId = null;
-        const centerX = track.scrollLeft + trackHalfWidth;
-        let closestIdx = 0;
-        let closestDist = Number.POSITIVE_INFINITY;
-
-        for (let i = 0; i < cardCenters.length; i += 1) {
-          const dist = Math.abs(cardCenters[i] - centerX);
-          if (dist < closestDist) {
-            closestDist = dist;
-            closestIdx = i;
-          }
-        }
-        setActiveSnapIndex(closestIdx);
-      });
-    };
-
-    track.addEventListener('scroll', onScroll, { passive: true });
-    window.addEventListener('resize', syncMetrics, { passive: true });
-    return () => {
-      track.removeEventListener('scroll', onScroll);
-      window.removeEventListener('resize', syncMetrics);
-      if (rafId !== null) {
-        window.cancelAnimationFrame(rafId);
-      }
-    };
-  }, [isDesktop, drawerExpanded, sliceId, itemCount]);
-
   return {
     slots: constellation.slots,
     stageWidth: constellation.stageWidth,
@@ -388,9 +311,7 @@ export function useSpiritConstellationMotion({
     hoveredId,
     focusedId,
     activeHighlightId,
-    activeSnapIndex,
     prefersReducedMotion,
-    mobileTrackRef,
     setHoveredId,
     setFocusedId,
     isCardDimmed,

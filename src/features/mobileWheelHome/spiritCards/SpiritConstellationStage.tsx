@@ -1,10 +1,7 @@
 import {
   memo,
-  useCallback,
   useMemo,
-  useRef,
   type CSSProperties,
-  type PointerEvent as ReactPointerEvent,
   type Ref,
 } from 'react';
 import { SpiritCardFrame } from './SpiritCardFrame';
@@ -24,9 +21,6 @@ export interface SpiritConstellationStageProps {
   activeSlice: MobileWheelSlice;
   isDesktop: boolean;
   isLocked?: boolean;
-  drawerExpanded?: boolean;
-  onToggleExpanded?: () => void;
-  onSetExpanded?: (expanded: boolean) => void;
   isAdminUser?: boolean;
   hiddenOrbSet?: ReadonlySet<string>;
   dockFirstCardRef?: Ref<HTMLButtonElement>;
@@ -40,27 +34,6 @@ type StageCSSVars = CSSProperties & {
   '--stage-w'?: string;
   '--stage-h'?: string;
 };
-
-function ChevronGlyph({ expanded }: { expanded: boolean }) {
-  return (
-    <svg
-      className="mwh-spirit-chevron"
-      width="14"
-      height="14"
-      viewBox="0 0 16 16"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d={expanded ? 'M4 6.25L8 10.25L12 6.25' : 'M4 9.75L8 5.75L12 9.75'}
-        stroke="currentColor"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-}
 
 /**
  * Lightweight vector constellation hairlines tracing the inner and outer orbital arcs
@@ -186,9 +159,6 @@ export function SpiritConstellationStage({
   activeSlice,
   isDesktop,
   isLocked = false,
-  drawerExpanded = false,
-  onToggleExpanded,
-  onSetExpanded,
   isAdminUser = false,
   hiddenOrbSet,
   dockFirstCardRef,
@@ -201,36 +171,7 @@ export function SpiritConstellationStage({
     sliceId: activeSlice.id,
     itemCount: activeSlice.items.length,
     isDesktop,
-    drawerExpanded,
   });
-
-  const swipeStartYRef = useRef<number | null>(null);
-
-  const handleBarPointerDown = useCallback((e: ReactPointerEvent<HTMLDivElement>) => {
-    swipeStartYRef.current = e.clientY;
-  }, []);
-
-  const handleBarPointerUp = useCallback(
-    (e: ReactPointerEvent<HTMLDivElement>) => {
-      if (swipeStartYRef.current === null) return;
-      const dy = e.clientY - swipeStartYRef.current;
-      swipeStartYRef.current = null;
-      if (dy < -28) {
-        if (onSetExpanded) {
-          onSetExpanded(true);
-        } else if (!drawerExpanded) {
-          onToggleExpanded?.();
-        }
-      } else if (dy > 28) {
-        if (onSetExpanded) {
-          onSetExpanded(false);
-        } else if (drawerExpanded) {
-          onToggleExpanded?.();
-        }
-      }
-    },
-    [drawerExpanded, onSetExpanded, onToggleExpanded],
-  );
 
   const slicePalette = isSpiritSliceId(activeSlice.id)
     ? SPIRIT_SLICE_PALETTES[activeSlice.id]
@@ -335,114 +276,46 @@ export function SpiritConstellationStage({
 
   return (
     <section
-      className={`mwh-spirit-arc nl-spirit-stage${drawerExpanded ? ' is-expanded' : ''}`}
+      className="mwh-spirit-arc nl-spirit-stage"
       style={stageStyle}
       aria-label={`${activeSlice.title} destinations`}
       data-active-slice={activeSlice.id}
       data-nl-skin="world-wheel-spirit-cards"
       data-slice-count={activeSlice.items.length}
     >
-      <div
-        className="mwh-spirit-arc-bar"
-        onPointerDown={handleBarPointerDown}
-        onPointerUp={handleBarPointerUp}
-      >
+      <div className="mwh-spirit-arc-bar">
         <div className="mwh-spirit-arc-titles">
           <span className="mwh-spirit-arc-code">{activeSlice.code}</span>
           <h2 className="mwh-spirit-arc-title">{activeSlice.title}</h2>
           <span className="mwh-spirit-arc-count">{activeSlice.items.length}</span>
         </div>
-
-        {(onToggleExpanded || onSetExpanded) && (
-          <button
-            type="button"
-            className="mwh-spirit-arc-toggle"
-            aria-expanded={drawerExpanded}
-            aria-label={drawerExpanded ? 'Collapse destinations' : 'Expand destinations'}
-            onClick={() => {
-              if (onToggleExpanded) {
-                onToggleExpanded();
-              } else {
-                onSetExpanded?.(!drawerExpanded);
-              }
-            }}
-          >
-            <span>{drawerExpanded ? 'Compact' : 'Expand'}</span>
-            <ChevronGlyph expanded={drawerExpanded} />
-          </button>
-        )}
       </div>
 
-      {drawerExpanded ? (
-        <div className="mwh-spirit-arc-grid">
-          {activeSlice.items.map((item, idx) => {
-            const isHidden = Boolean(isAdminUser && hiddenOrbSet?.has(item.id));
-            const ArtworkComponent = registry?.[item.id];
+      <div className="mwh-spirit-arc-grid">
+        {activeSlice.items.map((item, idx) => {
+          const isHidden = Boolean(isAdminUser && hiddenOrbSet?.has(item.id));
+          const ArtworkComponent = registry?.[item.id];
 
-            return (
-              <SpiritCardFrame
-                key={`${activeSlice.id}:grid:${item.id}`}
-                ref={idx === 0 ? dockFirstCardRef : undefined}
-                item={item}
-                sliceId={activeSlice.id}
-                index={idx}
-                ArtworkComponent={ArtworkComponent}
-                isArtworkLoading={isLoading && !ArtworkComponent}
-                isDesktop={false}
-                isHidden={isHidden}
-                hovered={false}
-                dimmed={false}
-                isSnapActive={false}
-                onWarm={onWarmItem}
-                onLaunch={onLaunchItem}
-              />
-            );
-          })}
-        </div>
-      ) : (
-        <>
-          <div
-            ref={motion.mobileTrackRef}
-            className="mwh-spirit-arc-track nl-spirit-arc-track"
-            data-active-snap={motion.activeSnapIndex}
-          >
-            {activeSlice.items.map((item, idx) => {
-              const isHidden = Boolean(isAdminUser && hiddenOrbSet?.has(item.id));
-              const ArtworkComponent = registry?.[item.id];
-
-              return (
-                <SpiritCardFrame
-                  key={`${activeSlice.id}:arc:${item.id}`}
-                  ref={idx === 0 ? dockFirstCardRef : undefined}
-                  item={item}
-                  sliceId={activeSlice.id}
-                  index={idx}
-                  ArtworkComponent={ArtworkComponent}
-                  isArtworkLoading={isLoading && !ArtworkComponent}
-                  isDesktop={false}
-                  isHidden={isHidden}
-                  hovered={false}
-                  dimmed={false}
-                  isSnapActive={idx === motion.activeSnapIndex}
-                  onWarm={onWarmItem}
-                  onLaunch={onLaunchItem}
-                />
-              );
-            })}
-          </div>
-
-          {activeSlice.items.length > 1 && (
-            <div className="mwh-spirit-arc-dots" aria-hidden="true">
-              {activeSlice.items.map((item, idx) => (
-                <span
-                  key={item.id}
-                  className={`mwh-spirit-arc-dot${idx === motion.activeSnapIndex ? ' is-active' : ''}`}
-                />
-              ))}
-            </div>
-          )}
-        </>
-      )}
+          return (
+            <SpiritCardFrame
+              key={`${activeSlice.id}:grid:${item.id}`}
+              ref={idx === 0 ? dockFirstCardRef : undefined}
+              item={item}
+              sliceId={activeSlice.id}
+              index={idx}
+              ArtworkComponent={ArtworkComponent}
+              isArtworkLoading={isLoading && !ArtworkComponent}
+              isDesktop={false}
+              isHidden={isHidden}
+              hovered={false}
+              dimmed={false}
+              isSnapActive={false}
+              onWarm={onWarmItem}
+              onLaunch={onLaunchItem}
+            />
+          );
+        })}
+      </div>
     </section>
   );
 }

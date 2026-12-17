@@ -106,10 +106,15 @@ function applyWheelSpringTransforms(
   }
 
   if (refs.wheelHubRef.current) {
-    const hubOpacity = Math.max(0.24, 1 - pClamped * 0.72);
-    const hubScale = 1 - pClamped * 0.12;
-    refs.wheelHubRef.current.style.opacity = hubOpacity.toFixed(3);
-    refs.wheelHubRef.current.style.transform = `scale(${hubScale.toFixed(3)})`;
+    if (anchorWheel) {
+      refs.wheelHubRef.current.style.opacity = '';
+      refs.wheelHubRef.current.style.transform = '';
+    } else {
+      const hubOpacity = Math.max(0.24, 1 - pClamped * 0.72);
+      const hubScale = 1 - pClamped * 0.12;
+      refs.wheelHubRef.current.style.opacity = hubOpacity.toFixed(3);
+      refs.wheelHubRef.current.style.transform = `scale(${hubScale.toFixed(3)})`;
+    }
   }
 
   if (refs.subPanelRef.current) {
@@ -123,7 +128,7 @@ function applyWheelSpringTransforms(
   if (refs.bottomHintRef.current) {
     const hintOpacity = Math.max(0, 1 - pClamped * 2.4);
     refs.bottomHintRef.current.style.opacity = hintOpacity.toFixed(3);
-    refs.bottomHintRef.current.style.pointerEvents = pClamped < 0.2 ? 'auto' : 'none';
+    refs.bottomHintRef.current.style.pointerEvents = 'none';
   }
 }
 
@@ -136,6 +141,7 @@ export interface UseMobileWheelSpringParams {
   isDesktop?: boolean;
   anchorWheel?: boolean;
   isActive?: boolean;
+  ignoreTimeFreeze?: boolean;
 }
 
 export function useMobileWheelSpring({
@@ -147,6 +153,7 @@ export function useMobileWheelSpring({
   isDesktop = false,
   anchorWheel = false,
   isActive = true,
+  ignoreTimeFreeze = false,
 }: UseMobileWheelSpringParams) {
   const wheelStageRef = useRef<HTMLDivElement | null>(null);
   const wheelMoverRef = useRef<HTMLDivElement | null>(null);
@@ -161,6 +168,8 @@ export function useMobileWheelSpring({
   const activeDragCleanupRef = useRef<(() => void) | null>(null);
   const isActiveRef = useRef(isActive);
   isActiveRef.current = isActive;
+  const ignoreTimeFreezeRef = useRef(ignoreTimeFreeze);
+  ignoreTimeFreezeRef.current = ignoreTimeFreeze;
 
   const springRef = useRef<SpringState>({
     rot: 0,
@@ -221,8 +230,9 @@ export function useMobileWheelSpring({
 
   const ensureSpringLoop = useCallback(() => {
     const s = springRef.current;
+    const frozen = !ignoreTimeFreezeRef.current && isTimeFrozen();
 
-    if (!isActiveRef.current || (typeof document !== 'undefined' && document.hidden) || isTimeFrozen()) {
+    if (!isActiveRef.current || (typeof document !== 'undefined' && document.hidden) || frozen) {
       stopSpringLoop();
       return;
     }
@@ -241,7 +251,8 @@ export function useMobileWheelSpring({
     s.lastTs = performance.now();
 
     const step = (ts: number) => {
-      if (!isActiveRef.current || document.hidden || isTimeFrozen()) {
+      const stepFrozen = !ignoreTimeFreezeRef.current && isTimeFrozen();
+      if (!isActiveRef.current || document.hidden || stepFrozen) {
         s.rafId = null;
         return;
       }
@@ -296,7 +307,7 @@ export function useMobileWheelSpring({
     ensureSpringLoop();
   }, [isActive, isDesktop, applySpringTransforms, ensureSpringLoop]);
 
-  // Pause rAF immediately when tab hides, time-freeze activates, or overlay closes
+  // Pause rAF immediately when tab hides, time-freeze activates (unless exempted), or overlay closes
   useEffect(() => {
     if (!isActive) {
       stopSpringLoop();
@@ -305,7 +316,8 @@ export function useMobileWheelSpring({
     }
 
     const handleVisibilityOrFreeze = () => {
-      if (document.hidden || isTimeFrozen()) {
+      const frozen = !ignoreTimeFreezeRef.current && isTimeFrozen();
+      if (document.hidden || frozen) {
         stopSpringLoop();
       } else {
         const s = springRef.current;

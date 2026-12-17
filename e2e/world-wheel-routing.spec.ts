@@ -40,6 +40,9 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     const pill = page.locator('button[aria-label="Open NL World Wheel"]');
     await expect(pill).toBeVisible({ timeout: 15000 });
 
+    // Compact Dynamic Island displays only the World Wheel pill (no redundant Quick Home button)
+    await expect(page.locator('button[aria-label="Go to Classic Home"]')).toHaveCount(0);
+
     // Rapidly spam toggle 10 times (5 opens + 5 closes -> ends closed)
     for (let i = 0; i < 10; i++) {
       await pill.click({ force: true });
@@ -75,19 +78,22 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
       stageDeepFreeze: false,
     });
 
-    // Quick Home button on Dynamic Island hover navigates directly to /home
-    const dockBar = page.locator('.nl-wheel-dock-bar');
-    await dockBar.hover();
-    const quickHomeBtn = page.locator('button[aria-label="Go to Classic Home"]');
-    await expect(quickHomeBtn).toBeVisible({ timeout: 5000 });
-    await quickHomeBtn.click();
+    // Classic Home remains accessible inside the opened Dynamic Island World Wheel overlay
+    await pill.click();
+    const switcherDialog = page.locator('div[role="dialog"][aria-label="NL World Switcher"]');
+    await expect(switcherDialog).toBeVisible({ timeout: 15000 });
+    await expect(switcherDialog).toHaveAttribute('data-overlay-state', 'open', { timeout: 15000 });
+
+    const classicHomeBtn = switcherDialog.locator('button[aria-label="Open Classic Home"]').first();
+    await expect(classicHomeBtn).toBeVisible({ timeout: 10000 });
+    await classicHomeBtn.click();
     await expect(page.locator('html')).toHaveAttribute('data-active-page', 'home', {
       timeout: 15000,
     });
     expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/home$/);
   });
 
-  test('Desktop World Wheel (1280x800) shows 7 slices, hover split dock, 46-destination All Worlds modal, Dedicated Home button, and zero emojis', async ({
+  test('Desktop World Wheel (1280x800) shows Obsidian backdrop, 7 slices, Spirit-Cards constellation, 46-destination All Worlds modal, Dedicated Home button, and zero emojis', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -96,15 +102,19 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     const slices = page.locator('.mwh-wheel-svg [role="menuitem"]');
     await expect(slices).toHaveCount(7, { timeout: 30000 });
 
-    const splitDock = page.locator('.mwh-split-dock');
-    await expect(splitDock).toBeVisible({ timeout: 15000 });
+    await expect(page.locator('[data-nl-backdrop="welcome-wheel-obsidian"]')).toBeAttached({
+      timeout: 15000,
+    });
 
-    // Hovering Creative Labs slice updates the split dock immediately without clicking
+    const spiritStage = page.locator('.mwh-spirit-constellation');
+    await expect(spiritStage).toBeVisible({ timeout: 15000 });
+
+    // Hovering Creative Labs slice updates the Spirit-Cards constellation without clicking
     const labsSlice = page.locator('[data-slice-id="labs"]');
     await labsSlice.hover();
-    await expect(splitDock).toHaveAttribute('data-active-slice', 'labs', { timeout: 5000 });
-    await expect(splitDock).toContainText('PhotoLab');
-    await expect(splitDock).toContainText('3DLab');
+    await expect(spiritStage).toHaveAttribute('data-active-slice', 'labs', { timeout: 5000 });
+    await expect(spiritStage).toContainText('PhotoLab');
+    await expect(spiritStage).toContainText('3DLab');
 
     // Verify zero Unicode emojis across the World Wheel root
     const wheelText = (await page.locator('.mwh-root').textContent()) || '';
@@ -129,7 +139,7 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/home$/);
   });
 
-  test('Mobile World Wheel (390x844) renders 7 slices, live thumb drawer with expand toggle, and Dedicated Home button', async ({
+  test('Mobile World Wheel (390x844) renders Obsidian backdrop, 7 slices, permanent expand-less 2-column Spirit-Card grid, and Dedicated Home button', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -138,18 +148,20 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     const slices = page.locator('.mwh-wheel-svg [role="menuitem"]');
     await expect(slices).toHaveCount(7, { timeout: 30000 });
 
-    const thumbDrawer = page.locator('.mwh-thumb-drawer');
-    await expect(thumbDrawer).toBeVisible({ timeout: 15000 });
-    const initialCards = await thumbDrawer.locator('.mwh-thumb-card').count();
-    expect(initialCards).toBeGreaterThanOrEqual(5);
+    await expect(page.locator('[data-nl-backdrop="welcome-wheel-obsidian"]')).toBeAttached({
+      timeout: 15000,
+    });
 
-    const toggleBtn = thumbDrawer.locator('.mwh-thumb-drawer-toggle');
-    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
-    await toggleBtn.click();
-    await expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
-    await expect(thumbDrawer).toHaveClass(/is-expanded/);
+    const spiritGrid = page.locator('.mwh-spirit-arc-grid');
+    await expect(spiritGrid).toBeVisible({ timeout: 15000 });
+    const mobileCards = await spiritGrid.locator('.mwh-spirit-card.is-mobile').count();
+    expect(mobileCards).toBeGreaterThanOrEqual(5);
 
-    // Verify zero Unicode emojis in mobile wheel + drawer
+    // Expand toggle and legacy carousel are permanently removed on mobile
+    await expect(page.locator('.mwh-spirit-arc-toggle')).toHaveCount(0);
+    await expect(page.locator('button:has-text("Expand")')).toHaveCount(0);
+
+    // Verify zero Unicode emojis in mobile wheel + Spirit-Card grid
     const mobileWheelText = (await page.locator('.mwh-root').textContent()) || '';
     expect(UNICODE_EMOJI_RE.test(mobileWheelText)).toBe(false);
 
