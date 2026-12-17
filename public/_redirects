@@ -72,6 +72,9 @@
 /video-ai        /  200
 /voicecloning    /  200
 /voice-clone     /  200
+/vocalremover    /  200
+/stem-lab        /  200
+/audio-enhance   /  200
 /aimusic         /  200
 /music-ai        /  200
 /aistylelab      /  200
@@ -133,6 +136,7 @@
 /call/*          /  200
 /ai-video/*      /  200
 /voice-cloning/* /  200
+/vocal-remover/* /  200
 /ai-music/*      /  200
 /ai-style-lab/*  /  200
 /admin/*         /  200

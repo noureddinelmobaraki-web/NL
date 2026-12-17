@@ -37,6 +37,7 @@ const VALID_STUDIO_IDS: readonly StudioConfigId[] = [
   'photoLab',
   'aiVideo',
   'voiceCloning',
+  'vocalRemover',
   'aiMusic',
   'aiStyleLab',
 ];

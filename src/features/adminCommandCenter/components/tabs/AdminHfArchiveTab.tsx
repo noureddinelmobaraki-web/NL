@@ -35,6 +35,7 @@ const ARCHIVE_CATEGORIES: readonly (UniversalVaultCategory | 'all')[] = [
   'chat',
   'images',
   'tts',
+  'audio',
   'profiles',
   'uploads',
   'tools',

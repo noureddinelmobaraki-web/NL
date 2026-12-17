@@ -173,6 +173,9 @@ export interface Batch2HealthKeys {
   FANART_API_KEY: boolean;
   GITHUB_TOKEN: boolean;
   WORKERS_AI: boolean;
+  MVSEP_API_KEY: boolean;
+  AUPHONIC_API_KEY: boolean;
+  CLEANVOICE_API_KEY: boolean;
 }
 
 export interface Batch2HealthResult {
@@ -222,6 +225,9 @@ export async function fetchAdminBatch2Health(
         FANART_API_KEY: Boolean(data.keys.FANART_API_KEY),
         GITHUB_TOKEN: Boolean(data.keys.GITHUB_TOKEN),
         WORKERS_AI: Boolean(data.keys.WORKERS_AI),
+        MVSEP_API_KEY: Boolean(data.keys.MVSEP_API_KEY),
+        AUPHONIC_API_KEY: Boolean(data.keys.AUPHONIC_API_KEY),
+        CLEANVOICE_API_KEY: Boolean(data.keys.CLEANVOICE_API_KEY),
       },
     };
   } catch {

@@ -82,11 +82,24 @@ function deriveArabicStepLabel(args: ControlNlSiteArgs): string {
       if (cmd === 'close_detail') return 'إغلاق نافذة التفاصيل...';
       return 'تنفيذ أمر في السينما...';
     }
+    if (
+      target === 'vocal_remover' ||
+      target === 'vocalremover' ||
+      target === 'stem_lab' ||
+      target === 'audio_enhance'
+    ) {
+      if (cmd === 'switch_tab') return 'التبديل بين أوضاع استوديو فصل الصوت...';
+      if (cmd === 'set_mode') return 'ضبط محرك فصل وتنقية الصوت...';
+      if (cmd === 'start') return 'بدء معالجة وفصل الصوت...';
+      if (cmd === 'cancel') return 'إلغاء معالجة الصوت الحالية...';
+      return 'التحكم في استوديو فصل وتنقية الصوت...';
+    }
   }
 
   if (action === 'navigate') {
     if (target === 'ai_images' || target === 'aiimages') return 'فتح استوديو الصور...';
     if (target === 'quran') return 'فتح القرآن الكريم...';
+    if (target === 'vocal_remover' || target === 'vocalremover') return 'فتح استوديو فصل الصوت...';
     if (target === 'movies' || target === 'series' || target === 'cinema') return 'فتح السينما...';
     return 'الانتقال إلى الصفحة المطلوبة...';
   }
@@ -132,6 +145,17 @@ function deriveArabicDoneLabel(args: ControlNlSiteArgs, ok: boolean): string {
       if (cmd === 'play_movie') return 'تم بدء التشغيل';
       if (cmd === 'play_trailer') return 'تم تشغيل الإعلان';
       if (cmd === 'close_detail') return 'تم إغلاق النافذة';
+    }
+    if (
+      target === 'vocal_remover' ||
+      target === 'vocalremover' ||
+      target === 'stem_lab' ||
+      target === 'audio_enhance'
+    ) {
+      if (cmd === 'switch_tab') return 'تم التبديل بين تبويبات استوديو الصوت';
+      if (cmd === 'set_mode') return 'تم ضبط محرك فصل وتنقية الصوت';
+      if (cmd === 'start') return 'تم بدء معالجة الصوت';
+      if (cmd === 'cancel') return 'تم إلغاء معالجة الصوت';
     }
   }
   return 'تم التنفيذ بنجاح';

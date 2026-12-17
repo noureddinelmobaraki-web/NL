@@ -10,6 +10,7 @@ export type StudioConfigId =
   | 'photoLab'
   | 'aiVideo'
   | 'voiceCloning'
+  | 'vocalRemover'
   | 'aiMusic'
   | 'aiStyleLab';
 

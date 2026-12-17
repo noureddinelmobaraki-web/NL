@@ -262,6 +262,13 @@ export const VoiceCloningPage = lazyWithRetry(
     })),
   'VoiceCloningPage',
 );
+export const VocalRemoverPage = lazyWithRetry(
+  () =>
+    import('../features/vocalRemover/VocalRemoverPage').then((m) => ({
+      default: m.VocalRemoverPage || m.default,
+    })),
+  'VocalRemoverPage',
+);
 export const AiMusicPage = lazyWithRetry(
   () =>
     import('../features/aiMusic/AiMusicPage').then((m) => ({
@@ -636,6 +643,14 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     loaderType: 'cinema',
     wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
     component: VoiceCloningPage,
+  },
+  vocalRemover: {
+    id: 'vocalRemover',
+    key: 'vocal-remover-screen',
+    sectionName: 'vocalRemover',
+    loaderType: 'cinema',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500]',
+    component: VocalRemoverPage,
   },
   aiMusic: {
     id: 'aiMusic',

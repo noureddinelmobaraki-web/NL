@@ -1,0 +1,431 @@
+/**
+ * Retro Windows 95 Audio Studio Skin — Strictly Scoped
+ * Scope: [data-nl-skin="vocal-remover-win95"]
+ * Zero border-radius, authentic 3D Win95 bevels, WCAG AA >= 4.5:1 contrast,
+ * dark-shell override isolation, and prefers-reduced-motion compliance.
+ */
+
+[data-nl-skin="vocal-remover-win95"] {
+  --vr-chrome: #c0c0c0;
+  --vr-chrome-alt: #d4d0c8;
+  --vr-highlight: #ffffff;
+  --vr-light: #dfdfdf;
+  --vr-shadow: #808080;
+  --vr-dark-shadow: #404040;
+  --vr-title-start: #000080;
+  --vr-title-end: #1084d0;
+  --vr-title-inactive: #808080;
+  --vr-surface: #ffffff;
+  --vr-ink: #1a1a1a;
+  --vr-ink-muted: #404040;
+  --vr-teal: #008080;
+  --vr-accent: #000080;
+  --vr-success: #006400;
+  --vr-danger: #990000;
+  --vr-vu-bg: #101418;
+  --vr-font-display: "Press Start 2P", "Courier New", monospace;
+  --vr-font-mono: "VT323", "JetBrains Mono", "Courier New", monospace;
+  --vr-font-body: "MS Sans Serif", "Tahoma", "IBM Plex Sans Arabic", "DM Sans", sans-serif;
+
+  color: var(--vr-ink);
+  font-family: var(--vr-font-body);
+  font-size: 16px;
+  line-height: 1.6;
+  isolation: isolate;
+}
+
+/* Override inherited dark-shell defaults & enforce 0px radius strictly inside this skin */
+[data-nl-skin="vocal-remover-win95"] *,
+[data-nl-skin="vocal-remover-win95"] *::before,
+[data-nl-skin="vocal-remover-win95"] *::after {
+  border-radius: 0 !important;
+  box-sizing: border-box;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-display-font {
+  font-family: var(--vr-font-display);
+  letter-spacing: 0.02em;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-mono-font {
+  font-family: var(--vr-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Authentic 3D Win95 Window & Raised Surface */
+[data-nl-skin="vocal-remover-win95"] .vr-window {
+  background-color: var(--vr-chrome);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-dark-shadow);
+  box-shadow:
+    inset -1px -1px 0 var(--vr-shadow),
+    inset 1px 1px 0 var(--vr-light),
+    4px 4px 0 rgba(0, 0, 0, 0.28);
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-panel-alt {
+  background-color: var(--vr-chrome-alt);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-shadow);
+  border-bottom: 2px solid var(--vr-shadow);
+}
+
+/* Authentic Active Title Bar Gradient */
+[data-nl-skin="vocal-remover-win95"] .vr-titlebar {
+  background: linear-gradient(90deg, var(--vr-title-start), var(--vr-title-end));
+  color: #ffffff;
+  padding: 6px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  user-select: none;
+}
+
+/* Inset Well / Input / Display */
+[data-nl-skin="vocal-remover-win95"] .vr-inset {
+  background-color: var(--vr-surface);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  box-shadow:
+    inset 1px 1px 0 var(--vr-dark-shadow),
+    inset -1px -1px 0 var(--vr-light);
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-inset-chrome {
+  background-color: var(--vr-chrome-alt);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+}
+
+/* Groupbox / Fieldset Etched Border */
+[data-nl-skin="vocal-remover-win95"] .vr-groupbox {
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  box-shadow: inset 1px 1px 0 var(--vr-highlight);
+  padding: 12px;
+  background-color: var(--vr-chrome);
+}
+
+/* Raised Tactile Button */
+[data-nl-skin="vocal-remover-win95"] .vr-btn {
+  background-color: var(--vr-chrome);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-dark-shadow);
+  box-shadow:
+    inset -1px -1px 0 var(--vr-shadow),
+    inset 1px 1px 0 var(--vr-light);
+  min-height: 40px;
+  padding: 6px 14px;
+  font-weight: 700;
+  font-size: 14px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background-color 80ms linear;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn:hover:not(:disabled) {
+  background-color: var(--vr-chrome-alt);
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn:active:not(:disabled),
+[data-nl-skin="vocal-remover-win95"] .vr-btn[aria-pressed="true"],
+[data-nl-skin="vocal-remover-win95"] .vr-btn.vr-btn-pressed {
+  border-top: 2px solid var(--vr-dark-shadow);
+  border-left: 2px solid var(--vr-dark-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  box-shadow: inset 1px 1px 0 var(--vr-shadow);
+  transform: translateY(1px);
+  background-color: var(--vr-light);
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn:focus-visible,
+[data-nl-skin="vocal-remover-win95"] .vr-tab:focus-visible,
+[data-nl-skin="vocal-remover-win95"] select:focus-visible,
+[data-nl-skin="vocal-remover-win95"] input:focus-visible {
+  outline: 2px dotted var(--vr-ink);
+  outline-offset: -4px;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn:disabled {
+  color: var(--vr-shadow);
+  text-shadow: 1px 1px 0 var(--vr-highlight);
+  cursor: not-allowed;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn-primary {
+  background-color: var(--vr-accent);
+  color: #ffffff;
+  border-top: 2px solid #5c85d6;
+  border-left: 2px solid #5c85d6;
+  border-right: 2px solid #000033;
+  border-bottom: 2px solid #000033;
+  box-shadow:
+    inset -1px -1px 0 #000055,
+    inset 1px 1px 0 #2659b5;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn-primary:hover:not(:disabled) {
+  background-color: #0b2499;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn-primary:active:not(:disabled) {
+  background-color: #000066;
+  color: #ffffff;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn-primary:disabled {
+  background-color: var(--vr-chrome);
+  color: var(--vr-shadow);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-dark-shadow);
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn-danger {
+  background-color: var(--vr-danger);
+  color: #ffffff;
+  border-top: 2px solid #e06666;
+  border-left: 2px solid #e06666;
+  border-right: 2px solid #440000;
+  border-bottom: 2px solid #440000;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-btn-danger:hover:not(:disabled) {
+  background-color: #b30000;
+}
+
+/* Titlebar square control button */
+[data-nl-skin="vocal-remover-win95"] .vr-win-ctrl {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 2px 6px;
+  background-color: var(--vr-chrome);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-dark-shadow);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-win-ctrl:active {
+  border-top: 2px solid var(--vr-dark-shadow);
+  border-left: 2px solid var(--vr-dark-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  transform: translateY(1px);
+}
+
+/* Mode Folder Tabs */
+[data-nl-skin="vocal-remover-win95"] .vr-tab {
+  background-color: var(--vr-chrome-alt);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-shadow);
+  min-height: 44px;
+  padding: 8px 12px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-tab[aria-selected="true"] {
+  background-color: var(--vr-chrome);
+  color: var(--vr-accent);
+  border-bottom: 2px solid var(--vr-chrome);
+  box-shadow: inset 0 3px 0 var(--vr-accent);
+  transform: translateY(1px);
+}
+
+/* Inputs & Selects */
+[data-nl-skin="vocal-remover-win95"] .vr-select,
+[data-nl-skin="vocal-remover-win95"] .vr-input {
+  background-color: var(--vr-surface);
+  color: var(--vr-ink);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  min-height: 40px;
+  padding: 6px 10px;
+  font-family: var(--vr-font-body);
+  font-size: 14px;
+  width: 100%;
+}
+
+/* Win95 Checkboxes */
+[data-nl-skin="vocal-remover-win95"] .vr-checkbox {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  background-color: var(--vr-surface);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  display: inline-grid;
+  place-content: center;
+  cursor: pointer;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-checkbox:checked::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  background-color: var(--vr-accent);
+}
+
+/* Retro Range Slider (Volume Fader / Timeline) */
+[data-nl-skin="vocal-remover-win95"] .vr-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 14px;
+  background-color: var(--vr-surface);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  cursor: pointer;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 22px;
+  background-color: var(--vr-chrome);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-dark-shadow);
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-slider::-moz-range-thumb {
+  width: 14px;
+  height: 22px;
+  border-radius: 0;
+  background-color: var(--vr-chrome);
+  border-top: 2px solid var(--vr-highlight);
+  border-left: 2px solid var(--vr-highlight);
+  border-right: 2px solid var(--vr-dark-shadow);
+  border-bottom: 2px solid var(--vr-dark-shadow);
+}
+
+/* Segmented Chunky Win95 Progress Bar */
+[data-nl-skin="vocal-remover-win95"] .vr-progress-track {
+  background-color: var(--vr-surface);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  padding: 3px;
+  display: grid;
+  grid-template-columns: repeat(20, minmax(0, 1fr));
+  gap: 2px;
+  height: 26px;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-progress-block {
+  background-color: transparent;
+  height: 100%;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-progress-block.is-filled {
+  background-color: var(--vr-accent);
+}
+
+/* Dropzone */
+[data-nl-skin="vocal-remover-win95"] .vr-dropzone {
+  background-color: var(--vr-surface);
+  border-top: 2px solid var(--vr-shadow);
+  border-left: 2px solid var(--vr-shadow);
+  border-right: 2px solid var(--vr-highlight);
+  border-bottom: 2px solid var(--vr-highlight);
+  outline: 2px dashed var(--vr-shadow);
+  outline-offset: -8px;
+  padding: 18px 14px;
+  cursor: pointer;
+  transition: background-color 100ms linear;
+}
+
+[data-nl-skin="vocal-remover-win95"] .vr-dropzone.is-dragging {
+  background-color: #e6f2ff;
+  outline-color: var(--vr-accent);
+}
+
+/* Status Bar Cells */
+[data-nl-skin="vocal-remover-win95"] .vr-statusbar-cell {
+  border-top: 1px solid var(--vr-shadow);
+  border-left: 1px solid var(--vr-shadow);
+  border-right: 1px solid var(--vr-highlight);
+  border-bottom: 1px solid var(--vr-highlight);
+  padding: 3px 8px;
+  font-size: 13px;
+  color: var(--vr-ink);
+  background-color: var(--vr-chrome);
+}
+
+/* Split-Screen Studio Layout */
+[data-nl-skin="vocal-remover-win95"] .vr-studio-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 767px) {
+  [data-nl-skin="vocal-remover-win95"] .vr-studio-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-btn,
+  [data-nl-skin="vocal-remover-win95"] .vr-tab,
+  [data-nl-skin="vocal-remover-win95"] .vr-select,
+  [data-nl-skin="vocal-remover-win95"] .vr-win-ctrl {
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="vocal-remover-win95"] *,
+  [data-nl-skin="vocal-remover-win95"] *::before,
+  [data-nl-skin="vocal-remover-win95"] *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -723,13 +723,20 @@ export class AgentActionDispatcher {
           commandPage = 'ai_images';
         } else if (rawTarget === 'quran') {
           commandPage = 'quran';
+        } else if (
+          rawTarget === 'vocal_remover' ||
+          rawTarget === 'vocalremover' ||
+          rawTarget === 'stem_lab' ||
+          rawTarget === 'audio_enhance'
+        ) {
+          commandPage = 'vocal_remover';
         }
 
         if (!commandPage) {
           return {
             ok: false,
             action,
-            message: `page_command is exclusively supported for cinema, ai_images, and quran (got "${rawArgs.target || ''}").`,
+            message: `page_command is supported for cinema, ai_images, quran, and vocal_remover (got "${rawArgs.target || ''}").`,
             errorCode: 'FORBIDDEN_TARGET',
           };
         }
@@ -790,7 +797,9 @@ export class AgentActionDispatcher {
             ? 'cinema'
             : commandPage === 'ai_images'
               ? 'aiImages'
-              : 'quran';
+              : commandPage === 'vocal_remover'
+                ? 'vocalRemover'
+                : 'quran';
 
         if (this.runtime.getCurrentPage() !== runtimePageId) {
           this.ensureCallFloatsBeforeLeavingCallPage(runtimePageId);

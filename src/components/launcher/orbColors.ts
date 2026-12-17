@@ -34,6 +34,7 @@ export const ORB_JEWEL_COLORS: Record<string, string> = {
   call: '#00e676',
   'ai-video': '#818cf8',
   'voice-cloning': '#e11d48',
+  'vocal-remover': '#008080',
   'ai-music': '#10b981',
   'ai-style-lab': '#f472b6',
   // Browser Tools (Converter, BG RE + 11 Craft Suite Labs)

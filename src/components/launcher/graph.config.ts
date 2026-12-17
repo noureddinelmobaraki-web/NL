@@ -53,6 +53,7 @@ export type OpenHandler =
   | "openCall"
   | "openAiVideo"
   | "openVoiceCloning"
+  | "openVocalRemover"
   | "openAiMusic"
   | "openAiStyleLab";
 
@@ -159,6 +160,8 @@ export function getUrlForOpenHandler(handler: OpenHandler): string {
       return buildNlUrl({ page: "aiVideo" });
     case "openVoiceCloning":
       return buildNlUrl({ page: "voiceCloning" });
+    case "openVocalRemover":
+      return buildNlUrl({ page: "vocalRemover" });
     case "openAiMusic":
       return buildNlUrl({ page: "aiMusic" });
     case "openAiStyleLab":
@@ -450,6 +453,12 @@ export const ROOTS: GraphNode[] = [
             label: "Voice Cloning",
             icon: "lucide:mic",
             action: { kind: "open", handler: "openVoiceCloning" },
+          },
+          {
+            id: "vocal-remover",
+            label: "Vocal Remover",
+            icon: "lucide:sliders-horizontal",
+            action: { kind: "open", handler: "openVocalRemover" },
           },
           {
             id: "ai-music",

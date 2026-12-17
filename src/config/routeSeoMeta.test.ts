@@ -8,9 +8,10 @@ import {
 import { parseNlLocation, buildNlUrl, VALID_ROUTE_ROOTS } from '../utils/nlRouter';
 
 describe('routeSeoMeta', () => {
-  it('defines complete SEO metadata for home and all 49 public routes', () => {
+  it('defines complete SEO metadata for home and all 50 public routes', () => {
     expect(SITE_DOMAIN).toBe('https://noureddinelmobaraki.pages.dev');
-    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(49);
+    expect(PUBLIC_ROUTE_SLUGS).toHaveLength(50);
+    expect(PUBLIC_ROUTE_SLUGS).toContain('vocal-remover');
     expect(PUBLIC_ROUTE_SLUGS).toContain('photo-lab');
     expect(PUBLIC_ROUTE_SLUGS).toContain('video-lab');
     expect(PUBLIC_ROUTE_SLUGS).toContain('audio-lab');
@@ -98,6 +99,15 @@ describe('routeSeoMeta', () => {
         pathname: '/albums/',
       }),
     ).toBe('albums');
+
+    expect(
+      resolveActiveSeoKey({
+        activeOverlayId: 'vocalRemover',
+        isSeriesOpen: false,
+        liquidGlassMode: 'orbs',
+        pathname: '/vocal-remover/',
+      }),
+    ).toBe('vocal-remover');
 
     expect(
       resolveActiveSeoKey({

@@ -10,6 +10,7 @@ import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { useStudioModelManager } from '../studioAdmin/useStudioModelManager';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
+import { consumePendingVoiceCloningHandoff } from '../sub/subHandoffStore';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import {
   VOICE_CLONING_MODELS,
@@ -161,6 +162,55 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
         // ignore
       }
     };
+  }, []);
+
+  useEffect(() => {
+    const handoff = consumePendingVoiceCloningHandoff();
+    if (!handoff) return;
+    let cancelled = false;
+    const applySample = (durationSec: number) => {
+      if (cancelled) return;
+      const safeDur = Math.max(1, Math.round(durationSec || 8));
+      const sampleName = handoff.name || handoff.label || handoff.file.name;
+      refAudio.setReferenceSample(handoff.file, sampleName, safeDur);
+      profilesState.setActiveProfileId(null);
+      setNoticeBanner(
+        `تم استيراد العينة الصوتية «${sampleName}» من استوديو فصل الصوت بنجاح.`,
+      );
+      window.setTimeout(() => setNoticeBanner(null), 3600);
+    };
+
+    const AudioCtx =
+      typeof window !== 'undefined'
+        ? window.AudioContext ||
+          (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext
+        : undefined;
+    if (!AudioCtx) {
+      applySample(8);
+      return;
+    }
+
+    void (async () => {
+      let ctx: AudioContext | null = null;
+      try {
+        ctx = new AudioCtx();
+        const buf = await handoff.file.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(buf.slice(0));
+        applySample(decoded.duration);
+      } catch {
+        applySample(8);
+      } finally {
+        if (ctx) {
+          void ctx.close().catch(() => undefined);
+        }
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+    // Run once on mount to consume transient in-memory handoff
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const handleUploadReferenceFile = (file: File) => {

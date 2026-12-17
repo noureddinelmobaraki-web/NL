@@ -8,6 +8,7 @@
 export type UniversalVaultCategory =
   | 'images'
   | 'tts'
+  | 'audio'
   | 'chat'
   | 'uploads'
   | 'tools'
@@ -51,6 +52,7 @@ export type UniversalVaultTool =
   | 'navigation'
   | 'aiVideo'
   | 'voiceCloning'
+  | 'vocalRemover'
   | 'aiMusic'
   | 'aiStyleLab'
   | 'profileAvatar';
@@ -217,6 +219,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
   navigation: 'التنقل داخل المنصة',
   aiVideo: 'استوديو الفيديو الذكي',
   voiceCloning: 'استوديو استنساخ الصوت',
+  vocalRemover: 'استوديو فصل وتنقية الصوت',
   aiMusic: 'استوديو التأليف الموسيقي والغناء',
   aiStyleLab: 'مختبر الهوية والأزياء والتجميل',
   profileAvatar: 'صور البروفايل',
@@ -225,6 +228,7 @@ export const UNIVERSAL_TOOL_LABELS_AR: Readonly<Record<UniversalVaultTool, strin
 export const UNIVERSAL_CATEGORY_LABELS_AR: Readonly<Record<UniversalVaultCategory, string>> = {
   images: 'الصور المولّدة',
   tts: 'الصوتيات (TTS)',
+  audio: 'المسارات الصوتية المفصولة',
   chat: 'المحادثات',
   uploads: 'الملفات المرفوعة',
   tools: 'مخرجات الأدوات',

@@ -28,10 +28,26 @@ export interface PendingDesignImageHandoff {
   height?: number;
 }
 
+export interface PendingVoiceCloningHandoff {
+  file: File;
+  name?: string;
+  label?: string;
+  source?: string;
+}
+
+export interface PendingAudioLabHandoff {
+  file: File;
+  title?: string;
+  label?: string;
+  source?: string;
+}
+
 let pendingHandoff: PendingSubHandoff | null = null;
 let pendingBgReHandoff: PendingBgReHandoff | null = null;
 let pendingEditorialCoverHandoff: PendingEditorialCoverHandoff | null = null;
 let pendingDesignImageHandoff: PendingDesignImageHandoff | null = null;
+let pendingVoiceCloningHandoff: PendingVoiceCloningHandoff | null = null;
+let pendingAudioLabHandoff: PendingAudioLabHandoff | null = null;
 
 export function setPendingSubHandoff(payload: PendingSubHandoff): void {
   pendingHandoff = payload;
@@ -73,4 +89,22 @@ export function consumePendingDesignImageHandoff(): PendingDesignImageHandoff | 
   return current;
 }
 
+export function setPendingVoiceCloningHandoff(payload: PendingVoiceCloningHandoff): void {
+  pendingVoiceCloningHandoff = payload;
+}
 
+export function consumePendingVoiceCloningHandoff(): PendingVoiceCloningHandoff | null {
+  const current = pendingVoiceCloningHandoff;
+  pendingVoiceCloningHandoff = null;
+  return current;
+}
+
+export function setPendingAudioLabHandoff(payload: PendingAudioLabHandoff): void {
+  pendingAudioLabHandoff = payload;
+}
+
+export function consumePendingAudioLabHandoff(): PendingAudioLabHandoff | null {
+  const current = pendingAudioLabHandoff;
+  pendingAudioLabHandoff = null;
+  return current;
+}

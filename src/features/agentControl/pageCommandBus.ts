@@ -9,7 +9,7 @@
 export const AGENT_PAGE_COMMAND_EVENT = 'nl:agent-page-command';
 export const AGENT_TASK_COMPLETED_EVENT = 'nl:agent-task-completed';
 
-export type AgentCommandPage = 'cinema' | 'ai_images' | 'quran';
+export type AgentCommandPage = 'cinema' | 'ai_images' | 'quran' | 'vocal_remover';
 
 export interface AgentPageCommandDetail {
   id: string;

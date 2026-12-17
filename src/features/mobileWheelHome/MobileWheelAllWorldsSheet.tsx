@@ -3,6 +3,7 @@ import { ArrowUpRight, Search, X } from 'lucide-react';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import type { MobileWheelItem, MobileWheelSlice } from './mobileWheelCatalog';
 import { resolveItemSkin } from './worldSkinPreviews';
+import { normalize } from '../music/utils/search';
 
 export interface MobileWheelAllWorldsSheetProps {
   slices: readonly MobileWheelSlice[];
@@ -43,19 +44,23 @@ export function MobileWheelAllWorldsSheet({
   );
 
   const filteredSlices = useMemo(() => {
-    const q = filter.trim().toLowerCase();
-    if (!q) return slices;
+    const rawQ = filter.trim().toLowerCase();
+    const normQ = normalize(filter);
+    if (!rawQ && !normQ) return slices;
+    const matchesText = (raw: string): boolean => {
+      if (rawQ && raw.toLowerCase().includes(rawQ)) return true;
+      if (normQ && normalize(raw).includes(normQ)) return true;
+      return false;
+    };
     return slices
       .map((slice) => {
-        const sliceMatches =
-          slice.title.toLowerCase().includes(q) || slice.tagline.toLowerCase().includes(q);
+        const sliceMatches = matchesText(`${slice.title} ${slice.tagline}`);
         const items = sliceMatches
           ? slice.items
-          : slice.items.filter(
-              (item) =>
-                item.label.toLowerCase().includes(q) ||
-                item.sub.toLowerCase().includes(q) ||
-                item.route.toLowerCase().includes(q),
+          : slice.items.filter((item) =>
+              matchesText(
+                [item.id, item.label, item.sub, item.route, ...(item.keywords ?? [])].join(' '),
+              ),
             );
         return { ...slice, items };
       })

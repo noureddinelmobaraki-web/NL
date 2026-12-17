@@ -57,6 +57,9 @@ const BATCH2_HEALTH_ITEMS: ReadonlyArray<{
   { key: 'FANART_API_KEY', label: 'FANART_API_KEY', scope: 'HD ClearLogos' },
   { key: 'GITHUB_TOKEN', label: 'GITHUB_TOKEN (Editorial Cloud)', scope: 'Editorial Cloud Render' },
   { key: 'WORKERS_AI', label: 'env.AI (Workers AI)', scope: 'Edge AI Binding' },
+  { key: 'MVSEP_API_KEY', label: 'MVSEP_API_KEY', scope: 'Vocal Remover / Stems' },
+  { key: 'CLEANVOICE_API_KEY', label: 'CLEANVOICE_API_KEY', scope: 'Podcast Speech Clean' },
+  { key: 'AUPHONIC_API_KEY', label: 'AUPHONIC_API_KEY', scope: 'Broadcast Mastering' },
 ];
 
 function getBaseModelsForStudio(studioId: StudioConfigId): readonly BaseStudioModelLike[] {
@@ -81,6 +84,33 @@ function getBaseModelsForStudio(studioId: StudioConfigId): readonly BaseStudioMo
         descAr: m.descriptionAr,
         rank: m.rank,
       }));
+    case 'vocalRemover':
+      return [
+        {
+          id: 'mvsep_bs_roformer',
+          name: 'MVSEP BS-RoFormer (Vocals / Stems / Karaoke)',
+          descAr: 'فصل الغناء عن اللحن و4/6 مسارات وإزالة الصدى وترميم MP3 عبر Apollo.',
+          rank: 1,
+        },
+        {
+          id: 'cleanvoice_v2',
+          name: 'Cleanvoice v2 (Podcast & Speech Cleaner)',
+          descAr: 'إزالة التلعثم والكلمات الحشوية والصمت الطويل والضوضاء مع تطبيع LUFS.',
+          rank: 2,
+        },
+        {
+          id: 'auphonic_master',
+          name: 'Auphonic (Broadcast Leveler & Mastering)',
+          descAr: 'معادلة الجهَارة التلقائية AutoEQ وفلترة الضوضاء وإزالة الصدى deverbamount.',
+          rank: 3,
+        },
+        {
+          id: 'local_browser_denoise',
+          name: 'Local Browser Denoiser (Offline Web Audio)',
+          descAr: 'تنقية صوت مجانية 100% داخل المتصفح عبر OfflineAudioContext وتصدير WAV.',
+          rank: 4,
+        },
+      ];
     case 'aiMusic':
       return AI_MUSIC_MODELS.map((m) => ({
         id: m.id,
@@ -194,7 +224,7 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
           <p className="text-[11px] text-amber-300 m-0">{batch2Error}</p>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2">
           {BATCH2_HEALTH_ITEMS.map((item) => {
             const enabled = batch2Keys ? batch2Keys[item.key] : null;
             return (
@@ -222,9 +252,9 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
                   }`}
                 >
                   {enabled === true
-                    ? 'مفعّل ✅'
+                    ? 'مفعّل'
                     : enabled === false
-                      ? 'غير مضبوط ⚪'
+                      ? 'غير مضبوط'
                       : batch2Loading
                         ? 'جاري الفحص...'
                         : '—'}
@@ -234,14 +264,14 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
           })}
         </div>
       </section>
-      {/* 5 Studios Master Toggle Grid */}
+      {/* Studios Master Toggle Grid */}
       <section className="nl-studio-glass-panel rounded-3xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Cpu className="h-5 w-5 text-sky-300" />
             <div>
               <h2 className="text-base font-extrabold text-white m-0">
-                لوحة التحكم باستوديوهات الذكاء الاصطناعي (5 استوديوهات)
+                لوحة التحكم باستوديوهات الذكاء الاصطناعي ({AI_STUDIO_CATALOG_META.length} استوديوهات)
               </h2>
               <p className="text-[11px] text-zinc-400 m-0">
                 تفعيل أو إيقاف أي استوديو عالمياً، ترتيب وإخفاء الموديلات، وفحص وتثبيت مسارات ZeroGPU.
@@ -250,7 +280,7 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {AI_STUDIO_CATALOG_META.map((studio) => {
             const isDisabled = siteControl.disabled_studios.includes(studio.id);
             const isSelected = activeStudioId === studio.id;

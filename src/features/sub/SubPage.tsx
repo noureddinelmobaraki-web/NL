@@ -72,6 +72,10 @@ import {
   consumePendingSubHandoff,
 } from './subHandoffStore';
 import {
+  isolateVocalsWithCache,
+  type VocalIsolationCacheEntry,
+} from './vocalIsolationClient';
+import {
   clearAllSubLocalCache,
   loadSubDraft,
   loadSubHistory,
@@ -192,6 +196,7 @@ export function SubPage({ onClose }: SubPageProps) {
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [isDraggingFile, setIsDraggingFile] = useState<boolean>(false);
   const [audioReleased, setAudioReleased] = useState<boolean>(false);
+  const [isolateVocals, setIsolateVocals] = useState<boolean>(false);
 
   // Worker status & execution state
   const [workerStatus, setWorkerStatus] = useState<WhisperStatusResponse | null>(null);
@@ -213,6 +218,7 @@ export function SubPage({ onClose }: SubPageProps) {
   const ocrImportRef = useRef<HTMLInputElement | null>(null);
   const abortControllerRef = useRef<AbortController | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+  const vocalCacheRef = useRef<VocalIsolationCacheEntry | null>(null);
 
   useOverlayPageFrame({ onClose });
 
@@ -280,10 +286,11 @@ export function SubPage({ onClose }: SubPageProps) {
     return () => controller.abort();
   }, []);
 
-  // Revoke any active audio ObjectURL on unmount
+  // Revoke any active audio ObjectURL & clear isolated vocal cache on unmount
   useEffect(() => {
     return () => {
       abortControllerRef.current?.abort();
+      vocalCacheRef.current = null;
       if (previewUrlRef.current) {
         URL.revokeObjectURL(previewUrlRef.current);
         previewUrlRef.current = null;
@@ -318,6 +325,7 @@ export function SubPage({ onClose }: SubPageProps) {
       URL.revokeObjectURL(previewUrlRef.current);
       previewUrlRef.current = null;
     }
+    vocalCacheRef.current = null;
     setAudioPreviewUrl(null);
     setAudioFile(null);
     setAudioDuration(0);
@@ -561,12 +569,32 @@ export function SubPage({ onClose }: SubPageProps) {
     setErrorMessage(null);
     setAudioReleased(false);
     setActiveStep(1);
-    setProgressPercent(8);
-    setProgressMessage('1. جاري تجهيز الملف الصوتي للتحليل...');
+    setProgressPercent(isolateVocals ? 6 : 8);
+    setProgressMessage(
+      isolateVocals
+        ? '1. جاري عزل صوت المغني بالذكاء الاصطناعي قبل التفريغ...'
+        : '1. جاري تجهيز الملف الصوتي للتحليل...',
+    );
 
     try {
+      let fileForTranscription: File = audioFile;
+
+      if (isolateVocals) {
+        fileForTranscription = await isolateVocalsWithCache({
+          file: audioFile,
+          cacheRef: vocalCacheRef,
+          signal: controller.signal,
+          onProgress: (pct, msg) => {
+            setActiveStep(1);
+            setProgressPercent(pct);
+            setProgressMessage(msg);
+          },
+        });
+        if (controller.signal.aborted) return;
+      }
+
       const transcription = await transcribeAudioFileInChunks({
-        file: audioFile,
+        file: fileForTranscription,
         language,
         lyricsHint: mode === 'align' ? lyrics : '',
         tier,
@@ -580,7 +608,10 @@ export function SubPage({ onClose }: SubPageProps) {
           } else if (ev.stage === 'whisper') {
             setActiveStep(2);
           }
-          setProgressPercent(ev.percent);
+          const mappedPercent = isolateVocals
+            ? Math.max(36, Math.min(90, Math.round(36 + (ev.percent / 100) * 54)))
+            : ev.percent;
+          setProgressPercent(mappedPercent);
           setProgressMessage(ev.message);
         },
       });
@@ -669,6 +700,7 @@ export function SubPage({ onClose }: SubPageProps) {
     language,
     tier,
     bypassCompression,
+    isolateVocals,
     workerStatus,
     audioDuration,
     stem,
@@ -1360,6 +1392,24 @@ export function SubPage({ onClose }: SubPageProps) {
                         سيُرسل الملف الأصلي كما هو دون تحويل أو ضغط (الحد الأقصى للقطعة الواحدة 24 MB)
                       </span>
                     )}
+                  </div>
+
+                  {/* Pre-Transcription AI Vocal Isolation Toggle — full-row min-h-[44px] */}
+                  <div className="rounded-xl border border-[#00F0FF]/20 bg-[#070724]/88 px-3.5 py-1.5 flex flex-col gap-1">
+                    <label className="flex items-center justify-between gap-3 min-h-[44px] cursor-pointer select-none">
+                      <span className="text-xs font-semibold text-white leading-snug">
+                        تنقية وفصل الصوت عن الموسيقى قبل التفريغ
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={isolateVocals}
+                        onChange={(e) => setIsolateVocals(e.target.checked)}
+                        className="w-4 h-4 rounded border-[#00F0FF]/40 bg-[#0A0A2E] accent-[#FF6B35] cursor-pointer shrink-0"
+                      />
+                    </label>
+                    <span className="text-[11px] text-[#AEB8E6] leading-relaxed pb-1.5">
+                      يعزل صوت الغناء أو الكلام عن اللحن والضوضاء لرفع دقة التفريغ والمحاذاة مع بقاء الملف الأصلي في المشغّل.
+                    </span>
                   </div>
 
                   {/* Compact Synthwave Local Audio Preview Bar */}

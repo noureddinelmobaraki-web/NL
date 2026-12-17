@@ -83,6 +83,7 @@ export interface AppNavigationContextType {
   isCallOpen: boolean;
   isAiVideoOpen: boolean;
   isVoiceCloningOpen: boolean;
+  isVocalRemoverOpen: boolean;
   isAiMusicOpen: boolean;
   isAiStyleLabOpen: boolean;
   isAdminPageOpen: boolean;
@@ -222,6 +223,8 @@ export interface AppActionsContextType {
   closeAiVideo: () => void;
   openVoiceCloning: () => void;
   closeVoiceCloning: () => void;
+  openVocalRemover: () => void;
+  closeVocalRemover: () => void;
   openAiMusic: () => void;
   closeAiMusic: () => void;
   openAiStyleLab: () => void;
@@ -618,6 +621,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (prev === 'call') { try { audioManager.releaseBg('call_mode'); audioManager.releaseBg('call_page_open'); } catch {} }
     if (prev === 'aiVideo') { try { audioManager.releaseBg('aiVideo_mode'); } catch {} }
     if (prev === 'voiceCloning') { try { audioManager.releaseBg('voiceCloning_mode'); } catch {} }
+    if (prev === 'vocalRemover') { try { audioManager.releaseBg('vocalRemover_mode'); } catch {} }
     if (prev === 'aiMusic') { try { audioManager.releaseBg('aiMusic_mode'); } catch {} }
     if (prev === 'aiStyleLab') { try { audioManager.releaseBg('aiStyleLab_mode'); } catch {} }
     if (prev === 'admin') { try { audioManager.releaseBg('admin_mode'); } catch {} }
@@ -910,6 +914,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const closeAiVideo = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
   const openVoiceCloning = useCallback(() => navigateWithRoute('voiceCloning'), [navigateWithRoute]);
   const closeVoiceCloning = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
+  const openVocalRemover = useCallback(() => navigateWithRoute('vocalRemover'), [navigateWithRoute]);
+  const closeVocalRemover = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
   const openAiMusic = useCallback(() => navigateWithRoute('aiMusic'), [navigateWithRoute]);
   const closeAiMusic = useCallback(() => navigateWithRoute('home'), [navigateWithRoute]);
   const openAiStyleLab = useCallback(() => navigateWithRoute('aiStyleLab'), [navigateWithRoute]);
@@ -1087,6 +1093,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openCall, closeCall,
       openAiVideo, closeAiVideo,
       openVoiceCloning, closeVoiceCloning,
+      openVocalRemover, closeVocalRemover,
       openAiMusic, closeAiMusic,
       openAiStyleLab, closeAiStyleLab,
       openAdminCommandCenter, closeAdminCommandCenter,
@@ -1116,6 +1123,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       openWordLab, closeWordLab, openCadLab, closeCadLab, openThreeDLab, closeThreeDLab,
       openConverter, closeConverter, openCall, closeCall,
       openAiVideo, closeAiVideo, openVoiceCloning, closeVoiceCloning,
+      openVocalRemover, closeVocalRemover,
       openAiMusic, closeAiMusic, openAiStyleLab, closeAiStyleLab,
       openAdminCommandCenter, closeAdminCommandCenter,
     ],
@@ -1176,6 +1184,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       isCallOpen: p === 'call',
       isAiVideoOpen: p === 'aiVideo',
       isVoiceCloningOpen: p === 'voiceCloning',
+      isVocalRemoverOpen: p === 'vocalRemover',
       isAiMusicOpen: p === 'aiMusic',
       isAiStyleLabOpen: p === 'aiStyleLab',
       isAdminPageOpen: p === 'admin',

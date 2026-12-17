@@ -91,7 +91,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   ? 0.62
                   : pageId === 'welcome-wheel'
                     ? 0.58
-                    : 0.42,
+                    : pageId === 'vocal-remover'
+                      ? 0.45
+                      : 0.42,
       );
     }
   };
@@ -511,21 +513,23 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 ? `Live Obsidian Studio Preview (${activeCraftApp.label})`
                 : selectedPageId === 'welcome-wheel'
                   ? 'Live Welcome World Wheel Preview'
-                  : selectedPageId === 'photo-lab'
-                  ? 'Live Minimalism & Swiss Style Preview'
-                  : selectedPageId === 'music-battle'
-                    ? 'Live Y2K Chrome Signal Mesh Preview'
-                    : selectedPageId === 'anime'
-                      ? 'Live Bossa Nova Lounge Preview'
-                      : selectedPageId === 'converter'
-                        ? 'Live Cassette Futurism Preview'
-                        : selectedPageId === 'magazines'
-                          ? 'Live Minimal-Retro Preview'
-                          : selectedPageId === 'art'
-                            ? 'Live Gallery Zine Preview'
-                            : selectedPageId === 'chat'
-                              ? 'Live Neo-Brutalist Preview'
-                              : 'Live Prism Glass Preview'}
+                  : selectedPageId === 'vocal-remover'
+                    ? 'Live Retro Windows 95 Audio Studio Preview'
+                    : selectedPageId === 'photo-lab'
+                    ? 'Live Minimalism & Swiss Style Preview'
+                    : selectedPageId === 'music-battle'
+                      ? 'Live Y2K Chrome Signal Mesh Preview'
+                      : selectedPageId === 'anime'
+                        ? 'Live Bossa Nova Lounge Preview'
+                        : selectedPageId === 'converter'
+                          ? 'Live Cassette Futurism Preview'
+                          : selectedPageId === 'magazines'
+                            ? 'Live Minimal-Retro Preview'
+                            : selectedPageId === 'art'
+                              ? 'Live Gallery Zine Preview'
+                              : selectedPageId === 'chat'
+                                ? 'Live Neo-Brutalist Preview'
+                                : 'Live Prism Glass Preview'}
             </h3>
             <span className="font-mono text-[11px] text-zinc-400">
               {previewEntry
@@ -534,21 +538,23 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   ? 'Default Obsidian Studio & 28px Grid'
                   : selectedPageId === 'welcome-wheel'
                     ? 'Default Obsidian Studio Stage'
-                    : selectedPageId === 'photo-lab'
-                    ? 'Default Swiss Paper & 24px Hairline Grid'
-                    : selectedPageId === 'music-battle'
-                      ? 'Default Brushed Aluminum & Signal Mesh'
-                      : selectedPageId === 'anime'
-                        ? 'Default Copacabana Azul Noturno'
-                        : selectedPageId === 'converter'
-                          ? 'Default Warm Putty Hardware'
-                          : selectedPageId === 'magazines'
-                            ? 'Default Archival Newsprint'
-                            : selectedPageId === 'art'
-                              ? 'Default Archival Grid'
-                              : selectedPageId === 'chat'
-                                ? 'Default Paper & Micro-Dot'
-                                : 'Default Optical Backdrop'}
+                    : selectedPageId === 'vocal-remover'
+                      ? 'Default Win95 Teal (#008080) & Pixel Dither'
+                      : selectedPageId === 'photo-lab'
+                      ? 'Default Swiss Paper & 24px Hairline Grid'
+                      : selectedPageId === 'music-battle'
+                        ? 'Default Brushed Aluminum & Signal Mesh'
+                        : selectedPageId === 'anime'
+                          ? 'Default Copacabana Azul Noturno'
+                          : selectedPageId === 'converter'
+                            ? 'Default Warm Putty Hardware'
+                            : selectedPageId === 'magazines'
+                              ? 'Default Archival Newsprint'
+                              : selectedPageId === 'art'
+                                ? 'Default Archival Grid'
+                                : selectedPageId === 'chat'
+                                  ? 'Default Paper & Micro-Dot'
+                                  : 'Default Optical Backdrop'}
             </span>
           </div>
 
@@ -560,19 +566,21 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   ? 'obsidian-studio'
                   : selectedPageId === 'welcome-wheel'
                     ? 'welcome-wheel-obsidian'
-                    : selectedPageId === 'photo-lab'
-                    ? 'swiss-grid-paper'
-                    : selectedPageId === 'music-battle'
-                      ? 'y2k-chrome'
-                      : selectedPageId === 'anime'
-                        ? 'bossa-nova-lounge'
-                        : selectedPageId === 'converter'
-                          ? 'cassette-putty'
-                          : selectedPageId === 'magazines'
-                            ? 'minimal-retro-paper'
-                            : selectedPageId === 'chat' || selectedPageId === 'art'
-                              ? 'neobrutal-paper'
-                              : 'prism-crystal-light'
+                    : selectedPageId === 'vocal-remover'
+                      ? 'retro-win95-desktop'
+                      : selectedPageId === 'photo-lab'
+                      ? 'swiss-grid-paper'
+                      : selectedPageId === 'music-battle'
+                        ? 'y2k-chrome'
+                        : selectedPageId === 'anime'
+                          ? 'bossa-nova-lounge'
+                          : selectedPageId === 'converter'
+                            ? 'cassette-putty'
+                            : selectedPageId === 'magazines'
+                              ? 'minimal-retro-paper'
+                              : selectedPageId === 'chat' || selectedPageId === 'art'
+                                ? 'neobrutal-paper'
+                                : 'prism-crystal-light'
               }
               overrideEntry={previewEntry}
               previewMode
@@ -844,6 +852,45 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   </div>
                 </div>
               </div>
+            ) : selectedPageId === 'vocal-remover' ? (
+              <div className="relative z-10 flex h-full flex-col justify-between p-4">
+                <div
+                  className="bg-[#C0C0C0] p-1 text-[#1A1A1A]"
+                  style={{
+                    borderTop: '2px solid #FFFFFF',
+                    borderLeft: '2px solid #FFFFFF',
+                    borderRight: '2px solid #404040',
+                    borderBottom: '2px solid #404040',
+                  }}
+                >
+                  <div
+                    className="flex items-center justify-between px-2 py-1 text-[10px] font-bold text-white"
+                    style={{ background: 'linear-gradient(90deg, #000080, #1084D0)' }}
+                  >
+                    <span>NL_VOCAL_REMOVER.EXE</span>
+                    <span className="font-mono">WAV 16-BIT</span>
+                  </div>
+                  <div className="mt-2 bg-white p-2 text-[11px] text-[#1A1A1A] border border-[#808080]">
+                    BS-RoFormer 124-Band · Cleanvoice v2 · Auphonic
+                  </div>
+                </div>
+                <div
+                  className="bg-[#C0C0C0] p-2 text-[#1A1A1A]"
+                  style={{
+                    borderTop: '2px solid #FFFFFF',
+                    borderLeft: '2px solid #FFFFFF',
+                    borderRight: '2px solid #404040',
+                    borderBottom: '2px solid #404040',
+                  }}
+                >
+                  <div className="flex gap-1 bg-white p-1 border border-[#808080]">
+                    {[0, 1, 2, 3, 4, 5, 6].map((idx) => (
+                      <span key={idx} className="h-3 flex-1 bg-[#000080]" />
+                    ))}
+                    <span className="h-3 flex-1 bg-[#DFDFDF]" />
+                  </div>
+                </div>
+              </div>
             ) : (
               <div className="relative z-10 flex h-full flex-col justify-between p-4">
                 <div className="flex items-center justify-between rounded-xl border border-slate-900/10 bg-white/80 px-3 py-2 text-slate-900 shadow-sm backdrop-blur-md">
@@ -880,7 +927,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   ? 'default Obsidian Studio & 28px hairline grid'
                   : selectedPageId === 'welcome-wheel'
                     ? 'default Obsidian Studio Stage (applies only to / Welcome Wheel; Dynamic Island overlay stays transparent)'
-                    : selectedPageId === 'music-battle'
+                    : selectedPageId === 'vocal-remover'
+                      ? 'default Retro Windows 95 Teal (#008080) desktop with subtle pixel dither'
+                      : selectedPageId === 'music-battle'
                     ? 'default brushed aluminum & Y2K signal mesh'
                     : selectedPageId === 'anime'
                       ? 'default Copacabana Azul Noturno & warm vinyl groove canvas'

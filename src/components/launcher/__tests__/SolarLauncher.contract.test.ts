@@ -11,12 +11,12 @@ import { VerseManuscriptCore } from '../VerseManuscriptCore';
 const read = (filePath: string) => fs.readFileSync(filePath, 'utf8');
 
 describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
-  it('registers all 8 central worlds and 46 deduplicated orbital destinations with zero duplicate IDs', () => {
+  it('registers all 8 central worlds and 47 deduplicated orbital destinations with zero duplicate IDs', () => {
     expect(SOLAR_WEDGES).toHaveLength(8);
-    expect(SOLAR_ORBS).toHaveLength(46);
+    expect(SOLAR_ORBS).toHaveLength(47);
 
     const orbIds = SOLAR_ORBS.map((o) => o.id);
-    expect(new Set(orbIds).size).toBe(46);
+    expect(new Set(orbIds).size).toBe(47);
 
     const audiobooks = SOLAR_ORBS.find((o) => o.id === 'audiobooks');
     const radio = SOLAR_ORBS.find((o) => o.id === 'radio');
@@ -25,6 +25,7 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     const noir = SOLAR_ORBS.find((o) => o.id === 'noir');
     const commercials = SOLAR_ORBS.find((o) => o.id === 'commercials');
     const styleLab = SOLAR_ORBS.find((o) => o.id === 'ai-style-lab');
+    const vocalRemover = SOLAR_ORBS.find((o) => o.id === 'vocal-remover');
     const room = SOLAR_ORBS.find((o) => o.id === 'room');
 
     expect(audiobooks?.tethers).toEqual(['listen', 'read']);
@@ -42,6 +43,11 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     expect(commercials?.tethers).toEqual(['watch', 'nostalgia']);
     expect(styleLab?.primaryWedge).toBe('ai-tools');
     expect(styleLab?.orbitRing).toBe(2);
+    expect(vocalRemover?.primaryWedge).toBe('ai-tools');
+    expect(vocalRemover?.tethers).toEqual(['ai-tools', 'listen']);
+    expect(vocalRemover?.orbitRing).toBe(2);
+    expect(vocalRemover?.icon).toBe('sliders-horizontal');
+    expect(vocalRemover?.baseAngleDeg).toBe(154);
     expect(room?.tethers).toEqual(['art', 'nostalgia']);
     expect(room?.primaryWedge).toBe('art');
     expect(room?.orbitRing).toBe(3);
@@ -149,7 +155,7 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
     expect(mobile).not.toContain("label: 'Tools'");
 
     // Mobile tab filtering works cleanly
-    expect(getOrbsForMobileTab('all', null)).toHaveLength(46);
+    expect(getOrbsForMobileTab('all', null)).toHaveLength(47);
     expect(getOrbsForMobileTab('watch', null).length).toBeGreaterThan(0);
     expect(getOrbsForMobileTab('listen', null).length).toBeGreaterThan(0);
     expect(getOrbsForMobileTab('read-art', null).length).toBeGreaterThan(0);

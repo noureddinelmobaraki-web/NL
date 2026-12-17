@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { Search, X } from 'lucide-react';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import type { MobileWheelItem, MobileWheelSlice } from './mobileWheelCatalog';
+import { normalize } from '../music/utils/search';
 
 interface SearchEntry {
   item: MobileWheelItem;
@@ -43,10 +44,18 @@ export const MobileWheelSearchSheet = memo(function MobileWheelSearchSheet({
     const entries: SearchEntry[] = [];
     for (const slice of slices) {
       for (const item of slice.items) {
+        const rawParts = [
+          item.id,
+          item.label,
+          item.sub,
+          slice.title,
+          item.route,
+          ...(item.keywords ?? []),
+        ].join(' ');
         entries.push({
           item,
           worldTitle: slice.title,
-          searchHaystack: `${item.label} ${item.sub} ${slice.title} ${item.route}`.toLowerCase(),
+          searchHaystack: `${rawParts.toLowerCase()} ${normalize(rawParts)}`,
         });
       }
     }
@@ -54,9 +63,14 @@ export const MobileWheelSearchSheet = memo(function MobileWheelSearchSheet({
   }, [slices]);
 
   const filteredEntries = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return searchEntries;
-    return searchEntries.filter((entry) => entry.searchHaystack.includes(q));
+    const rawQ = query.trim().toLowerCase();
+    const normQ = normalize(query);
+    if (!rawQ && !normQ) return searchEntries;
+    return searchEntries.filter(
+      (entry) =>
+        (rawQ.length > 0 && entry.searchHaystack.includes(rawQ)) ||
+        (normQ.length > 0 && entry.searchHaystack.includes(normQ)),
+    );
   }, [searchEntries, query]);
 
   return (

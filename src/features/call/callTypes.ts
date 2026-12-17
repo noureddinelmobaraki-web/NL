@@ -189,7 +189,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'control_nl_site',
           description:
-            'Full hands-free NL workspace controller: navigate to full pages when explicitly requested, switch tabs, inspect visible elements (`inspect_screen`), click any visible card/button/tab (`click_element`), fill text inputs (`fill_input`), search, scroll, activate allowlisted controls (`click_control`), run direct Cinema commands (`cinema_play`), run structured deep page commands (`page_command` exclusively for target="cinema" [search_and_list, open_movie, play_movie, play_trailer, select_server, close_detail], target="ai_images" [fill_and_generate, set_prompt], and target="quran" [open_surah, play_recitation, pause_recitation, stop_recitation, select_reciter, open_tafsir]), minimize call, or run a macro (`open_and_play_movie`, `search_movies`, `search_anime_and_scroll`, `prepare_ai_image_prompt`).',
+            'Full hands-free NL workspace controller: navigate to full pages when explicitly requested, switch tabs, inspect visible elements (`inspect_screen`), click any visible card/button/tab (`click_element`), fill text inputs (`fill_input`), search, scroll, activate allowlisted controls (`click_control`), run direct Cinema commands (`cinema_play`), run structured deep page commands (`page_command` for target="cinema" [search_and_list, open_movie, play_movie, play_trailer, select_server, close_detail], target="ai_images" [fill_and_generate, set_prompt], target="quran" [open_surah, play_recitation, pause_recitation, stop_recitation, select_reciter, open_tafsir], and target="vocal_remover" [switch_tab, set_mode, start, cancel]), minimize call, or run a macro (`open_and_play_movie`, `search_movies`, `search_anime_and_scroll`, `prepare_ai_image_prompt`).',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
@@ -217,12 +217,12 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               target: {
                 type: 'STRING',
                 description:
-                  'Page ID (movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, earth, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, ai_video, voice_cloning, ai_music, ai_style_lab, quran, home, welcome), page_command target ("cinema" | "ai_images" | "quran"), input hint, allowlisted control ID, or cinema_play command.',
+                  'Page ID (movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, earth, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, ai_video, voice_cloning, vocal_remover, ai_music, ai_style_lab, quran, home, welcome), page_command target ("cinema" | "ai_images" | "quran" | "vocal_remover"), input hint, allowlisted control ID, or cinema_play command.',
               },
               command: {
                 type: 'STRING',
                 description:
-                  'Deep command name when action is "page_command": cinema (search_and_list, open_movie, play_movie, play_trailer, select_server, close_detail), ai_images (fill_and_generate, set_prompt), quran (open_surah, play_recitation, pause_recitation, stop_recitation, select_reciter, open_tafsir).',
+                  'Deep command name when action is "page_command": cinema (search_and_list, open_movie, play_movie, play_trailer, select_server, close_detail), ai_images (fill_and_generate, set_prompt), quran (open_surah, play_recitation, pause_recitation, stop_recitation, select_reciter, open_tafsir), vocal_remover (switch_tab, set_mode, start, cancel).',
               },
               payload: {
                 type: 'STRING',
@@ -232,7 +232,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               tab: {
                 type: 'STRING',
                 description:
-                  'Sub-tab ID for multi-tab sections (e.g. movies/series, poets/poems/quotes/saved, create/edit/vision/model3d, single/multi, background/brush/export; ai_video: generate/upscale_vfi/matting_erase/relight_foley/avatar_dub_swap; ai_music: song_gen/hum_live/singing_vc/midi_analysis/sfx_clean_stems; ai_style_lab: face_swap/fashion_tryon/hair_age_makeup/expressions/character_sheets; quran: shelf/mushaf/tafsir_book).',
+                  'Sub-tab ID for multi-tab sections (e.g. movies/series, poets/poems/quotes/saved, create/edit/vision/model3d, single/multi, background/brush/export; ai_video: generate/upscale_vfi/matting_erase/relight_foley/avatar_dub_swap; ai_music: song_gen/hum_live/singing_vc/midi_analysis/sfx_clean_stems; ai_style_lab: face_swap/fashion_tryon/hair_age_makeup/expressions/character_sheets; quran: shelf/mushaf/tafsir_book; vocal_remover: separate/speech/master).',
               },
               query: {
                 type: 'STRING',

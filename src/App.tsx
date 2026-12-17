@@ -128,6 +128,7 @@ const AI_STUDIO_PAGE_IDS: ReadonlySet<string> = new Set([
   'photoLab',
   'aiVideo',
   'voiceCloning',
+  'vocalRemover',
   'aiMusic',
   'aiStyleLab',
 ]);
@@ -184,6 +185,7 @@ function AppStageRouter() {
     isCallOpen,
     isAiVideoOpen,
     isVoiceCloningOpen,
+    isVocalRemoverOpen,
     isAiMusicOpen,
     isAiStyleLabOpen,
     isAdminPageOpen,
@@ -233,6 +235,7 @@ function AppStageRouter() {
     closeCall,
     closeAiVideo,
     closeVoiceCloning,
+    closeVocalRemover,
     closeAiMusic,
     closeAiStyleLab,
     closeAdminCommandCenter,
@@ -371,7 +374,9 @@ function AppStageRouter() {
                                                   ? 'aiVideo'
                                                   : isVoiceCloningOpen
                                                     ? 'voiceCloning'
-                                                    : isAiMusicOpen
+                                                    : isVocalRemoverOpen
+                                                      ? 'vocalRemover'
+                                                      : isAiMusicOpen
                                                       ? 'aiMusic'
                                                         : isAiStyleLabOpen
                                                           ? 'aiStyleLab'
@@ -508,13 +513,15 @@ function AppStageRouter() {
                                                 ? { onClose: closeAiVideo }
                                                 : activeOverlayId === 'voiceCloning'
                                                   ? { onClose: closeVoiceCloning }
-                                                  : activeOverlayId === 'aiMusic'
-                                                    ? { onClose: closeAiMusic }
-                                                    : activeOverlayId === 'aiStyleLab'
-                                                      ? { onClose: closeAiStyleLab }
-                                                      : activeOverlayId === 'admin'
-                                                        ? { onClose: closeAdminCommandCenter }
-                                                        : {};
+                                                  : activeOverlayId === 'vocalRemover'
+                                                    ? { onClose: closeVocalRemover }
+                                                    : activeOverlayId === 'aiMusic'
+                                                      ? { onClose: closeAiMusic }
+                                                      : activeOverlayId === 'aiStyleLab'
+                                                        ? { onClose: closeAiStyleLab }
+                                                        : activeOverlayId === 'admin'
+                                                          ? { onClose: closeAdminCommandCenter }
+                                                          : {};
 
   // Site-wide Maintenance & AI Studio Enforcers (Admin bypasses automatically)
   const showGlobalMaintenance = !adminUser && siteControl.maintenanceGlobal;

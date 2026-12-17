@@ -356,6 +356,12 @@ export const SPIRIT_ITEM_PALETTES: Readonly<Record<string, SpiritPaletteTokens>>
     auraRgba: 'rgba(6, 182, 212, 0.26)',
     ink: '#ECFEFF',
   },
+  'vocal-remover': {
+    accent: '#008080',
+    secondary: '#1084D0',
+    auraRgba: 'rgba(0, 128, 128, 0.30)',
+    ink: '#ECFEFF',
+  },
   'txt-to-audio': {
     accent: '#34D399',
     secondary: '#FBBF24',

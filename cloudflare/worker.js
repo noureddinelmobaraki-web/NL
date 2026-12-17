@@ -545,6 +545,24 @@ export default {
         }
         return await handleStudioImagesFile(request, env, ctx);
       }
+      if (path === "/studio/vocal-remover/start") {
+        if (request.method !== "POST") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVocalRemoverStart(request, env);
+      }
+      if (path === "/studio/vocal-remover/poll") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVocalRemoverPoll(request, reqUrl, env);
+      }
+      if (path === "/studio/vocal-remover/file") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handleStudioVocalRemoverFile(request, reqUrl, env);
+      }
       if (path === "/studio/videos/save") {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
@@ -18414,6 +18432,9 @@ function handleStudioAdminBatch2HealthGet(request, env) {
         PIXABAY_API_KEY: hasSecret(env?.PIXABAY_API_KEY),
         FANART_API_KEY: hasSecret(env?.FANART_API_KEY),
         GITHUB_TOKEN: hasSecret(env?.GITHUB_TOKEN) || hasSecret(env?.GITHUB_MODELS_TOKEN),
+        MVSEP_API_KEY: hasSecret(env?.MVSEP_API_KEY),
+        AUPHONIC_API_KEY: hasSecret(env?.AUPHONIC_API_KEY),
+        CLEANVOICE_API_KEY: hasSecret(env?.CLEANVOICE_API_KEY),
         WORKERS_AI: Boolean(env?.AI && typeof env.AI.run === "function"),
       },
     }),
@@ -30570,12 +30591,14 @@ const NL_SITE_SECTIONS = {
     "- `/call`: Minimalist real-time bidirectional Voice & Video Call studio with an audio-reactive 3D Liquid-Glass Orb, camera/screen-share vision, 10 voices, optional live captions & web search, and instant NL site knowledge lookup.",
     "- `/ai-images`: Multi-model AI image generation & editing studio with Explore gallery, personal vault, aspect/tier controls, and 3D `.glb` orbit viewer.",
     "- `/photo-lab`: Professional in-browser photo editor (PhotoCraft WASM/WebGPU) paired with a free 7-tool NL AI Studio Dock (Background Remove, Subject Mask, AI Inpaint/Edit, Generative Expand/Outpaint, 2x/4x Upscale, Text-to-Image Generate, and Openverse Photos + Iconify SVG Icons web search with Arabic auto-translation).",
+    "- `/vocal-remover`: Retro Windows 95 AI Vocal Remover, Stem Separator & Audio Enhancer studio (BS-RoFormer, Mel-Band RoFormer, HTDemucs 4/6-stem, Karaoke Lead/Backing, DeReverb, DeNoise, Cleanvoice v2 podcast cleanup, Auphonic loudness mastering, Apollo restoration, free local browser denoiser, synchronized multi-stem mixer with A/B instant compare, ZIP export, and direct handoffs to `/sub`, `/voice-cloning`, and `/audio-lab`).",
   ].join("\n"),
   creative_tools_media_design: [
-    "Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/vid-edit`, `/design`, `/converter`):",
-    "- `/sub`: Subtitle alignment & timing studio PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).",
+    "Creative Media & Browser Tools (`/sub`, `/bg-re`, `/txt-to-audio`, `/audio-lab`, `/vid-edit`, `/design`, `/converter`):",
+    "- `/sub`: Subtitle alignment & timing studio with optional pre-transcription AI vocal isolation PLUS the native React **18-mode Editorial Lyrics Studio** (WebGL shaders, optical frames, typography & beat-reactive video export, `.srt`/`.ass`/`.vtt`/`.lrc` export).",
     "- `/bg-re`: AI background remover & compositor with before/after stage and bulk batch processing.",
     "- `/txt-to-audio`: Studio Text-to-Speech synthesizer with single-speaker and multi-speaker dialogue editor, voice library, and **Speechify HD voices** (500K free chars/month multilingual & Arabic/English/French voices).",
+    "- `/audio-lab`: Full-screen in-browser multi-track audio DAW powered by SoundCraft WebAssembly (distinct from the AI stem separator `/vocal-remover`).",
     "- `/vid-edit`: In-browser non-linear video editor with timeline, compositor, live **HD/4K Stock B-Roll Video search (Pexels / Pixabay)** directly onto the timeline, auto-captions, silence remover, 2D object tracking, AI story builder, and browser video export.",
     "- `/design`: Graphic design & presentation canvas studio with templates, live **HD Stock Photos & Vectors library (Unsplash / Pexels / Pixabay)** with 1-click canvas insert or background apply, fonts, snap guides, AI command dock, presenter mode, and export.",
     "- `/converter`: All-in-one in-browser FFmpeg & media converter for audio, video, images, and subtitle/data formats, PLUS the **Live Currency Converter (`محوّل العملات الحي`)** supporting MAD, USD, EUR, SAR, AED, GBP and 150+ currencies.",
@@ -30681,13 +30704,16 @@ const NL_SITE_MAP_INDEX = [
   },
   {
     id: "ai_studio_chat_call_images",
-    routes: ["/chat", "/call", "/ai-images", "/photo-lab"],
+    routes: ["/chat", "/call", "/ai-images", "/photo-lab", "/vocal-remover"],
     keywords: [
       "chat", "ai chat", "call", "voice call", "video call", "ai images", "ai-images", "image generator",
       "photo-lab", "photolab", "photocraft", "photoshop", "photo editor", "inpaint", "outpaint", "upscale",
+      "vocal-remover", "vocal remover", "stem separator", "stems", "demucs", "roformer", "bs-roformer", "mvsep",
+      "cleanvoice", "auphonic", "dereverb", "denoise", "apollo", "karaoke", "instrumental", "acapella",
       "ai tools", "models", "nemotron", "deepseek", "gemini", "gemma", "kimi", "qwen", "llama", "mistral", "glm",
       "شات", "دردشة", "محادثة", "مكالمة", "اتصال", "مكالمة صوتية", "توليد صور", "صور بالذكاء الاصطناعي",
-      "تعديل الصور", "فوتوشوب", "فوتو لاب", "ذكاء اصطناعي", "أدوات الذكاء", "النماذج", "موديلات",
+      "تعديل الصور", "فوتوشوب", "فوتو لاب", "فصل الصوت", "فصل اللحن", "فصل الموسيقى", "فصل الغناء", "ديموكس",
+      "كاريوكي", "إزالة الضوضاء", "ازالة الضوضاء", "إزالة الصدى", "تنقية البودكاست", "ماسترينغ", "ذكاء اصطناعي", "أدوات الذكاء", "النماذج", "موديلات",
     ],
   },
   {
@@ -30769,7 +30795,7 @@ const NL_CASUAL_ONLY_RE =
   /^(?:السلام(?:\s+عليكم)?|سلام|اهلا|أهلا|أهلاً|مرحبا|مرحباً|هلا|واش(?:\s+الصات)?|لاباس|لباس|بخير(?:\s+هاني)?|ش\s*كتعاود|كيداير|كي\s*داير|صباح\s+الخير|مساء\s+الخير|شكرا|شكراً|مرسي|مزيان|تمام|ok|okay|hi|hey|hello|yo|sup|good\s+(?:morning|evening|night)|how\s+are\s+you|thanks|thank\s+you|salut|bonjour|bonsoir|ça\s+va|merci)[!؟?.\s]*$/i;
 
 const NL_SITE_INTENT_ANCHOR_RE =
-  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|photo-lab|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|photo-lab|photolab|photocraft|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|تعديل\s+الصور|فوتوشوب|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
+  /(?:\/(?:about|music|radio|movies|series|anime|manga|cartoon|sharat|tv|games|call|chat|ai-images|photo-lab|vocal-remover|audio-lab|bg-re|sub|txt-to-audio|vid-edit|design|converter|xp|retro|noir|commercials|quran|poetry|art|magazines|liquid-glass|books|audiobooks|accounts|profile)\b|\b(?:nl|noureddin|radio|lofi|manga|manhwa|webtoon|comics|mangadex|spacetoon|sharat|bg-re|vid-edit|txt-to-audio|ai-images|photo-lab|photolab|photocraft|vocal-remover|vocalremover|stem-lab|audio-enhance|audio-lab|soundcraft|demucs|roformer|mvsep|cleanvoice|auphonic|dereverb|denoise|acapella|karaoke|liquid-glass|letterboxd|ruffle|dosbox|iptv|mebit|qibla|prayer|currency|giveaways|cheapshark|gamerpower|speechify|unsplash|pexels|pixabay|fanart|clearlogo|b-roll|broll)\b|(?:الموقع|المنصة|سيت|هاد\s+الموقع|نور\s*الدين|سبيستون|سبيس\s*تون|شارات|الأقسام|الاقسام|فين\s+(?:كاين|نلقى|ندخل|نقدر)|كيفاش\s+(?:ندخل|نستعمل|نتفرج)|شنو\s+(?:كاين|فيه|عندكم)|متصفح|بريف|أفلام|افلام|مسلسلات|أنمي|انمي|كرتون|كارتون|تلفاز|قنوات|راديو|إذاعة|اذاعة|إذاعات|محطات|ألعاب|العاب|مجانيات|تخفيضات|موسيقى|أغاني|اغاني|القرآن|القران|المصحف|تفسير|مواقيت\s+الصلاة|أوقات\s+الصلاة|القبلة|التقويم\s+الهجري|شعر|قصائد|مخطوطات|مانغا|مانجا|مانهوا|ويب[\s-]?تون|كوميكس|كتب|مجلات|مونتاج|إزالة\s+الخلفية|ازالة\s+الخلفية|فصل\s+الصوت|فصل\s+اللحن|فصل\s+الموسيقى|كاريوكي|ديموكس|إزالة\s+الضوضاء|ازالة\s+الضوضاء|تنقية\s+البودكاست|ماسترينغ|تحويل|تحويل\s+العملات|أسعار\s+الصرف|الدرهم|تصميم|تعديل\s+الصور|فوتوشوب|صور\s+ستوك|فيديو\s+ستوك|مكالمة|ويندوز|ريترو|نوير|إعلانات|اشهارات|حسابات|بروفايل|موقعك|المتصفح|موبايل|هاتف|تليفون|كمبيوتر|حاسوب))/iu;
 
 function normalizeKnowledgeQueryText(raw) {
   return String(raw || "")
@@ -36951,6 +36977,7 @@ const VALID_GENERIC_STUDIO_CONFIG_IDS = new Set([
   "voiceCloning",
   "aiMusic",
   "aiStyleLab",
+  "vocalRemover",
 ]);
 
 function getGenericStudioConfigKvKey(studioId) {
@@ -39192,6 +39219,7 @@ const UNIVERSAL_VAULT_MAX_BINARY_BYTES = 8 * 1024 * 1024;
 const UNIVERSAL_VAULT_CATEGORIES = new Set([
   "images",
   "tts",
+  "audio",
   "chat",
   "uploads",
   "tools",
@@ -39206,6 +39234,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "aiVideo",
   "aiMusic",
   "voiceCloning",
+  "vocalRemover",
   "aiStyleLab",
   "txtToAudio",
   "chat",
@@ -39239,7 +39268,7 @@ const UNIVERSAL_VAULT_TOOLS = new Set([
   "profileAvatar",
 ]);
 const STUDIO_VAULT_SAFE_FILE_PATH_RE =
-  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf)|profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov)))$/i;
+  /^(?:user_vault\/(u|g)_[a-f0-9]{32}\/(images|tts|audio|chat|uploads|tools|prompts|calls|activity|profiles)\/[a-zA-Z0-9_-]{4,112}\.(webp|png|jpg|jpeg|svg|wav|mp3|flac|ogg|webm|mp4|m4a|opus|mid|glb|vrm|json|srt|ass|vtt|txt|pdf|zip)|profiles\/[0-9a-f-]{36}\/(avatars\/[0-9]+\.(webp|png|jpg|jpeg)|covers\/((images|videos)\/)?[0-9]+\.(webp|png|jpg|jpeg|avif|gif|mp4|webm|mov)))$/i;
 const UNIVERSAL_VAULT_SAFE_ID_RE = /^[a-zA-Z0-9_-]{4,112}$/;
 const UNIVERSAL_ADMIN_RESTRICTED_CATEGORIES = new Set(["calls", "activity"]);
 const UNIVERSAL_ADMIN_RESTRICTED_PATH_RE =
@@ -39252,11 +39281,13 @@ const UNIVERSAL_EXT_TO_MIME = {
   jpeg: "image/jpeg",
   wav: "audio/wav",
   mp3: "audio/mpeg",
+  flac: "audio/flac",
   ogg: "audio/ogg",
   webm: "audio/webm",
   mp4: "audio/mp4",
   m4a: "audio/mp4",
   opus: "audio/opus",
+  zip: "application/zip",
   json: "application/json; charset=utf-8",
   srt: "text/plain; charset=utf-8",
   ass: "text/plain; charset=utf-8",
@@ -39272,11 +39303,13 @@ function resolveSafeUniversalExt(mimeType, fileName, category) {
   if (cleanMime === "image/jpeg" || cleanMime === "image/jpg") return "jpg";
   if (cleanMime === "audio/wav" || cleanMime === "audio/x-wav") return "wav";
   if (cleanMime === "audio/mpeg" || cleanMime === "audio/mp3") return "mp3";
+  if (cleanMime === "audio/flac" || cleanMime === "audio/x-flac") return "flac";
   if (cleanMime === "audio/ogg" || cleanMime === "application/ogg") return "ogg";
   if (cleanMime === "audio/opus") return "opus";
   if (cleanMime === "audio/mp4" || cleanMime === "audio/x-m4a" || cleanMime === "audio/aac") return "m4a";
   if (cleanMime === "video/mp4") return "mp4";
   if (cleanMime === "video/webm" || cleanMime === "audio/webm") return "webm";
+  if (cleanMime === "application/zip" || cleanMime === "application/x-zip-compressed") return "zip";
   if (cleanMime === "application/pdf") return "pdf";
   if (cleanMime === "text/vtt") return "vtt";
   if (cleanMime === "application/json") return "json";
@@ -39291,7 +39324,7 @@ function resolveSafeUniversalExt(mimeType, fileName, category) {
   if (nameExt && Object.prototype.hasOwnProperty.call(UNIVERSAL_EXT_TO_MIME, nameExt)) {
     return nameExt;
   }
-  if (category === "tts") return "wav";
+  if (category === "tts" || category === "audio") return "wav";
   if (category === "calls") return "webm";
   if (category === "images" || category === "profiles") return "webp";
   if (category === "chat" || category === "activity") return "json";
@@ -49173,6 +49206,1342 @@ async function handlePhotoLabWebDownload(reqUrl) {
       "Access-Control-Allow-Origin": "*",
       "X-Content-Type-Options": "nosniff",
     },
+  });
+}
+
+/* ============================================================================
+ * NL VOCAL REMOVER, STEM SEPARATOR & AUDIO ENHANCER ENGINE
+ * Endpoints:
+ *   POST /studio/vocal-remover/start
+ *   GET  /studio/vocal-remover/poll?jobToken=...
+ *   GET  /studio/vocal-remover/file?u=...&sig=...
+ * Engines: MVSEP (primary + de.mvsep.com mirror), Cleanvoice v2, Auphonic,
+ *          and automatic HF ZeroGPU Gradio fallbacks.
+ * ============================================================================ */
+
+const VR_MAX_UPLOAD_BYTES = 100 * 1024 * 1024;
+const VR_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
+const VR_ALLOWED_FILE_HOST_SUFFIXES = [
+  "mvsep.com",
+  "auphonic.com",
+  "cleanvoice.ai",
+  "amazonaws.com",
+  "hf.space",
+  "huggingface.co",
+];
+
+function vrBase64UrlEncodeBytes(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+}
+
+function vrBase64UrlDecodeToBytes(str) {
+  const clean = String(str || "").replace(/-/g, "+").replace(/_/g, "/");
+  const pad = clean.length % 4 === 0 ? "" : "=".repeat(4 - (clean.length % 4));
+  const binary = atob(clean + pad);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+async function vrHmacSign(env, message) {
+  const key = await getBtHmacKey(env);
+  const sigBuf = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(`nl-vr-v1::${message}`),
+  );
+  return vrBase64UrlEncodeBytes(new Uint8Array(sigBuf));
+}
+
+function vrTimingSafeEqual(a, b) {
+  const sa = String(a || "");
+  const sb = String(b || "");
+  if (sa.length !== sb.length || sa.length === 0) return false;
+  let diff = 0;
+  for (let i = 0; i < sa.length; i++) {
+    diff |= sa.charCodeAt(i) ^ sb.charCodeAt(i);
+  }
+  return diff === 0;
+}
+
+async function signVocalRemoverToken(env, payloadObj) {
+  const wrapped = {
+    ...payloadObj,
+    exp: Date.now() + VR_TOKEN_TTL_MS,
+  };
+  const payloadB64 = vrBase64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(wrapped)));
+  const sig = await vrHmacSign(env, payloadB64);
+  return `${payloadB64}.${sig}`;
+}
+
+async function verifyVocalRemoverToken(env, tokenStr) {
+  const raw = String(tokenStr || "").trim();
+  const dot = raw.indexOf(".");
+  if (dot <= 0 || dot >= raw.length - 1) return null;
+  const payloadB64 = raw.slice(0, dot);
+  const sig = raw.slice(dot + 1);
+  const expected = await vrHmacSign(env, payloadB64);
+  if (!vrTimingSafeEqual(sig, expected)) return null;
+  try {
+    const jsonStr = new TextDecoder().decode(vrBase64UrlDecodeToBytes(payloadB64));
+    const parsed = JSON.parse(jsonStr);
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.exp === "number" && Date.now() > parsed.exp) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function isVrPrivateOrUnsafeIp(hostname) {
+  const h = String(hostname || "").toLowerCase().trim().replace(/^\[|\]$/g, "");
+  if (!h || h === "localhost" || h.endsWith(".local") || h.endsWith(".internal")) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h)) return true;
+  if (h.includes(":")) return true;
+  return false;
+}
+
+function isAllowedVocalRemoverFileHost(hostname) {
+  const h = String(hostname || "").toLowerCase().trim().replace(/\.+$/, "");
+  if (!h || isVrPrivateOrUnsafeIp(h)) return false;
+  return VR_ALLOWED_FILE_HOST_SUFFIXES.some(
+    (suffix) => h === suffix || h.endsWith(`.${suffix}`),
+  );
+}
+
+async function buildProxiedVocalRemoverFileUrl(env, reqUrl, rawUpstreamUrl, fileNameHint = "") {
+  const cleanUrl = String(rawUpstreamUrl || "").trim();
+  let parsed;
+  try {
+    parsed = new URL(cleanUrl);
+  } catch {
+    return "";
+  }
+  if (parsed.protocol !== "https:" || !isAllowedVocalRemoverFileHost(parsed.hostname)) {
+    return "";
+  }
+  const sig = await vrHmacSign(env, `file::${parsed.toString()}`);
+  const origin = reqUrl ? reqUrl.origin : "";
+  const qs = new URLSearchParams({
+    u: parsed.toString(),
+    sig,
+  });
+  if (fileNameHint) {
+    qs.set("name", String(fileNameHint).replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120));
+  }
+  return `${origin}/studio/vocal-remover/file?${qs.toString()}`;
+}
+
+function sanitizeVrAudioFilename(name, fallbackExt = "wav") {
+  const raw = String(name || `audio.${fallbackExt}`).trim();
+  const base = raw.replace(/[^a-zA-Z0-9._-]/g, "_").replace(/_{2,}/g, "_");
+  if (!base || base === "." || base === "..") return `audio.${fallbackExt}`;
+  return base.slice(0, 120);
+}
+
+function inferVrMimeFromFormatOrUrl(formatOrUrl) {
+  const s = String(formatOrUrl || "").toLowerCase();
+  if (s.includes("flac") || s.endsWith(".flac")) return "audio/flac";
+  if (s.includes("mp3") || s.endsWith(".mp3")) return "audio/mpeg";
+  if (s.includes("ogg") || s.endsWith(".ogg")) return "audio/ogg";
+  if (s.includes("m4a") || s.endsWith(".m4a")) return "audio/mp4";
+  if (s.includes("webm") || s.endsWith(".webm")) return "audio/webm";
+  return "audio/wav";
+}
+
+function classifyVrStemMeta(rawName, index = 0) {
+  const lower = String(rawName || "").toLowerCase();
+  if (lower.includes("lead") && lower.includes("vocal")) {
+    return { id: "lead_vocals", label: "Lead Vocals", labelAr: "الغناء الرئيسي (Lead)" };
+  }
+  if (lower.includes("back") || lower.includes("harmony") || lower.includes("chorus")) {
+    return { id: "backing_vocals", label: "Backing Vocals", labelAr: "الكورال والأصوات الخلفية" };
+  }
+  if (lower.includes("noreverb") || lower.includes("dry") || lower.includes("dereverb")) {
+    return { id: "dry_vocals", label: "Dry (No Reverb)", labelAr: "صوت جاف بدون صدى" };
+  }
+  if (lower.includes("reverb") || lower.includes("echo") || lower.includes("wet")) {
+    return { id: "reverb_tail", label: "Reverb Tail", labelAr: "الصدى المعزول (Reverb)" };
+  }
+  if (lower.includes("noise") && !lower.includes("denoise")) {
+    return { id: "noise", label: "Isolated Noise", labelAr: "الضوضاء المعزولة" };
+  }
+  if (lower.includes("vocal") || lower.includes("voice") || lower.includes("acapella") || lower.includes("speech")) {
+    return { id: "vocals", label: "Vocals", labelAr: "الغناء / الصوت البشري" };
+  }
+  if (lower.includes("instrum") || lower.includes("music") || lower.includes("karaoke") || lower.includes("accompaniment") || lower.includes("no_vocals")) {
+    return { id: "instrumental", label: "Instrumental", labelAr: "الموسيقى واللحن (Instrumental)" };
+  }
+  if (lower.includes("drum") || lower.includes("perc")) {
+    return { id: "drums", label: "Drums", labelAr: "الإيقاع والطبول (Drums)" };
+  }
+  if (lower.includes("bass")) {
+    return { id: "bass", label: "Bass", labelAr: "البيس (Bass)" };
+  }
+  if (lower.includes("guitar")) {
+    return { id: "guitar", label: "Guitar", labelAr: "الجيتار (Guitar)" };
+  }
+  if (lower.includes("piano") || lower.includes("keys")) {
+    return { id: "piano", label: "Piano", labelAr: "البيانو (Piano)" };
+  }
+  if (lower.includes("other")) {
+    return { id: "other", label: "Other Instruments", labelAr: "آلات أخرى (Other)" };
+  }
+  if (lower.includes("enhance") || lower.includes("clean") || lower.includes("master") || lower.includes("restore") || lower.includes("apollo")) {
+    return { id: "enhanced", label: "Enhanced Audio", labelAr: "الصوت المحسّن والمنقّى" };
+  }
+  const cleanLabel = String(rawName || `Track ${index + 1}`)
+    .replace(/^.*[\\/]/, "")
+    .replace(/\.[a-z0-9]{2,5}$/i, "")
+    .replace(/[_-]+/g, " ")
+    .trim();
+  return {
+    id: `stem_${index + 1}`,
+    label: cleanLabel || `Stem ${index + 1}`,
+    labelAr: cleanLabel || `المسار ${index + 1}`,
+  };
+}
+
+function buildMvsepFormParams(mode, outputFormat, options = {}) {
+  const fmt = String(outputFormat || "wav").toLowerCase();
+  const output_format = fmt === "mp3" ? "0" : fmt === "flac" ? "2" : "1";
+  const quality = String(options.quality || "balanced").toLowerCase();
+  const variant = String(options.variant || "").toLowerCase();
+  const overlapOpt =
+    quality === "hq" || options.overlap === "8" || options.add_opt2 === "8" ? "8" : "2";
+
+  switch (String(mode || "vocals_inst")) {
+    case "vocals_inst": {
+      const modelOpt =
+        variant === "flagship_124" || options.add_opt1 === "171"
+          ? "171"
+          : variant === "hyperace" || options.add_opt1 === "143"
+            ? "143"
+            : "81";
+      return { sep_type: "40", add_opt1: modelOpt, add_opt2: overlapOpt, output_format };
+    }
+    case "vocals_inst_mel": {
+      const modelOpt = variant === "becruily" || options.add_opt1 === "11" ? "11" : "4";
+      return { sep_type: "48", add_opt1: modelOpt, add_opt2: overlapOpt, output_format };
+    }
+    case "stems_4": {
+      if (variant === "scformer" || options.sep_type === "150") {
+        return { sep_type: "150", add_opt1: "0", output_format };
+      }
+      const modelOpt = variant === "fast" || options.add_opt1 === "1" ? "1" : "0";
+      return { sep_type: "20", add_opt1: modelOpt, output_format };
+    }
+    case "stems_6": {
+      if (variant === "htdemucs_6s" || options.sep_type === "20") {
+        return { sep_type: "20", add_opt1: "2", output_format };
+      }
+      return { sep_type: "63", add_opt1: "0", output_format };
+    }
+    case "karaoke": {
+      const modelOpt = variant === "124band" || options.add_opt1 === "8" ? "8" : "6";
+      const extractVocalsFirst =
+        options.extractVocalsFirst === true || options.add_opt2 === "1" ? "1" : "0";
+      return { sep_type: "49", add_opt1: modelOpt, add_opt2: extractVocalsFirst, output_format };
+    }
+    case "dereverb": {
+      const modelOpt = variant === "2026" || options.add_opt1 === "9" ? "9" : "7";
+      const useAsIs = options.extractVocalsFirst === false || options.add_opt2 === "1" ? "1" : "0";
+      return { sep_type: "22", add_opt1: modelOpt, add_opt2: useAsIs, output_format };
+    }
+    case "denoise": {
+      const modelOpt =
+        variant === "aggressive" || options.add_opt1 === "1"
+          ? "1"
+          : variant === "gabox" || options.add_opt1 === "2"
+            ? "2"
+            : "0";
+      return { sep_type: "47", add_opt1: modelOpt, output_format };
+    }
+    case "apollo": {
+      const modelOpt =
+        variant === "mp3" || options.add_opt1 === "0"
+          ? "0"
+          : variant === "vocals_sr" || options.add_opt1 === "2"
+            ? "2"
+            : "3";
+      return { sep_type: "51", add_opt1: modelOpt, output_format };
+    }
+    default:
+      return { sep_type: "40", add_opt1: "81", add_opt2: overlapOpt, output_format };
+  }
+}
+
+function buildCleanvoiceConfigPayload(outputFormat, options = {}) {
+  const fmt = String(outputFormat || "wav").toLowerCase();
+  const exportFormat = fmt === "mp3" ? "mp3" : "wav";
+  const breathRaw = options.breath;
+  const breath =
+    breathRaw === true || breathRaw === false || breathRaw === "natural"
+      ? breathRaw
+      : "natural";
+  const targetLufs = Number(options.target_lufs) === -14 ? -14 : -16;
+
+  return {
+    remove_noise: options.remove_noise !== undefined ? Boolean(options.remove_noise) : true,
+    studio_sound: options.studio_sound !== undefined ? Boolean(options.studio_sound) : true,
+    fillers: options.fillers !== undefined ? Boolean(options.fillers) : true,
+    stutters:
+      options.stutters !== undefined
+        ? Boolean(options.stutters)
+        : Boolean(options.stuttering ?? false),
+    long_silences: options.long_silences !== undefined ? Boolean(options.long_silences) : true,
+    mouth_sounds: options.mouth_sounds !== undefined ? Boolean(options.mouth_sounds) : true,
+    breath,
+    muted: Boolean(options.muted ?? false),
+    keep_music: Boolean(options.keep_music ?? false),
+    normalize: options.normalize !== undefined ? Boolean(options.normalize) : true,
+    target_lufs: targetLufs,
+    export_format: exportFormat,
+  };
+}
+
+function buildAuphonicAlgorithmsPayload(options = {}) {
+  const src =
+    options && typeof options.algorithms === "object" && options.algorithms && !Array.isArray(options.algorithms)
+      ? options.algorithms
+      : options || {};
+  const denoise = src.denoise !== undefined ? Boolean(src.denoise) : true;
+  const rawMethod = String(src.denoisemethod || "dynamic").toLowerCase();
+  const denoisemethod =
+    rawMethod === "speech_isolation" || rawMethod === "classic" || rawMethod === "static"
+      ? rawMethod
+      : "dynamic";
+  const denoiseamount = Number.isFinite(Number(src.denoiseamount))
+    ? Number(src.denoiseamount)
+    : 0;
+
+  const rawFilter = String(src.filtermethod || "autoeq").toLowerCase();
+  const filtermethod =
+    rawFilter === "hipfilter" || rawFilter === "bwe" || rawFilter === "studiovoice"
+      ? rawFilter
+      : "autoeq";
+
+  const rawLufs = Number(src.loudnesstarget);
+  const loudnesstarget = rawLufs === -14 || rawLufs === -23 ? rawLufs : -16;
+
+  const algorithms = {
+    denoise,
+    denoisemethod,
+    denoiseamount,
+    filtering: src.filtering !== undefined ? Boolean(src.filtering) : true,
+    filtermethod,
+    leveler: src.leveler !== undefined ? Boolean(src.leveler) : true,
+    normloudness: src.normloudness !== undefined ? Boolean(src.normloudness) : true,
+    loudnesstarget,
+  };
+
+  const canDeverb =
+    denoise &&
+    (denoisemethod === "dynamic" ||
+      denoisemethod === "speech_isolation" ||
+      denoisemethod === "static");
+  if (canDeverb && src.deverbamount !== undefined && src.deverbamount !== null) {
+    const dv = Number(src.deverbamount);
+    if (Number.isFinite(dv)) {
+      algorithms.deverbamount = dv;
+    }
+  }
+
+  return algorithms;
+}
+
+async function startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFormat, options) {
+  const apiKey = String(env?.MVSEP_API_KEY || "").trim();
+  if (!apiKey) {
+    throw createProviderError("MVSEP_API_KEY missing", 402);
+  }
+  const params = buildMvsepFormParams(mode, outputFormat, options);
+  const endpoints = [
+    { mirror: "main", url: "https://mvsep.com/api/separation/create" },
+    { mirror: "de", url: "https://de.mvsep.com/api/separation/create" },
+  ];
+
+  let lastErr = null;
+  for (const ep of endpoints) {
+    try {
+      const form = new FormData();
+      form.append("api_token", apiKey);
+      form.append("audiofile", new Blob([audioBytes], { type: mimeType }), safeName);
+      form.append("sep_type", params.sep_type);
+      if (params.add_opt1 !== undefined) form.append("add_opt1", String(params.add_opt1));
+      if (params.add_opt2 !== undefined) form.append("add_opt2", String(params.add_opt2));
+      form.append("output_format", params.output_format);
+      form.append("is_demo", "0");
+
+      const res = await fetchWithSignalTimeout(
+        ep.url,
+        {
+          method: "POST",
+          headers: { "User-Agent": UA },
+          body: form,
+        },
+        30000,
+      );
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        lastErr = createProviderError(
+          data?.data?.message || data?.message || `MVSEP HTTP ${res.status}`,
+          res.status,
+        );
+        if (res.status === 402 || res.status === 429 || res.status >= 500) continue;
+        throw lastErr;
+      }
+      const hash = String(data?.data?.hash || data?.hash || "").trim();
+      if (!hash) {
+        lastErr = createProviderError(
+          data?.data?.message || data?.message || "MVSEP did not return a job hash",
+          502,
+        );
+        continue;
+      }
+      const jobToken = await signVocalRemoverToken(env, {
+        provider: "mvsep",
+        hash,
+        format: String(outputFormat || "wav").toLowerCase(),
+        mirror: ep.mirror,
+        mode,
+      });
+      return {
+        provider: "mvsep",
+        jobToken,
+        message: "تم إرسال الملف إلى محرك MVSEP السحابي بنجاح.",
+      };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || createProviderError("MVSEP unavailable", 502);
+}
+
+async function startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFormat, options) {
+  const apiKey = String(env?.CLEANVOICE_API_KEY || "").trim();
+  if (!apiKey) {
+    throw createProviderError("CLEANVOICE_API_KEY missing", 402);
+  }
+  const uploadMetaRes = await fetchWithSignalTimeout(
+    `https://api.cleanvoice.ai/v2/upload?filename=${encodeURIComponent(safeName)}`,
+    {
+      method: "POST",
+      headers: {
+        "X-API-Key": apiKey,
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
+    },
+    18000,
+  );
+  const uploadMeta = await uploadMetaRes.json().catch(() => null);
+  if (!uploadMetaRes.ok) {
+    throw createProviderError(
+      uploadMeta?.detail || uploadMeta?.message || `Cleanvoice upload URL HTTP ${uploadMetaRes.status}`,
+      uploadMetaRes.status,
+    );
+  }
+  const signedUrl = String(uploadMeta?.signedUrl || uploadMeta?.url || "").trim();
+  if (!signedUrl || !signedUrl.startsWith("https://")) {
+    throw createProviderError("Cleanvoice returned invalid upload URL", 502);
+  }
+
+  const putRes = await fetchWithSignalTimeout(
+    signedUrl,
+    {
+      method: "PUT",
+      headers: {
+        "Content-Type": mimeType || "audio/wav",
+      },
+      body: audioBytes,
+    },
+    35000,
+  );
+  if (!putRes.ok) {
+    throw createProviderError(`Cleanvoice binary upload HTTP ${putRes.status}`, putRes.status);
+  }
+
+  const cleanFileUrl = signedUrl.split("?")[0];
+  const config = buildCleanvoiceConfigPayload(outputFormat, options);
+  const editRes = await fetchWithSignalTimeout(
+    "https://api.cleanvoice.ai/v2/edits",
+    {
+      method: "POST",
+      headers: {
+        "X-API-Key": apiKey,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
+      body: JSON.stringify({
+        input: {
+          files: [cleanFileUrl],
+          config,
+        },
+      }),
+    },
+    20000,
+  );
+  const editData = await editRes.json().catch(() => null);
+  if (!editRes.ok) {
+    throw createProviderError(
+      editData?.detail || editData?.message || `Cleanvoice edit HTTP ${editRes.status}`,
+      editRes.status,
+    );
+  }
+  const editId = String(editData?.id || editData?.edit_id || "").trim();
+  if (!editId) {
+    throw createProviderError("Cleanvoice did not return an edit ID", 502);
+  }
+  const jobToken = await signVocalRemoverToken(env, {
+    provider: "cleanvoice",
+    editId,
+    format: config.export_format,
+  });
+  return {
+    provider: "cleanvoice",
+    jobToken,
+    message: "تم رفع الملف إلى محرك Cleanvoice v2 لتنقية البودكاست والكلام.",
+  };
+}
+
+async function startAuphonicJob(env, audioBytes, safeName, mimeType, outputFormat, options) {
+  const apiKey = String(env?.AUPHONIC_API_KEY || "").trim();
+  if (!apiKey) {
+    throw createProviderError("AUPHONIC_API_KEY missing", 402);
+  }
+  const fmt = String(outputFormat || "wav").toLowerCase();
+  const outputFiles =
+    fmt === "mp3"
+      ? [{ format: "mp3", bitrate: "320" }]
+      : fmt === "flac"
+        ? [{ format: "flac" }]
+        : [{ format: "wav" }];
+  const algorithms = buildAuphonicAlgorithmsPayload(options);
+  const title = safeName.replace(/\.[a-z0-9]{2,5}$/i, "").slice(0, 80) || "NL Audio Studio";
+
+  const createRes = await fetchWithSignalTimeout(
+    "https://auphonic.com/api/productions.json",
+    {
+      method: "POST",
+      headers: {
+        Authorization: `bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
+      body: JSON.stringify({
+        metadata: { title },
+        output_files: outputFiles,
+        algorithms,
+      }),
+    },
+    20000,
+  );
+  const createJson = await createRes.json().catch(() => null);
+  if (!createRes.ok) {
+    throw createProviderError(
+      createJson?.error_message || `Auphonic create HTTP ${createRes.status}`,
+      createRes.status,
+    );
+  }
+  const uuid = String(createJson?.data?.uuid || "").trim();
+  if (!uuid) {
+    throw createProviderError("Auphonic did not return production UUID", 502);
+  }
+
+  const upForm = new FormData();
+  upForm.append("input_file", new Blob([audioBytes], { type: mimeType }), safeName);
+  const upRes = await fetchWithSignalTimeout(
+    `https://auphonic.com/api/production/${encodeURIComponent(uuid)}/upload.json`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `bearer ${apiKey}`,
+        "User-Agent": UA,
+      },
+      body: upForm,
+    },
+    35000,
+  );
+  if (!upRes.ok) {
+    const upErr = await upRes.json().catch(() => null);
+    throw createProviderError(
+      upErr?.error_message || `Auphonic upload HTTP ${upRes.status}`,
+      upRes.status,
+    );
+  }
+
+  const startRes = await fetchWithSignalTimeout(
+    `https://auphonic.com/api/production/${encodeURIComponent(uuid)}/start.json`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `bearer ${apiKey}`,
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
+    },
+    18000,
+  );
+  if (!startRes.ok) {
+    const stErr = await startRes.json().catch(() => null);
+    throw createProviderError(
+      stErr?.error_message || `Auphonic start HTTP ${startRes.status}`,
+      startRes.status,
+    );
+  }
+
+  const jobToken = await signVocalRemoverToken(env, {
+    provider: "auphonic",
+    uuid,
+    format: fmt === "mp3" ? "mp3" : fmt === "flac" ? "flac" : "wav",
+  });
+  return {
+    provider: "auphonic",
+    jobToken,
+    message: "تم بدء معالجة الصوت والماسترينغ على محرك Auphonic.",
+  };
+}
+
+function getVrZeroGpuRoutesForCategory(category) {
+  if (category === "speech") {
+    return [
+      {
+        spaceId: "ResembleAI/resemble-enhance",
+        spaceBaseUrl: "https://resembleai-resemble-enhance.hf.space",
+        apiName: "partial",
+        buildArgs: (fileData) => [fileData, "Midpoint", 64, 0.5, false],
+      },
+    ];
+  }
+  if (category === "master") {
+    return [
+      {
+        spaceId: "patriotyk/Apollo",
+        spaceBaseUrl: "https://patriotyk-apollo.hf.space",
+        apiName: "predict",
+        buildArgs: (fileData) => [fileData, 10, 2],
+      },
+      {
+        spaceId: "YatharthS/NovaSR",
+        spaceBaseUrl: "https://yatharths-novasr.hf.space",
+        apiName: "super_resolve",
+        buildArgs: (fileData) => [fileData],
+      },
+    ];
+  }
+  return [
+    {
+      spaceId: "r3gm/Audio_separator",
+      spaceBaseUrl: "https://r3gm-audio-separator.hf.space",
+      apiName: "sound_separate",
+      buildArgs: (fileData) => [fileData, "BS-RoFormer-Viperx-1297", "wav", 1, false],
+    },
+    {
+      spaceId: "hugging-apps/bs-roformer-leap-audio-separator",
+      spaceBaseUrl: "https://hugging-apps-bs-roformer-leap-audio-separator.hf.space",
+      apiName: "separate",
+      buildArgs: (fileData) => [fileData],
+    },
+  ];
+}
+
+async function startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, category, mode) {
+  const hfToken = String(env?.HF_TOKEN || "").trim();
+  const routes = getVrZeroGpuRoutesForCategory(category);
+  let lastErr = null;
+
+  for (const route of routes) {
+    try {
+      let stickyCookie = "";
+      const fileData = await uploadBlobToGradioSpace(
+        route.spaceBaseUrl,
+        audioBytes,
+        safeName,
+        mimeType,
+        hfToken,
+        undefined,
+        {
+          cookieHeader: stickyCookie,
+          onCookie: (c) => {
+            stickyCookie = mergeCookieHeaders(stickyCookie, c, 512);
+          },
+        },
+      );
+      const args = route.buildArgs(fileData);
+      const submitted = await submitGradioCall(
+        route.spaceBaseUrl,
+        route.apiName,
+        args,
+        hfToken,
+        undefined,
+        "/gradio_api",
+        stickyCookie,
+      );
+      const jobToken = await signVocalRemoverToken(env, {
+        provider: "zerogpu",
+        spaceBaseUrl: route.spaceBaseUrl,
+        spaceId: route.spaceId,
+        apiName: route.apiName,
+        apiPrefix: submitted.apiPrefix ?? "/gradio_api",
+        eventId: submitted.eventId,
+        cookieHeader: submitted.cookieHeader || stickyCookie,
+        mode,
+        category,
+      });
+      return {
+        provider: "zerogpu",
+        jobToken,
+        fallbackSpace: route.spaceId,
+        message: `تم التحويل التلقائي إلى محرك ZeroGPU السحابي (${route.spaceId}).`,
+      };
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw lastErr || createProviderError("ZeroGPU fallback spaces unavailable", 503);
+}
+
+async function handleStudioVocalRemoverStart(request, env) {
+  const clientIp = getClientIp(request);
+  if (!allowSlidingRate(btHttpRateByIp, `vr:${clientIp}`, 30)) {
+    return jsonResponse(
+      { ok: false, error: "rate_limited", message: "تم تجاوز الحد المؤقت للطلبات، يرجى الانتظار قليلاً." },
+      429,
+      0,
+    );
+  }
+
+  let formData;
+  try {
+    formData = await request.formData();
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_multipart" }, 400, 0);
+  }
+
+  const file = formData.get("file");
+  if (!file || typeof file === "string" || typeof file.arrayBuffer !== "function") {
+    return jsonResponse({ ok: false, error: "missing_audio_file", message: "يرجى إرفاق ملف صوتي صالح." }, 400, 0);
+  }
+  if (file.size <= 0 || file.size > VR_MAX_UPLOAD_BYTES) {
+    return jsonResponse(
+      { ok: false, error: "file_too_large", message: "حجم الملف يتجاوز الحد الأقصى المسموح (100 MB)." },
+      413,
+      0,
+    );
+  }
+
+  const engine = String(formData.get("engine") || "mvsep").toLowerCase().trim();
+  const mode = String(formData.get("mode") || "vocals_inst").toLowerCase().trim();
+  const outputFormat = String(formData.get("outputFormat") || "wav").toLowerCase().trim();
+  const optionsRaw = formData.get("optionsJson");
+  let options = {};
+  if (typeof optionsRaw === "string" && optionsRaw.trim()) {
+    try {
+      const parsed = JSON.parse(optionsRaw);
+      if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+        options = parsed;
+      }
+    } catch {
+      options = {};
+    }
+  }
+
+  const audioBytes = new Uint8Array(await file.arrayBuffer());
+  const mimeType = String(file.type || "audio/wav").split(";")[0].trim() || "audio/wav";
+  const safeName = sanitizeVrAudioFilename(file.name, "wav");
+
+  const fallbackCategory =
+    engine === "cleanvoice" || mode === "cleanvoice_podcast" || mode === "auphonic_speech"
+      ? "speech"
+      : mode === "apollo" || mode === "auphonic_master"
+        ? "master"
+        : "separate";
+
+  const shouldFallback = (err) => {
+    const status = Number(err?.status || err?.httpStatus || 0);
+    return status === 0 || status === 402 || status === 429 || status >= 500;
+  };
+
+  try {
+    let result = null;
+    if (engine === "zerogpu") {
+      result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, fallbackCategory, mode);
+    } else if (engine === "cleanvoice") {
+      try {
+        result = await startCleanvoiceJob(env, audioBytes, safeName, mimeType, outputFormat, options);
+      } catch (err) {
+        if (!shouldFallback(err)) throw err;
+        result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, "speech", mode);
+      }
+    } else if (engine === "auphonic") {
+      try {
+        result = await startAuphonicJob(env, audioBytes, safeName, mimeType, outputFormat, options);
+      } catch (err) {
+        if (!shouldFallback(err)) throw err;
+        result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, fallbackCategory, mode);
+      }
+    } else {
+      try {
+        result = await startMvsepJob(env, audioBytes, safeName, mimeType, mode, outputFormat, options);
+      } catch (err) {
+        if (!shouldFallback(err)) throw err;
+        result = await startZeroGpuVocalRemoverJob(env, audioBytes, safeName, mimeType, fallbackCategory, mode);
+      }
+    }
+
+    return jsonResponse(
+      {
+        ok: true,
+        status: "queued",
+        progress: 10,
+        provider: result.provider,
+        jobToken: result.jobToken,
+        message: result.message,
+      },
+      200,
+      0,
+    );
+  } catch (err) {
+    const status = Number(err?.status || err?.httpStatus || 502);
+    return jsonResponse(
+      {
+        ok: false,
+        error: "vocal_remover_start_failed",
+        message: err instanceof Error ? err.message : "تعذر بدء معالجة الملف الصوتي.",
+      },
+      status >= 400 && status < 600 ? status : 502,
+      0,
+    );
+  }
+}
+
+async function pollMvsepJob(env, reqUrl, tokenData) {
+  const hash = String(tokenData.hash || "").trim();
+  const baseHosts =
+    tokenData.mirror === "de"
+      ? ["https://de.mvsep.com", "https://mvsep.com"]
+      : ["https://mvsep.com", "https://de.mvsep.com"];
+
+  let data = null;
+  for (const host of baseHosts) {
+    try {
+      const res = await fetchWithSignalTimeout(
+        `${host}/api/separation/get?hash=${encodeURIComponent(hash)}`,
+        {
+          method: "GET",
+          headers: { Accept: "application/json", "User-Agent": UA },
+        },
+        15000,
+      );
+      if (res.ok) {
+        data = await res.json().catch(() => null);
+        if (data) break;
+      }
+    } catch {
+      // try mirror
+    }
+  }
+  if (!data) {
+    return {
+      ok: true,
+      status: "processing",
+      progress: 35,
+      message: "جاري التواصل مع محرك MVSEP...",
+      provider: "mvsep",
+      stems: [],
+    };
+  }
+
+  const rawStatus = String(data?.status || data?.data?.status || "").toLowerCase();
+  if (rawStatus === "done" || rawStatus === "completed") {
+    const rawFiles = Array.isArray(data?.data?.files) ? data.data.files : [];
+    const stems = [];
+    for (let i = 0; i < rawFiles.length; i++) {
+      const f = rawFiles[i];
+      const rawUrl = String(f?.url || "").trim();
+      if (!rawUrl) continue;
+      const hintName = String(f?.download || f?.type || `stem_${i + 1}.${tokenData.format || "wav"}`);
+      const meta = classifyVrStemMeta(f?.type || hintName, i);
+      const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, rawUrl, hintName);
+      if (!proxied) continue;
+      stems.push({
+        id: `${meta.id}_${i}`,
+        label: meta.label,
+        labelAr: meta.labelAr,
+        downloadUrl: proxied,
+        mimeType: inferVrMimeFromFormatOrUrl(rawUrl || tokenData.format),
+      });
+    }
+    return {
+      ok: true,
+      status: stems.length > 0 ? "completed" : "failed",
+      progress: stems.length > 0 ? 100 : 0,
+      message: stems.length > 0 ? "اكتمل فصل ومعالجة المسارات الصوتية بنجاح." : "لم يُرجع المحرك أي ملفات صوتية.",
+      provider: "mvsep",
+      stems,
+    };
+  }
+  if (rawStatus === "failed" || rawStatus === "error") {
+    return {
+      ok: true,
+      status: "failed",
+      progress: 0,
+      message: String(data?.data?.message || "فشلت المعالجة على محرك MVSEP."),
+      provider: "mvsep",
+      stems: [],
+    };
+  }
+
+  const queueOrder = Number(data?.data?.current_order || 0);
+  const isWaiting = rawStatus === "waiting" || rawStatus === "queued";
+  return {
+    ok: true,
+    status: isWaiting ? "queued" : "processing",
+    progress: isWaiting ? 20 : 62,
+    message: isWaiting
+      ? queueOrder > 0
+        ? `في طابور المعالجة السحابية (الترتيب #${queueOrder})...`
+        : "في طابور المعالجة السحابية..."
+      : "جاري فصل الطبقات الصوتية بالذكاء الاصطناعي...",
+    provider: "mvsep",
+    stems: [],
+  };
+}
+
+async function pollCleanvoiceJob(env, reqUrl, tokenData) {
+  const apiKey = String(env?.CLEANVOICE_API_KEY || "").trim();
+  const editId = String(tokenData.editId || "").trim();
+  const res = await fetchWithSignalTimeout(
+    `https://api.cleanvoice.ai/v2/edits/${encodeURIComponent(editId)}`,
+    {
+      method: "GET",
+      headers: {
+        "X-API-Key": apiKey,
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
+    },
+    15000,
+  );
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) {
+    return {
+      ok: true,
+      status: "processing",
+      progress: 40,
+      message: "جاري فحص حالة Cleanvoice v2...",
+      provider: "cleanvoice",
+      stems: [],
+    };
+  }
+
+  const rawStatus = String(data?.status || "").toUpperCase();
+  if (rawStatus === "SUCCESS" || rawStatus === "COMPLETED") {
+    const outUrl = String(data?.result?.download_url || data?.result?.url || "").trim();
+    const stems = [];
+    if (outUrl) {
+      const ext = tokenData.format === "mp3" ? "mp3" : "wav";
+      const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, outUrl, `cleanvoice_studio.${ext}`);
+      if (proxied) {
+        stems.push({
+          id: "cleanvoice_enhanced",
+          label: "Cleanvoice Enhanced",
+          labelAr: "البودكاست المنقّى (Cleanvoice)",
+          downloadUrl: proxied,
+          mimeType: inferVrMimeFromFormatOrUrl(ext),
+        });
+      }
+    }
+    return {
+      ok: true,
+      status: stems.length > 0 ? "completed" : "failed",
+      progress: stems.length > 0 ? 100 : 0,
+      message: stems.length > 0 ? "اكتملت تنقية البودكاست والكلام بنجاح." : "تعذر استخراج رابط التحميل من Cleanvoice.",
+      provider: "cleanvoice",
+      stems,
+    };
+  }
+  if (rawStatus === "FAILURE" || rawStatus === "FAILED" || rawStatus === "ERROR") {
+    return {
+      ok: true,
+      status: "failed",
+      progress: 0,
+      message: String(data?.error || "فشلت المعالجة على Cleanvoice v2."),
+      provider: "cleanvoice",
+      stems: [],
+    };
+  }
+
+  const donePct = Number(data?.task_status?.done);
+  const totalPct = Number(data?.task_status?.total);
+  const progress =
+    Number.isFinite(donePct) && Number.isFinite(totalPct) && totalPct > 0
+      ? Math.min(95, Math.max(18, Math.round((donePct / totalPct) * 100)))
+      : rawStatus === "PENDING" || rawStatus === "QUEUED"
+        ? 22
+        : 58;
+  return {
+    ok: true,
+    status: rawStatus === "PENDING" || rawStatus === "QUEUED" ? "queued" : "processing",
+    progress,
+    message: "جاري إزالة الضوضاء والتلعثم والصمت الطويل عبر Cleanvoice v2...",
+    provider: "cleanvoice",
+    stems: [],
+  };
+}
+
+async function pollAuphonicJob(env, reqUrl, tokenData) {
+  const apiKey = String(env?.AUPHONIC_API_KEY || "").trim();
+  const uuid = String(tokenData.uuid || "").trim();
+  const res = await fetchWithSignalTimeout(
+    `https://auphonic.com/api/production/${encodeURIComponent(uuid)}.json`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `bearer ${apiKey}`,
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
+    },
+    15000,
+  );
+  const json = await res.json().catch(() => null);
+  const prod = json?.data;
+  if (!res.ok || !prod) {
+    return {
+      ok: true,
+      status: "processing",
+      progress: 42,
+      message: "جاري متابعة الماسترينغ على Auphonic...",
+      provider: "auphonic",
+      stems: [],
+    };
+  }
+
+  const statusCode = Number(prod.status);
+  if (statusCode === 3) {
+    const outputs = Array.isArray(prod.output_files) ? prod.output_files : [];
+    const stems = [];
+    for (let i = 0; i < outputs.length; i++) {
+      const f = outputs[i];
+      const dlUrl = String(f?.download_url || "").trim();
+      if (!dlUrl) continue;
+      const hintName = String(f?.filename || `auphonic_master.${tokenData.format || "wav"}`);
+      const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, dlUrl, hintName);
+      if (!proxied) continue;
+      stems.push({
+        id: `auphonic_${i}`,
+        label: "Auphonic Mastered",
+        labelAr: "الصوت المعالج بالماسترينغ (Auphonic)",
+        downloadUrl: proxied,
+        mimeType: inferVrMimeFromFormatOrUrl(f?.ending || hintName),
+      });
+    }
+    return {
+      ok: true,
+      status: stems.length > 0 ? "completed" : "failed",
+      progress: stems.length > 0 ? 100 : 0,
+      message: stems.length > 0 ? "اكتمل الماسترينغ وموازنة الصوت (LUFS) بنجاح." : "لم تتوفر ملفات إخراج من Auphonic.",
+      provider: "auphonic",
+      stems,
+    };
+  }
+  if (statusCode === 2 || statusCode === 9 || statusCode === 11 || statusCode === 13) {
+    return {
+      ok: true,
+      status: "failed",
+      progress: 0,
+      message: String(prod.error_message || prod.status_string || "فشلت المعالجة على Auphonic."),
+      provider: "auphonic",
+      stems: [],
+    };
+  }
+
+  const progressMap = { 0: 15, 1: 25, 4: 45, 5: 60, 6: 75, 7: 85, 8: 92 };
+  return {
+    ok: true,
+    status: statusCode <= 1 ? "queued" : "processing",
+    progress: progressMap[statusCode] || 50,
+    message: `جاري الماسترينغ الصوتي (${prod.status_string || "Processing"})...`,
+    provider: "auphonic",
+    stems: [],
+  };
+}
+
+function extractAudioUrlsFromGradioPayload(node, spaceBaseUrl, outList = []) {
+  if (!node) return outList;
+  if (typeof node === "string") {
+    const resolved = resolveGradioAssetUrl(node, spaceBaseUrl);
+    if (resolved && /\.(wav|mp3|flac|ogg|m4a|webm)(?:\?|$)/i.test(resolved)) {
+      outList.push({ url: resolved, name: node });
+    }
+    return outList;
+  }
+  if (Array.isArray(node)) {
+    for (const item of node) extractAudioUrlsFromGradioPayload(item, spaceBaseUrl, outList);
+    return outList;
+  }
+  if (typeof node === "object") {
+    if (typeof node.url === "string" || typeof node.path === "string") {
+      const candidate = node.url || node.path;
+      const resolved = resolveGradioAssetUrl(candidate, spaceBaseUrl);
+      if (resolved) {
+        outList.push({ url: resolved, name: node.orig_name || node.path || candidate });
+      }
+      return outList;
+    }
+    for (const val of Object.values(node)) {
+      extractAudioUrlsFromGradioPayload(val, spaceBaseUrl, outList);
+    }
+  }
+  return outList;
+}
+
+async function pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData) {
+  const hfToken = String(env?.HF_TOKEN || "").trim();
+  const baseUrl = normalizeSpaceBaseUrl(tokenData.spaceBaseUrl);
+  const prefix = tokenData.apiPrefix === "" ? "" : "/gradio_api";
+  const streamUrl = `${baseUrl}${prefix}/call/${tokenData.apiName}/${tokenData.eventId}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8500);
+  try {
+    const res = await fetch(streamUrl, {
+      method: "GET",
+      headers: {
+        Accept: "text/event-stream",
+        "User-Agent": UA,
+        ...buildHfTokenHeaderIfSafe(streamUrl, hfToken, baseUrl),
+        ...(tokenData.cookieHeader ? { Cookie: tokenData.cookieHeader } : {}),
+      },
+      signal: controller.signal,
+    });
+    if (!res.ok || !res.body) {
+      return {
+        ok: true,
+        status: "processing",
+        progress: 45,
+        message: "جاري معالجة الصوت على ZeroGPU...",
+        provider: "zerogpu",
+        stems: [],
+      };
+    }
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffer = "";
+    let currentEvent = "";
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split(/\r?\n/);
+      buffer = lines.pop() || "";
+
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (line.startsWith("event:")) {
+          currentEvent = line.slice(6).trim();
+        } else if (line.startsWith("data:")) {
+          const payloadStr = line.slice(5).trim();
+          if (currentEvent === "error") {
+            reader.cancel().catch(() => {});
+            return {
+              ok: true,
+              status: "failed",
+              progress: 0,
+              message: `تعذر إكمال المعالجة على ZeroGPU: ${payloadStr.slice(0, 140)}`,
+              provider: "zerogpu",
+              stems: [],
+            };
+          }
+          if (currentEvent === "complete") {
+            reader.cancel().catch(() => {});
+            let parsed = null;
+            try {
+              parsed = JSON.parse(payloadStr);
+            } catch {
+              parsed = null;
+            }
+            const extracted = extractAudioUrlsFromGradioPayload(parsed, baseUrl, []);
+            const stems = [];
+            for (let i = 0; i < extracted.length; i++) {
+              const item = extracted[i];
+              const meta = classifyVrStemMeta(item.name, i);
+              const proxied = await buildProxiedVocalRemoverFileUrl(env, reqUrl, item.url, item.name);
+              if (!proxied) continue;
+              stems.push({
+                id: `${meta.id}_${i}`,
+                label: meta.label,
+                labelAr: meta.labelAr,
+                downloadUrl: proxied,
+                mimeType: inferVrMimeFromFormatOrUrl(item.url),
+              });
+            }
+            return {
+              ok: true,
+              status: stems.length > 0 ? "completed" : "failed",
+              progress: stems.length > 0 ? 100 : 0,
+              message: stems.length > 0 ? "اكتملت المعالجة عبر ZeroGPU بنجاح." : "لم يُرجع ZeroGPU ملفات صوتية.",
+              provider: "zerogpu",
+              stems,
+            };
+          }
+        }
+      }
+    }
+  } catch {
+    // Expected abort after bounded SSE peek while GPU is still processing
+  } finally {
+    clearTimeout(timer);
+  }
+
+  return {
+    ok: true,
+    status: "processing",
+    progress: 55,
+    message: "جاري المعالجة على بطاقة ZeroGPU السحابية...",
+    provider: "zerogpu",
+    stems: [],
+  };
+}
+
+async function handleStudioVocalRemoverPoll(request, reqUrl, env) {
+  const jobToken = reqUrl.searchParams.get("jobToken") || "";
+  const tokenData = await verifyVocalRemoverToken(env, jobToken);
+  if (!tokenData || !tokenData.provider) {
+    return jsonResponse({ ok: false, error: "invalid_or_expired_job_token" }, 400, 0);
+  }
+
+  try {
+    let payload;
+    if (tokenData.provider === "mvsep") {
+      payload = await pollMvsepJob(env, reqUrl, tokenData);
+    } else if (tokenData.provider === "cleanvoice") {
+      payload = await pollCleanvoiceJob(env, reqUrl, tokenData);
+    } else if (tokenData.provider === "auphonic") {
+      payload = await pollAuphonicJob(env, reqUrl, tokenData);
+    } else if (tokenData.provider === "zerogpu") {
+      payload = await pollZeroGpuVocalRemoverJob(env, reqUrl, tokenData);
+    } else {
+      return jsonResponse({ ok: false, error: "unknown_provider" }, 400, 0);
+    }
+    return jsonResponse(payload, 200, 0);
+  } catch {
+    return jsonResponse(
+      {
+        ok: true,
+        status: "processing",
+        progress: 40,
+        message: "جاري إعادة محاولة فحص حالة المعالجة...",
+        provider: tokenData.provider,
+        stems: [],
+      },
+      200,
+      0,
+    );
+  }
+}
+
+async function handleStudioVocalRemoverFile(request, reqUrl, env) {
+  const rawUrl = String(reqUrl.searchParams.get("u") || "").trim();
+  const sig = String(reqUrl.searchParams.get("sig") || "").trim();
+  const nameHint = String(reqUrl.searchParams.get("name") || "")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .slice(0, 120);
+
+  if (!rawUrl || !sig) {
+    return jsonResponse({ ok: false, error: "missing_file_params" }, 400, 0);
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_url" }, 400, 0);
+  }
+
+  if (parsed.protocol !== "https:" || !isAllowedVocalRemoverFileHost(parsed.hostname)) {
+    return jsonResponse({ ok: false, error: "disallowed_host" }, 403, 0);
+  }
+
+  const expectedSig = await vrHmacSign(env, `file::${parsed.toString()}`);
+  if (!vrTimingSafeEqual(sig, expectedSig)) {
+    return jsonResponse({ ok: false, error: "invalid_signature" }, 403, 0);
+  }
+
+  const headers = {
+    "User-Agent": UA,
+    Accept: "audio/*, application/octet-stream;q=0.8",
+  };
+  const hostLower = parsed.hostname.toLowerCase();
+  if ((hostLower === "auphonic.com" || hostLower.endsWith(".auphonic.com")) && env?.AUPHONIC_API_KEY) {
+    headers.Authorization = `bearer ${String(env.AUPHONIC_API_KEY).trim()}`;
+  } else if ((hostLower === "cleanvoice.ai" || hostLower.endsWith(".cleanvoice.ai")) && env?.CLEANVOICE_API_KEY) {
+    headers["X-API-Key"] = String(env.CLEANVOICE_API_KEY).trim();
+  } else if (
+    (hostLower.endsWith(".hf.space") ||
+      hostLower === "huggingface.co" ||
+      hostLower.endsWith(".huggingface.co")) &&
+    env?.HF_TOKEN
+  ) {
+    headers.Authorization = `Bearer ${String(env.HF_TOKEN).trim()}`;
+  }
+
+  let upstream;
+  try {
+    upstream = await fetch(parsed.toString(), {
+      method: request.method === "HEAD" ? "HEAD" : "GET",
+      headers,
+      redirect: "follow",
+    });
+  } catch {
+    return jsonResponse({ ok: false, error: "upstream_fetch_failed" }, 502, 0);
+  }
+
+  if (!upstream.ok) {
+    return jsonResponse({ ok: false, error: "upstream_error", status: upstream.status }, 502, 0);
+  }
+
+  try {
+    const finalParsed = new URL(upstream.url || parsed.toString());
+    if (finalParsed.protocol !== "https:" || !isAllowedVocalRemoverFileHost(finalParsed.hostname)) {
+      return jsonResponse({ ok: false, error: "disallowed_redirect_host" }, 403, 0);
+    }
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_redirect_url" }, 403, 0);
+  }
+
+  const upstreamCt = String(upstream.headers.get("content-type") || "")
+    .split(";")[0]
+    .trim()
+    .toLowerCase();
+  const contentType =
+    upstreamCt && upstreamCt !== "application/octet-stream"
+      ? upstreamCt
+      : inferVrMimeFromFormatOrUrl(nameHint || parsed.pathname);
+
+  const outHeaders = {
+    ...CORS,
+    "Content-Type": contentType,
+    "Cache-Control": "private, max-age=3600",
+    "X-Content-Type-Options": "nosniff",
+  };
+  const contentLength = upstream.headers.get("content-length");
+  if (contentLength) outHeaders["Content-Length"] = contentLength;
+  if (nameHint) outHeaders["Content-Disposition"] = `inline; filename="${nameHint}"`;
+
+  return new Response(request.method === "HEAD" ? null : upstream.body, {
+    status: 200,
+    headers: outHeaders,
   });
 }
 

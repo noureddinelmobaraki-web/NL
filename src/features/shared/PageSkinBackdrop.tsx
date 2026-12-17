@@ -28,7 +28,8 @@ export type PageSkinBackdropVariant =
   | 'bossa-nova-lounge'
   | 'obsidian-studio'
   | 'welcome-wheel-obsidian'
-  | 'sub-synthwave-studio';
+  | 'sub-synthwave-studio'
+  | 'retro-win95-desktop';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -273,6 +274,73 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           }}
         />
         <div className="sw-scanlines" />
+      </div>
+    );
+  }
+
+  // Retro Windows 95 Teal Desktop backdrop for /vocal-remover (supports Admin custom image/video + 0.45 default veil)
+  if (variant === 'retro-win95-desktop') {
+    const win95PixelDither =
+      'repeating-conic-gradient(rgba(255, 255, 255, 0.045) 0% 25%, rgba(0, 0, 0, 0.04) 0% 50%)';
+
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="retro-win95-desktop"
+          className={positionClass}
+          style={{
+            backgroundColor: '#008080',
+            backgroundImage: win95PixelDither,
+            backgroundSize: '4px 4px',
+            ...mobileGpuLayerStyle,
+          }}
+        />
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.45);
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="retro-win95-desktop-custom"
+        className={positionClass}
+        style={{ backgroundColor: '#008080', ...mobileGpuLayerStyle }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            ref={videoRef}
+            key={entry.url}
+            src={entry.url}
+            autoPlay={!paused}
+            loop
+            muted
+            playsInline
+            preload="metadata"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Calibrated Win95 Teal Veil + subtle pixel dither so Win95 windows stay crisp */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(0, 128, 128, ${veilOpacity})`,
+            backgroundImage: win95PixelDither,
+            backgroundSize: '4px 4px',
+          }}
+        />
       </div>
     );
   }

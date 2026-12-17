@@ -100,6 +100,7 @@ export type PageKey =
   | "call"
   | "aiVideo"
   | "voiceCloning"
+  | "vocalRemover"
   | "aiMusic"
   | "aiStyleLab";
 
@@ -151,6 +152,7 @@ export const PAGE_META: Record<PageKey, { icon: LucideIcon; accent: string }> = 
   call: { icon: Phone, accent: "#111827" },
   aiVideo: { icon: Video, accent: "#818cf8" },
   voiceCloning: { icon: Mic, accent: "#e11d48" },
+  vocalRemover: { icon: SlidersHorizontal, accent: "#008080" },
   aiMusic: { icon: Music, accent: "#10b981" },
   aiStyleLab: { icon: Sparkles, accent: "#f472b6" },
 };
@@ -286,6 +288,9 @@ export interface BuildNotchDestinationsArgs {
   isVoiceCloningOpen?: boolean;
   openVoiceCloning?: () => void;
   closeVoiceCloning?: () => void;
+  isVocalRemoverOpen?: boolean;
+  openVocalRemover?: () => void;
+  closeVocalRemover?: () => void;
   isAiMusicOpen?: boolean;
   openAiMusic?: () => void;
   closeAiMusic?: () => void;
@@ -422,6 +427,9 @@ export function buildNotchDestinations({
   isVoiceCloningOpen = false,
   openVoiceCloning = () => {},
   closeVoiceCloning = () => {},
+  isVocalRemoverOpen = false,
+  openVocalRemover = () => {},
+  closeVocalRemover = () => {},
   isAiMusicOpen = false,
   openAiMusic = () => {},
   closeAiMusic = () => {},
@@ -791,6 +799,15 @@ export function buildNotchDestinations({
       onClick: goto(isVoiceCloningOpen, openVoiceCloning, closeVoiceCloning),
     },
     {
+      id: "vocal-remover",
+      label: "Vocal Remover",
+      title: "Vocal Remover — Retro Win95 AI Vocal Separator, Stems & Audio Enhancer",
+      href: buildNlUrl({ page: "vocalRemover" }),
+      icon: React.createElement(SlidersHorizontal, { size: 16 }),
+      isActive: isVocalRemoverOpen,
+      onClick: goto(isVocalRemoverOpen, openVocalRemover, closeVocalRemover),
+    },
+    {
       id: "ai-music",
       label: "AI Music",
       title: "AI Music — Generative Songwriting, Singing & Stem Studio",
@@ -814,7 +831,7 @@ export function buildNotchDestinations({
 export type NotchCategoryId = 'all' | 'watch' | 'listen' | 'studio';
 
 export const NOTCH_CATEGORIES: readonly { id: NotchCategoryId; label: string }[] = [
-  { id: 'all', label: 'All (47)' },
+  { id: 'all', label: 'All (48)' },
   { id: 'watch', label: 'Watch' },
   { id: 'listen', label: 'Listen' },
   { id: 'studio', label: 'AI Studio' },
@@ -879,6 +896,7 @@ export const NOTCH_VISUAL_META: Record<PageKey, NotchVisualMeta> = {
   call:         { animatedIcon: 'phone-call',          accent: '#30d158', g1: '#16a34a', g2: '#4ade80', cat: 'studio' },
   aiVideo:      { animatedIcon: 'film',                accent: '#818cf8', g1: '#6366f1', g2: '#22d3ee', cat: 'studio' },
   voiceCloning: { animatedIcon: 'audio-lines',         accent: '#e11d48', g1: '#e11d48', g2: '#9f1239', cat: 'studio' },
+  vocalRemover: { animatedIcon: 'audio-lines',         accent: '#008080', g1: '#000080', g2: '#1084d0', cat: 'studio' },
   aiMusic:      { animatedIcon: 'music',               accent: '#10b981', g1: '#10b981', g2: '#f59e0b', cat: 'studio' },
   aiStyleLab:   { animatedIcon: 'sparkles',            accent: '#f472b6', g1: '#f472b6', g2: '#f59e0b', cat: 'studio' },
 };
@@ -896,6 +914,7 @@ const DEST_ID_TO_PAGE_KEY: Record<string, PageKey> = {
   )),
   'ai-video': 'aiVideo',
   'voice-cloning': 'voiceCloning',
+  'vocal-remover': 'vocalRemover',
   'ai-music': 'aiMusic',
   'ai-style-lab': 'aiStyleLab',
   'music-battle': 'musicBattle',

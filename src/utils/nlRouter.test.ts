@@ -35,7 +35,7 @@ describe('nlRouter — Universal Direct-Link Routing', () => {
     expect(VALID_ROUTE_ROOTS).toContain('home');
   });
 
-  it('has exactly 7 balanced slices, 46 unique destinations, and zero Unicode emojis', () => {
+  it('has exactly 7 balanced slices, 47 unique destinations, and zero Unicode emojis', () => {
     expect(MOBILE_WHEEL_SLICES).toHaveLength(7);
     expect(MOBILE_WHEEL_SLICES.map((s) => s.id)).toEqual([
       'watch',
@@ -48,13 +48,13 @@ describe('nlRouter — Universal Direct-Link Routing', () => {
     ]);
 
     const allItems = MOBILE_WHEEL_SLICES.flatMap((slice) => slice.items);
-    expect(allItems).toHaveLength(46);
+    expect(allItems).toHaveLength(47);
 
     const uniqueIds = new Set(allItems.map((item) => item.id));
-    expect(uniqueIds.size).toBe(46);
+    expect(uniqueIds.size).toBe(47);
 
     const uniqueRoutes = new Set(allItems.map((item) => item.route));
-    expect(uniqueRoutes.size).toBe(46);
+    expect(uniqueRoutes.size).toBe(47);
 
     for (const slice of MOBILE_WHEEL_SLICES) {
       expect(UNICODE_EMOJI_RE.test(slice.title)).toBe(false);
@@ -66,7 +66,7 @@ describe('nlRouter — Universal Direct-Link Routing', () => {
     }
   });
 
-  it('round-trips all 46 World Wheel destinations via parseNlLocation and buildNlUrl', () => {
+  it('round-trips all 47 World Wheel destinations via parseNlLocation and buildNlUrl', () => {
     const allItems = MOBILE_WHEEL_SLICES.flatMap((slice) => slice.items);
 
     for (const item of allItems) {
@@ -170,6 +170,10 @@ describe('nlRouter — Universal Direct-Link Routing', () => {
       ['/ai-chat', 'chat'],
       ['/convert', 'converter'],
       ['/voice-clone', 'voiceCloning'],
+      ['/vocal-remover', 'vocalRemover'],
+      ['/vocalremover', 'vocalRemover'],
+      ['/stem-lab', 'vocalRemover'],
+      ['/audio-enhance', 'vocalRemover'],
       ['/style-lab', 'aiStyleLab'],
     ];
 
@@ -179,5 +183,13 @@ describe('nlRouter — Universal Direct-Link Routing', () => {
       const rootSegment = path.replace(/^\/+/, '');
       expect(VALID_ROUTE_ROOTS).toContain(rootSegment);
     }
+
+    const legacyVocalRemover = parseNlLocation({
+      pathname: '/NL/vocal-remover',
+      search: '',
+      hash: '',
+    });
+    expect(legacyVocalRemover.page).toBe('vocalRemover');
+    expect(buildNlUrl({ page: 'vocalRemover' })).toBe('/vocal-remover');
   });
 });

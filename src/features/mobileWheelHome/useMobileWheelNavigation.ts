@@ -165,6 +165,9 @@ export function useMobileWheelNavigation(): MobileWheelNavigation {
         case 'openVoiceCloning':
           app.openVoiceCloning();
           break;
+        case 'openVocalRemover':
+          app.openVocalRemover();
+          break;
         case 'openChat':
           app.openChat();
           break;

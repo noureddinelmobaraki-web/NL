@@ -71,6 +71,8 @@ export function getSolarActionHref(action: SolarDestinationAction): string {
       return buildNlUrl({ page: 'aiVideo' });
     case 'openVoiceCloning':
       return buildNlUrl({ page: 'voiceCloning' });
+    case 'openVocalRemover':
+      return buildNlUrl({ page: 'vocalRemover' });
     case 'openAiMusic':
       return buildNlUrl({ page: 'aiMusic' });
     case 'openAiStyleLab':

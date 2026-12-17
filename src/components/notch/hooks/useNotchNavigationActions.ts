@@ -151,6 +151,9 @@ export function useNotchNavigationActions({
     isVoiceCloningOpen,
     openVoiceCloning,
     closeVoiceCloning,
+    isVocalRemoverOpen,
+    openVocalRemover,
+    closeVocalRemover,
     isAiMusicOpen,
     openAiMusic,
     closeAiMusic,
@@ -273,11 +276,13 @@ export function useNotchNavigationActions({
                                                 ? "aiVideo"
                                                 : isVoiceCloningOpen
                                                   ? "voiceCloning"
-                                                  : isAiMusicOpen
-                                                    ? "aiMusic"
-                                                    : isAiStyleLabOpen
-                                                      ? "aiStyleLab"
-                                                      : "home";
+                                                  : isVocalRemoverOpen
+                                                    ? "vocalRemover"
+                                                    : isAiMusicOpen
+                                                      ? "aiMusic"
+                                                      : isAiStyleLabOpen
+                                                        ? "aiStyleLab"
+                                                        : "home";
 
   const pageMeta = PAGE_META[pageKey];
 
@@ -426,6 +431,9 @@ export function useNotchNavigationActions({
     isVoiceCloningOpen,
     openVoiceCloning,
     closeVoiceCloning,
+    isVocalRemoverOpen,
+    openVocalRemover,
+    closeVocalRemover,
     isAiMusicOpen,
     openAiMusic,
     closeAiMusic,

@@ -239,6 +239,12 @@ export const AI_STUDIO_CATALOG_META: readonly {
     orbId: 'voice-cloning',
   },
   {
+    id: 'vocalRemover',
+    titleAr: 'استوديو فصل وتنقية الصوت',
+    subtitleAr: 'فصل الغناء والمسارات وتنظيف البودكاست والماسترينغ (Win95)',
+    orbId: 'vocal-remover',
+  },
+  {
     id: 'aiMusic',
     titleAr: 'استوديو التأليف الموسيقي',
     subtitleAr: 'توليد الأغاني والألحان والغناء الذكي',
@@ -269,6 +275,7 @@ export const MAINTENANCE_SECTION_OPTIONS: readonly { id: string; labelAr: string
   { id: 'photoLab', labelAr: 'استوديو PhotoLab' },
   { id: 'aiVideo', labelAr: 'استوديو الفيديو AI' },
   { id: 'voiceCloning', labelAr: 'استنساخ الصوت AI' },
+  { id: 'vocalRemover', labelAr: 'فصل وتنقية الصوت AI (Vocal Remover)' },
   { id: 'aiMusic', labelAr: 'الموسيقى الذكية AI' },
   { id: 'aiStyleLab', labelAr: 'مختبر الأزياء AI' },
   ...CRAFT_SUITE_APPS.map((app) => ({

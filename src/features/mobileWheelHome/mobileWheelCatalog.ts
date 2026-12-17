@@ -8,6 +8,7 @@ export interface MobileWheelItem {
   icon: string;
   handler: OpenHandler;
   route: string;
+  keywords?: readonly string[];
 }
 
 export type MobileWheelLayoutBlock =
@@ -141,6 +142,35 @@ export const MOBILE_WHEEL_SLICES: readonly MobileWheelSlice[] = [
       { id: 'ai-video', label: 'AI Video', sub: 'Motion Synthesis', icon: 'film', handler: 'openAiVideo', route: '/ai-video' },
       { id: 'ai-style-lab', label: 'AI Style Lab', sub: 'Aesthetic Kits', icon: 'sparkles', handler: 'openAiStyleLab', route: '/ai-style-lab' },
       { id: 'voice-cloning', label: 'Voice Clone', sub: 'Neural Voice', icon: 'audio-lines', handler: 'openVoiceCloning', route: '/voice-cloning' },
+      {
+        id: 'vocal-remover',
+        label: 'Vocal Remover',
+        sub: 'Stems & Enhance',
+        icon: 'sliders-horizontal',
+        handler: 'openVocalRemover',
+        route: '/vocal-remover',
+        keywords: [
+          'فصل الصوت',
+          'عزل الصوت',
+          'فصل اللحن',
+          'فصل الموسيقى',
+          'ديموكس',
+          'كاريوكي',
+          'إزالة الضوضاء',
+          'إزالة الصدى',
+          'ماسترينغ',
+          'تنقية البودكاست',
+          'Demucs',
+          'RoFormer',
+          'BS-RoFormer',
+          'MVSEP',
+          'Cleanvoice',
+          'Auphonic',
+          'Apollo',
+          'Stem Separator',
+          'Vocal Remover',
+        ],
+      },
       { id: 'txt-to-audio', label: 'Txt to Audio', sub: 'Speech Studio', icon: 'audio-lines', handler: 'openTxtToAudio', route: '/txt-to-audio' },
       { id: 'chat', label: 'Chat', sub: 'AI Assistant', icon: 'message-square-text', handler: 'openChat', route: '/chat' },
       { id: 'call', label: 'Call', sub: 'Live Voice AI', icon: 'phone-call', handler: 'openCall', route: '/call' },

@@ -87,6 +87,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Future Page Skin',
   },
   {
+    id: 'vocal-remover',
+    label: 'AI Vocal Remover & Stem Lab',
+    route: '/vocal-remover/',
+    skinLabel: 'Retro Windows 95 — Audio Studio',
+  },
+  {
     id: 'ai-style-lab',
     label: 'AI Style Lab',
     route: '/ai-style-lab/',

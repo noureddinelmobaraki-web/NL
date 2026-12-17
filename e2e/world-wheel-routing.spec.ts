@@ -13,6 +13,7 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
       ['/photo-lab', 'photoLab'],
       ['/converter', 'converter'],
       ['/ai-images', 'aiImages'],
+      ['/vocal-remover', 'vocalRemover'],
       ['/games', 'games'],
       ['/home', 'home'],
     ];
@@ -93,7 +94,7 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/home$/);
   });
 
-  test('Desktop World Wheel (1280x800) shows Obsidian backdrop, 7 slices, Spirit-Cards constellation, 46-destination All Worlds modal, Dedicated Home button, and zero emojis', async ({
+  test('Desktop World Wheel (1280x800) shows Obsidian backdrop, 7 slices, Spirit-Cards constellation, 47-destination All Worlds modal, Dedicated Home button, and zero emojis', async ({
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
@@ -120,11 +121,11 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     const wheelText = (await page.locator('.mwh-root').textContent()) || '';
     expect(UNICODE_EMOJI_RE.test(wheelText)).toBe(false);
 
-    // Open All Worlds modal and verify 46 destinations + live filter
+    // Open All Worlds modal and verify 47 destinations + live filter
     await page.locator('button[aria-label="All Worlds"]').click();
     const allWorldsModal = page.locator('div[role="dialog"][aria-label="All NL Worlds Directory"]');
     await expect(allWorldsModal).toBeVisible({ timeout: 5000 });
-    await expect(allWorldsModal.locator('.mwh-allworlds-card')).toHaveCount(46);
+    await expect(allWorldsModal.locator('.mwh-allworlds-card')).toHaveCount(47);
 
     await allWorldsModal.locator('input[aria-label="Filter all NL worlds"]').fill('PhotoLab');
     await expect(allWorldsModal.locator('.mwh-allworlds-card')).toHaveCount(1);

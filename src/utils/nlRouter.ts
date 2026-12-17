@@ -117,6 +117,10 @@ export const VALID_ROUTE_ROOTS = [
   'voice-cloning',
   'voicecloning',
   'voice-clone',
+  'vocal-remover',
+  'vocalremover',
+  'stem-lab',
+  'audio-enhance',
   'ai-music',
   'aimusic',
   'music-ai',
@@ -316,6 +320,10 @@ const LEGACY_VIEW_MAP: Record<
   'voice-cloning': { page: 'voiceCloning' },
   voicecloning: { page: 'voiceCloning' },
   'voice-clone': { page: 'voiceCloning' },
+  'vocal-remover': { page: 'vocalRemover' },
+  vocalremover: { page: 'vocalRemover' },
+  'stem-lab': { page: 'vocalRemover' },
+  'audio-enhance': { page: 'vocalRemover' },
   'ai-music': { page: 'aiMusic' },
   aimusic: { page: 'aiMusic' },
   'music-ai': { page: 'aiMusic' },
@@ -665,6 +673,14 @@ export function parseNlLocation(
       return { page: 'voiceCloning' };
     }
     if (
+      root === 'vocal-remover' ||
+      root === 'vocalremover' ||
+      root === 'stem-lab' ||
+      root === 'audio-enhance'
+    ) {
+      return { page: 'vocalRemover' };
+    }
+    if (
       root === 'ai-music' ||
       root === 'aimusic' ||
       root === 'music-ai'
@@ -823,6 +839,9 @@ export function parseNlLocation(
     ['call', { page: 'call', isLegacyQuery: true }],
     ['ai-video', { page: 'aiVideo', isLegacyQuery: true }],
     ['voice-cloning', { page: 'voiceCloning', isLegacyQuery: true }],
+    ['vocal-remover', { page: 'vocalRemover', isLegacyQuery: true }],
+    ['stem-lab', { page: 'vocalRemover', isLegacyQuery: true }],
+    ['audio-enhance', { page: 'vocalRemover', isLegacyQuery: true }],
     ['ai-music', { page: 'aiMusic', isLegacyQuery: true }],
     ['ai-style-lab', { page: 'aiStyleLab', isLegacyQuery: true }],
     ['style-lab', { page: 'aiStyleLab', isLegacyQuery: true }],
@@ -987,6 +1006,7 @@ export function buildNlUrl(route: NlRouteInput): string {
     call: 'call',
     aiVideo: 'ai-video',
     voiceCloning: 'voice-cloning',
+    vocalRemover: 'vocal-remover',
     aiMusic: 'ai-music',
     aiStyleLab: 'ai-style-lab',
     admin: 'admin',
