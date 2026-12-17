@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildAllSubtitleExports,
+  exportCleanMarkdown,
+  exportCleanTxt,
   exportKaraokeAss,
   exportKaraokeLrc,
   exportStandardSrt,
@@ -130,7 +132,7 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
     expect(retroJson.lines).toHaveLength(2);
   });
 
-  it('builds all 13 files with exact filenames and packages a valid PKZIP archive with UTF-8 Arabic filename support', () => {
+  it('builds all 15 files with exact filenames and packages a valid PKZIP archive with UTF-8 Arabic filename support', () => {
     const files = buildAllSubtitleExports(
       SAMPLE_RESULT,
       'أغنية_تجريبية',
@@ -138,7 +140,7 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
       'auto',
       'أغنية_تجريبية.mp3',
     );
-    expect(files).toHaveLength(13);
+    expect(files).toHaveLength(15);
 
     const names = files.map((f) => f.filename);
     expect(names).toContain('أغنية_تجريبية_Style_134_Win_Retro_Word_Timed.ass');
@@ -146,6 +148,8 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
     expect(names).toContain('أغنية_تجريبية_Style_Classic_kf_Karaoke.ass');
     expect(names).toContain('أغنية_تجريبية_YouTube.srv3');
     expect(names).toContain('أغنية_تجريبية_win_retro_word_timed.json');
+    expect(names).toContain('أغنية_تجريبية_clean.txt');
+    expect(names).toContain('أغنية_تجريبية_clean.md');
 
     const zipBytes = buildZipUint8Array(
       files.map((f) => ({ filename: f.filename, content: f.content })),
@@ -167,10 +171,65 @@ describe('Sub Studio — Subtitle Exporters & PKZIP Builder', () => {
     expect(decodedStr).toContain('أغنية_تجريبية_YouTube.srv3');
     expect(decodedStr).toContain('أغنية_تجريبية_Style_134_Win_Retro_Word_Timed.ass');
     expect(decodedStr).toContain('أغنية_تجريبية_Style_109_YouTube_RollUp.ass');
+    expect(decodedStr).toContain('أغنية_تجريبية_clean.txt');
+    expect(decodedStr).toContain('أغنية_تجريبية_clean.md');
 
     // End of Central Directory signature: PK\x05\x06 at zipBytes.length - 22
     const eocdOffset = zipBytes.length - 22;
     expect(view.getUint32(eocdOffset, true)).toBe(0x06054b50);
-    expect(view.getUint16(eocdOffset + 10, true)).toBe(13);
+    expect(view.getUint16(eocdOffset + 10, true)).toBe(15);
+  });
+
+  it('strips timestamps, cue ranges, ASS overrides, and VTT/HTML tags in exportCleanTxt and exportCleanMarkdown', () => {
+    const noisyLines = [
+      {
+        line_idx: 0,
+        text: '[00:01.20] <00:01.20>{\\kf50}<c>سلام</c> يا عالم',
+        start: 1.2,
+        end: 3.0,
+        words: [],
+      },
+      {
+        line_idx: 1,
+        text: '00:00:01,000 --> 00:00:02,000',
+        start: 3.1,
+        end: 3.5,
+        words: [],
+      },
+      {
+        line_idx: 2,
+        text: 'Speaker 1 00:03.60: <c>word</c> in English',
+        start: 3.6,
+        end: 5.0,
+        words: [],
+      },
+      {
+        line_idx: 3,
+        text: '[00:10.50] {\\kf40}مقطع جديد بعد توقف طويل',
+        start: 10.5,
+        end: 12.0,
+        words: [],
+      },
+    ];
+
+    const cleanTxt = exportCleanTxt(noisyLines);
+    expect(cleanTxt).not.toContain('[00:01.20]');
+    expect(cleanTxt).not.toContain('<00:01.20>');
+    expect(cleanTxt).not.toContain('00:00:01,000 --> 00:00:02,000');
+    expect(cleanTxt).not.toContain('{\\kf50}');
+    expect(cleanTxt).not.toContain('<c>');
+    expect(cleanTxt).toContain('سلام يا عالم');
+    expect(cleanTxt).toContain('word in English');
+    expect(cleanTxt).toContain('مقطع جديد بعد توقف طويل');
+    expect(cleanTxt).toBe('سلام يا عالم\nword in English\n\nمقطع جديد بعد توقف طويل\n');
+
+    const cleanMd = exportCleanMarkdown(noisyLines, 'أغنية_تجريبية');
+    expect(cleanMd).toContain('# أغنية تجريبية');
+    expect(cleanMd).not.toContain('[00:01.20]');
+    expect(cleanMd).not.toContain('<00:01.20>');
+    expect(cleanMd).not.toContain('00:00:01,000 --> 00:00:02,000');
+    expect(cleanMd).not.toContain('{\\kf50}');
+    expect(cleanMd).not.toContain('<c>');
+    expect(cleanMd).toBe('# أغنية تجريبية\n\nسلام يا عالم  \nword in English\n\nمقطع جديد بعد توقف طويل\n');
   });
 });

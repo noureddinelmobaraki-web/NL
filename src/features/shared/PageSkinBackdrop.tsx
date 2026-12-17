@@ -27,7 +27,8 @@ export type PageSkinBackdropVariant =
   | 'y2k-chrome'
   | 'bossa-nova-lounge'
   | 'obsidian-studio'
-  | 'welcome-wheel-obsidian';
+  | 'welcome-wheel-obsidian'
+  | 'sub-synthwave-studio';
 
 export interface PageSkinBackdropProps {
   pageId: string;
@@ -117,6 +118,164 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
     isMobile && !previewMode
       ? { transform: 'translate3d(0, 0, 0)', backfaceVisibility: 'hidden' }
       : undefined;
+
+  // Synthwave 80s — Neon Horizon variant (/sub)
+  if (variant === 'sub-synthwave-studio') {
+    if (!entry || !entry.url || mediaError) {
+      return (
+        <div
+          aria-hidden="true"
+          data-nl-backdrop="sub-synthwave-studio"
+          data-paused={paused ? 'true' : undefined}
+          className={positionClass}
+          style={{
+            backgroundColor: '#0A0A2E',
+            ...mobileGpuLayerStyle,
+          }}
+        >
+          <div className="sw-sky" />
+
+          {/* Sliced Synthwave Sunset Disc */}
+          <svg
+            viewBox="0 0 360 360"
+            role="presentation"
+            aria-hidden="true"
+            className="pointer-events-none absolute left-1/2 -translate-x-1/2"
+            style={{
+              top: '13%',
+              width: 'min(360px, 62vw)',
+              height: 'auto',
+              filter: 'drop-shadow(0 0 36px rgba(255, 20, 147, 0.42))',
+            }}
+          >
+            <defs>
+              <linearGradient id="sw-sub-sun-grad" x1="0%" y1="0%" x2="0%" y2="100%">
+                <stop offset="0%" stopColor="#FFB347" />
+                <stop offset="34%" stopColor="#FF6B35" />
+                <stop offset="70%" stopColor="#FF1493" />
+                <stop offset="100%" stopColor="#FF00FF" />
+              </linearGradient>
+              <mask id="sw-sub-sun-slices">
+                <rect x="0" y="0" width="360" height="360" fill="#FFFFFF" />
+                <rect x="0" y="194" width="360" height="6" fill="#000000" />
+                <rect x="0" y="214" width="360" height="8" fill="#000000" />
+                <rect x="0" y="236" width="360" height="10" fill="#000000" />
+                <rect x="0" y="260" width="360" height="13" fill="#000000" />
+                <rect x="0" y="288" width="360" height="16" fill="#000000" />
+                <rect x="0" y="318" width="360" height="20" fill="#000000" />
+              </mask>
+            </defs>
+            <circle
+              cx="180"
+              cy="180"
+              r="160"
+              fill="url(#sw-sub-sun-grad)"
+              mask="url(#sw-sub-sun-slices)"
+            />
+          </svg>
+
+          <div className="sw-horizon-seam" />
+
+          <div className="sw-grid-stage">
+            <div className="sw-grid-plane" />
+          </div>
+
+          {/* Desktop-only Flanking Palm Tree Silhouettes */}
+          <svg
+            viewBox="0 0 220 380"
+            role="presentation"
+            aria-hidden="true"
+            className="hidden md:block pointer-events-none absolute bottom-0 left-0"
+            style={{ width: '210px', height: 'auto', opacity: 0.78 }}
+          >
+            <path
+              d="M44 380 C56 300 72 225 96 146 L108 150 C88 228 74 302 68 380 Z"
+              fill="#07061F"
+              stroke="rgba(255, 0, 255, 0.24)"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M101 148 C68 124 34 128 8 148 C38 144 68 146 96 158 Z M102 146 C76 102 42 84 12 88 C44 98 72 114 96 150 Z M104 146 C96 98 118 58 154 44 C132 70 118 104 108 148 Z M105 149 C136 112 178 108 212 126 C178 124 142 132 108 156 Z M104 152 C142 146 180 162 206 190 C172 174 140 164 106 160 Z"
+              fill="#07061F"
+              stroke="rgba(0, 240, 255, 0.2)"
+              strokeWidth="1"
+            />
+          </svg>
+
+          <svg
+            viewBox="0 0 220 380"
+            role="presentation"
+            aria-hidden="true"
+            className="hidden md:block pointer-events-none absolute bottom-0 right-0"
+            style={{ width: '210px', height: 'auto', opacity: 0.78, transform: 'scaleX(-1)' }}
+          >
+            <path
+              d="M44 380 C56 300 72 225 96 146 L108 150 C88 228 74 302 68 380 Z"
+              fill="#07061F"
+              stroke="rgba(255, 0, 255, 0.24)"
+              strokeWidth="1.2"
+            />
+            <path
+              d="M101 148 C68 124 34 128 8 148 C38 144 68 146 96 158 Z M102 146 C76 102 42 84 12 88 C44 98 72 114 96 150 Z M104 146 C96 98 118 58 154 44 C132 70 118 104 108 148 Z M105 149 C136 112 178 108 212 126 C178 124 142 132 108 156 Z M104 152 C142 146 180 162 206 190 C172 174 140 164 106 160 Z"
+              fill="#07061F"
+              stroke="rgba(0, 240, 255, 0.2)"
+              strokeWidth="1"
+            />
+          </svg>
+
+          <div className="sw-scanlines" />
+        </div>
+      );
+    }
+
+    const veilOpacity = clampVeilOpacity(entry.veilOpacity ?? 0.64);
+
+    return (
+      <div
+        aria-hidden="true"
+        data-nl-backdrop="sub-synthwave-studio"
+        data-paused={paused ? 'true' : undefined}
+        className={positionClass}
+        style={{
+          backgroundColor: '#0A0A2E',
+          ...mobileGpuLayerStyle,
+        }}
+      >
+        {entry.mediaType === 'video' ? (
+          <video
+            ref={videoRef}
+            key={entry.url}
+            src={entry.url}
+            autoPlay={!paused}
+            loop
+            muted
+            playsInline
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        ) : (
+          <img
+            key={entry.url}
+            src={entry.url}
+            alt=""
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setMediaError(true)}
+            className="h-full w-full object-cover"
+          />
+        )}
+
+        {/* Calibrated Dark Navy Synthwave Veil + CRT Scanlines */}
+        <div
+          className="absolute inset-0"
+          style={{
+            backgroundColor: `rgba(10, 10, 46, ${veilOpacity})`,
+          }}
+        />
+        <div className="sw-scanlines" />
+      </div>
+    );
+  }
 
   // Welcome World Wheel Obsidian Studio Stage variant (/)
   if (variant === 'welcome-wheel-obsidian') {

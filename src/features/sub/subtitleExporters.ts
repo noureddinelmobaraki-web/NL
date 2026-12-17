@@ -482,8 +482,79 @@ export function exportAlignedTxt(lines: AlignedLine[]): string {
   );
 }
 
+function stripTimestampsAndTags(raw: string): string {
+  return (raw || '')
+    .replace(/^(?:\d{1,2}:)?\d{2}:\d{2}[.,]\d{1,3}\s*-->\s*(?:\d{1,2}:)?\d{2}:\d{2}[.,]\d{1,3}.*$/gm, '')
+    .replace(/\[(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,:]\d{1,3})?\]/g, '')
+    .replace(/<(?:\d{1,2}:)?\d{1,2}:\d{2}(?:[.,:]\d{1,3})?>/g, '')
+    .replace(/\{\\[^}]*\}/g, '')
+    .replace(/<\/?(?:c|b|i|u|v|font|s|p)[^>]*>/gi, '')
+    .replace(/^(?:\[?\s*(?:speaker\s*\d+|متحدث\s*\d+)?\s*(?:\(?\d{1,2}:\d{2}(?::\d{2})?(?:[.,]\d{1,3})?\)?)\s*\]?\s*[:\-–—]?\s*)/i, '')
+    .replace(/[ \t]+/g, ' ')
+    .trim();
+}
+
 /**
- * Generates all 13 organized subtitle/timing files with offset applied.
+ * 12. Clean plain-text transcript with zero timestamps and automatic blank-line
+ * paragraph breaks on >= 4.0s pause gaps.
+ */
+export function exportCleanTxt(lines: AlignedLine[]): string {
+  const cleaned: Array<{ text: string; start: number; end: number }> = [];
+  for (const line of lines) {
+    const raw = line.text || line.words.map((w) => w.word).join(' ');
+    const text = stripTimestampsAndTags(raw);
+    if (!text) continue;
+    cleaned.push({ text, start: line.start, end: line.end });
+  }
+  if (cleaned.length === 0) return '';
+
+  const parts: string[] = [cleaned[0].text];
+  for (let i = 1; i < cleaned.length; i++) {
+    const gap = cleaned[i].start - cleaned[i - 1].end;
+    parts.push(gap >= 4.0 ? '\n\n' : '\n');
+    parts.push(cleaned[i].text);
+  }
+  return parts.join('') + '\n';
+}
+
+/**
+ * 13. Clean Markdown document with optional H1 header and paragraph grouping
+ * on >= 4.0s pause gaps (zero timestamps).
+ */
+export function exportCleanMarkdown(lines: AlignedLine[], title?: string): string {
+  const cleaned: Array<{ text: string; start: number; end: number }> = [];
+  for (const line of lines) {
+    const raw = line.text || line.words.map((w) => w.word).join(' ');
+    const text = stripTimestampsAndTags(raw);
+    if (!text) continue;
+    cleaned.push({ text, start: line.start, end: line.end });
+  }
+
+  const cleanTitle = (title || '').replace(/_/g, ' ').trim();
+  const paragraphs: string[][] = [];
+  for (let i = 0; i < cleaned.length; i++) {
+    const item = cleaned[i];
+    if (i === 0 || item.start - cleaned[i - 1].end >= 4.0) {
+      paragraphs.push([item.text]);
+    } else {
+      paragraphs[paragraphs.length - 1].push(item.text);
+    }
+  }
+
+  const sections: string[] = [];
+  if (cleanTitle) {
+    sections.push(`# ${cleanTitle}`);
+  }
+  for (const para of paragraphs) {
+    sections.push(para.join('  \n'));
+  }
+
+  if (sections.length === 0) return '';
+  return sections.join('\n\n') + '\n';
+}
+
+/**
+ * Generates all 15 organized subtitle/timing files with offset applied.
  */
 export function buildAllSubtitleExports(
   result: AlignedResult,
@@ -635,6 +706,26 @@ export function buildAllSubtitleExports(
       mimeType: 'text/plain; charset=utf-8',
       extension: '.txt',
       content: exportAlignedTxt(effectiveLines),
+    },
+    {
+      id: 'clean_txt',
+      filename: `${stem}_clean.txt`,
+      label: 'Clean Plain Text',
+      description: 'نص نظيف بالكامل بدون أي توقيت أو رموز زمنية جاهز للقراءة والنسخ',
+      category: 'standard',
+      mimeType: 'text/plain; charset=utf-8',
+      extension: '.txt',
+      content: exportCleanTxt(effectiveLines),
+    },
+    {
+      id: 'clean_md',
+      filename: `${stem}_clean.md`,
+      label: 'Clean Markdown',
+      description: 'ملف Markdown منسّق بدون توقيت جاهز للنشر والملاحظات والأرشفة',
+      category: 'standard',
+      mimeType: 'text/markdown; charset=utf-8',
+      extension: '.md',
+      content: exportCleanMarkdown(effectiveLines, stem),
     },
   ];
 }

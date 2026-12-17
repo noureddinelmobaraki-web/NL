@@ -6,7 +6,7 @@
  * - Bilingual Arabic / English / code-switching word-level forced alignment.
  * - Multi-tier engine selector (`fast`, `accurate`, `alt`) with zero provider branding.
  * - Optional Bypass Audio Compression toggle (raw original file <= 24 MB, or lossless 16-bit WAV chunks <= 23 MB).
- * - Pure pitch-black & crisp-white monochrome noir studio theme.
+ * - Page-scoped Synthwave Studio skin (`[data-nl-skin="sub-synthwave-studio"]`) with isolated pure-black Editorial Studio sibling.
  * - Fullscreen edge-to-edge 18-mode «الكلمات السينمائية» native React studio with one-click direct prop handoff.
  * - Zero server persistence: audio is decoded & chunked in-browser and proxied
  *   strictly in-memory through the Cloudflare Worker.
@@ -42,6 +42,7 @@ import { introAudioController } from '../../audio/introAudioController';
 import { useAuthOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
@@ -92,6 +93,7 @@ import {
 import { SubKaraokeSettingsAccordion } from './components/SubKaraokeSettingsAccordion';
 import { SubDownloadsPanel } from './components/SubDownloadsPanel';
 import { SubTimingInspector } from './components/SubTimingInspector';
+import './styles/subSynthwaveStudio.css';
 
 const EditorialStudioRoot = React.lazy(
   () => import('../editorialStudio/EditorialStudioRoot'),
@@ -709,7 +711,7 @@ export function SubPage({ onClose }: SubPageProps) {
     setExportedResult(result);
     setExportedSettings(settings);
     setIsExportsDirty(false);
-    setNoticeMessage('تمت إعادة توليد جميع الـ 13 ملفاً وحزمة ZIP من تعديلاتك محلياً بنجاح.');
+    setNoticeMessage('تمت إعادة توليد جميع الـ 15 ملفاً وحزمة ZIP من تعديلاتك محلياً بنجاح.');
     window.setTimeout(() => setNoticeMessage(null), 2800);
   }, [result, settings]);
 
@@ -790,12 +792,12 @@ export function SubPage({ onClose }: SubPageProps) {
   return (
     <div
       dir="rtl"
-      className={`fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-white/25 selection:text-white ${
-        activeWorkspaceTab === 'editorial' ? 'bg-black' : 'bg-transparent'
+      className={`fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-[#FF6B35]/35 selection:text-white ${
+        activeWorkspaceTab === 'editorial' ? 'bg-black' : 'bg-[#0A0A2E]'
       }`}
       style={{ fontFamily: "'Cairo', 'Readex Pro', system-ui, sans-serif" }}
     >
-      {/* FULLSCREEN EDGE-TO-EDGE «الكلمات السينمائية (18 نمطاً)» NATIVE REACT STUDIO (kept mounted once opened; pure black canvas) */}
+      {/* FULLSCREEN EDGE-TO-EDGE «الكلمات السينمائية (18 نمطاً)» NATIVE REACT STUDIO (kept mounted once opened; pure black canvas, outside Synthwave skin) */}
       {(hasOpenedEditorial || activeWorkspaceTab === 'editorial') && (
         <div
           className={
@@ -826,690 +828,700 @@ export function SubPage({ onClose }: SubPageProps) {
         </div>
       )}
 
-      {/* ALIGNMENT WORKSPACE (wrapped in Liquid Glass DNA; hidden while pure-black fullscreen «الكلمات السينمائية» is active) */}
-      <StudioGlassShell
-        dimmerOpacity={0.62}
-        showBackdrop={activeWorkspaceTab === 'align'}
-        layoutMode="embedded"
-        studioTone="sub"
-        className={activeWorkspaceTab === 'align' ? 'min-h-dvh' : 'hidden'}
+      {/* ALIGNMENT WORKSPACE (Page-scoped Synthwave Studio skin; hidden while pure-black fullscreen «الكلمات السينمائية» is active) */}
+      <div
+        data-nl-skin="sub-synthwave-studio"
+        dir="rtl"
+        className={
+          activeWorkspaceTab === 'align'
+            ? 'relative min-h-[100dvh] overflow-x-clip'
+            : 'hidden'
+        }
       >
-        {/* Top Studio Header */}
-        <header className="nl-studio-glass-header sticky top-0 z-20">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={onClose}
-                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
-              >
-                <ArrowRight className="w-4 h-4" />
-                <span>الرئيسية</span>
-              </button>
-              <div className="flex items-center gap-2.5 min-w-0">
-                <Captions className="w-5 h-5 text-white shrink-0" />
-                <h1 className="text-sm sm:text-base font-bold text-white truncate">
-                  Sub — استوديو المحاذاة والترجمة
-                </h1>
-              </div>
-            </div>
+        <PageSkinBackdrop
+          pageId="sub"
+          variant="sub-synthwave-studio"
+          paused={activeWorkspaceTab !== 'align'}
+        />
 
-            <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-              <div className="hidden lg:flex items-center gap-2 text-xs text-neutral-300">
-                <ShieldCheck className="w-3.5 h-3.5 text-white shrink-0" />
-                <span>استوديو محاذاة وترجمة فوري</span>
-                <span aria-hidden="true">·</span>
-                <span className="font-semibold text-white">
-                  {engineStatusLabel}
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setVaultHistoryOpen(true)}
-                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-white whitespace-nowrap cursor-pointer"
-                title="السجل"
-              >
-                <History className="w-3.5 h-3.5 text-white" />
-                <span>السجل</span>
-              </button>
-
-              <AdminArchiveDrawerButton toolScope="sub" />
-
-              <button
-                type="button"
-                onClick={handleClearSession}
-                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-white whitespace-nowrap cursor-pointer"
-                title="حذف الصوت المؤقت من الذاكرة وإعادة ضبط الجلسة"
-              >
-                <RefreshCw className="w-3.5 h-3.5 text-white" />
-                <span className="hidden sm:inline">تنظيف الجلسة</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleClearLocalCache}
-                className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-medium text-neutral-200 hover:text-white whitespace-nowrap cursor-pointer"
-                title="مسح مسودات النصوص والسجل المحلي من المتصفح"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">مسح الكاش المحلي</span>
-              </button>
-            </div>
-          </div>
-        </header>
-
-        <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 flex flex-col gap-5">
-          {/* Top 2-Tab Studio Switcher: Alignment Workspace vs 18-Mode Cinematic Lyrics Studio */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div
-              role="tablist"
-              aria-label="أقسام استوديو Sub"
-              className="nl-studio-glass-panel inline-flex items-center gap-1.5 p-1.5 rounded-2xl"
-            >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeWorkspaceTab === 'align'}
-                onClick={() => handleSwitchTab('align')}
-                className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  activeWorkspaceTab === 'align'
-                    ? 'nl-studio-glass-btn-primary'
-                    : 'nl-studio-glass-btn text-white'
-                }`}
-              >
-                <Captions className="w-4 h-4 shrink-0" />
-                <span>المحاذاة والترجمات</span>
-              </button>
-
-              <button
-                type="button"
-                role="tab"
-                aria-selected={activeWorkspaceTab === 'editorial'}
-                onClick={() => handleSwitchTab('editorial')}
-                className={`inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold transition-colors cursor-pointer ${
-                  activeWorkspaceTab === 'editorial'
-                    ? 'nl-studio-glass-btn-primary'
-                    : 'nl-studio-glass-btn text-white'
-                }`}
-              >
-                <Clapperboard className="w-4 h-4 shrink-0" />
-                <span>الكلمات السينمائية (18 نمطاً)</span>
-              </button>
-            </div>
-
-            {result && result.lines.length > 0 && (
-              <button
-                type="button"
-                onClick={handleSendToEditorialStudio}
-                className="nl-studio-glass-btn-primary inline-flex items-center gap-2 h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold cursor-pointer"
-              >
-                <Clapperboard className="w-4 h-4" />
-                <span>إرسال الصوت والتوقيت إلى الكلمات السينمائية</span>
-              </button>
-            )}
-          </div>
-
-          {/* Mobile Privacy + Engine Status strip */}
-          <div className="lg:hidden flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400 px-1">
-            <span className="inline-flex items-center gap-1.5">
-              <ShieldCheck className="w-3.5 h-3.5 text-white shrink-0" />
-              <span>معالجة مؤقتة فقط — لا يُحفظ أي صوت على السيرفر</span>
-            </span>
-            <span className="font-semibold text-white">
-              {engineStatusLabel}
-            </span>
-          </div>
-
-          {/* Transient Notice / Error */}
-          {noticeMessage && (
-            <div className="rounded-xl border border-white/20 bg-[#0c0c0e] shadow-[0_14px_40px_rgba(0,0,0,0.95)] px-4 py-3 text-xs text-white flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
-              <span>{noticeMessage}</span>
-            </div>
-          )}
-
-          {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-500/60 bg-red-950/90 shadow-[0_14px_40px_rgba(0,0,0,0.95)] px-4 py-3 text-sm text-red-100 flex items-center justify-between gap-3"
-            >
-              <span className="leading-relaxed break-words">{errorMessage}</span>
-              <button
-                type="button"
-                onClick={() => setErrorMessage(null)}
-                className="text-xs text-red-200 hover:text-white underline shrink-0 cursor-pointer"
-              >
-                إغلاق
-              </button>
-            </div>
-          )}
-
-          {/* Alignment Workspace, Synchronized Editor & 13-Format Export Bundle */}
-          <div className="flex flex-col gap-6">
-            {/* Input Panel: 2-Column Responsive Layout */}
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-              {/* Column 1: Audio Dropzone, Bypass Compression Toggle & Local Preview */}
-              <div className="lg:col-span-5 rounded-2xl border border-white/12 bg-[#09090b] shadow-[0_14px_40px_rgba(0,0,0,0.95)] p-5 flex flex-col justify-between gap-4">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 text-sm font-bold text-white">
-                    <FileAudio className="w-4 h-4 text-white shrink-0" />
-                    <span>ملف الصوت أو الفيديو</span>
-                  </div>
-                  <span className="text-xs text-neutral-400 font-mono">
-                    MP3 · WAV · M4A · OGG · FLAC · MP4
-                  </span>
+        <StudioGlassShell
+          dimmerOpacity={0.62}
+          showBackdrop={false}
+          layoutMode="embedded"
+          studioTone="sub"
+          className="relative z-10 min-h-[100dvh]"
+        >
+          {/* Header Command Deck: 3-track desktop grid leaving a 168px center dead-zone for the NL Dynamic Island */}
+          <header className="sw-header sticky top-0 z-30 border-b border-[#00F0FF]/25 bg-[#0A0A2E]/82 backdrop-blur-xl">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 lg:py-0 lg:h-16 flex items-center justify-between gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_168px_minmax(0,1fr)] lg:items-center lg:gap-4">
+              {/* Track 1 (Start): Back button + Studio Title */}
+              <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="sw-btn-ghost inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-3 rounded-xl border border-[#00F0FF]/25 bg-[#121242]/80 hover:border-[#00F0FF]/60 hover:bg-[#19195A] text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                >
+                  <ArrowRight className="w-4 h-4 text-[#00F0FF]" />
+                  <span>الرئيسية</span>
+                </button>
+                <div className="flex items-center gap-2 min-w-0">
+                  <Captions className="w-5 h-5 text-[#00F0FF] shrink-0" />
+                  <h1 className="text-sm sm:text-base font-bold text-white truncate">
+                    Sub — استوديو المحاذاة والترجمة
+                  </h1>
                 </div>
+              </div>
 
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4"
-                  onChange={(e) => {
-                    handleSelectAudioFile(e.target.files?.[0]);
-                    e.target.value = '';
-                  }}
-                  className="hidden"
-                />
+              {/* Track 2 (Center Dead-Zone on Desktop): Empty 168px spacer for NL Dynamic Island */}
+              <div
+                className="hidden lg:block w-[168px] shrink-0 pointer-events-none"
+                aria-hidden="true"
+              />
 
-                <div
-                  onDragOver={(e) => {
-                    e.preventDefault();
-                    setIsDraggingFile(true);
-                  }}
-                  onDragLeave={() => setIsDraggingFile(false)}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    setIsDraggingFile(false);
-                    handleSelectAudioFile(e.dataTransfer.files?.[0]);
-                  }}
-                  onClick={() => fileInputRef.current?.click()}
-                  role="button"
-                  tabIndex={0}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      fileInputRef.current?.click();
-                    }
-                  }}
-                  className={`flex-1 min-h-[180px] rounded-xl border-2 border-dashed p-5 flex flex-col items-center justify-center text-center gap-3 transition-colors cursor-pointer ${
-                    isDraggingFile
-                      ? 'border-white bg-white/10'
-                      : audioFile
-                        ? 'border-white/35 bg-[#0c0c0e]'
-                        : 'border-white/15 bg-[#050507] hover:border-white/40 hover:bg-[#0c0c0e]'
+              {/* Track 3 (End): Vault History, Admin Archive, Clear Session, Clear Cache */}
+              <div className="flex items-center justify-end gap-1.5 sm:gap-2 min-w-0 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setVaultHistoryOpen(true)}
+                  className="sw-btn-ghost inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-[#00F0FF]/25 bg-[#121242]/80 hover:border-[#00F0FF]/60 hover:bg-[#19195A] text-xs font-medium text-white whitespace-nowrap transition-colors cursor-pointer"
+                  title="السجل"
+                >
+                  <History className="w-3.5 h-3.5 text-[#00F0FF]" />
+                  <span>السجل</span>
+                </button>
+
+                <AdminArchiveDrawerButton toolScope="sub" />
+
+                <button
+                  type="button"
+                  onClick={handleClearSession}
+                  className="sw-btn-ghost inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-[#00F0FF]/25 bg-[#121242]/80 hover:border-[#00F0FF]/60 hover:bg-[#19195A] text-xs font-medium text-white whitespace-nowrap transition-colors cursor-pointer"
+                  title="حذف الصوت المؤقت من الذاكرة وإعادة ضبط الجلسة"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 text-[#00F0FF]" />
+                  <span className="hidden sm:inline">تنظيف الجلسة</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleClearLocalCache}
+                  className="sw-btn-ghost inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[38px] px-2.5 sm:px-3 rounded-xl border border-[#FF2A85]/30 bg-[#1A103D]/80 hover:border-[#FF2A85]/70 hover:bg-[#29134F] text-xs font-medium text-[#FFD0E6] hover:text-white whitespace-nowrap transition-colors cursor-pointer"
+                  title="مسح مسودات النصوص والسجل المحلي من المتصفح"
+                >
+                  <Trash2 className="w-3.5 h-3.5 text-[#FF2A85]" />
+                  <span className="hidden sm:inline">مسح الكاش المحلي</span>
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <main className="relative z-10 max-w-7xl mx-auto px-3 sm:px-6 py-5 pb-24 flex flex-col gap-5">
+            {/* Mode / Tab Switcher Strip: Segmented Tabs + Engine Telemetry Badge + Contextual Editorial CTA */}
+            <div className="sw-mode-strip flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+              <div
+                role="tablist"
+                aria-label="أقسام استوديو Sub"
+                className="sw-tablist inline-flex items-center gap-1.5 p-1.5 rounded-2xl border border-[#00F0FF]/25 bg-[#0D0D38]/85 backdrop-blur-md w-full sm:w-auto"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeWorkspaceTab === 'align'}
+                  onClick={() => handleSwitchTab('align')}
+                  className={`inline-flex items-center justify-center gap-2 min-h-[44px] flex-1 sm:flex-initial px-3.5 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                    activeWorkspaceTab === 'align'
+                      ? 'bg-[#FF6B35] text-[#0A0A2E] shadow-[0_0_20px_rgba(255,107,53,0.35)]'
+                      : 'bg-transparent text-[#D6DDFC] hover:bg-[#181852] hover:text-white'
                   }`}
                 >
-                  <div className="w-12 h-12 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center text-white">
-                    <Upload className="w-5 h-5" />
-                  </div>
+                  <Captions className="w-4 h-4 shrink-0" />
+                  <span>المحاذاة والترجمات</span>
+                </button>
 
-                  {audioFile ? (
-                    <div className="flex flex-col items-center gap-1 max-w-full">
-                      <span className="text-sm font-semibold text-white truncate max-w-[280px]" dir="auto">
-                        {audioFile.name}
-                      </span>
-                      <div className="flex items-center gap-2 text-xs text-neutral-400 font-mono tabular-nums">
-                        <span>{formatBytes(audioFile.size)}</span>
-                        <span aria-hidden="true">·</span>
-                        <span>{audioFile.type || 'audio/media'}</span>
-                        {audioDuration > 0 && (
-                          <>
-                            <span aria-hidden="true">·</span>
-                            <span>{formatDuration(audioDuration)}</span>
-                          </>
-                        )}
-                      </div>
-                      <span className="text-[11px] text-neutral-300 mt-1">
-                        اضغط أو اسحب ملفاً آخر للاستبدال
-                      </span>
-                    </div>
-                  ) : (
-                    <div className="flex flex-col items-center gap-1">
-                      <span className="text-sm font-semibold text-white">
-                        اسحب الملف الصوتي هنا أو اضغط للاختيار
-                      </span>
-                      <span className="text-xs text-neutral-400 leading-relaxed max-w-xs">
-                        يرسل ملفات MP3 / M4A / OGG / FLAC (حتى 18MB) بجودتها الأصلية مباشرة، ويحول الملفات الضخمة محلياً إلى 128kbps MP3
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Bypass Audio Compression (Full Original Quality) Toggle */}
-                <div className="rounded-xl border border-white/12 bg-[#050507] px-3.5 py-2.5 flex flex-col gap-1.5">
-                  <label className="flex items-center justify-between gap-3 cursor-pointer select-none">
-                    <span className="text-xs font-semibold text-white">
-                      إرسال الملف بجودته وصيغته الكاملة (إلغاء الضغط)
-                    </span>
-                    <input
-                      type="checkbox"
-                      checked={bypassCompression}
-                      onChange={(e) => setBypassCompression(e.target.checked)}
-                      className="w-4 h-4 rounded border-white/25 bg-[#050507] accent-white cursor-pointer shrink-0"
-                    />
-                  </label>
-                  {bypassCompression && (
-                    <span className="text-[11px] text-neutral-400 leading-relaxed">
-                      سيُرسل الملف الأصلي كما هو دون تحويل أو ضغط (الحد الأقصى للقطعة الواحدة 24 MB)
-                    </span>
-                  )}
-                </div>
-
-                {/* Compact Local Audio Preview Player */}
-                {audioPreviewUrl && (
-                  <div className="rounded-xl border border-white/12 bg-[#050507] px-3.5 py-2.5 flex items-center gap-3">
-                    <audio
-                      ref={audioElRef}
-                      src={audioPreviewUrl}
-                      preload="metadata"
-                      onLoadedMetadata={(e) => {
-                        const dur = e.currentTarget.duration;
-                        if (Number.isFinite(dur) && dur > 0) setAudioDuration(dur);
-                      }}
-                      onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                      onPlay={() => setIsPlaying(true)}
-                      onPause={() => setIsPlaying(false)}
-                      onEnded={() => setIsPlaying(false)}
-                    />
-                    <button
-                      type="button"
-                      onClick={togglePlayPause}
-                      className="w-9 h-9 rounded-lg bg-white hover:bg-neutral-200 text-black flex items-center justify-center shrink-0 cursor-pointer shadow-[0_6px_24px_rgba(0,0,0,0.9)]"
-                      aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل المعاينة'}
-                    >
-                      {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                    </button>
-                    <div className="flex-1 flex flex-col gap-1 min-w-0">
-                      <input
-                        type="range"
-                        min={0}
-                        max={Math.max(1, audioDuration)}
-                        step={0.1}
-                        value={currentTime}
-                        onChange={(e) => {
-                          const next = Number(e.target.value);
-                          setCurrentTime(next);
-                          if (audioElRef.current) audioElRef.current.currentTime = next;
-                        }}
-                        className="w-full accent-white cursor-pointer"
-                      />
-                      <div
-                        className="flex items-center justify-between text-[11px] font-mono tabular-nums text-neutral-400"
-                        dir="ltr"
-                      >
-                        <span>{formatDuration(currentTime)}</span>
-                        <span>{formatDuration(audioDuration)}</span>
-                      </div>
-                    </div>
-                  </div>
-                )}
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeWorkspaceTab === 'editorial'}
+                  onClick={() => handleSwitchTab('editorial')}
+                  className={`inline-flex items-center justify-center gap-2 min-h-[44px] flex-1 sm:flex-initial px-3.5 sm:px-4 rounded-xl text-xs sm:text-sm font-bold transition-all cursor-pointer ${
+                    activeWorkspaceTab === 'editorial'
+                      ? 'bg-[#FF6B35] text-[#0A0A2E] shadow-[0_0_20px_rgba(255,107,53,0.35)]'
+                      : 'bg-transparent text-[#D6DDFC] hover:bg-[#181852] hover:text-white'
+                  }`}
+                >
+                  <Clapperboard className="w-4 h-4 shrink-0" />
+                  <span>الكلمات السينمائية (18 نمطاً)</span>
+                </button>
               </div>
 
-              {/* Column 2: Lyrics Editor + Mode + Language + 3-Tier Engine Selector */}
-              <div className="lg:col-span-7 rounded-2xl border border-white/12 bg-[#09090b] shadow-[0_14px_40px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4">
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2 text-sm font-bold text-white">
-                    <FileText className="w-4 h-4 text-white shrink-0" />
-                    <span>النص / الكلمات المرجعية</span>
-                  </div>
+              {/* Compact Engine & Privacy Telemetry Badge */}
+              <div className="sw-telemetry-pill inline-flex flex-wrap items-center justify-center gap-2 min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#00F0FF]/25 bg-[#0D0D38]/78 backdrop-blur-md text-xs text-[#D6DDFC]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#00F0FF] shrink-0" />
+                <span className="font-bold text-[#00F0FF]">{engineStatusLabel}</span>
+                <span aria-hidden="true" className="text-[#00F0FF]/50">·</span>
+                <span>صفر تخزين على السيرفر</span>
+              </div>
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <input
-                      ref={textImportRef}
-                      type="file"
-                      accept=".txt,.lrc,.srt,.vtt,text/plain"
-                      onChange={handleImportTextFile}
-                      className="hidden"
-                    />
-                    <input
-                      ref={ocrImportRef}
-                      type="file"
-                      accept="image/*"
-                      onChange={handleImportOcrLyricsImage}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => textImportRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#111113] hover:bg-white/10 border border-white/15 hover:border-white/30 text-xs font-medium text-white transition-colors cursor-pointer"
-                    >
-                      <Upload className="w-3.5 h-3.5 text-white" />
-                      <span>استيراد ملف نصي (.txt / .lrc / .srt)</span>
-                    </button>
+              {result && result.lines.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleSendToEditorialStudio}
+                  className="sw-btn-secondary inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl border border-[#FF2A85]/55 bg-[#24104A]/90 hover:bg-[#341668] hover:border-[#FF2A85] text-xs sm:text-sm font-bold text-white shadow-[0_0_20px_rgba(255,42,133,0.22)] transition-all cursor-pointer"
+                >
+                  <Clapperboard className="w-4 h-4 text-[#00F0FF] shrink-0" />
+                  <span>إرسال الصوت والتوقيت إلى الكلمات السينمائية</span>
+                </button>
+              )}
+            </div>
 
-                    <button
-                      type="button"
-                      disabled={isOcrBusy}
-                      onClick={() => ocrImportRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#111113] hover:bg-white/10 border border-white/15 hover:border-white/30 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
-                      title="استخراج الكلمات أو القصيدة من صورة أو لقطة شاشة"
-                    >
-                      {isOcrBusy ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin text-white" />
-                      ) : (
-                        <ScanText className="w-3.5 h-3.5 text-white" />
-                      )}
-                      <span>استخراج نص من صورة</span>
-                    </button>
-                  </div>
-                </div>
+            {/* Transient Notice Banner */}
+            {noticeMessage && (
+              <div className="sw-notice-banner rounded-xl border border-[#00F0FF]/40 bg-[#0E1346]/90 backdrop-blur-md shadow-[0_12px_32px_rgba(4,4,24,0.75)] px-4 py-3 text-xs sm:text-sm text-white flex items-center gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-[#00F0FF] shrink-0" />
+                <span className="leading-relaxed">{noticeMessage}</span>
+              </div>
+            )}
 
-                {/* Mode Toggle & Language Selector */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-[#050507] border border-white/12">
-                    <button
-                      type="button"
-                      onClick={() => setMode('align')}
-                      className={`h-9 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        mode === 'align'
-                          ? 'bg-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
-                          : 'bg-[#111113] text-neutral-300 border border-white/15 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      محاذاة مع نصك
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMode('transcribe')}
-                      className={`h-9 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
-                        mode === 'transcribe'
-                          ? 'bg-white text-black shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
-                          : 'bg-[#111113] text-neutral-300 border border-white/15 hover:bg-white/10 hover:text-white'
-                      }`}
-                    >
-                      تفريغ تلقائي بدون نص
-                    </button>
-                  </div>
+            {/* Single Unified High-Contrast Synthwave Error Alert Banner */}
+            {errorMessage && (
+              <div
+                ref={errorAlertRef}
+                role="alert"
+                className="sw-alert-error rounded-xl border border-[#FF2A85]/75 bg-[#330B29]/92 backdrop-blur-md shadow-[0_14px_36px_rgba(255,42,133,0.22)] px-4 py-3 text-xs sm:text-sm text-[#FFE4F0] flex items-center justify-between gap-3"
+              >
+                <span className="leading-relaxed break-words font-medium">{errorMessage}</span>
+                <button
+                  type="button"
+                  onClick={() => setErrorMessage(null)}
+                  className="inline-flex items-center justify-center min-h-[44px] sm:min-h-[34px] px-3 rounded-lg border border-[#FF2A85]/50 bg-[#4A103A]/80 hover:bg-[#FF2A85] hover:text-[#0A0A2E] text-xs font-bold text-white shrink-0 transition-colors cursor-pointer"
+                >
+                  إغلاق
+                </button>
+              </div>
+            )}
 
-                  <label className="flex items-center gap-2 rounded-xl bg-[#050507] border border-white/15 px-3 h-11 text-xs text-neutral-300 shadow-[0_6px_18px_rgba(0,0,0,0.85)]">
-                    <Languages className="w-4 h-4 text-white shrink-0" />
-                    <select
-                      value={language}
-                      onChange={(e) => setLanguage(e.target.value as SubLanguage)}
-                      className="flex-1 bg-transparent text-xs sm:text-sm text-white focus:outline-none cursor-pointer"
-                    >
-                      <option value="auto" className="bg-[#050507] text-white">
-                        تلقائي / ثنائي عربي-إنجليزي
-                      </option>
-                      <option value="ar" className="bg-[#050507] text-white">
-                        العربية
-                      </option>
-                      <option value="en" className="bg-[#050507] text-white">
-                        English
-                      </option>
-                      <option value="fr" className="bg-[#050507] text-white">
-                        Français
-                      </option>
-                    </select>
-                  </label>
-                </div>
+            {/* Alignment Workspace, Synchronized Editor & 15-Format Export Bundle */}
+            <div className="flex flex-col gap-6">
+              {/* Asymmetric Main Studio Workspace (1.22fr Lyrics Console / 0.78fr Audio Deck on desktop, 1fr mobile) */}
+              <div className="sw-workspace-grid grid grid-cols-1 lg:grid-cols-[1.22fr_0.78fr] gap-5 items-stretch">
+                {/* Column 1 (1.22fr): Reference Text & Lyrics Console */}
+                <div className="sw-card rounded-2xl border border-[#00F0FF]/25 bg-[#0E0E3B]/84 backdrop-blur-md shadow-[0_18px_48px_rgba(4,4,24,0.72)] p-4 sm:p-5 flex flex-col gap-4 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-sm font-bold text-white">
+                      <FileText className="w-4 h-4 text-[#00F0FF] shrink-0" />
+                      <span>النص / الكلمات المرجعية</span>
+                    </div>
 
-                {/* Clean 3-Tier Engine Quality Selector */}
-                <div className="rounded-xl border border-white/12 bg-[#0c0c0e] p-2.5 flex flex-col gap-2">
-                  <div className="flex items-center justify-between gap-2 px-1">
-                    <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-white">
-                      <Cpu className="w-3.5 h-3.5 text-white shrink-0" />
-                      <span>دقة محرك التحليل الصوتي:</span>
-                    </span>
-                    <span className="text-[11px] text-neutral-400">
-                      {ENGINE_TIERS.find((t) => t.id === tier)?.description}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
-                    {ENGINE_TIERS.map((item) => {
-                      const isSelected = tier === item.id;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => setTier(item.id)}
-                          title={item.description}
-                          className={`h-9 px-3 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
-                            isSelected
-                              ? 'bg-white text-black border-white shadow-[0_6px_24px_rgba(0,0,0,0.9)]'
-                              : 'bg-[#111113] text-white border-white/15 hover:bg-white/10 hover:border-white/30'
-                          }`}
-                        >
-                          {item.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Smart Lyrics Diacritization & Line-by-Line Translation Bar */}
-                <div className="rounded-xl border border-white/12 bg-[#0c0c0e] px-3 py-2 flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <button
-                      type="button"
-                      disabled={mode === 'transcribe' || Boolean(lyricsAssistBusy) || !lyrics.trim()}
-                      onClick={() => void handleRunLyricsAssist('diacritize')}
-                      className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-white/15 bg-[#111113] hover:bg-white hover:text-black disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
-                    >
-                      {lyricsAssistBusy === 'diacritize' ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Wand2 className="w-3.5 h-3.5" />
-                      )}
-                      <span>تشكيل النص</span>
-                    </button>
-
-                    <div className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-[#111113] p-0.5">
-                      <select
-                        value={translateTargetLang}
-                        onChange={(e) =>
-                          setTranslateTargetLang(e.target.value as LyricsTranslateLang)
-                        }
-                        aria-label="لغة ترجمة الأسطر"
-                        className="h-7 rounded-md bg-[#050507] px-2 text-xs text-white focus:outline-none cursor-pointer"
+                    <div className="flex flex-wrap items-center gap-2">
+                      <input
+                        ref={textImportRef}
+                        type="file"
+                        accept=".txt,.lrc,.srt,.vtt,text/plain"
+                        onChange={handleImportTextFile}
+                        className="hidden"
+                      />
+                      <input
+                        ref={ocrImportRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleImportOcrLyricsImage}
+                        className="hidden"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => textImportRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-[#13134A]/85 hover:bg-[#1D1D66] border border-[#00F0FF]/25 hover:border-[#00F0FF]/60 text-xs font-medium text-white transition-colors cursor-pointer"
                       >
-                        <option value="ar">إلى العربية</option>
-                        <option value="en">إلى English</option>
-                        <option value="fr">إلى Français</option>
+                        <Upload className="w-3.5 h-3.5 text-[#00F0FF]" />
+                        <span>استيراد ملف نصي (.txt / .lrc / .srt)</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isOcrBusy}
+                        onClick={() => ocrImportRef.current?.click()}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3 rounded-xl bg-[#13134A]/85 hover:bg-[#1D1D66] border border-[#00F0FF]/25 hover:border-[#00F0FF]/60 text-xs font-medium text-white transition-colors cursor-pointer disabled:opacity-50"
+                        title="استخراج الكلمات أو القصيدة من صورة أو لقطة شاشة"
+                      >
+                        {isOcrBusy ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#00F0FF]" />
+                        ) : (
+                          <ScanText className="w-3.5 h-3.5 text-[#00F0FF]" />
+                        )}
+                        <span>استخراج نص من صورة</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Mode Toggle & Language Selector */}
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#070724]/90 border border-[#00F0FF]/20">
+                      <button
+                        type="button"
+                        onClick={() => setMode('align')}
+                        className={`min-h-[44px] sm:min-h-[40px] px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          mode === 'align'
+                            ? 'bg-[#FF6B35] text-[#0A0A2E] shadow-[0_0_16px_rgba(255,107,53,0.32)]'
+                            : 'bg-transparent text-[#C9D2F8] hover:bg-[#171752] hover:text-white'
+                        }`}
+                      >
+                        محاذاة مع نصك
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setMode('transcribe')}
+                        className={`min-h-[44px] sm:min-h-[40px] px-2 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          mode === 'transcribe'
+                            ? 'bg-[#FF6B35] text-[#0A0A2E] shadow-[0_0_16px_rgba(255,107,53,0.32)]'
+                            : 'bg-transparent text-[#C9D2F8] hover:bg-[#171752] hover:text-white'
+                        }`}
+                      >
+                        تفريغ تلقائي بدون نص
+                      </button>
+                    </div>
+
+                    <label className="flex items-center gap-2 rounded-xl bg-[#070724]/90 border border-[#00F0FF]/25 px-3 min-h-[44px] text-xs text-[#D6DDFC]">
+                      <Languages className="w-4 h-4 text-[#00F0FF] shrink-0" />
+                      <select
+                        value={language}
+                        onChange={(e) => setLanguage(e.target.value as SubLanguage)}
+                        className="flex-1 min-h-[40px] bg-transparent text-xs sm:text-sm text-white focus:outline-none cursor-pointer"
+                      >
+                        <option value="auto" className="bg-[#0A0A2E] text-white">
+                          تلقائي / ثنائي عربي-إنجليزي
+                        </option>
+                        <option value="ar" className="bg-[#0A0A2E] text-white">
+                          العربية
+                        </option>
+                        <option value="en" className="bg-[#0A0A2E] text-white">
+                          English
+                        </option>
+                        <option value="fr" className="bg-[#0A0A2E] text-white">
+                          Français
+                        </option>
                       </select>
+                    </label>
+                  </div>
+
+                  {/* Asymmetric 3-Tier Engine Quality Selector (0.9fr / 1.45fr / 0.85fr) */}
+                  <div className="rounded-xl border border-[#00F0FF]/20 bg-[#080828]/88 p-2.5 sm:p-3 flex flex-col gap-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-white">
+                        <Cpu className="w-3.5 h-3.5 text-[#00F0FF] shrink-0" />
+                        <span>دقة محرك التحليل الصوتي:</span>
+                      </span>
+                      <span className="text-[11px] text-[#AEB8E6]">
+                        {ENGINE_TIERS.find((t) => t.id === tier)?.description}
+                      </span>
+                    </div>
+
+                    <div className="sw-tier-grid grid grid-cols-1 sm:grid-cols-[0.9fr_1.45fr_0.85fr] gap-2">
+                      {ENGINE_TIERS.map((item) => {
+                        const isSelected = tier === item.id;
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onClick={() => setTier(item.id)}
+                            title={item.description}
+                            className={`min-h-[44px] sm:min-h-[40px] px-3 rounded-xl border text-xs font-bold transition-all sm:whitespace-nowrap cursor-pointer ${
+                              isSelected
+                                ? 'bg-[#00F0FF] text-[#0A0A2E] border-[#00F0FF] shadow-[0_0_18px_rgba(0,240,255,0.35)]'
+                                : 'bg-[#121245]/85 text-[#E4E9FF] border-[#00F0FF]/20 hover:bg-[#1B1B5E] hover:border-[#00F0FF]/55'
+                            }`}
+                          >
+                            {item.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
+                  {/* Smart Lyrics Diacritization & Line-by-Line Translation Bar */}
+                  <div className="rounded-xl border border-[#00F0FF]/20 bg-[#080828]/88 px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={mode === 'transcribe' || Boolean(lyricsAssistBusy) || !lyrics.trim()}
-                        onClick={() => void handleRunLyricsAssist('translate_lyrics')}
-                        className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md bg-white/10 hover:bg-white hover:text-black disabled:opacity-40 text-xs font-semibold text-white transition-colors cursor-pointer"
+                        onClick={() => void handleRunLyricsAssist('diacritize')}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[36px] px-3 rounded-lg border border-[#00F0FF]/25 bg-[#13134A]/85 hover:bg-[#00F0FF] hover:text-[#0A0A2E] disabled:opacity-40 text-xs font-bold text-white transition-colors cursor-pointer"
                       >
-                        {lyricsAssistBusy === 'translate_lyrics' ? (
+                        {lyricsAssistBusy === 'diacritize' ? (
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
                         ) : (
-                          <Languages className="w-3.5 h-3.5" />
+                          <Wand2 className="w-3.5 h-3.5" />
                         )}
-                        <span>ترجمة الأسطر</span>
+                        <span>تشكيل النص</span>
                       </button>
+
+                      <div className="inline-flex items-center gap-1.5 rounded-lg border border-[#00F0FF]/25 bg-[#13134A]/85 p-1">
+                        <select
+                          value={translateTargetLang}
+                          onChange={(e) =>
+                            setTranslateTargetLang(e.target.value as LyricsTranslateLang)
+                          }
+                          aria-label="لغة ترجمة الأسطر"
+                          className="min-h-[36px] sm:min-h-[30px] rounded-md bg-[#070724] px-2 text-xs text-white focus:outline-none cursor-pointer"
+                        >
+                          <option value="ar" className="bg-[#0A0A2E] text-white">إلى العربية</option>
+                          <option value="en" className="bg-[#0A0A2E] text-white">إلى English</option>
+                          <option value="fr" className="bg-[#0A0A2E] text-white">إلى Français</option>
+                        </select>
+                        <button
+                          type="button"
+                          disabled={mode === 'transcribe' || Boolean(lyricsAssistBusy) || !lyrics.trim()}
+                          onClick={() => void handleRunLyricsAssist('translate_lyrics')}
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 rounded-md bg-[#00F0FF]/15 hover:bg-[#00F0FF] hover:text-[#0A0A2E] disabled:opacity-40 text-xs font-bold text-white transition-colors cursor-pointer"
+                        >
+                          {lyricsAssistBusy === 'translate_lyrics' ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <Languages className="w-3.5 h-3.5" />
+                          )}
+                          <span>ترجمة الأسطر</span>
+                        </button>
+                      </div>
                     </div>
+
+                    {lyricsUndoSnapshot !== null && (
+                      <button
+                        type="button"
+                        onClick={handleUndoLyricsAssist}
+                        className="inline-flex items-center justify-center gap-1 min-h-[44px] sm:min-h-[36px] px-3 rounded-lg border border-[#FF2A85]/40 bg-[#24104A]/80 hover:bg-[#381870] text-xs font-bold text-[#FFD6E8] transition-colors cursor-pointer"
+                      >
+                        <Undo2 className="w-3.5 h-3.5" />
+                        <span>تراجع</span>
+                      </button>
+                    )}
                   </div>
 
-                  {lyricsUndoSnapshot !== null && (
-                    <button
-                      type="button"
-                      onClick={handleUndoLyricsAssist}
-                      className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-white/15 bg-[#111113] hover:bg-white/10 text-xs font-semibold text-neutral-200 transition-colors cursor-pointer"
-                    >
-                      <Undo2 className="w-3.5 h-3.5" />
-                      <span>تراجع</span>
-                    </button>
+                  {/* Dark Navy Lyrics Textarea */}
+                  <textarea
+                    value={lyrics}
+                    onChange={(e) => setLyrics(e.target.value)}
+                    disabled={mode === 'transcribe'}
+                    dir="auto"
+                    rows={7}
+                    placeholder={
+                      mode === 'transcribe'
+                        ? 'وضع التفريغ التلقائي مفعّل — سيقوم المحرك الصوتي باستخراج الكلمات وتقسيم الأسطر تلقائياً.'
+                        : 'الصق كلمات الأغنية أو النص هنا (سطر لكل جملة). يدعم العربية والإنجليزية والتداخل اللغوي، ويقبل أيضاً لصق ملفات .lrc أو .srt...'
+                    }
+                    className={`w-full flex-1 min-h-[172px] rounded-xl border border-[#00F0FF]/25 bg-[#070724]/92 p-4 text-sm leading-relaxed text-white placeholder:text-[#8E99C7] shadow-[inset_0_2px_16px_rgba(0,0,0,0.45)] focus:outline-none focus:border-[#00F0FF] focus:ring-2 focus:ring-[#00F0FF]/20 resize-y ${
+                      mode === 'transcribe' ? 'opacity-50 cursor-not-allowed' : ''
+                    }`}
+                  />
+
+                  {/* Scrollable Local History Rail (text-only) */}
+                  {history.length > 0 && (
+                    <div className="flex items-center gap-2 overflow-x-auto pt-1 pb-0.5 text-xs">
+                      <span className="inline-flex items-center gap-1 text-[#AEB8E6] shrink-0">
+                        <Clock className="w-3.5 h-3.5 text-[#00F0FF]" />
+                        <span>السجل المحلي:</span>
+                      </span>
+                      {history.slice(0, 5).map((item) => (
+                        <button
+                          key={item.id}
+                          type="button"
+                          onClick={() => {
+                            setStem(item.stem);
+                            setResult(item.result);
+                            setExportedResult(item.result);
+                            setExportedSettings(settings);
+                            setIsExportsDirty(false);
+                            setLanguage(item.language);
+                            setMode(item.mode);
+                            setNoticeMessage(`تم تحميل النتيجة النصية المحفوظة محلياً: ${item.stem}`);
+                            window.setTimeout(() => setNoticeMessage(null), 2400);
+                          }}
+                          className="inline-flex items-center min-h-[44px] sm:min-h-[34px] px-3 py-1 rounded-lg bg-[#13134A]/85 hover:bg-[#1E1E6B] border border-[#00F0FF]/25 hover:border-[#00F0FF]/60 text-[#D6DDFC] hover:text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
+                        >
+                          {item.stem} ({item.stats.totalWords} كلمة)
+                        </button>
+                      ))}
+                    </div>
                   )}
                 </div>
 
-                <textarea
-                  value={lyrics}
-                  onChange={(e) => setLyrics(e.target.value)}
-                  disabled={mode === 'transcribe'}
-                  dir="auto"
-                  rows={7}
-                  placeholder={
-                    mode === 'transcribe'
-                      ? 'وضع التفريغ التلقائي مفعّل — سيقوم المحرك الصوتي باستخراج الكلمات وتقسيم الأسطر تلقائياً.'
-                      : 'الصق كلمات الأغنية أو النص هنا (سطر لكل جملة). يدعم العربية والإنجليزية والتداخل اللغوي، ويقبل أيضاً لصق ملفات .lrc أو .srt...'
-                  }
-                  className={`w-full flex-1 min-h-[168px] rounded-xl border border-white/15 bg-[#050507] p-4 text-sm leading-relaxed text-white placeholder:text-neutral-500 shadow-[0_8px_24px_rgba(0,0,0,0.9)] focus:outline-none focus:border-white/50 resize-y ${
-                    mode === 'transcribe' ? 'opacity-50 cursor-not-allowed' : ''
-                  }`}
-                />
-
-                {/* Recent Browser-Only History Strip (text-only) */}
-                {history.length > 0 && (
-                  <div className="flex items-center gap-2 overflow-x-auto pt-1 text-xs">
-                    <span className="inline-flex items-center gap-1 text-neutral-400 shrink-0">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>السجل المحلي:</span>
+                {/* Column 2 (0.78fr): Audio Dropzone & Engine Deck */}
+                <div className="sw-card rounded-2xl border border-[#00F0FF]/25 bg-[#0E0E3B]/84 backdrop-blur-md shadow-[0_18px_48px_rgba(4,4,24,0.72)] p-4 sm:p-5 flex flex-col justify-between gap-4 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2 text-sm font-bold text-white">
+                      <FileAudio className="w-4 h-4 text-[#FF6B35] shrink-0" />
+                      <span>ملف الصوت أو الفيديو</span>
+                    </div>
+                    <span className="text-[11px] text-[#AEB8E6] font-mono">
+                      MP3 · WAV · M4A · OGG · FLAC · MP4
                     </span>
-                    {history.slice(0, 5).map((item) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => {
-                          setStem(item.stem);
-                          setResult(item.result);
-                          setExportedResult(item.result);
-                          setExportedSettings(settings);
-                          setIsExportsDirty(false);
-                          setLanguage(item.language);
-                          setMode(item.mode);
-                          setNoticeMessage(`تم تحميل النتيجة النصية المحفوظة محلياً: ${item.stem}`);
-                          window.setTimeout(() => setNoticeMessage(null), 2400);
-                        }}
-                        className="px-2.5 py-1 rounded-lg bg-[#111113] hover:bg-white/10 border border-white/15 hover:border-white/30 text-neutral-300 hover:text-white whitespace-nowrap shrink-0 cursor-pointer"
+                  </div>
+
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="audio/*,video/*,.mp3,.wav,.m4a,.aac,.ogg,.opus,.flac,.webm,.mp4"
+                    onChange={(e) => {
+                      handleSelectAudioFile(e.target.files?.[0]);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+
+                  <div
+                    onDragOver={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(true);
+                    }}
+                    onDragLeave={() => setIsDraggingFile(false)}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      setIsDraggingFile(false);
+                      handleSelectAudioFile(e.dataTransfer.files?.[0]);
+                    }}
+                    onClick={() => fileInputRef.current?.click()}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        fileInputRef.current?.click();
+                      }
+                    }}
+                    className={`sw-dropzone flex-1 min-h-[196px] rounded-xl border-2 border-dashed p-5 flex flex-col items-center justify-center text-center gap-3 transition-all cursor-pointer ${
+                      isDraggingFile
+                        ? 'border-[#FF6B35] bg-[#FF6B35]/12 shadow-[0_0_28px_rgba(255,107,53,0.28)]'
+                        : audioFile
+                          ? 'border-[#00F0FF]/55 bg-[#0A0D36]/90'
+                          : 'border-[#00F0FF]/30 bg-[#070724]/82 hover:border-[#FF6B35]/70 hover:bg-[#111145]/85'
+                    }`}
+                  >
+                    <div className="w-14 h-14 rounded-2xl bg-[#13134A]/90 border border-[#00F0FF]/35 shadow-[0_0_24px_rgba(0,240,255,0.2)] flex items-center justify-center">
+                      <svg
+                        viewBox="0 0 36 28"
+                        className="w-8 h-6"
+                        fill="none"
+                        aria-hidden="true"
                       >
-                        {item.stem} ({item.stats.totalWords} كلمة)
+                        <rect x="2" y="11" width="3" height="6" rx="1.5" fill="#00F0FF" />
+                        <rect x="8" y="6" width="3" height="16" rx="1.5" fill="#00F0FF" />
+                        <rect x="14" y="2" width="3" height="24" rx="1.5" fill="#FF2A85" />
+                        <rect x="20" y="7" width="3" height="14" rx="1.5" fill="#FF6B35" />
+                        <rect x="26" y="4" width="3" height="20" rx="1.5" fill="#FF2A85" />
+                        <rect x="32" y="10" width="3" height="8" rx="1.5" fill="#00F0FF" />
+                      </svg>
+                    </div>
+
+                    {audioFile ? (
+                      <div className="flex flex-col items-center gap-1 max-w-full">
+                        <span className="text-sm font-bold text-white truncate max-w-[260px]" dir="auto">
+                          {audioFile.name}
+                        </span>
+                        <div className="flex flex-wrap items-center justify-center gap-2 text-xs text-[#AEB8E6] font-mono tabular-nums">
+                          <span>{formatBytes(audioFile.size)}</span>
+                          <span aria-hidden="true">·</span>
+                          <span>{audioFile.type || 'audio/media'}</span>
+                          {audioDuration > 0 && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="text-[#00F0FF]">{formatDuration(audioDuration)}</span>
+                            </>
+                          )}
+                        </div>
+                        <span className="text-[11px] text-[#FFD3C2] mt-1">
+                          اضغط أو اسحب ملفاً آخر للاستبدال
+                        </span>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col items-center gap-1.5">
+                        <span className="text-sm font-bold text-white">
+                          اسحب الملف الصوتي هنا أو اضغط للاختيار
+                        </span>
+                        <span className="text-xs text-[#AEB8E6] leading-relaxed max-w-xs">
+                          يرسل ملفات MP3 / M4A / OGG / FLAC (حتى 18MB) بجودتها الأصلية مباشرة، ويحول الملفات الضخمة محلياً إلى 128kbps MP3
+                        </span>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Bypass Audio Compression (Full Original Quality) Toggle — full-row min-h-[44px] */}
+                  <div className="rounded-xl border border-[#00F0FF]/20 bg-[#070724]/88 px-3.5 py-1.5 flex flex-col gap-1">
+                    <label className="flex items-center justify-between gap-3 min-h-[44px] cursor-pointer select-none">
+                      <span className="text-xs font-semibold text-white leading-snug">
+                        إرسال الملف بجودته وصيغته الكاملة (إلغاء الضغط)
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={bypassCompression}
+                        onChange={(e) => setBypassCompression(e.target.checked)}
+                        className="w-4 h-4 rounded border-[#00F0FF]/40 bg-[#0A0A2E] accent-[#FF6B35] cursor-pointer shrink-0"
+                      />
+                    </label>
+                    {bypassCompression && (
+                      <span className="text-[11px] text-[#AEB8E6] leading-relaxed pb-1.5">
+                        سيُرسل الملف الأصلي كما هو دون تحويل أو ضغط (الحد الأقصى للقطعة الواحدة 24 MB)
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Compact Synthwave Local Audio Preview Bar */}
+                  {audioPreviewUrl && (
+                    <div className="rounded-xl border border-[#00F0FF]/25 bg-[#070724]/92 px-3.5 py-2.5 flex items-center gap-3">
+                      <audio
+                        ref={audioElRef}
+                        src={audioPreviewUrl}
+                        preload="metadata"
+                        onLoadedMetadata={(e) => {
+                          const dur = e.currentTarget.duration;
+                          if (Number.isFinite(dur) && dur > 0) setAudioDuration(dur);
+                        }}
+                        onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+                        onPlay={() => setIsPlaying(true)}
+                        onPause={() => setIsPlaying(false)}
+                        onEnded={() => setIsPlaying(false)}
+                      />
+                      <button
+                        type="button"
+                        onClick={togglePlayPause}
+                        className="min-w-[44px] min-h-[44px] sm:w-10 sm:h-10 rounded-xl bg-[#FF6B35] hover:bg-[#ff7f4d] text-[#0A0A2E] flex items-center justify-center shrink-0 cursor-pointer shadow-[0_0_18px_rgba(255,107,53,0.35)] transition-colors"
+                        aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل المعاينة'}
+                      >
+                        {isPlaying ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
                       </button>
-                    ))}
+                      <div className="flex-1 flex flex-col gap-1 min-w-0">
+                        <input
+                          type="range"
+                          min={0}
+                          max={Math.max(1, audioDuration)}
+                          step={0.1}
+                          value={currentTime}
+                          onChange={(e) => {
+                            const next = Number(e.target.value);
+                            setCurrentTime(next);
+                            if (audioElRef.current) audioElRef.current.currentTime = next;
+                          }}
+                          className="w-full accent-[#FF6B35] cursor-pointer"
+                        />
+                        <div
+                          className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#AEB8E6]"
+                          dir="ltr"
+                        >
+                          <span className="text-[#00F0FF]">{formatDuration(currentTime)}</span>
+                          <span>{formatDuration(audioDuration)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Minimal Karaoke Settings Accordion */}
+              <SubKaraokeSettingsAccordion settings={settings} onChange={handleChangeKaraokeSettings} />
+
+              {/* Primary Generate Action Strip & 4-Step Progress Bar */}
+              <div className="sw-card rounded-2xl border border-[#00F0FF]/25 bg-[#0E0E3B]/84 backdrop-blur-md shadow-[0_18px_48px_rgba(4,4,24,0.72)] p-4 sm:p-5 flex flex-col gap-4">
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="text-sm sm:text-base font-bold text-white">
+                      توليد التوقيت الدقيق وحزمة الترجمات
+                    </span>
+                    <span className="text-xs text-[#AEB8E6] leading-relaxed">
+                      ينتج 15 ملفاً قياسياً (Style 134 · Style 109 YouTube Roll-Up · Classic \kf · SRV3 · SRT · VTT · LRC · JSON · Clean TXT · MD) + ملف ZIP شامل
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                    {isRunning && (
+                      <button
+                        type="button"
+                        onClick={handleCancelAlignment}
+                        className="inline-flex items-center justify-center gap-1.5 min-h-[48px] px-4 py-3 rounded-xl border border-[#FF2A85]/70 bg-[#3B0C2E]/90 hover:bg-[#FF2A85] text-[#FFE4F0] hover:text-[#0A0A2E] font-bold text-xs sm:text-sm transition-colors cursor-pointer"
+                      >
+                        <span>إيقاف</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      disabled={isRunning || !audioFile}
+                      onClick={() => void handleRunAlignment()}
+                      className="sw-btn-primary inline-flex items-center justify-center gap-2 w-full sm:w-auto min-h-[48px] px-6 py-3 rounded-xl bg-[#FF6B35] hover:bg-[#ff7f4d] disabled:bg-[#171746] disabled:text-[#7B85B5] disabled:border disabled:border-[#00F0FF]/15 text-[#0A0A2E] font-bold text-sm shadow-[0_0_24px_rgba(255,107,53,0.38)] transition-all text-center cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      <Sparkles className="w-4 h-4 shrink-0" />
+                      <span>
+                        {isRunning
+                          ? 'جاري المعالجة والمحاذاة...'
+                          : 'بدء المحاذاة وتوليد الترجمات'}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {(isRunning || activeStep > 0) && (
+                  <div className="flex flex-col gap-3 pt-3 border-t border-[#00F0FF]/20">
+                    <div className="flex items-center justify-between gap-2 text-xs">
+                      <span className="text-white font-medium">{progressMessage}</span>
+                      <span className="font-mono tabular-nums text-[#00F0FF] shrink-0" dir="ltr">
+                        {progressPercent}%
+                      </span>
+                    </div>
+
+                    <div className="h-2 rounded-full bg-[#070724] border border-[#00F0FF]/20 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-l from-[#FF6B35] via-[#FF2A85] to-[#00F0FF] transition-all duration-300"
+                        style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
+                      {PROGRESS_STEPS.map((step) => {
+                        const isDone = activeStep > step.id || (!isRunning && activeStep === 4);
+                        const isCurrent = isRunning && activeStep === step.id;
+                        return (
+                          <div
+                            key={step.id}
+                            className={`rounded-xl border px-3 py-2 text-xs flex items-center gap-2 ${
+                              isDone
+                                ? 'border-[#00F0FF]/45 bg-[#00F0FF]/12 text-white'
+                                : isCurrent
+                                  ? 'border-[#FF6B35] bg-[#FF6B35] text-[#0A0A2E] font-bold'
+                                  : 'border-[#00F0FF]/15 bg-[#070724]/85 text-[#8E99C7]'
+                            }`}
+                          >
+                            <span className="font-mono tabular-nums font-bold">{step.id}.</span>
+                            <span className="truncate">{step.label}</span>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
                 )}
               </div>
-            </div>
 
-            {/* Minimal Karaoke Settings Accordion */}
-            <SubKaraokeSettingsAccordion settings={settings} onChange={handleChangeKaraokeSettings} />
-
-            {/* Action & 4-Step Progress Bar */}
-            <div className="rounded-2xl border border-white/12 bg-[#09090b] shadow-[0_14px_40px_rgba(0,0,0,0.95)] p-5 flex flex-col gap-4">
-              {errorMessage && (
-                <div
-                  ref={errorAlertRef}
-                  role="alert"
-                  className="rounded-xl border border-red-500/60 bg-red-950/90 px-4 py-3 text-xs sm:text-sm text-red-100 flex items-center justify-between gap-3"
-                >
-                  <span className="leading-relaxed break-words">{errorMessage}</span>
-                  <button
-                    type="button"
-                    onClick={() => setErrorMessage(null)}
-                    className="text-xs text-red-200 hover:text-white underline shrink-0 cursor-pointer"
-                  >
-                    إغلاق
-                  </button>
-                </div>
-              )}
-
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-                <div className="flex flex-col gap-0.5">
-                  <span className="text-sm font-bold text-white">
-                    توليد التوقيت الدقيق وحزمة الترجمات
-                  </span>
-                  <span className="text-xs text-neutral-400">
-                    ينتج 13 ملفاً قياسياً (Style 134 · Style 109 YouTube Roll-Up · Classic \kf · SRV3 · SRT · VTT · LRC · JSON) + ملف ZIP شامل
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  {isRunning && (
-                    <button
-                      type="button"
-                      onClick={handleCancelAlignment}
-                      className="inline-flex items-center justify-center gap-1.5 px-4 py-3.5 rounded-xl border border-red-500/60 bg-red-950/90 hover:bg-red-900 text-red-100 font-semibold text-xs sm:text-sm transition-colors whitespace-nowrap cursor-pointer"
-                    >
-                      <span>إيقاف</span>
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    disabled={isRunning || !audioFile}
-                    onClick={() => void handleRunAlignment()}
-                    className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white hover:bg-neutral-200 disabled:bg-[#111113] disabled:text-neutral-500 disabled:border disabled:border-white/10 text-black font-semibold text-sm shadow-[0_6px_24px_rgba(0,0,0,0.9)] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed"
-                  >
-                    <Sparkles className="w-4 h-4" />
-                    <span>
-                      {isRunning
-                        ? 'جاري المعالجة والمحاذاة...'
-                        : 'بدء المحاذاة وتوليد الترجمات'}
-                    </span>
-                  </button>
-                </div>
-              </div>
-
-              {(isRunning || activeStep > 0) && (
-                <div className="flex flex-col gap-3 pt-3 border-t border-white/12">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="text-white font-medium">{progressMessage}</span>
-                    <span className="font-mono tabular-nums text-neutral-400" dir="ltr">
-                      {progressPercent}%
-                    </span>
-                  </div>
-
-                  <div className="h-2 rounded-full bg-[#050507] border border-white/10 overflow-hidden">
-                    <div
-                      className="h-full bg-white transition-all duration-300"
-                      style={{ width: `${Math.max(4, Math.min(100, progressPercent))}%` }}
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-1">
-                    {PROGRESS_STEPS.map((step) => {
-                      const isDone = activeStep > step.id || (!isRunning && activeStep === 4);
-                      const isCurrent = isRunning && activeStep === step.id;
-                      return (
-                        <div
-                          key={step.id}
-                          className={`rounded-xl border px-3 py-2 text-xs flex items-center gap-2 ${
-                            isDone
-                              ? 'border-white/30 bg-white/10 text-white'
-                              : isCurrent
-                                ? 'border-white bg-white text-black font-semibold'
-                                : 'border-white/10 bg-[#050507] text-neutral-500'
-                          }`}
-                        >
-                          <span className="font-mono tabular-nums font-bold">{step.id}.</span>
-                          <span className="truncate">{step.label}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
-                </div>
+              {/* Interactive Timing Inspector & Organized Downloads */}
+              {result && result.lines.length > 0 && (
+                <>
+                  <SubTimingInspector
+                    lines={result.lines}
+                    audioDuration={audioDuration || result.stats.audioDuration}
+                    audioElRef={audioElRef}
+                    hasAudioPreview={Boolean(audioPreviewUrl)}
+                    isPlaying={isPlaying}
+                    isDirty={isExportsDirty}
+                    onUpdateLines={handleUpdateLines}
+                    onRebuildExports={handleRebuildExports}
+                  />
+                  <SubDownloadsPanel
+                    result={activeExportSource ?? result}
+                    stem={stem}
+                    exportsList={exportsList}
+                    audioReleased={audioReleased}
+                    isDirty={isExportsDirty}
+                    onRebuildExports={handleRebuildExports}
+                    onSendToEditorialStudio={handleSendToEditorialStudio}
+                  />
+                </>
               )}
             </div>
-
-            {/* Interactive Timing Inspector & Organized Downloads */}
-            {result && result.lines.length > 0 && (
-              <>
-                <SubTimingInspector
-                  lines={result.lines}
-                  audioDuration={audioDuration || result.stats.audioDuration}
-                  audioElRef={audioElRef}
-                  hasAudioPreview={Boolean(audioPreviewUrl)}
-                  isPlaying={isPlaying}
-                  isDirty={isExportsDirty}
-                  onUpdateLines={handleUpdateLines}
-                  onRebuildExports={handleRebuildExports}
-                />
-                <SubDownloadsPanel
-                  result={activeExportSource ?? result}
-                  stem={stem}
-                  exportsList={exportsList}
-                  audioReleased={audioReleased}
-                  isDirty={isExportsDirty}
-                  onRebuildExports={handleRebuildExports}
-                  onSendToEditorialStudio={handleSendToEditorialStudio}
-                />
-              </>
-            )}
-          </div>
-        </main>
-      </StudioGlassShell>
+          </main>
+        </StudioGlassShell>
+      </div>
 
       <UserHistoryDrawer
         open={vaultHistoryOpen}

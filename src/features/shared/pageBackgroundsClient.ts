@@ -99,6 +99,12 @@ export const SITE_BACKGROUND_PAGES: readonly SiteBackgroundPageOption[] = [
     skinLabel: 'Cassette Futurism (Retro)',
   },
   {
+    id: 'sub',
+    label: 'Subtitles & Alignment Studio',
+    route: '/sub/',
+    skinLabel: 'Synthwave 80s — Neon Horizon',
+  },
+  {
     id: 'poetry',
     label: 'Poetry Archive',
     route: '/poetry/',
