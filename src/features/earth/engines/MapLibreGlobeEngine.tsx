@@ -1119,15 +1119,22 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
 
     setMapLoaded(false);
 
-    const initialCam = useEarthStore.getState().cameraTarget;
+    const storeState = useEarthStore.getState();
+    const initialVp = storeState.viewport;
+    const initialCam = storeState.cameraTarget;
+    lastCameraSeqRef.current = initialCam.seq;
+    const isMobileViewport =
+      window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches;
+    const cappedPixelRatio = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
     let map: maplibregl.Map;
     try {
       map = new maplibregl.Map({
         container: el,
-        center: [initialCam.lon, initialCam.lat],
-        zoom: initialCam.zoom,
-        pitch: initialCam.pitch,
-        bearing: initialCam.bearing ?? 0,
+        center: [initialVp?.lon ?? initialCam.lon, initialVp?.lat ?? initialCam.lat],
+        zoom: initialVp?.zoom ?? initialCam.zoom,
+        pitch: initialVp?.pitch ?? initialCam.pitch,
+        bearing: initialVp?.bearing ?? initialCam.bearing ?? 0,
+        pixelRatio: cappedPixelRatio,
         attributionControl: false,
         maxPitch: 75,
         dragPan: true,
@@ -1447,10 +1454,14 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
 
   // Lightweight pulse animation loop ONLY while «موقعي» beacon or YouTube Live webcams are active (0% idle CPU otherwise)
   const isTimeFrozen = useIsTimeFrozen();
+  const isHistoricalCompareOpen = useEarthStore((s) => s.isHistoricalCompareOpen);
   const hasYoutubeLiveCams =
     activeLayers.webcams && data.webcams.some((w) => w.provider === 'youtube_live');
   const shouldAnimatePulses =
-    !isTimeFrozen && mapLoaded && (Boolean(userLocation) || hasYoutubeLiveCams);
+    !isTimeFrozen &&
+    !isHistoricalCompareOpen &&
+    mapLoaded &&
+    (Boolean(userLocation) || hasYoutubeLiveCams);
 
   useEffect(() => {
     if (!shouldAnimatePulses) return;

@@ -8,8 +8,7 @@
  * - Supports Admin manual add/delete and non-blocking end-of-call enduring-fact distillation.
  */
 
-import { supabase } from '../../config/supabase';
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 
 export type ElohimMemoryCategory = 'preference' | 'fact' | 'project' | 'taste';
 
@@ -212,6 +211,7 @@ async function buildAdminWriteHeaders(): Promise<Record<string, string>> {
     Accept: 'application/json',
   };
   try {
+    const { supabase } = await import('../../config/supabase');
     const { data } = await supabase.auth.getSession();
     const accessToken = data?.session?.access_token;
     const email = data?.session?.user?.email;

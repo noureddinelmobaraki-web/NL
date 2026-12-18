@@ -7,7 +7,7 @@
  * persisted across `/converter` and `/sub` via `sessionStorage`.
  */
 
-import { WORKER_STUDIO_BASE } from '../features/sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../config/studioWorker';
 
 export type CloudWarmState =
   | 'idle'

@@ -6,7 +6,7 @@
  */
 
 import React, { useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { m, AnimatePresence } from 'framer-motion';
 import { Search, X } from 'lucide-react';
 import {
   normalizeArabicForSearch,
@@ -48,14 +48,14 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md sm:p-6"
           onClick={onClose}
         >
-          <motion.div
+          <m.div
             dir="rtl"
             initial={{ opacity: 0, scale: 0.94, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -158,8 +158,8 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
                 );
               })}
             </div>
-          </motion.div>
-        </motion.div>
+          </m.div>
+        </m.div>
       ) : null}
     </AnimatePresence>
   );

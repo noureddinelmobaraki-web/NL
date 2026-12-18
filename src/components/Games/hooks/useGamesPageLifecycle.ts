@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect } from 'react';
-import { useAppContext } from '../../../context/AppContext';
+import { useAppActions } from '../../../context/AppContext';
 import { historyLayerManager } from '../../../context/historyLayerManager';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { useGamesMusic } from './useGamesMusic';
@@ -22,7 +22,7 @@ export function useGamesPageLifecycle({
   isTouch,
   onClose,
 }: UseGamesPageLifecycleOptions) {
-  const { setGameActive, registerGameBack } = useAppContext();
+  const { setGameActive, registerGameBack } = useAppActions();
 
   // موسيقى الوضع: تتوقف عند تشغيل لعبة وتستأنف عند الرجوع للقائمة
   useGamesMusic(Boolean(selectedId));

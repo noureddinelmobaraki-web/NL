@@ -87,12 +87,19 @@
   outline: none;
 }
 
-.nl-solar-manuscript-core:hover,
 .nl-solar-manuscript-core:focus-visible {
   box-shadow:
     inset 0 0 0 1.5px rgba(255, 244, 212, 0.72),
     inset 0 0 18px rgba(34, 18, 6, 0.26),
     0 0 38px rgba(255, 236, 190, 0.46);
+}
+@media (hover: hover) {
+  .nl-solar-manuscript-core:hover {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 244, 212, 0.72),
+    inset 0 0 18px rgba(34, 18, 6, 0.26),
+    0 0 38px rgba(255, 236, 190, 0.46);
+}
 }
 
 .nl-solar-manuscript-canvas {
@@ -277,11 +284,17 @@
   transition: filter 200ms ease, stroke-width 200ms ease, stroke 200ms ease;
 }
 
-.nl-solar-subslice-path:hover,
 .nl-solar-subslice-path.is-hovered {
   stroke: #ffffff;
   stroke-width: 2.6;
   filter: brightness(1.22) drop-shadow(0 0 12px rgba(255, 255, 255, 0.55));
+}
+@media (hover: hover) {
+  .nl-solar-subslice-path:hover {
+  stroke: #ffffff;
+  stroke-width: 2.6;
+  filter: brightness(1.22) drop-shadow(0 0 12px rgba(255, 255, 255, 0.55));
+}
 }
 
 .nl-solar-subslice-pin {
@@ -371,10 +384,14 @@
   filter: saturate(0.22) brightness(0.62);
 }
 
-.nl-solar-wedge-btn:hover,
 .nl-solar-wedge-btn:focus-visible,
 .nl-solar-wedge-btn.is-expanded {
   filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.72));
+}
+@media (hover: hover) {
+  .nl-solar-wedge-btn:hover {
+  filter: drop-shadow(0 0 10px rgba(255, 255, 255, 0.72));
+}
 }
 
 /* Sleek frosted glass icon badge inside each central disc wedge (matches HTML prototype) */

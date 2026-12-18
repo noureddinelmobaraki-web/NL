@@ -11,7 +11,7 @@
 import React from 'react';
 import { Shield } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import { openAdminArchiveWindow } from '../adminWindows/adminArchiveBus';
 import type { UniversalVaultTool } from '../universalVaultTypes';
 
@@ -26,7 +26,7 @@ export const AdminArchiveDrawerButton: React.FC<AdminArchiveDrawerButtonProps> =
   label = 'الأرشيف',
   className = '',
 }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
 
   if (!isAdmin(auth?.user?.email)) {
     return null;

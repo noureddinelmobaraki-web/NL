@@ -16,8 +16,7 @@ import {
   Info,
   X,
 } from 'lucide-react';
-import { useAuthOptional } from '../../../context/AuthContext';
-import { fetchActiveAnnouncementsForUser } from '../services/adminCommandService';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import {
   sanitizeSafeHref,
   type AnnouncementSeverity,
@@ -25,6 +24,79 @@ import {
 } from '../types/adminCommandCenter.types';
 
 const DISMISSED_STORAGE_KEY = 'nl_dismissed_announcements_v1';
+
+const VALID_SEVERITIES = new Set<AnnouncementSeverity>(['info', 'success', 'warning', 'urgent']);
+
+function normalizeAnnouncementRow(raw: Record<string, unknown>): SiteAnnouncement {
+  const sevRaw = String(raw.severity || 'info');
+  const severity: AnnouncementSeverity = VALID_SEVERITIES.has(sevRaw as AnnouncementSeverity)
+    ? (sevRaw as AnnouncementSeverity)
+    : 'info';
+  return {
+    id: String(raw.id || ''),
+    title_ar: String(raw.title_ar ?? raw.title ?? '').trim(),
+    body_ar: String(raw.body_ar ?? raw.body ?? '').trim(),
+    severity,
+    cta_label_ar: raw.cta_label_ar ? String(raw.cta_label_ar).trim() : null,
+    cta_url: sanitizeSafeHref(raw.cta_url ? String(raw.cta_url) : null),
+    target_user_id: raw.target_user_id ? String(raw.target_user_id) : null,
+    is_active: raw.is_active !== false,
+    dismissible: raw.dismissible !== false,
+    starts_at: raw.starts_at ? String(raw.starts_at) : null,
+    ends_at: raw.ends_at ? String(raw.ends_at) : null,
+    created_at: String(raw.created_at || new Date().toISOString()),
+    updated_at: String(raw.updated_at || new Date().toISOString()),
+  };
+}
+
+async function fetchActiveAnnouncementsDirect(
+  userId: string | null,
+  accessToken: string | null,
+  signal?: AbortSignal,
+): Promise<SiteAnnouncement[]> {
+  if (import.meta.env.MODE === 'test') return [];
+  const rawUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
+  const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
+  if (!rawUrl || !supabaseAnonKey) return [];
+
+  const base = rawUrl.replace(/\/+$/, '');
+  const endpoint = `${base}/rest/v1/nl_site_announcements?is_active=eq.true&order=created_at.desc&limit=20&select=*`;
+
+  try {
+    const response = await fetch(endpoint, {
+      method: 'GET',
+      headers: {
+        apikey: supabaseAnonKey,
+        Authorization: `Bearer ${accessToken || supabaseAnonKey}`,
+        Accept: 'application/json',
+      },
+      signal,
+    });
+    if (!response.ok) return [];
+    const payload = (await response.json()) as unknown;
+    if (!Array.isArray(payload)) return [];
+
+    const now = Date.now();
+    return payload
+      .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
+      .map((item) => normalizeAnnouncementRow(item))
+      .filter((row) => {
+        if (!row.is_active) return false;
+        if (row.target_user_id && row.target_user_id !== userId) return false;
+        if (row.starts_at) {
+          const startsAtMs = Date.parse(row.starts_at);
+          if (Number.isFinite(startsAtMs) && startsAtMs > now) return false;
+        }
+        if (row.ends_at) {
+          const endsAtMs = Date.parse(row.ends_at);
+          if (Number.isFinite(endsAtMs) && endsAtMs < now) return false;
+        }
+        return Boolean((row.title_ar || '').trim() || (row.body_ar || '').trim());
+      });
+  } catch {
+    return [];
+  }
+}
 
 function loadDismissedIds(): Set<string> {
   if (typeof window === 'undefined') return new Set();
@@ -81,21 +153,24 @@ const SEVERITY_STYLES: Record<
 };
 
 export const GlobalBroadcastBanner: React.FC = () => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userId = auth?.user?.id ?? null;
+  const accessToken = auth?.session?.access_token ?? null;
 
   const [announcements, setAnnouncements] = useState<SiteAnnouncement[]>([]);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => loadDismissedIds());
 
   useEffect(() => {
     let mounted = true;
-    void fetchActiveAnnouncementsForUser(userId).then((rows) => {
+    const controller = new AbortController();
+    void fetchActiveAnnouncementsDirect(userId, accessToken, controller.signal).then((rows) => {
       if (mounted) setAnnouncements(rows);
     });
     return () => {
       mounted = false;
+      controller.abort();
     };
-  }, [userId]);
+  }, [userId, accessToken]);
 
   const activeItem = useMemo(() => {
     return announcements.find((a) => !dismissedIds.has(a.id)) ?? null;

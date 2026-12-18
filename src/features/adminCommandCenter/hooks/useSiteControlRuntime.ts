@@ -18,19 +18,10 @@ import {
   type FeaturedSiteItem,
   type SiteControlSettings,
 } from '../types/adminCommandCenter.types';
-import type { StudioConfigId } from '../../studioAdmin/studioAdminTypes';
+import { VALID_STUDIO_IDS, type StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import type { SolarOrbSpec } from '../../../components/launcher/solarCatalog';
 
 const SITE_CONTROL_CACHE_KEY = 'nl_site_control_settings_v1';
-
-const VALID_STUDIO_IDS: readonly StudioConfigId[] = [
-  'aiImages',
-  'photoLab',
-  'aiVideo',
-  'voiceCloning',
-  'aiMusic',
-  'aiStyleLab',
-];
 
 function normalizeSiteControlRow(raw: Record<string, unknown> | null): SiteControlSettings {
   if (!raw) return { ...DEFAULT_SITE_CONTROL_SETTINGS };

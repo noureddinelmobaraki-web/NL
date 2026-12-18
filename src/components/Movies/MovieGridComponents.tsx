@@ -208,7 +208,7 @@ export const MoviePosterCard = React.memo(
                 className={`w-6 h-6 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow ${
                   isWatchlisted
                     ? "bg-amber-500/80 border-amber-300/75 text-white opacity-100"
-                    : "bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+                    : "bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100"
                 }`}
               >
                 {isWatchlisted ? (

@@ -29,13 +29,17 @@
 .profile-orb-initials{font-weight:800;color:#fff;font-size:22px;letter-spacing:.5px}
 .profile-orb-guest{color:#aeb3bd;width:44%;height:44%}
 .profile-orb.is-guest .profile-orb-ring{opacity:.55;filter:grayscale(.3)}
-.profile-orb:hover{filter:drop-shadow(0 10px 26px rgba(0,0,0,.5)) brightness(1.05)}
+@media (hover: hover) {
+  .profile-orb:hover{filter:drop-shadow(0 10px 26px rgba(0,0,0,.5)) brightness(1.05)}
+}
 /* DOCKED: small pill to the LEFT of the glass bubble (bubble is at right:16px) */
 .profile-orb.is-docked{
   position:fixed; width:34px; height:34px; top:18px; right:64px; z-index:9200;
   filter:drop-shadow(0 4px 12px rgba(0,0,0,.4));
 }
-.profile-orb.is-docked:hover{transform:scale(1.06)}
+@media (hover: hover) {
+  .profile-orb.is-docked:hover{transform:scale(1.06)}
+}
 .profile-orb.is-docked:active{transform:scale(.92)}
 .profile-orb.is-docked .profile-orb-initials{font-size:13px}
 .profile-orb.is-docked .profile-orb-ring{padding:1.5px}

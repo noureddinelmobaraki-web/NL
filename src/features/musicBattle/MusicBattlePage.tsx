@@ -1,4 +1,10 @@
-import React, { Suspense, useState } from 'react';
+import React, { Suspense, useEffect, useState } from 'react';
+import '@fontsource/space-grotesk/400.css';
+import '@fontsource/space-grotesk/500.css';
+import '@fontsource/space-grotesk/600.css';
+import '@fontsource/space-grotesk/700.css';
+import '@fontsource/share-tech-mono/400.css';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import { NlStagLoader } from '../../components/common/NlStagLoader';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
@@ -47,6 +53,10 @@ interface PinModalTarget {
 export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
   initialLeagueSlug,
 }) => {
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.gotico.id, GOOGLE_FONT_PRESETS.gotico.href);
+  }, []);
+
   const arena = useMusicBattleArena(initialLeagueSlug);
   const profileLibrary = useBattleProfileLibrary();
   const [pinTarget, setPinTarget] = useState<PinModalTarget | null>(null);

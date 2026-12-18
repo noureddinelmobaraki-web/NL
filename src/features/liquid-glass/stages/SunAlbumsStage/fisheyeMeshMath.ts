@@ -20,9 +20,28 @@ const queuedAlbumIds = new Set<string>();
 const loadedAlbumIds = new Set<string>();
 const cachedCoverUrlById = new Map<string, string>();
 const readyBakeQueue: Array<{ album: LiquidGlassAlbum; img: HTMLImageElement }> = [];
+const textureReadyListeners = new Set<() => void>();
+
+export function hasPendingAlbumBakes(): boolean {
+  return readyBakeQueue.length > 0;
+}
+
+export function subscribeAlbumTextureReady(cb: () => void): () => void {
+  textureReadyListeners.add(cb);
+  return () => {
+    textureReadyListeners.delete(cb);
+  };
+}
 
 export function bumpAlbumTextureVersion(): void {
   albumTextureVersion = (albumTextureVersion + 1) | 0;
+  textureReadyListeners.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      /* ignore */
+    }
+  });
 }
 
 const FALLBACK_PALETTE: readonly string[] = [

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { nextPowerOfTwo } from '../../engine/bracketHelpers';
 import { getKnockoutRoundLabel } from '../../engine/championshipEngine';
 import type { BattleChampionshipSession, BattleMatchup } from '../../types/battleTypes';
@@ -87,7 +87,7 @@ export const BattleRoundSplash: React.FC<BattleRoundSplashProps> = ({
   const roundHeadline = currentMatchup.roundLabel.toUpperCase();
 
   return (
-    <motion.section
+    <m.section
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ type: 'spring', stiffness: 120, damping: 20 }}
@@ -135,6 +135,6 @@ export const BattleRoundSplash: React.FC<BattleRoundSplashProps> = ({
       <span className="gm-eyebrow text-[11px] pt-2 opacity-80">
         Click or press Space to enter duel
       </span>
-    </motion.section>
+    </m.section>
   );
 };

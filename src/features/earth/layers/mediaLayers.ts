@@ -6,7 +6,7 @@
  * + Geolocated World Radio pins (Radio-Browser API, tuned directly into NL useRadioPlayer + NotchIsland).
  */
 
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import {
   fetchCountryChannels as fetchNlTvCountryChannels,
   type TvChannel,

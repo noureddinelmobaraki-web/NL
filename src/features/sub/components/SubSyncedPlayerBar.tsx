@@ -6,7 +6,7 @@
  * for the interactive Sub Timing Inspector.
  */
 
-import { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ArrowDownToLine,
   Pause,
@@ -23,7 +23,10 @@ const SPEED_OPTIONS = [0.5, 0.75, 1, 1.25, 1.5] as const;
 export interface SubSyncedPlayerBarProps {
   hasAudio: boolean;
   isPlaying: boolean;
-  playhead: number;
+  playhead?: number;
+  audioElRef?: React.RefObject<HTMLAudioElement | null>;
+  playheadRef?: React.RefObject<number>;
+  seekVersion?: number;
   duration: number;
   playbackRate: number;
   autoScroll: boolean;
@@ -50,10 +53,87 @@ function fmtClock(sec: number): string {
   return `${String(m).padStart(2, '0')}:${s}`;
 }
 
+interface SubPlayheadScrubberProps {
+  isPlaying: boolean;
+  duration: number;
+  playhead?: number;
+  audioElRef?: React.RefObject<HTMLAudioElement | null>;
+  playheadRef?: React.RefObject<number>;
+  seekVersion?: number;
+  onSeek: (sec: number) => void;
+}
+
+function SubPlayheadScrubber({
+  isPlaying,
+  duration,
+  playhead,
+  audioElRef,
+  playheadRef,
+  seekVersion,
+  onSeek,
+}: SubPlayheadScrubberProps) {
+  const readTime = (): number => {
+    if (typeof playhead === 'number') return playhead;
+    const elTime = audioElRef?.current?.currentTime;
+    if (typeof elTime === 'number' && Number.isFinite(elTime)) return elTime;
+    return playheadRef?.current ?? 0;
+  };
+
+  const [displayTime, setDisplayTime] = useState<number>(readTime);
+
+  useEffect(() => {
+    setDisplayTime(readTime());
+    if (!isPlaying || typeof playhead === 'number') return;
+
+    let rafId = 0;
+    let lastUpdate = 0;
+    const tick = (now: number) => {
+      if (now - lastUpdate >= 55) {
+        lastUpdate = now;
+        const next = readTime();
+        setDisplayTime((prev) => (Math.abs(prev - next) >= 0.005 ? next : prev));
+      }
+      rafId = window.requestAnimationFrame(tick);
+    };
+    rafId = window.requestAnimationFrame(tick);
+    return () => window.cancelAnimationFrame(rafId);
+  }, [isPlaying, playhead, audioElRef, playheadRef, seekVersion]);
+
+  const maxDur = Math.max(0.5, duration);
+
+  return (
+    <div className="flex-1 min-w-[140px] flex items-center gap-2" dir="ltr">
+      <span className="text-xs sw-font-mono font-mono tabular-nums text-[#00FFFF] shrink-0 w-[62px]">
+        {fmtClock(displayTime)}
+      </span>
+      <input
+        type="range"
+        min={0}
+        max={maxDur}
+        step={0.01}
+        value={Math.min(displayTime, maxDur)}
+        onChange={(e) => {
+          const val = Number(e.target.value);
+          setDisplayTime(val);
+          onSeek(val);
+        }}
+        aria-label="شريط تقديم الصوت المتزامن"
+        className="flex-1 min-w-0 cursor-pointer"
+      />
+      <span className="text-xs sw-font-mono font-mono tabular-nums text-[#C0C0C0] shrink-0 w-[62px] text-right">
+        {fmtClock(duration)}
+      </span>
+    </div>
+  );
+}
+
 export function SubSyncedPlayerBar({
   hasAudio,
   isPlaying,
   playhead,
+  audioElRef,
+  playheadRef,
+  seekVersion,
   duration,
   playbackRate,
   autoScroll,
@@ -96,24 +176,15 @@ export function SubSyncedPlayerBar({
           </button>
 
           {/* Scrubbable Timeline */}
-          <div className="flex-1 min-w-[140px] flex items-center gap-2" dir="ltr">
-            <span className="text-xs sw-font-mono font-mono tabular-nums text-[#00FFFF] shrink-0 w-[62px]">
-              {fmtClock(playhead)}
-            </span>
-            <input
-              type="range"
-              min={0}
-              max={Math.max(0.5, duration)}
-              step={0.01}
-              value={Math.min(playhead, Math.max(0.5, duration))}
-              onChange={(e) => onSeek(Number(e.target.value))}
-              aria-label="شريط تقديم الصوت المتزامن"
-              className="flex-1 min-w-0 cursor-pointer"
-            />
-            <span className="text-xs sw-font-mono font-mono tabular-nums text-[#C0C0C0] shrink-0 w-[62px] text-right">
-              {fmtClock(duration)}
-            </span>
-          </div>
+          <SubPlayheadScrubber
+            isPlaying={isPlaying}
+            duration={duration}
+            playhead={playhead}
+            audioElRef={audioElRef}
+            playheadRef={playheadRef}
+            seekVersion={seekVersion}
+            onSeek={onSeek}
+          />
         </div>
       )}
 

@@ -332,6 +332,8 @@
   .nl-hero-open__inner,
   .nl-hero-open__veil,
   .nl-hero-open__label { transition-duration: 1ms; }
+@media (hover: hover) {
   .nl-hero-open:hover .nl-hero-open__inner { transform: none; }
+}
 }
 

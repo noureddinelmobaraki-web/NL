@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useMusicStore } from '../store/musicStore';
-import { useAppContext } from '../../../context/AppContext';
+import { useAppActions, useAppUi } from '../../../context/AppContext';
 import {
   consumePendingDeepLink,
   subscribeDeepLink,
@@ -13,7 +13,8 @@ export function useSongDeepLink() {
   const tracks = useMusicStore((s) => s.tracks);
   const currentId = useMusicStore((s) => s.currentId);
   const playTrack = useMusicStore((s) => s.actions.playTrack);
-  const { openMusic, currentPage } = useAppContext();
+  const { openMusic } = useAppActions();
+  const { currentPage } = useAppUi();
   const pendingSongRef = useRef<string | null>(null);
 
   useEffect(() => {

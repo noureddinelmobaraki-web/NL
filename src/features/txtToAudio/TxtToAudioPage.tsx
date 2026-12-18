@@ -38,8 +38,8 @@ import {
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
@@ -92,11 +92,11 @@ export interface TxtToAudioPageProps {
 }
 
 export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
-  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+  const appCtx = useAppActions() as ReturnType<typeof useAppActions> & {
     openVoiceCloning?: () => void;
   };
   const { openSub } = appCtx;
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const canAdmin = isAdmin(auth?.user?.email);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [adminErrorDetail, setAdminErrorDetail] = useState<string | null>(null);
@@ -931,7 +931,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                         key={item.id}
                         type="button"
                         onClick={() => handleApplyTestScript(item.id)}
-                        className={`h-7 px-2.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
+                        className={`min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border text-[11px] font-bold transition-colors cursor-pointer ${
                           isActive
                             ? 'border-white bg-white text-black'
                             : 'border-white/15 bg-[#09090b] hover:border-white/40 text-neutral-200'
@@ -956,7 +956,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                           type="button"
                           onClick={() => handleInsertAcousticTag(item.tag)}
                           title={`إدراج ${item.tag} في موضع المؤشر`}
-                          className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-black hover:bg-sky-400/15 border border-sky-400/30 hover:border-sky-300 text-[11px] text-neutral-200 cursor-pointer transition-colors"
+                          className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg bg-black hover:bg-sky-400/15 border border-sky-400/30 hover:border-sky-300 text-[11px] text-neutral-200 cursor-pointer transition-colors"
                         >
                           <span className="font-mono text-sky-300" dir="ltr">
                             {item.tag}
@@ -979,7 +979,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                         type="button"
                         onClick={() => handleInsertAcousticTag(item.tag)}
                         title={`إدراج ${item.tag} في موضع المؤشر`}
-                        className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-black hover:bg-white/[0.1] border border-white/15 hover:border-white/40 text-[11px] text-neutral-200 cursor-pointer transition-colors"
+                        className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg bg-black hover:bg-white/[0.1] border border-white/15 hover:border-white/40 text-[11px] text-neutral-200 cursor-pointer transition-colors"
                       >
                         <span className="font-mono text-white" dir="ltr">
                           {item.tag}
@@ -1002,7 +1002,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       disabled={Boolean(assistBusyAction) || !script.trim()}
                       onClick={() => void handleRunTextAssist('diacritize')}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/15 bg-[#09090b] hover:border-white/50 hover:bg-white/[0.08] disabled:opacity-40 text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-white/15 bg-[#09090b] hover:border-white/50 hover:bg-white/[0.08] disabled:opacity-40 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                     >
                       {assistBusyAction === 'diacritize' ? (
                         <Loader2 className="w-3 h-3 animate-spin text-white" />
@@ -1016,7 +1016,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       disabled={Boolean(assistBusyAction) || !script.trim()}
                       onClick={() => void handleRunTextAssist('auto_tags')}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white/15 bg-[#09090b] hover:border-white/50 hover:bg-white/[0.08] disabled:opacity-40 text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-white/15 bg-[#09090b] hover:border-white/50 hover:bg-white/[0.08] disabled:opacity-40 text-[11px] font-semibold text-white transition-colors cursor-pointer"
                     >
                       {assistBusyAction === 'auto_tags' ? (
                         <Loader2 className="w-3 h-3 animate-spin text-white" />
@@ -1030,7 +1030,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       type="button"
                       disabled={Boolean(assistBusyAction) || !script.trim()}
                       onClick={() => void handleRunTextAssist('invent_style')}
-                      className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-white bg-white text-black hover:bg-neutral-200 disabled:opacity-40 text-[11px] font-bold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-white bg-white text-black hover:bg-neutral-200 disabled:opacity-40 text-[11px] font-bold transition-colors cursor-pointer"
                     >
                       {assistBusyAction === 'invent_style' ? (
                         <Loader2 className="w-3 h-3 animate-spin text-black" />
@@ -1045,7 +1045,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     <button
                       type="button"
                       onClick={handleUndoTextAssist}
-                      className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-white transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-white/20 bg-white/[0.06] hover:bg-white/[0.12] text-[11px] font-semibold text-white transition-colors cursor-pointer"
                     >
                       <Undo2 className="w-3 h-3" />
                       <span>تراجع</span>
@@ -1112,7 +1112,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   <button
                     type="button"
                     onClick={() => setFluxSettings(DEFAULT_FLUX_SETTINGS)}
-                    className="h-7 px-2.5 rounded-lg border border-white/15 bg-black hover:border-white/40 text-[11px] font-semibold text-neutral-300 hover:text-white transition-colors cursor-pointer"
+                    className="min-h-[44px] sm:min-h-0 sm:h-8 px-2.5 rounded-lg border border-white/15 bg-black hover:border-white/40 text-[11px] font-semibold text-neutral-300 hover:text-white transition-colors cursor-pointer"
                   >
                     إعادة ضبط
                   </button>
@@ -1147,7 +1147,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                       );
                       setFluxSettings((prev) => ({ ...prev, speed: nextSpeed }));
                     }}
-                    className="w-full accent-white cursor-pointer"
+                    className="w-full min-h-[44px] py-2.5 accent-white cursor-pointer"
                   />
                   <div className="grid grid-cols-4 gap-1.5">
                     {[0.75, 1.0, 1.15, 1.35].map((presetSpeed) => {
@@ -1160,7 +1160,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                             setFluxSettings((prev) => ({ ...prev, speed: presetSpeed }))
                           }
                           dir="ltr"
-                          className={`h-7 rounded-lg border font-mono text-[11px] font-bold transition-colors cursor-pointer ${
+                          className={`min-h-[44px] sm:min-h-0 sm:h-8 rounded-lg border font-mono text-[11px] font-bold transition-colors cursor-pointer ${
                             active
                               ? 'border-white bg-white text-black'
                               : 'border-white/15 bg-black text-neutral-300 hover:border-white/40'

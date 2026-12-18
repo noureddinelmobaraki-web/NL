@@ -41,6 +41,7 @@ import type {
   QuranSearchHit,
   TafsirBookId,
 } from './types/quran.types';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import './styles/quran-mushaf.css';
 
 const VALID_TAFSIR_BOOKS = new Set<TafsirBookId>([
@@ -104,6 +105,10 @@ export interface QuranPageProps {
 }
 
 export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.arabicClassical.id, GOOGLE_FONT_PRESETS.arabicClassical.href);
+  }, []);
+
   const initialStored = useMemo(() => loadKhatmahState(), []);
   const initialPage =
     initialStored.pinnedPage > 1 ? initialStored.pinnedPage : initialStored.lastVisitedPage;

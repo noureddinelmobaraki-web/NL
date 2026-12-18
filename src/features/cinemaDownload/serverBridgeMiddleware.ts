@@ -46,11 +46,26 @@ const torrentBuffers = new Map<string, Buffer>();
 let clientPromise: Promise<any> | null = null;
 let gcTimer: NodeJS.Timeout | null = null;
 
+class BridgeUnavailableError extends Error {
+  statusCode = 503;
+  code = 'WEBTORRENT_UNAVAILABLE';
+  constructor(message = 'WebTorrent optional dependency is not installed on this server.') {
+    super(message);
+    this.name = 'BridgeUnavailableError';
+  }
+}
+
 function getClient(): Promise<any> {
   if (!clientPromise) {
     clientPromise = (async () => {
-      // @ts-expect-error webtorrent ships without bundled .d.ts
-      const mod: any = await import('webtorrent');
+      let mod: any;
+      try {
+        // @ts-expect-error webtorrent ships without bundled .d.ts
+        mod = await import('webtorrent');
+      } catch {
+        clientPromise = null;
+        throw new BridgeUnavailableError();
+      }
       const WebTorrent = mod.default || mod;
       const client = new WebTorrent({
         dht: process.env.BRIDGE_DISABLE_DHT !== '1',
@@ -600,7 +615,15 @@ export function createCinemaDownloadBridgeMiddleware() {
       }
     } catch (err: any) {
       if (!res.headersSent) {
-        sendJson(res, 500, { ok: false, error: err?.message || 'Bridge error' });
+        const statusCode =
+          typeof err?.statusCode === 'number' && err.statusCode >= 400 && err.statusCode < 600
+            ? err.statusCode
+            : 500;
+        sendJson(res, statusCode, {
+          ok: false,
+          error: err?.message || 'Bridge error',
+          ...(err?.code ? { code: err.code } : {}),
+        });
       }
       return;
     }

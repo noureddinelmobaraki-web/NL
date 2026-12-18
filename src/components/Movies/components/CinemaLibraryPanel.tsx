@@ -273,7 +273,7 @@ export function CinemaLibraryPanel<T extends CinemaLibraryRecord>({
                     isAr ? "إزالة من القائمة" : `Remove ${title}`
                   }
                   title={isAr ? "إزالة" : "Remove"}
-                  className="absolute top-2 inset-inline-end-4 w-7 h-7 grid place-items-center rounded-full bg-black/75 border border-white/25 text-white opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition hover:bg-rose-600 cursor-pointer z-20"
+                  className="absolute top-2 inset-inline-end-4 w-7 h-7 grid place-items-center rounded-full bg-black/75 border border-white/25 text-white opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition hover:bg-rose-600 cursor-pointer z-20"
                 >
                   <X size={13} />
                 </button>

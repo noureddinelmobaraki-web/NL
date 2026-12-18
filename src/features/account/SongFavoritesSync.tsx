@@ -2,7 +2,7 @@
 // Mounted once inside AuthProvider. Uses initial merge + optimistic push on local toggles
 // with ZERO Realtime WebSocket channels to preserve Supabase Free Tier egress & log quotas.
 import { useEffect, useRef } from 'react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthSession } from '../../context/AuthContext';
 import { supabase } from '../../config/supabase';
 import {
   diffFavorites,
@@ -23,7 +23,7 @@ interface MusicStore {
 }
 
 export default function SongFavoritesSync() {
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const userId = user?.id ?? null;
   const syncedRef = useRef<Set<string>>(new Set());
   const applyingRemoteRef = useRef(false);

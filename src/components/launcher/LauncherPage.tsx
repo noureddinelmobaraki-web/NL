@@ -19,6 +19,7 @@ import { triggerLuminousFlash } from '../../transitions/luminousFlash';
 import { supportsRefraction, useGlassTier } from './glass/useGlassTier';
 import { initLauncherEngines, type CapsuleId } from './engines/engineRegistry';
 import { ensureAnimatedIconStyles } from './icons/iconRegistry';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import { LauncherHeader } from './LauncherHeader';
 import { LauncherSound } from './LauncherSound';
 import { DesktopSolarLauncher } from './DesktopSolarLauncher';
@@ -56,6 +57,7 @@ export default function LauncherPage() {
   useEffect(() => {
     initLauncherEngines();
     ensureAnimatedIconStyles();
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.scheherazade.id, GOOGLE_FONT_PRESETS.scheherazade.href);
   }, []);
 
   useEffect(() => {
@@ -63,9 +65,25 @@ export default function LauncherPage() {
   }, [modalOpen]);
 
   useEffect(() => {
-    const onResize = () => setViewport(readViewport());
+    let timer: number | undefined;
+    const onResize = () => {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        const next = readViewport();
+        setViewport((prev) => {
+          if (prev.w === next.w && prev.h === next.h) return prev;
+          if (prev.w < 900 && next.w === prev.w && Math.abs(next.h - prev.h) < 80) {
+            return prev;
+          }
+          return next;
+        });
+      }, 100);
+    };
     window.addEventListener('resize', onResize, { passive: true });
-    return () => window.removeEventListener('resize', onResize);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('resize', onResize);
+    };
   }, []);
 
   useEffect(() => {
@@ -279,13 +297,13 @@ export default function LauncherPage() {
       data-glass={glassTier}
       data-refract={canRefract ? '1' : '0'}
     >
-      <DeepSpaceCanvas />
+      <DeepSpaceCanvas paused={modalOpen} />
       <div className="nl-solar-camera-zoom">
         {isMobileSolar ? (
           <MobileSolarLauncher
             viewportW={viewport.w}
             viewportH={viewport.h}
-            paused={false}
+            paused={modalOpen}
             hiddenSolarOrbs={hiddenSolarOrbs}
             isAdminUser={isAdminUser}
             onLaunch={handleLaunch}
@@ -294,7 +312,7 @@ export default function LauncherPage() {
           <DesktopSolarLauncher
             viewportW={viewport.w}
             viewportH={viewport.h}
-            paused={false}
+            paused={modalOpen}
             hiddenSolarOrbs={hiddenSolarOrbs}
             isAdminUser={isAdminUser}
             onLaunch={handleLaunch}

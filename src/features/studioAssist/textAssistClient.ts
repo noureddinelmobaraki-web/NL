@@ -8,7 +8,7 @@
  * - Zero provider/model brand names exposed in UI messages.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 
 export type TextAssistAction =
   | 'diacritize'

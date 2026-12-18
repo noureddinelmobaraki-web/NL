@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import {
   clampMushafPage,
   getHizbForPage,
@@ -30,7 +30,7 @@ export function calculateKhatmahPercentage(pinnedPage: number): number {
 }
 
 export function useQuranKhatmahProgress(activePage: number) {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const [state, setState] = useState<KhatmahState>(() => loadKhatmahState());
 
   // Track last visited page softly

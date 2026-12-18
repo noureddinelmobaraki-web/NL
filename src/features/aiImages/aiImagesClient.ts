@@ -10,7 +10,7 @@
  * - Role-aware error formatting (`StudioImageError`)
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { ZeroGpuHeartbeatInfo } from '../shared/zeroGpuBatchQueue';
 import {
   consumeZeroGpuSseResponse,

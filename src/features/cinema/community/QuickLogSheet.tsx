@@ -23,7 +23,7 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../../context/AuthContext';
 import type { ProfileDeepLinkCategory } from '../../../context/profileDeepLinkBus';
 import {
   addItemToList,
@@ -58,7 +58,8 @@ function resolvePoster(raw?: string): string | undefined {
 }
 
 export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, item }) => {
-  const { user, openAuthModal } = useAuth();
+  const { user } = useAuthSession();
+  const { openAuthModal } = useAuthActions();
   const { data: extras, refresh } = useLetterboxdProfile(user?.id);
 
   const [rating, setRating] = useState<number>(0);

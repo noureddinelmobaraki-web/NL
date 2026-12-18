@@ -9,7 +9,7 @@ import { Volume2, VolumeX, X } from 'lucide-react';
 import type Hls from 'hls.js';
 import { audioManager } from '../../audio/audioManager';
 import { ensureAutoplay } from '../../audio/ensureAutoplay';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions, useAppNavigation } from '../../context/AppContext';
 import { RetroViewportProvider } from '../RetroViewportProvider';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 
@@ -21,7 +21,8 @@ const RETRO_STREAM_URL =
   'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/Kid_Cudi_By_Design/Kid_Cudi_By_Design.m3u8';
 
 export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
-  const { isRetroOpen, closeRetro } = useAppContext();
+  const { isRetroOpen } = useAppNavigation();
+  const { closeRetro } = useAppActions();
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);

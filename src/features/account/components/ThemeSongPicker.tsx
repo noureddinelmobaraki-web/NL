@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { useShallow } from 'zustand/react/shallow';
 import { X, Search, Play, Pause, Check, Music2, Loader2 } from 'lucide-react';
 import { supabase } from '../../../config/supabase';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { useMusicStore } from '../../music/store/musicStore';
 import { selectDisplayTracks } from '../../music/store/selectors';
@@ -191,7 +191,7 @@ export function ThemeSongPicker({
   const nlTracks = useMusicStore(useShallow(selectDisplayTracks));
   const rawTrackCount = useMusicStore((s) => s.tracks.length);
   const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
-  const user = useAuthOptional()?.user ?? null;
+  const user = useAuthSessionOptional()?.user ?? null;
   const [sourceTab, setSourceTab] = useState<PickerSourceTab>('all');
   const [q, setQ] = useState('');
   const [savingId, setSavingId] = useState<string | null>(null);

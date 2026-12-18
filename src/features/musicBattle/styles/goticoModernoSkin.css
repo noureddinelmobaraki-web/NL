@@ -113,12 +113,13 @@
   transition: transform 200ms ease, border-color 200ms ease, background-color 200ms ease, color 200ms ease, box-shadow 200ms ease;
   cursor: pointer;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-hud-btn:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn:hover {
   color: var(--gm-bone);
   border-color: rgba(192, 192, 192, 0.42);
   background: rgba(28, 28, 34, 0.9);
   transform: scale(1.03);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn:active {
@@ -160,10 +161,11 @@
   box-shadow: inset 0 1px 0 rgba(245, 245, 245, 0.05);
   transition: border-color 180ms ease, background-color 180ms ease, transform 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger:hover {
   background: rgba(30, 30, 36, 0.94);
   border-color: rgba(192, 192, 192, 0.42);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger:active {
@@ -192,10 +194,11 @@
   color: var(--gm-bone);
   transition: background-color 160ms ease, border-color 160ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option:hover {
   background: rgba(245, 245, 245, 0.07);
   border-color: rgba(192, 192, 192, 0.2);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-option[data-selected="true"] {
@@ -211,11 +214,12 @@
   color: var(--gm-silver);
   transition: transform 180ms ease, border-color 180ms ease, background-color 180ms ease, color 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip:hover {
   background: rgba(38, 38, 44, 0.95);
   border-color: rgba(192, 192, 192, 0.38);
   color: var(--gm-bone);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-chip:active {
@@ -250,12 +254,13 @@
   box-shadow: 0 12px 32px rgba(139, 0, 0, 0.42), inset 0 1px 0 rgba(245, 245, 245, 0.22);
   transition: transform 200ms ease, background-color 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:hover:not(:disabled) {
   background: linear-gradient(180deg, #b31212 0%, #960a0a 100%);
   border-color: rgba(245, 245, 245, 0.55);
   transform: scale(1.02);
   box-shadow: 0 16px 38px rgba(139, 0, 0, 0.54), inset 0 1px 0 rgba(245, 245, 245, 0.3);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-cta-crimson:active:not(:disabled) {
@@ -275,12 +280,13 @@
   box-shadow: 0 10px 28px rgba(34, 139, 34, 0.38), inset 0 1px 0 rgba(245, 245, 245, 0.24);
   transition: transform 200ms ease, box-shadow 200ms ease, border-color 200ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:hover:not(:disabled) {
   background: linear-gradient(180deg, #2eb02e 0%, #249424 100%);
   border-color: rgba(245, 245, 245, 0.58);
   transform: scale(1.02);
   box-shadow: 0 14px 34px rgba(34, 139, 34, 0.52);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-cta-forest:active:not(:disabled) {
@@ -659,12 +665,15 @@
   z-index: 1;
 }
 
-[data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:hover .gm-glass-card,
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:focus-within .gm-glass-card {
   transform: rotate(0deg) translateY(0px);
 }
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-fan:hover .gm-glass-card {
+  transform: rotate(0deg) translateY(0px);
+}
+}
 
-[data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover,
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
   z-index: 5;
   transform: rotate(0deg) translateY(-8px) scale(1.03);
@@ -674,6 +683,18 @@
     0 28px 64px rgba(0, 0, 0, 0.88),
     0 0 38px rgba(232, 193, 90, 0.42),
     inset 0 1px 0 rgba(255, 243, 196, 0.48);
+}
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:hover {
+  z-index: 5;
+  transform: rotate(0deg) translateY(-8px) scale(1.03);
+  border-color: rgba(255, 243, 196, 0.92);
+  background: #090705;
+  box-shadow:
+    0 28px 64px rgba(0, 0, 0, 0.88),
+    0 0 38px rgba(232, 193, 90, 0.42),
+    inset 0 1px 0 rgba(255, 243, 196, 0.48);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-glass-card:focus-visible {
@@ -793,9 +814,10 @@
   box-shadow: 0 24px 56px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(245, 245, 245, 0.06);
   transition: transform 200ms ease, opacity 220ms ease, border-color 220ms ease, box-shadow 220ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-monolith-card:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card:hover {
   transform: scale(1.015);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card--a {
@@ -841,10 +863,11 @@
   min-height: 36px;
   transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, transform 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-audition-pill:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-audition-pill:hover {
   border-color: rgba(192, 192, 192, 0.44);
   color: var(--gm-bone);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-audition-pill[data-active="true"] {
@@ -916,11 +939,12 @@
   box-shadow: 0 12px 30px rgba(212, 175, 55, 0.28), inset 0 1px 0 rgba(255, 250, 232, 0.6);
   transition: transform 180ms ease, box-shadow 180ms ease, filter 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-cta-gold:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-cta-gold:hover:not(:disabled) {
   filter: brightness(1.06);
   transform: scale(1.015);
   box-shadow: 0 14px 34px rgba(212, 175, 55, 0.42), inset 0 1px 0 rgba(255, 250, 232, 0.72);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-cta-gold:focus-visible {
@@ -1161,10 +1185,11 @@
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing--right[data-expanded="true"] {
   border-left: 1px solid rgba(232, 193, 90, 0.42);
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:hover:not(:disabled) {
   background: linear-gradient(180deg, #573a11 0%, #2f1f09 100%);
   color: #ffffff;
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing[data-expanded="true"]:focus-visible {
@@ -1248,11 +1273,12 @@
   white-space: nowrap;
   transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link:hover {
   color: var(--gm-bone);
   border-color: rgba(243, 223, 156, 0.55);
   background: rgba(212, 175, 55, 0.08);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-setup-back-link:focus-visible {
@@ -1305,9 +1331,10 @@
   white-space: nowrap;
   transition: color 180ms ease, border-color 180ms ease, text-shadow 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill:hover {
   color: var(--gm-bone);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-setup-step-pill[data-completed="true"] {
@@ -1400,11 +1427,12 @@
   cursor: pointer;
   transition: border-color 200ms ease, color 200ms ease, transform 200ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger:hover {
   color: #ffffff;
   border-bottom-color: var(--gm-gold-bright);
   transform: translateY(-1px);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-setup-country-trigger:focus-visible {
@@ -1443,11 +1471,12 @@
   cursor: pointer;
   transition: border-color 180ms ease, background-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-setup-pill:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-pill:hover {
   color: var(--gm-bone);
   border-color: rgba(243, 223, 156, 0.5);
   background: rgba(28, 24, 18, 0.62);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-setup-pill[data-active="true"] {
@@ -1519,11 +1548,12 @@
   white-space: nowrap;
   transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn:hover {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn:hover {
   background: rgba(212, 175, 55, 0.2);
   border-color: var(--gm-gold-bright);
   transform: translateY(-1px);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-setup-next-btn:focus-visible {
@@ -1551,11 +1581,12 @@
   white-space: nowrap;
   transition: background-color 180ms ease, border-color 180ms ease, transform 180ms ease, box-shadow 180ms ease;
 }
-
-[data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch:hover:not(:disabled) {
   border-color: rgba(245, 245, 245, 0.62);
   box-shadow: 0 8px 24px rgba(139, 0, 0, 0.45);
   transform: translateY(-1px);
+}
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-setup-quick-launch:disabled {
@@ -1726,6 +1757,12 @@
     top: clamp(72px, 21vw, 118px);
     transform: translate(-50%, -50%) scale(0.72);
     z-index: 25;
+  }
+
+  @media (max-width: 400px) {
+    [data-nl-skin="gotico-moderno-arena"] .gm-duel-grid .gm-vs-slot {
+      transform: translate(-50%, -50%) scale(0.62);
+    }
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar[data-side="A"][data-extend-open="true"] {

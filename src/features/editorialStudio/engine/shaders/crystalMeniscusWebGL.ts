@@ -288,16 +288,47 @@ export class CrystalMeniscusWebGL {
   private locs: CrystalMeniscusLocs | null = null;
   private ok = false;
   private attempted = false;
+  private onContextLost: ((e: Event) => void) | null = null;
+  private onContextRestored: (() => void) | null = null;
+
+  private detachContextListeners(): void {
+    if (this.cv) {
+      if (this.onContextLost) {
+        this.cv.removeEventListener('webglcontextlost', this.onContextLost, false);
+      }
+      if (this.onContextRestored) {
+        this.cv.removeEventListener('webglcontextrestored', this.onContextRestored, false);
+      }
+    }
+    this.onContextLost = null;
+    this.onContextRestored = null;
+  }
 
   public init(): boolean {
-    if (this.ok) return true;
+    if (this.ok && this.gl && !this.gl.isContextLost()) return true;
+    if (this.gl?.isContextLost()) {
+      this.ok = false;
+      return false;
+    }
     if (this.attempted) return false;
     this.attempted = true;
 
+    this.detachContextListeners();
     const cv = document.createElement('canvas');
     cv.width = 640;
     cv.height = 720;
     this.cv = cv;
+
+    this.onContextLost = (e: Event) => {
+      e.preventDefault();
+      this.ok = false;
+    };
+    this.onContextRestored = () => {
+      this.ok = false;
+      this.attempted = false;
+    };
+    cv.addEventListener('webglcontextlost', this.onContextLost, false);
+    cv.addEventListener('webglcontextrestored', this.onContextRestored, false);
 
     let gl: WebGLRenderingContext | null = null;
     try {
@@ -310,7 +341,7 @@ export class CrystalMeniscusWebGL {
     } catch {
       gl = null;
     }
-    if (!gl) return false;
+    if (!gl || gl.isContextLost()) return false;
     this.gl = gl;
 
     const compile = (type: number, src: string): WebGLShader | null => {
@@ -394,7 +425,9 @@ export class CrystalMeniscusWebGL {
     params: CrystalMeniscusParams,
     cfg: EditorialStudioConfig
   ): HTMLCanvasElement {
-    if (!this.init() || !this.gl || !this.cv || !this.prog || !this.locs) return textCanvas;
+    if (!this.init() || !this.gl || this.gl.isContextLost() || !this.cv || !this.prog || !this.locs) {
+      return textCanvas;
+    }
     const gl = this.gl;
     const cv = this.cv;
     const locs = this.locs;
@@ -446,7 +479,8 @@ export class CrystalMeniscusWebGL {
   }
 
   public dispose(): void {
-    if (this.gl) {
+    this.detachContextListeners();
+    if (this.gl && !this.gl.isContextLost()) {
       if (this.textTex) this.gl.deleteTexture(this.textTex);
       if (this.bgTex) this.gl.deleteTexture(this.bgTex);
       if (this.vbo) this.gl.deleteBuffer(this.vbo);
@@ -461,6 +495,10 @@ export class CrystalMeniscusWebGL {
     this.vs = null;
     this.fs = null;
     this.gl = null;
+    if (this.cv) {
+      this.cv.width = 0;
+      this.cv.height = 0;
+    }
     this.cv = null;
     this.locs = null;
     this.ok = false;

@@ -142,9 +142,10 @@
   gap: 8px;
   transition: background-color 80ms linear;
 }
-
-[data-nl-skin="vocal-remover-win95"] .vr-btn:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="vocal-remover-win95"] .vr-btn:hover:not(:disabled) {
   background-color: var(--vr-chrome-alt);
+}
 }
 
 [data-nl-skin="vocal-remover-win95"] .vr-btn:active:not(:disabled),
@@ -184,9 +185,10 @@
     inset -1px -1px 0 #000055,
     inset 1px 1px 0 #2659b5;
 }
-
-[data-nl-skin="vocal-remover-win95"] .vr-btn-primary:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="vocal-remover-win95"] .vr-btn-primary:hover:not(:disabled) {
   background-color: #0b2499;
+}
 }
 
 [data-nl-skin="vocal-remover-win95"] .vr-btn-primary:active:not(:disabled) {
@@ -211,9 +213,10 @@
   border-right: 2px solid #440000;
   border-bottom: 2px solid #440000;
 }
-
-[data-nl-skin="vocal-remover-win95"] .vr-btn-danger:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="vocal-remover-win95"] .vr-btn-danger:hover:not(:disabled) {
   background-color: #b30000;
+}
 }
 
 /* Titlebar square control button */

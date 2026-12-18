@@ -45,9 +45,13 @@
   transition: opacity 0.2s ease, background 0.2s ease;
   z-index: 2;
 }
-.nl-tether-box:hover .nl-tether-vclose,
 .nl-tether-box:focus-within .nl-tether-vclose { opacity: 1; }
-.nl-tether-vclose:hover { background: rgba(249, 115, 22, 0.92); }
+@media (hover: hover) {
+  .nl-tether-box:hover .nl-tether-vclose { opacity: 1; }
+}
+@media (hover: hover) {
+  .nl-tether-vclose:hover { background: rgba(249, 115, 22, 0.92); }
+}
 @media (hover: none) {
   .nl-tether-vclose { opacity: 0.85; }
 }

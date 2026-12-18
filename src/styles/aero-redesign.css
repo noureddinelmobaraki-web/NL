@@ -648,14 +648,18 @@ a[href]:not(.nl-solar-orb-btn):not(.nl-solar-subslice-pin)[data-liquid-rebound="
 }
 
 /* عند تمرير الماوس: يتسع الأنبوب الزجاجي حول الأيقونة ويظهر اسمها */
-.nl-top-nav__button:hover,
 .nl-top-nav__button:focus-visible,
 .nl-top-nav__button.is-expanded {
   padding: 0 18px !important;
   z-index: 4;
 }
+@media (hover: hover) {
+  .nl-top-nav__button:hover {
+  padding: 0 18px !important;
+  z-index: 4;
+}
+}
 
-.nl-top-nav__button:hover .nl-top-nav__icon,
 .nl-top-nav__button:focus-visible .nl-top-nav__icon,
 .nl-top-nav__button.is-expanded .nl-top-nav__icon {
   transform: scale(1.2);
@@ -664,14 +668,30 @@ a[href]:not(.nl-solar-orb-btn):not(.nl-solar-subslice-pin)[data-liquid-rebound="
     drop-shadow(0 0 9px rgba(255, 62, 104, 0.92))
     drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)) !important;
 }
+@media (hover: hover) {
+  .nl-top-nav__button:hover .nl-top-nav__icon {
+  transform: scale(1.2);
+  color: #ffffff !important;
+  filter:
+    drop-shadow(0 0 9px rgba(255, 62, 104, 0.92))
+    drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5)) !important;
+}
+}
 
-.nl-top-nav__button:hover .nl-top-nav__label,
 .nl-top-nav__button:focus-visible .nl-top-nav__label,
 .nl-top-nav__button.is-expanded .nl-top-nav__label {
   max-width: 180px;
   opacity: 1;
   margin-inline-start: 8px;
   transform: translateX(0) scale(1);
+}
+@media (hover: hover) {
+  .nl-top-nav__button:hover .nl-top-nav__label {
+  max-width: 180px;
+  opacity: 1;
+  margin-inline-start: 8px;
+  transform: translateX(0) scale(1);
+}
 }
 
 /* شريط التنقل السفلي العائم للموبايل (Prompt 2 Cool Iridescent Dock) */
@@ -930,14 +950,15 @@ a[href]:not(.nl-solar-orb-btn):not(.nl-solar-subslice-pin)[data-liquid-rebound="
     box-shadow 260ms ease,
     border-color 220ms ease !important;
 }
-
-.nl-me-bit-thumb:hover {
+@media (hover: hover) {
+  .nl-me-bit-thumb:hover {
   transform: translateY(-4px) scale3d(1.03, 0.98, 1) !important;
   border-top-color: #ffffff !important;
   box-shadow:
     0 18px 34px -6px rgba(0, 0, 0, 0.56),
     0 0 18px -4px color-mix(in srgb, var(--lc-accent-1) 48%, transparent),
     inset 0 2px 1.5px rgba(255, 255, 255, 0.92) !important;
+}
 }
 
 .nl-me-bit-thumb__sheen {
@@ -2156,14 +2177,15 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   background: var(--lc-glass-sheen) !important;
   opacity: 0.88 !important;
 }
-
-.fab-button:hover:not(:disabled) {
+@media (hover: hover) {
+  .fab-button:hover:not(:disabled) {
   transform: translateY(-3px) scale3d(1.06, 0.96, 1) !important;
   border-top-color: #ffffff !important;
   box-shadow:
     0 18px 36px -6px rgba(0, 0, 0, 0.56),
     0 0 22px -4px color-mix(in srgb, var(--lc-accent-1) 52%, transparent),
     var(--lc-specular-inset) !important;
+}
 }
 
 .auth-launcher {
@@ -2194,14 +2216,15 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   background: var(--lc-glass-sheen) !important;
   opacity: 0.85 !important;
 }
-
-.auth-launcher:hover {
+@media (hover: hover) {
+  .auth-launcher:hover {
   transform: translateY(-2px) scale3d(1.04, 0.97, 1) !important;
   border-top-color: #ffffff !important;
   box-shadow:
     0 18px 36px -6px rgba(0, 0, 0, 0.56),
     0 0 22px -4px color-mix(in srgb, var(--lc-accent-1) 52%, transparent),
     var(--lc-specular-inset) !important;
+}
 }
 
 /* ── H) نافذة البروفايل للحساب وكل الأزرار والنوافذ الفرعية داخلها (Account Profile 3D Liquid Glass) ── */
@@ -2690,11 +2713,12 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   border-radius: 10px !important;
   box-shadow: 2px 2px 0px #2563eb !important;
 }
-
-[data-theme="light"] .nl-top-nav.nl-top-nav--serene-dock .nl-top-nav__button:hover {
+@media (hover: hover) {
+  [data-theme="light"] .nl-top-nav.nl-top-nav--serene-dock .nl-top-nav__button:hover {
   background: #facc15 !important;
   color: #0f172a !important;
   box-shadow: 4px 4px 0px #ef4444 !important;
+}
 }
 
 [data-theme="light"] .nl-lattice .nl-lattice-node {
@@ -2704,10 +2728,11 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   border-radius: 14px !important;
   box-shadow: 3px 3px 0px var(--node-accent, #2563eb) !important;
 }
-
-[data-theme="light"] .nl-lattice .nl-lattice-node:hover {
+@media (hover: hover) {
+  [data-theme="light"] .nl-lattice .nl-lattice-node:hover {
   background: #fef08a !important;
   box-shadow: 5px 5px 0px #ef4444 !important;
+}
 }
 
 [data-theme="light"] #station-songs .nl-songs-heading {

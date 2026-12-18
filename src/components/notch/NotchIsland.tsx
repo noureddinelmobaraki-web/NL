@@ -261,6 +261,9 @@ export const NotchIsland = memo(function NotchIsland() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && (stateRef.current === 'opening' || stateRef.current === 'open')) {
+        if (e.defaultPrevented || document.querySelector('[data-slice-locked="true"]')) {
+          return;
+        }
         // Let open inner sub-sheets (search / all-worlds) consume Escape first if marked
         const activeModal = document.querySelector(
           '.nl-gta-wheel-overlay .mwh-search-backdrop, .nl-gta-wheel-overlay .mwh-allworlds-backdrop',
@@ -313,8 +316,10 @@ export const NotchIsland = memo(function NotchIsland() {
             onPointerDown={prefetchWheelModule}
             onClick={toggleOverlay}
           >
-            <Compass size={14} strokeWidth={2.2} aria-hidden="true" />
-            <span>NL</span>
+            <span className="nl-wheel-trigger-pill-inner">
+              <Compass size={14} strokeWidth={2.2} aria-hidden="true" />
+              <span>NL</span>
+            </span>
           </button>
         </div>
 

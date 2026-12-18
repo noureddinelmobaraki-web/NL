@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
 import '../liquid-glass/shared/glass.css';
 import './studio-glass-skin.css';
@@ -56,6 +56,43 @@ export const StudioGlassShell: React.FC<StudioGlassShellProps> = ({
   layoutMode = 'scroll',
   studioTone = 'chat',
 }) => {
+  const shellRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (layoutMode !== 'app') return;
+    const el = shellRef.current;
+    const vv = typeof window !== 'undefined' ? window.visualViewport : null;
+    if (!el || !vv) return;
+
+    let rafId = 0;
+    const syncViewportVars = () => {
+      rafId = 0;
+      const h = Math.round(vv.height);
+      const top = Math.max(0, Math.round(vv.offsetTop));
+      if (h > 0) {
+        el.style.setProperty('--nl-vvh', `${h}px`);
+        el.style.setProperty('--nl-vv-top', `${top}px`);
+      }
+    };
+
+    const scheduleSync = () => {
+      if (rafId) return;
+      rafId = window.requestAnimationFrame(syncViewportVars);
+    };
+
+    syncViewportVars();
+    vv.addEventListener('resize', scheduleSync);
+    vv.addEventListener('scroll', scheduleSync);
+
+    return () => {
+      if (rafId) window.cancelAnimationFrame(rafId);
+      vv.removeEventListener('resize', scheduleSync);
+      vv.removeEventListener('scroll', scheduleSync);
+      el.style.removeProperty('--nl-vvh');
+      el.style.removeProperty('--nl-vv-top');
+    };
+  }, [layoutMode]);
+
   const modeClass =
     layoutMode === 'scroll'
       ? 'nl-studio-mode-scroll'
@@ -65,6 +102,7 @@ export const StudioGlassShell: React.FC<StudioGlassShellProps> = ({
 
   return (
     <div
+      ref={shellRef}
       dir={dir}
       style={style}
       data-studio-tone={studioTone}

@@ -87,6 +87,8 @@ export function useVoiceCloningQueue(
           signal: controller.signal,
         });
 
+        if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) return;
+
         if (
           activeProfileId &&
           startRes.providerKey &&
@@ -131,9 +133,27 @@ export function useVoiceCloningQueue(
         let activeJobToken = startRes.jobToken;
 
         await new Promise<void>((resolveJob) => {
+          let settled = false;
+          const finishJob = () => {
+            if (settled) return;
+            settled = true;
+            controller.signal.removeEventListener('abort', onAbort);
+            resolveJob();
+          };
+          const onAbort = () => {
+            const pendingTimer = pollTimersRef.current.get(localId);
+            if (pendingTimer !== undefined) {
+              window.clearTimeout(pendingTimer);
+              pollTimersRef.current.delete(localId);
+            }
+            finishJob();
+          };
+          controller.signal.addEventListener('abort', onAbort, { once: true });
+
           const pollOnce = async () => {
+            pollTimersRef.current.delete(localId);
             if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) {
-              resolveJob();
+              finishJob();
               return;
             }
             if (Date.now() - startedAt > maxWaitMs) {
@@ -150,7 +170,7 @@ export function useVoiceCloningQueue(
                     : j,
                 ),
               );
-              resolveJob();
+              finishJob();
               return;
             }
 
@@ -162,6 +182,11 @@ export function useVoiceCloningQueue(
                 params.adminToken,
                 params.adminTempHfKey,
               );
+
+              if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) {
+                finishJob();
+                return;
+              }
 
               if (pollRes.jobToken && pollRes.jobToken !== activeJobToken) {
                 activeJobToken = pollRes.jobToken;
@@ -216,7 +241,7 @@ export function useVoiceCloningQueue(
                   setActiveJobId((prevActive) => prevActive || localId);
                 }
                 void archiveVoiceCloneJobToVault(completedJob, user);
-                resolveJob();
+                finishJob();
                 return;
               }
 
@@ -246,7 +271,7 @@ export function useVoiceCloningQueue(
                 if (options?.focusActiveOnComplete !== false) {
                   setErrorBanner(msg);
                 }
-                resolveJob();
+                finishJob();
                 return;
               }
 
@@ -268,11 +293,15 @@ export function useVoiceCloningQueue(
                 ),
               );
 
-              const timerId = window.setTimeout(pollOnce, 2400);
-              pollTimersRef.current.set(localId, timerId);
+              if (!controller.signal.aborted && !removedJobIdsRef.current.has(localId)) {
+                const timerId = window.setTimeout(pollOnce, 2400);
+                pollTimersRef.current.set(localId, timerId);
+              } else {
+                finishJob();
+              }
             } catch (err: any) {
               if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) {
-                resolveJob();
+                finishJob();
                 return;
               }
               const msg = err?.message || 'حدث خطأ أثناء متابعة حالة استنساخ الصوت.';
@@ -297,10 +326,14 @@ export function useVoiceCloningQueue(
               if (options?.focusActiveOnComplete !== false) {
                 setErrorBanner(msg);
               }
-              resolveJob();
+              finishJob();
             }
           };
 
+          if (controller.signal.aborted || removedJobIdsRef.current.has(localId)) {
+            finishJob();
+            return;
+          }
           const firstTimer = window.setTimeout(pollOnce, 1800);
           pollTimersRef.current.set(localId, firstTimer);
         });
@@ -328,6 +361,15 @@ export function useVoiceCloningQueue(
         );
         if (options?.focusActiveOnComplete !== false) {
           setErrorBanner(msg);
+        }
+      } finally {
+        const pendingTimer = pollTimersRef.current.get(localId);
+        if (pendingTimer !== undefined) {
+          window.clearTimeout(pendingTimer);
+          pollTimersRef.current.delete(localId);
+        }
+        if (abortControllersRef.current.get(localId) === controller) {
+          abortControllersRef.current.delete(localId);
         }
       }
     },

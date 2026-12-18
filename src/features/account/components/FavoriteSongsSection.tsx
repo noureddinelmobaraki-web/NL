@@ -17,6 +17,12 @@ export function FavoriteSongsSection({ userId }: Props) {
   // نشترك في s.tracks فقط: مرجع ثابت لا يتغير مع currentTime،
   // ويتغير مرة واحدة فقط عند اكتمال hydrateTracks.
   const allTracks = useMusicStore((s) => s.tracks);
+  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
+
+  useEffect(() => {
+    void hydrateTracks();
+  }, [hydrateTracks]);
+
   const catalog = useMemo(() => {
     const m = new Map<string, Track>();
     for (const t of allTracks ?? []) m.set(t.id, t);

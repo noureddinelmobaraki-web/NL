@@ -7,7 +7,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import { getBookCoverUrls } from '../constants/quranBooksCatalog';
 
 export interface IslamicBookCoverProps {
@@ -54,7 +54,7 @@ export const IslamicBookCover: React.FC<IslamicBookCoverProps> = ({
         : null;
 
   return (
-    <motion.button
+    <m.button
       type="button"
       layoutId={layoutId}
       onClick={onClick}
@@ -278,6 +278,6 @@ export const IslamicBookCover: React.FC<IslamicBookCoverProps> = ({
           </div>
         ) : null}
       </div>
-    </motion.button>
+    </m.button>
   );
 };

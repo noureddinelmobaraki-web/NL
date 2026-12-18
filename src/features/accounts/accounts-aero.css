@@ -21,7 +21,8 @@
 @media (hover:none){
   .nl-accounts .nl-acct-card{ backdrop-filter:none; -webkit-backdrop-filter:none; }
 }
-.nl-accounts .nl-acct-card:hover{
+@media (hover: hover) {
+  .nl-accounts .nl-acct-card:hover{
   transform:translateY(-4px) scale(1.02);
   border-color:rgba(255,122,26,0.3) !important;
   box-shadow: 
@@ -29,6 +30,7 @@
     0 0 15px rgba(255,122,26,0.15), 
     0 0 30px rgba(60,220,130,0.1);
   background:linear-gradient(160deg,rgba(255,255,255,.14),rgba(255,255,255,0.05));
+}
 }
 /* public profile modal/card sheen (portalled to body) */
 .nl-public-card{
@@ -132,9 +134,10 @@
   padding: 0;
   transition: transform 0.15s;
 }
-
-.nl-pub-song-card:hover {
+@media (hover: hover) {
+  .nl-pub-song-card:hover {
   transform: translateY(-2px);
+}
 }
 
 /* الكوفر: مربّع تام وموحّد */
@@ -185,14 +188,19 @@
   transition: opacity 0.15s, transform 0.15s, background 0.15s;
 }
 
-.nl-pub-song-card:hover .nl-pub-song-play,
 .nl-pub-song-card.is-playing .nl-pub-song-play {
   opacity: 1;
 }
-
-.nl-pub-song-play:hover {
+@media (hover: hover) {
+  .nl-pub-song-card:hover .nl-pub-song-play {
+  opacity: 1;
+}
+}
+@media (hover: hover) {
+  .nl-pub-song-play:hover {
   background: linear-gradient(135deg, #ff7a1a, #3cdc82);
   transform: scale(1.08);
+}
 }
 
 /* العنوان: سطر واحد مركّز (3 كلمات) */
@@ -260,14 +268,16 @@
   transition: left 0.6s ease;
   pointer-events: none;
 }
-
-.nl-pub-movie-wrapper:hover {
+@media (hover: hover) {
+  .nl-pub-movie-wrapper:hover {
   transform: translateY(-4px) scale(1.06);
   box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
 }
-
-.nl-pub-movie-wrapper:hover::after {
+}
+@media (hover: hover) {
+  .nl-pub-movie-wrapper:hover::after {
   left: 150%;
+}
 }
 
 .nl-pub__actions-row {
@@ -296,12 +306,13 @@
   cursor: pointer;
   transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
 }
-
-.nl-pub__edit-btn:hover {
+@media (hover: hover) {
+  .nl-pub__edit-btn:hover {
   transform: translateY(-1px);
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0.08));
   border-color: rgba(255, 214, 130, 0.45);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34), 0 10px 26px rgba(0, 0, 0, 0.36);
+}
 }
 
 .nl-pub__sec-empty { font-size: 12px; color: rgba(255, 255, 255, 0.5); text-align: center; padding: 6px 0 2px; }
@@ -351,19 +362,27 @@
   position: relative;
   z-index: 2;
 }
-.nl-accounts .nl-acct-card.has-cover,
-.nl-accounts .nl-acct-card.has-cover:hover {
+.nl-accounts .nl-acct-card.has-cover {
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
+}
+@media (hover: hover) {
+  .nl-accounts .nl-acct-card.has-cover:hover {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 }
 .nl-accounts .nl-acct-card.has-cover::before {
   display: none;
 }
 /* توهّج أزرق/أخضر Aero عند المرور (يدمج مع القاعدة الموجودة) */
-.nl-accounts .nl-acct-card:hover {
+@media (hover: hover) {
+  .nl-accounts .nl-acct-card:hover {
   border-color: rgba(93, 184, 255, 0.4) !important;
   box-shadow: 0 12px 30px rgba(6, 30, 50, 0.45), 0 0 16px rgba(93, 184, 255, 0.18), 0 0 30px rgba(95, 206, 106, 0.12);
+}
 }
 
 /* الاستجابة: شبكة ثنائية مدمجة على الجوال فقط دون تعديل سطح المكتب */
@@ -513,9 +532,11 @@
   cursor: pointer;
   transition: background 0.15s, border-color 0.15s;
 }
-.nl-pub__admin-clear:hover {
+@media (hover: hover) {
+  .nl-pub__admin-clear:hover {
   background: rgba(255, 60, 60, 0.18);
   border-color: rgba(255, 60, 60, 0.45);
+}
 }
 
 /* Desktop-only uniform Accounts directory grid (mobile max-width: 767px untouched) */

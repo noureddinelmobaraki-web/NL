@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { supabase } from '../../../config/supabase';
 import { useMusicStore } from '../../music/store/musicStore';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../../context/AuthContext';
 
 interface InboxPanelProps {
   onClose: () => void;
@@ -13,9 +13,15 @@ interface InboxPanelProps {
 }
 
 export function InboxPanel({ onClose, onRefreshCount }: InboxPanelProps) {
-  const { user, closeProfile } = useAuth();
+  const { user } = useAuthSession();
+  const { closeProfile } = useAuthActions();
   const tracks = useMusicStore((s) => s.tracks);
+  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
   const playTrack = useMusicStore((s) => s.actions.playTrack);
+
+  useEffect(() => {
+    void hydrateTracks();
+  }, [hydrateTracks]);
 
   const [suggestions, setSuggestions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -196,7 +202,7 @@ export function InboxPanel({ onClose, onRefreshCount }: InboxPanelProps) {
                   {track && (
                     <button
                       onClick={() => handlePlaySuggestion(item.song_id)}
-                      className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 flex items-center justify-center text-white transition-opacity duration-200"
+                      className="absolute inset-0 bg-black/60 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:bg-black/35 focus-visible:opacity-100 flex items-center justify-center text-white transition-opacity duration-200"
                       title="Play Now"
                     >
                       <Play size={20} fill="currentColor" />

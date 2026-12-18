@@ -129,8 +129,8 @@
 .cd-delete-wrapper .svgIcon path {
   fill: white;
 }
-
-.cd-delete-wrapper .button:hover {
+@media (hover: hover) {
+  .cd-delete-wrapper .button:hover {
   width: 140px;
   border-radius: 50px;
   transition-duration: 0.3s;
@@ -138,11 +138,13 @@
   border-color: rgba(255, 69, 69, 0.6);
   align-items: center;
 }
-
-.cd-delete-wrapper .button:hover .svgIcon {
+}
+@media (hover: hover) {
+  .cd-delete-wrapper .button:hover .svgIcon {
   width: 50px;
   transition-duration: 0.3s;
   transform: translateY(60%);
+}
 }
 
 .cd-delete-wrapper .button::before {
@@ -153,12 +155,13 @@
   transition-duration: 0.3s;
   font-size: 2px;
 }
-
-.cd-delete-wrapper .button:hover::before {
+@media (hover: hover) {
+  .cd-delete-wrapper .button:hover::before {
   font-size: 13px;
   opacity: 1;
   transform: translateY(30px);
   transition-duration: 0.3s;
+}
 }
 
 /* 3. Active Downloading ECG Pulse Polyline Loader */
@@ -291,8 +294,8 @@
     box-shadow 0.2s ease,
     color 0.2s ease;
 }
-
-.nl-glass-download-capsule:hover {
+@media (hover: hover) {
+  .nl-glass-download-capsule:hover {
   transform: translateY(-1px);
   color: #ffffff;
   background: linear-gradient(
@@ -305,6 +308,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.62),
     0 6px 20px rgba(0, 0, 0, 0.38),
     0 0 16px rgba(56, 189, 248, 0.22);
+}
 }
 
 .nl-glass-download-capsule:active {
@@ -343,10 +347,11 @@
   color: #7dd3fc;
   transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), color 0.2s ease;
 }
-
-.nl-glass-download-capsule:hover .nl-glass-download-icon {
+@media (hover: hover) {
+  .nl-glass-download-capsule:hover .nl-glass-download-icon {
   transform: translateY(1.5px);
   color: #bae6fd;
+}
 }
 
 .nl-glass-download-icon-capsule {
@@ -378,8 +383,8 @@
     border-color 0.2s ease,
     box-shadow 0.2s ease;
 }
-
-.nl-glass-download-icon-capsule:hover {
+@media (hover: hover) {
+  .nl-glass-download-icon-capsule:hover {
   transform: translateY(-1px) scale(1.04);
   border-color: rgba(125, 211, 252, 0.58);
   background: linear-gradient(
@@ -391,6 +396,7 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.68),
     0 6px 18px rgba(0, 0, 0, 0.38),
     0 0 14px rgba(56, 189, 248, 0.25);
+}
 }
 
 .nl-glass-download-icon-capsule:active {

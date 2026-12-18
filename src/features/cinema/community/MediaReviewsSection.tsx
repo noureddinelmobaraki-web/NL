@@ -14,7 +14,7 @@ import {
   AlertCircle,
   RefreshCw,
 } from 'lucide-react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthActionsOptional, useAuthSessionOptional } from '../../../context/AuthContext';
 import { isAdmin } from '../../../config/admin';
 import { HalfStarDisplay, HalfStarPicker } from './HalfStarRating';
 import {
@@ -78,8 +78,9 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
   mediaType,
   currentLang,
 }) => {
-  const auth = useAuthOptional();
-  const user = auth?.user ?? null;
+  const authSession = useAuthSessionOptional();
+  const authActions = useAuthActionsOptional();
+  const user = authSession?.user ?? null;
   const admin = isAdmin(user?.email);
   const isAr = currentLang === 'ar';
 
@@ -209,7 +210,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) {
-      auth?.openAuthModal();
+      authActions?.openAuthModal();
       return;
     }
     if (rating < 0.5) {
@@ -256,7 +257,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
 
   const handleToggleLike = async (review: MediaReviewItem) => {
     if (!user) {
-      auth?.openAuthModal();
+      authActions?.openAuthModal();
       return;
     }
     if (likingSetRef.current.has(review.id)) return;
@@ -578,7 +579,7 @@ export const MediaReviewsSection: React.FC<MediaReviewsSectionProps> = ({
               </div>
               <button
                 type="button"
-                onClick={() => auth?.openAuthModal()}
+                onClick={() => authActions?.openAuthModal()}
                 className="lg-cinema-primary-pill px-4 py-2 text-xs font-black text-white inline-flex items-center gap-1.5 cursor-pointer shrink-0"
               >
                 <LogIn size={13} />

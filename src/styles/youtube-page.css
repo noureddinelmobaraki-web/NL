@@ -137,11 +137,12 @@
   -webkit-backdrop-filter: blur(14px);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, box-shadow 0.2s ease;
 }
-
-.nl-tube-close:hover {
+@media (hover: hover) {
+  .nl-tube-close:hover {
   transform: scale(1.08);
   background: rgba(255, 255, 255, 0.26);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+}
 }
 
 .nl-tube-close:active {
@@ -179,12 +180,13 @@
   -webkit-backdrop-filter: blur(12px);
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
-
-.nl-tube-tab:hover {
+@media (hover: hover) {
+  .nl-tube-tab:hover {
   transform: translateY(-1px);
   background: rgba(255, 255, 255, 0.18);
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.35);
+}
 }
 
 .nl-tube-tab.is-active {
@@ -232,6 +234,27 @@
   min-height: 180px;
   background: #000;
   overflow: hidden;
+}
+
+.nl-tube-player--pseudo-fs {
+  position: fixed;
+  inset: 0;
+  z-index: 10500;
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  border-radius: 0;
+  border: 0;
+  display: flex;
+  flex-direction: column;
+  background: #000;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.nl-tube-player--pseudo-fs .nl-tube-stage {
+  flex: 1 1 auto;
+  height: auto;
+  padding-bottom: 0;
 }
 
 .nl-tube-iframe-host,
@@ -295,10 +318,11 @@
   background: rgba(255, 255, 255, 0.08);
   transition: background 0.2s ease, transform 0.15s ease;
 }
-
-.nl-tube-ctl:hover {
+@media (hover: hover) {
+  .nl-tube-ctl:hover {
   background: rgba(255, 255, 255, 0.18);
   transform: translateY(-1px);
+}
 }
 
 .nl-tube-cc {
@@ -429,11 +453,12 @@
   transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.2s ease, background 0.2s ease;
   transform: translateZ(0);
 }
-
-.nl-tube-more:hover {
+@media (hover: hover) {
+  .nl-tube-more:hover {
   transform: translateY(-2px) scale(1.04);
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.38) 0%, rgba(255, 255, 255, 0.16) 100%);
   box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45), inset 0 2px 1.5px rgba(255, 255, 255, 0.9);
+}
 }
 
 /* Video card (used inside the grid) - iOS 18 Liquid Glass Card */
@@ -452,12 +477,13 @@
   transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.28s ease, border-color 0.28s ease, background 0.28s ease;
   transform: translateZ(0);
 }
-
-.nl-tube-card:hover {
+@media (hover: hover) {
+  .nl-tube-card:hover {
   transform: translateY(-4px) scale(1.015);
   border-color: rgba(255, 255, 255, 0.52);
   box-shadow: 0 20px 42px -8px rgba(0, 0, 0, 0.5), inset 0 1.5px 1.5px rgba(255, 255, 255, 0.85);
   background: linear-gradient(135deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.08) 45%, rgba(14, 22, 36, 0.6) 100%);
+}
 }
 
 .nl-tube-card-thumb {
@@ -550,10 +576,11 @@
   box-shadow: 0 2px 6px rgba(220, 40, 40, 0.25);
   transition: transform 0.15s ease, background 0.2s ease;
 }
-
-.song-yt-btn:hover {
+@media (hover: hover) {
+  .song-yt-btn:hover {
   transform: scale(1.06);
   background: rgba(220, 40, 40, 0.45);
+}
 }
 
 /* ---- Per-theme accents ---- */

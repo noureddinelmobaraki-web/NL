@@ -5,7 +5,7 @@
 
 import { useEffect, useRef, useState, useCallback } from 'react';
 import { supabase } from '../../config/supabase';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { useMusicStore } from '../music/store/musicStore';
 import { invalidateProfile } from '../accounts/profileCache';
@@ -52,7 +52,8 @@ export interface ProfileRow {
 }
 
 export function useProfilePageState() {
-  const { user, closeProfile, signOut } = useAuth();
+  const { user } = useAuthSession();
+  const { closeProfile, signOut } = useAuthActions();
   const admin = isAdmin(user?.email);
 
   const [loading, setLoading] = useState(true);

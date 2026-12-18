@@ -3,8 +3,8 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
@@ -45,11 +45,11 @@ export interface VoiceCloningPageProps {
 }
 
 export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
-  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+  const appCtx = useAppActions() as ReturnType<typeof useAppActions> & {
     openAiVideo?: () => void;
   };
   const { openAudioLab } = appCtx;
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
   const adminManager = useStudioModelManager('voiceCloning');

@@ -46,8 +46,28 @@ export function useTouchGestures(
 ): void {
   const pointers = useRef<Map<number, PointerSnapshot>>(new Map());
   const initialPinchDist = useRef<number | null>(null);
+  const didPinchRef = useRef(false);
   const lastTapTime = useRef(0);
   const startSnap = useRef<PointerSnapshot | null>(null);
+
+  const callbacksRef = useRef({
+    onSwipeUp,
+    onSwipeDown,
+    onSwipeLeft,
+    onSwipeRight,
+    onPinch,
+    onPinchEnd,
+    onDoubleTap,
+  });
+  callbacksRef.current = {
+    onSwipeUp,
+    onSwipeDown,
+    onSwipeLeft,
+    onSwipeRight,
+    onPinch,
+    onPinchEnd,
+    onDoubleTap,
+  };
 
   useEffect(() => {
     if (!enabled) return;
@@ -69,12 +89,13 @@ export function useTouchGestures(
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
 
       if (pointers.current.size === 1) {
+        didPinchRef.current = false;
         startSnap.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
         // Double-tap detection
-        if (onDoubleTap) {
+        if (callbacksRef.current.onDoubleTap) {
           const now = e.timeStamp;
           if (now - lastTapTime.current < doubleTapDelay) {
-            onDoubleTap({ x: e.clientX, y: e.clientY });
+            callbacksRef.current.onDoubleTap({ x: e.clientX, y: e.clientY });
             lastTapTime.current = 0;
           } else {
             lastTapTime.current = now;
@@ -82,8 +103,9 @@ export function useTouchGestures(
         }
       } else if (pointers.current.size === 2) {
         // Initialize pinch
+        didPinchRef.current = true;
         const [a, b] = Array.from(pointers.current.values());
-        initialPinchDist.current = distance(a, b);
+        initialPinchDist.current = Math.max(1, distance(a, b));
       }
     };
 
@@ -91,11 +113,15 @@ export function useTouchGestures(
       if (!pointers.current.has(e.pointerId)) return;
       pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
 
-      if (pointers.current.size === 2 && initialPinchDist.current !== null && onPinch) {
+      if (
+        pointers.current.size === 2 &&
+        initialPinchDist.current !== null &&
+        callbacksRef.current.onPinch
+      ) {
         const [a, b] = Array.from(pointers.current.values());
         const dist = distance(a, b);
         const scale = dist / initialPinchDist.current;
-        onPinch(scale, center(a, b));
+        callbacksRef.current.onPinch(scale, center(a, b));
       }
     };
 
@@ -106,39 +132,50 @@ export function useTouchGestures(
 
       if (wasPinching && pointers.current.size < 2) {
         initialPinchDist.current = null;
-        onPinchEnd?.();
+        callbacksRef.current.onPinchEnd?.();
       }
 
-      // Swipe detection only on the LAST pointer release
-      if (pointers.current.size === 0 && startSnap.current) {
-        const dx = e.clientX - startSnap.current.x;
-        const dy = e.clientY - startSnap.current.y;
-        const dt = Math.max(1, e.timeStamp - startSnap.current.t);
-        const adx = Math.abs(dx);
-        const ady = Math.abs(dy);
+      // Swipe detection only on the LAST pointer release (and never right after a pinch)
+      if (pointers.current.size === 0) {
+        if (!didPinchRef.current && startSnap.current) {
+          const dx = e.clientX - startSnap.current.x;
+          const dy = e.clientY - startSnap.current.y;
+          const dt = Math.max(1, e.timeStamp - startSnap.current.t);
+          const adx = Math.abs(dx);
+          const ady = Math.abs(dy);
 
-        const isHorizontal = adx > ady;
-        const dist = isHorizontal ? adx : ady;
-        const velocity = dist / dt;
+          const isHorizontal = adx > ady;
+          const dist = isHorizontal ? adx : ady;
+          const velocity = dist / dt;
 
-        if (dist >= threshold || velocity >= velocityThreshold) {
-          if (isHorizontal) {
-            if (dx > 0) onSwipeRight?.();
-            else onSwipeLeft?.();
-          } else {
-            if (dy > 0) onSwipeDown?.();
-            else onSwipeUp?.();
+          if (dist >= threshold || velocity >= velocityThreshold) {
+            if (isHorizontal) {
+              if (dx > 0) callbacksRef.current.onSwipeRight?.();
+              else callbacksRef.current.onSwipeLeft?.();
+            } else {
+              if (dy > 0) callbacksRef.current.onSwipeDown?.();
+              else callbacksRef.current.onSwipeUp?.();
+            }
           }
         }
         startSnap.current = null;
+        didPinchRef.current = false;
       }
     };
 
     const handlePointerCancel = (e: PointerEvent) => {
       try { el.releasePointerCapture(e.pointerId); } catch {}
+      const wasPinching = pointers.current.size === 2;
       pointers.current.delete(e.pointerId);
+      if (wasPinching && pointers.current.size < 2) {
+        initialPinchDist.current = null;
+        callbacksRef.current.onPinchEnd?.();
+      }
       if (pointers.current.size < 2) initialPinchDist.current = null;
-      if (pointers.current.size === 0) startSnap.current = null;
+      if (pointers.current.size === 0) {
+        startSnap.current = null;
+        didPinchRef.current = false;
+      }
     };
 
     el.addEventListener('pointerdown', handlePointerDown, { passive: true });
@@ -149,6 +186,7 @@ export function useTouchGestures(
     const currentPointers = pointers.current;
     const currentPinchDist = initialPinchDist;
     const currentStartSnap = startSnap;
+    const currentDidPinch = didPinchRef;
 
     return () => {
       el.removeEventListener('pointerdown', handlePointerDown);
@@ -158,10 +196,7 @@ export function useTouchGestures(
       currentPointers.clear();
       currentPinchDist.current = null;
       currentStartSnap.current = null;
+      currentDidPinch.current = false;
     };
-  }, [
-    ref, enabled, threshold, velocityThreshold, doubleTapDelay,
-    onSwipeUp, onSwipeDown, onSwipeLeft, onSwipeRight,
-    onPinch, onPinchEnd, onDoubleTap,
-  ]);
+  }, [ref, enabled, threshold, velocityThreshold, doubleTapDelay]);
 }

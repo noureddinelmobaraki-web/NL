@@ -122,7 +122,7 @@ export function PlaylistsPanel({ onOpenPlayer, online }: { onOpenPlayer?: () => 
                   </div>
                   <button
                     onClick={(e) => { e.stopPropagation(); actions.removeFromPlaylist(openPlaylist.id, t.id); }}
-                    className="p-1.5 rounded-full text-slate-500 opacity-0 group-hover:opacity-100 hover:text-red-500 transition"
+                    className="p-1.5 rounded-full text-slate-500 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 hover:text-red-500 transition"
                     title="Remove from playlist"
                   >
                     <X size={16} />
@@ -172,14 +172,14 @@ export function PlaylistsPanel({ onOpenPlayer, online }: { onOpenPlayer?: () => 
                 </div>
                 <button
                   onClick={(e) => { e.stopPropagation(); const ts = tracksFor(pl.id); playShuffled(online ? ts : ts.filter((t) => dlSet.has(t.id))); }}
-                  className="p-2 rounded-full text-slate-600 opacity-0 group-hover:opacity-100 hover:text-[#FF7A1A] transition"
+                  className="p-2 rounded-full text-slate-600 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 hover:text-[#FF7A1A] transition"
                   title="Shuffle play"
                 >
                   <Shuffle size={16} />
                 </button>
                 <button
                   onClick={(e) => { e.stopPropagation(); if (window.confirm('Delete this playlist?')) actions.deletePlaylist(pl.id); }}
-                  className="p-2 rounded-full text-slate-500 opacity-0 group-hover:opacity-100 hover:text-red-500 transition"
+                  className="p-2 rounded-full text-slate-500 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 hover:text-red-500 transition"
                   title="Delete playlist"
                 >
                   <Trash2 size={16} />

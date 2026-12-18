@@ -7,7 +7,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthActionsOptional, useAuthSessionOptional } from '../../../context/AuthContext';
 import { buildNlUrl } from '../../../utils/nlRouter';
 import type { RoomDraftPayload } from '../../room/components/RoomDirectEditor';
 import type { RoomItem } from '../../room/types/roomTypes';
@@ -109,8 +109,9 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
   onClose,
   onPinned,
 }) => {
-  const auth = useAuthOptional();
-  const userId = auth?.user?.id ?? null;
+  const authSession = useAuthSessionOptional();
+  const authActions = useAuthActionsOptional();
+  const userId = authSession?.user?.id ?? null;
 
   const [signature, setSignature] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -152,7 +153,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
 
   const handlePin = async (): Promise<void> => {
     if (!userId) {
-      auth?.openAuthModal();
+      authActions?.openAuthModal();
       return;
     }
     if (submitting) return;
@@ -255,7 +256,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
                 </p>
                 <button
                   type="button"
-                  onClick={() => auth?.openAuthModal()}
+                  onClick={() => authActions?.openAuthModal()}
                   className="px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition-colors cursor-pointer"
                 >
                   Sign In

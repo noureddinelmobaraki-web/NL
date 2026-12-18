@@ -1,5 +1,5 @@
 import { useCallback, useRef } from 'react';
-import { useAppContext } from '../context/AppContext';
+import { useAppActions, useAppUi } from '../context/AppContext';
 import { withViewTransition } from '../utils/themeSwitcher';
 
 const SCROLL_TARGETS: Record<string, string | 'top'> = {
@@ -42,7 +42,8 @@ function scrollToTargetWithRetry(id: string, signal: AbortSignal) {
  * already debounces on currentPage. Keeping concerns separated.
  */
 export function useNavigateSection() {
-  const { setCurrentPage, currentPage } = useAppContext();
+  const { setCurrentPage } = useAppActions();
+  const { currentPage } = useAppUi();
   const abortRef = useRef<AbortController | null>(null);
 
   return useCallback((target: string) => {

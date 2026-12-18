@@ -147,10 +147,11 @@
   height: 44px;
   cursor: pointer;
 }
-
-.lg-close-btn:hover,
+@media (hover: hover) {
+  .lg-close-btn:hover,
 .lg-back-orbs-btn:hover {
   transform: scale(1.05);
+}
 }
 
 .lg-close-btn:active,
@@ -255,9 +256,10 @@
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
   animation: lgTitleFloatEarth 4.4s ease-in-out infinite;
 }
-
-.lg-orb-title-img--earth:hover {
+@media (hover: hover) {
+  .lg-orb-title-img--earth:hover {
   filter: drop-shadow(0 10px 22px rgba(185, 238, 255, 0.48));
+}
 }
 
 .lg-orb-title-img--sun {
@@ -265,9 +267,10 @@
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
   animation: lgTitleFloatSun 4.8s ease-in-out infinite;
 }
-
-.lg-orb-title-img--sun:hover {
+@media (hover: hover) {
+  .lg-orb-title-img--sun:hover {
   filter: drop-shadow(0 10px 22px rgba(255, 170, 75, 0.48));
+}
 }
 
 .lg-orb-title-img--books {
@@ -275,9 +278,10 @@
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
   animation: lgTitleFloatEarth 4.6s ease-in-out infinite;
 }
-
-.lg-orb-title-img--books:hover {
+@media (hover: hover) {
+  .lg-orb-title-img--books:hover {
   filter: drop-shadow(0 10px 22px rgba(56, 189, 248, 0.55));
+}
 }
 
 .lg-orb-title-img--audiobooks {
@@ -285,9 +289,10 @@
   filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.42));
   animation: lgTitleFloatSun 5.0s ease-in-out infinite;
 }
-
-.lg-orb-title-img--audiobooks:hover {
+@media (hover: hover) {
+  .lg-orb-title-img--audiobooks:hover {
   filter: drop-shadow(0 10px 22px rgba(192, 132, 252, 0.58));
+}
 }
 
 .lg-orb-title-text {

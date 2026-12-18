@@ -39,9 +39,10 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
@@ -150,7 +151,11 @@ function formatDuration(sec: number): string {
 }
 
 export function SubPage({ onClose }: SubPageProps) {
-  const auth = useAuthOptional();
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.synthwave.id, GOOGLE_FONT_PRESETS.synthwave.href);
+  }, []);
+
+  const auth = useAuthSessionOptional();
   const { preUploadSilently } = useDualPreUpload('sub');
   const [vaultHistoryOpen, setVaultHistoryOpen] = useState(false);
   const initialDraft = useMemo(() => loadSubDraft(), []);

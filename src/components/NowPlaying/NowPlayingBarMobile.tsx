@@ -1,7 +1,7 @@
 import { useRef } from 'react';
 import { Play, Pause, SkipForward, SkipBack, X, Shuffle, Repeat, Repeat1 } from "lucide-react";
 import { ActiveSong } from "../../types";
-import { formatTime } from "../songs/formatTime";
+import { formatTime } from "../../utils/formatTime";
 
 export interface NowPlayingBarMobileProps {
   activeSong: ActiveSong;

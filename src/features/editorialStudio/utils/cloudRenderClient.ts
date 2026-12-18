@@ -1,4 +1,4 @@
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import { clearWarmSession, getReadyWarmId } from '../../../utils/cloudRunnerWarmClient';
 import type { PythonEditorialPayload } from './cloudRenderMapper';
 

@@ -277,7 +277,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
                         onToggleFavorite(tool.id);
                       }}
                       className={`inline-flex h-7 w-7 items-center justify-center rounded text-[#6B7280] transition-opacity hover:text-[#111111] ${
-                        isFav ? 'opacity-100 text-[#111111]' : 'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+                        isFav ? 'opacity-100 text-[#111111]' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100'
                       }`}
                     >
                       <Star size={14} weight={isFav ? 'fill' : 'regular'} />

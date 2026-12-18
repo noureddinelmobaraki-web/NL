@@ -180,7 +180,7 @@ const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
         {row.points}
       </td>
       <td
-        className={`py-2.5 px-3 text-right gm-mono-stat font-semibold ${
+        className={`hidden sm:table-cell py-2.5 px-3 text-right gm-mono-stat font-semibold ${
           row.voteDiff > 0
             ? 'text-[#4ade80]'
             : row.voteDiff < 0
@@ -190,7 +190,7 @@ const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
       >
         {diffLabel}
       </td>
-      <td className="py-2.5 pl-3 pr-4 text-right">
+      <td className="hidden sm:table-cell py-2.5 pl-3 pr-4 text-right">
         <div className="inline-flex items-center justify-end gap-1 gm-mono-stat text-[11px] font-bold">
           {row.competitor.recentForm.length === 0 ? (
             <span className="text-[#C0C0C0]/50">-</span>
@@ -508,7 +508,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
 
       <div className="gm-glass-panel overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse min-w-[660px]">
+          <table className="w-full text-left border-collapse sm:min-w-[660px]">
             <thead>
               <tr className="border-b border-[#C0C0C0]/18 bg-[#101013]/75 text-[11px] font-mono uppercase tracking-[0.14em] text-[#C0C0C0]">
                 <th className="py-3 pl-4 pr-2 w-14">#</th>
@@ -516,8 +516,8 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
                 <th className="py-3 px-3 text-right">ELO</th>
                 <th className="py-3 px-3 text-right">W - L</th>
                 <th className="py-3 px-3 text-right">PTS</th>
-                <th className="py-3 px-3 text-right">DIFF</th>
-                <th className="py-3 pl-3 pr-4 text-right">FORM</th>
+                <th className="hidden sm:table-cell py-3 px-3 text-right">DIFF</th>
+                <th className="hidden sm:table-cell py-3 pl-3 pr-4 text-right">FORM</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#C0C0C0]/12 text-xs sm:text-sm">

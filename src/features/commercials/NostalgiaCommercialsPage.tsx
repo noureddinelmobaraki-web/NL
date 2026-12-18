@@ -11,7 +11,7 @@ import {
   Tv,
   ExternalLink,
 } from 'lucide-react';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import {
   consumePendingDeepLink,
   subscribeDeepLink,
@@ -41,7 +41,7 @@ export interface NostalgiaCommercialsPageProps {
 export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> = ({
   onClose,
 }) => {
-  const { navigateTo } = useAppContext();
+  const { navigateTo } = useAppActions();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<CinemaItem[] | null>(null);
   const [activeCategoryId, setActiveCategoryId] = useState<string>('all');

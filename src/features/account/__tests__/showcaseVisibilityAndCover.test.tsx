@@ -35,14 +35,30 @@ vi.mock('../../music/store/musicStore', () => ({
     }),
 }));
 
-vi.mock('../../../context/AuthContext', () => ({
-  useAuth: () => ({
+vi.mock('../../../context/AuthContext', () => {
+  const sessionVal = {
     user: { id: 'visitor-1', email: 'visitor@example.com' },
+    session: null,
+    loading: false,
+    isConfigured: true,
+  };
+  const actionsVal = {
+    openAuthModal: vi.fn(),
+    closeAuthModal: vi.fn(),
     openProfile: vi.fn(),
     closeProfile: vi.fn(),
     signOut: vi.fn(),
-  }),
-}));
+  };
+  return {
+    useAuth: () => ({ ...sessionVal, ...actionsVal }),
+    useAuthOptional: () => ({ ...sessionVal, ...actionsVal }),
+    useAuthSession: () => sessionVal,
+    useAuthSessionOptional: () => sessionVal,
+    useAuthActions: () => actionsVal,
+    useAuthActionsOptional: () => actionsVal,
+    useAuthOverlay: () => ({ isAuthModalOpen: false, isProfileOpen: false }),
+  };
+});
 
 describe('showcaseVisibilityAndCover', () => {
   beforeEach(() => {

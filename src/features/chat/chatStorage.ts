@@ -98,6 +98,24 @@ function writeLocalStorageFallback(list: ChatConversation[]): void {
   }
 }
 
+export interface ChatConversationSummary {
+  id: string;
+  title: string;
+  modelId: UnifiedChatModelId;
+  createdAt: number;
+  updatedAt: number;
+  messageCount: number;
+}
+
+function clearLocalStorageFallback(): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.removeItem(LS_FALLBACK_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
 export async function loadAllConversations(): Promise<ChatConversation[]> {
   if (!hasIndexedDb()) {
     return readLocalStorageFallback();
@@ -114,11 +132,66 @@ export async function loadAllConversations(): Promise<ChatConversation[]> {
       };
       req.onerror = () => reject(req.error || new Error('IDB_READ_FAILED'));
     });
+    if (list.length > 0) {
+      db.close();
+      clearLocalStorageFallback();
+      return list;
+    }
+
+    const fallback = readLocalStorageFallback();
+    if (fallback.length > 0) {
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const tx = db.transaction(STORE_CONVERSATIONS, 'readwrite');
+          const store = tx.objectStore(STORE_CONVERSATIONS);
+          for (const conv of fallback) {
+            store.put(conv);
+          }
+          tx.oncomplete = () => resolve();
+          tx.onerror = () => reject(tx.error || new Error('IDB_MIGRATE_FAILED'));
+        });
+        clearLocalStorageFallback();
+      } catch {
+        // Keep fallback intact if migration failed
+      }
+    }
     db.close();
-    if (list.length > 0) return list;
-    return readLocalStorageFallback();
+    return fallback;
   } catch {
     return readLocalStorageFallback();
+  }
+}
+
+export async function loadConversationSummaries(): Promise<ChatConversationSummary[]> {
+  const all = await loadAllConversations();
+  return all.map((c) => ({
+    id: c.id,
+    title: c.title,
+    modelId: normalizeChatModelId(c.modelId),
+    createdAt: c.createdAt,
+    updatedAt: c.updatedAt,
+    messageCount: c.messages.length,
+  }));
+}
+
+export async function loadConversationById(id: string): Promise<ChatConversation | null> {
+  if (!id) return null;
+  if (!hasIndexedDb()) {
+    return readLocalStorageFallback().find((c) => c.id === id) ?? null;
+  }
+  try {
+    const db = await openChatDatabase();
+    const row = await new Promise<ChatConversation | null>((resolve, reject) => {
+      const tx = db.transaction(STORE_CONVERSATIONS, 'readonly');
+      const req = tx.objectStore(STORE_CONVERSATIONS).get(id);
+      req.onsuccess = () => resolve((req.result as ChatConversation | undefined) ?? null);
+      req.onerror = () => reject(req.error || new Error('IDB_GET_FAILED'));
+    });
+    db.close();
+    if (row) return sanitizeConversation(row);
+    return readLocalStorageFallback().find((c) => c.id === id) ?? null;
+  } catch {
+    return readLocalStorageFallback().find((c) => c.id === id) ?? null;
   }
 }
 
@@ -135,8 +208,10 @@ export async function saveConversation(conversation: ChatConversation): Promise<
         tx.onerror = () => reject(tx.error || new Error('IDB_WRITE_FAILED'));
       });
       db.close();
+      clearLocalStorageFallback();
+      return;
     } catch {
-      // Fallback below handles persistence
+      // Fallback below handles persistence when IndexedDB is unavailable or fails
     }
   }
   const existing = readLocalStorageFallback().filter((c) => c.id !== clean.id);
@@ -154,8 +229,14 @@ export async function deleteConversation(id: string): Promise<void> {
         tx.onerror = () => reject(tx.error || new Error('IDB_DELETE_FAILED'));
       });
       db.close();
+      if (typeof window !== 'undefined' && window.localStorage.getItem(LS_FALLBACK_KEY)) {
+        const remaining = readLocalStorageFallback().filter((c) => c.id !== id);
+        if (remaining.length === 0) clearLocalStorageFallback();
+        else writeLocalStorageFallback(remaining);
+      }
+      return;
     } catch {
-      /* ignore */
+      /* Fallback below */
     }
   }
   const remaining = readLocalStorageFallback().filter((c) => c.id !== id);

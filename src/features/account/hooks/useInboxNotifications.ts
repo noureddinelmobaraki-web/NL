@@ -6,7 +6,7 @@
 // logged out and never throws.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { supabase } from '../../../config/supabase';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import { useMusicStore } from '../../music/store/musicStore';
 
 export interface InboxNotification {
@@ -42,7 +42,7 @@ function relativeTime(iso: string): string {
 const POLL_MS = 120_000;
 
 export function useInboxNotifications() {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const user = auth?.user ?? null;
   const tracks = useMusicStore((s) => s.tracks);
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import type { RoomDraftPayload } from '../components/RoomDirectEditor';
 import {
   adminDeleteRoomItem,
@@ -77,7 +77,7 @@ export interface UseRoomItemsResult {
 }
 
 export function useRoomItems(): UseRoomItemsResult {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userId = auth?.user?.id ?? null;
 
   const [items, setItems] = useState<RoomItem[]>([]);

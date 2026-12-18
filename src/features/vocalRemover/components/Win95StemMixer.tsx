@@ -360,6 +360,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       gainNode.connect(targetBus);
 
       audioEl.onloadedmetadata = () => {
+        if (audioCtxRef.current !== ctx) return;
         if (Number.isFinite(audioEl.duration) && audioEl.duration > 0) {
           const nextDur = Math.max(durationRef.current, audioEl.duration);
           durationRef.current = nextDur;
@@ -368,6 +369,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       };
 
       audioEl.onwaiting = () => {
+        if (audioCtxRef.current !== ctx) return;
         if (!wantPlayingRef.current) return;
         waitingTracksRef.current.add(key);
         setIsBuffering(true);
@@ -380,6 +382,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       };
 
       const onTrackReady = () => {
+        if (audioCtxRef.current !== ctx) return;
         if (!waitingTracksRef.current.has(key)) return;
         waitingTracksRef.current.delete(key);
         if (waitingTracksRef.current.size === 0) {
@@ -387,7 +390,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
           if (wantPlayingRef.current) {
             const masterTime = masterTrackRef.current?.audioEl.currentTime ?? playheadSecRef.current;
             for (const t of tracksRef.current) {
-              if (Math.abs(t.audioEl.currentTime - masterTime) > 0.04) {
+              if (Math.abs(t.audioEl.currentTime - masterTime) > 0.035) {
                 try {
                   t.audioEl.currentTime = masterTime;
                 } catch {
@@ -405,6 +408,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       audioEl.onplaying = onTrackReady;
 
       audioEl.onerror = () => {
+        if (audioCtxRef.current !== ctx) return;
         if (wantPlayingRef.current) {
           setPlaybackError('Could not stream one of the audio tracks. Try downloading directly.');
         }
@@ -434,6 +438,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
 
     if (master) {
       master.audioEl.onended = () => {
+        if (audioCtxRef.current !== ctx) return;
         wantPlayingRef.current = false;
         stopDriftTimer();
         for (const t of tracksRef.current) {
@@ -459,7 +464,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     };
   }, [originalFile, stemKey, stems, applyMixerGains, stopDriftTimer, teardownStreamingGraph]);
 
-  // Cleanup AudioContext on unmount
+  // Cleanup AudioContext and bound nodes on unmount
   useEffect(() => {
     return () => {
       cancelAnimationFrame(rafRef.current);
@@ -467,10 +472,14 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       if (audioCtxRef.current && audioCtxRef.current.state !== 'closed') {
         void audioCtxRef.current.close().catch(() => undefined);
       }
+      audioCtxRef.current = null;
+      analyserRef.current = null;
+      outputBusGainRef.current = null;
+      originalBusGainRef.current = null;
     };
   }, [teardownStreamingGraph]);
 
-  // 250ms master-clock drift correction while playing
+  // 120ms master-clock drift correction while playing
   const startDriftTimer = useCallback(() => {
     stopDriftTimer();
     driftIntervalRef.current = window.setInterval(() => {
@@ -484,10 +493,10 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
         if (track.audioEl.readyState < 2) continue;
         const drift = track.audioEl.currentTime - masterTime;
         const absDrift = Math.abs(drift);
-        if (absDrift < 0.015) {
+        if (absDrift < 0.010) {
           track.audioEl.playbackRate = 1.0;
-        } else if (absDrift < 0.06) {
-          track.audioEl.playbackRate = drift > 0 ? 0.98 : 1.02;
+        } else if (absDrift < 0.035) {
+          track.audioEl.playbackRate = drift > 0 ? 0.985 : 1.015;
         } else {
           try {
             track.audioEl.currentTime = masterTime;
@@ -497,7 +506,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
           track.audioEl.playbackRate = 1.0;
         }
       }
-    }, 250);
+    }, 120);
   }, [stopDriftTimer]);
 
   const waitForTrackReady = (audioEl: HTMLAudioElement, timeoutMs = 4000): Promise<void> => {
@@ -545,7 +554,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       for (const track of tracks) {
         track.audioEl.preload = 'auto';
         track.audioEl.playbackRate = 1.0;
-        if (Math.abs(track.audioEl.currentTime - clampedSeek) > 0.04) {
+        if (Math.abs(track.audioEl.currentTime - clampedSeek) > 0.035) {
           try {
             track.audioEl.currentTime = clampedSeek;
           } catch {
@@ -556,12 +565,16 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
 
       // Wait for all tracks to reach HAVE_FUTURE_DATA (with safe 4s fallback for 200-only streams)
       await Promise.all(tracks.map((t) => waitForTrackReady(t.audioEl, 4000)));
-      if (!wantPlayingRef.current) {
+      if (!wantPlayingRef.current || audioCtxRef.current !== ctx) {
         setIsBuffering(false);
         return;
       }
 
       applyMixerGains(controlsRef.current, compareModeRef.current);
+
+      for (const track of tracks) {
+        track.audioEl.muted = false;
+      }
 
       try {
         await Promise.all(tracks.map((t) => t.audioEl.play()));
@@ -596,6 +609,31 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
       setIsPlaying(false);
       setIsBuffering(false);
     } else {
+      // Synchronously unlock AudioContext and HTMLAudioElements inside the user gesture (iOS Safari)
+      const ctx = audioCtxRef.current;
+      if (ctx && ctx.state === 'suspended') {
+        void ctx.resume().catch(() => undefined);
+      }
+      for (const track of tracksRef.current) {
+        if (track.audioEl.readyState < HTMLMediaElement.HAVE_FUTURE_DATA) {
+          track.audioEl.muted = true;
+          const p = track.audioEl.play();
+          if (p && typeof p.then === 'function') {
+            void p
+              .then(() => {
+                if (!wantPlayingRef.current) {
+                  track.audioEl.pause();
+                }
+                track.audioEl.muted = false;
+              })
+              .catch(() => {
+                track.audioEl.muted = false;
+              });
+          } else {
+            track.audioEl.muted = false;
+          }
+        }
+      }
       void startPlaybackAt(playheadSecRef.current);
     }
   }, [isPlaying, startPlaybackAt, stopDriftTimer]);
@@ -643,6 +681,40 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     [isPlaying, startPlaybackAt],
   );
 
+  const canvasMetricsRef = useRef<{ w: number; h: number; dpr: number }>({
+    w: 640,
+    h: 112,
+    dpr: 1,
+  });
+  const [canvasResizeTick, setCanvasResizeTick] = useState(0);
+
+  // Sync waveform canvas backing buffer with CSS size * Math.min(dpr, 2) via ResizeObserver
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const syncCanvasSize = () => {
+      const rect = canvas.getBoundingClientRect();
+      const cssW = Math.max(1, Math.round(rect.width || canvas.clientWidth || 640));
+      const cssH = Math.max(1, Math.round(rect.height || canvas.clientHeight || 112));
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const targetW = Math.max(1, Math.round(cssW * dpr));
+      const targetH = Math.max(1, Math.round(cssH * dpr));
+      if (canvas.width !== targetW || canvas.height !== targetH) {
+        canvas.width = targetW;
+        canvas.height = targetH;
+      }
+      canvasMetricsRef.current = { w: cssW, h: cssH, dpr };
+      setCanvasResizeTick((v) => v + 1);
+    };
+
+    syncCanvasSize();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(syncCanvasSize);
+    ro.observe(canvas);
+    return () => ro.disconnect();
+  }, []);
+
   // Waveform + Retro Win95 VU Meter canvas render loop (ref-driven playhead; NO currentTime in deps)
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -652,8 +724,8 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
 
     const freqBins = new Uint8Array(64);
     const drawFrame = () => {
-      const w = canvas.width;
-      const h = canvas.height;
+      const { w, h, dpr } = canvasMetricsRef.current;
+      ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx2d.fillStyle = '#0e1418';
       ctx2d.fillRect(0, 0, w, h);
 
@@ -731,7 +803,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     return () => {
       cancelAnimationFrame(rafRef.current);
     };
-  }, [isPlaying, waveformPeaks, compareMode, duration]);
+  }, [isPlaying, waveformPeaks, compareMode, duration, canvasResizeTick]);
 
   // Repaint static canvas immediately on manual scrub while paused
   useEffect(() => {
@@ -741,8 +813,8 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     const ctx2d = canvas.getContext('2d');
     if (!ctx2d) return;
 
-    const w = canvas.width;
-    const h = canvas.height;
+    const { w, h, dpr } = canvasMetricsRef.current;
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx2d.fillStyle = '#0e1418';
     ctx2d.fillRect(0, 0, w, h);
 
@@ -778,7 +850,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
     const cursorX = Math.round(progressRatio * w);
     ctx2d.fillStyle = '#ffffff';
     ctx2d.fillRect(cursorX, 0, 2, h);
-  }, [currentTime, isPlaying, waveformPeaks, compareMode]);
+  }, [currentTime, isPlaying, waveformPeaks, compareMode, canvasResizeTick]);
 
   const updateTrack = (stemId: string, patch: Partial<TrackControlState>) => {
     setControls((prev) => ({

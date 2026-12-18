@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { X } from 'lucide-react';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import {
   PORTRAIT_ASSETS,
   PORTRAIT_PREWARM,
@@ -27,12 +27,17 @@ import { OrbitVideo } from './components/OrbitVideo';
 import { PoemOverlay } from './components/PoemOverlay';
 import { PoemToggle } from './components/PoemToggle';
 import { isAutomatedEnv } from '../../utils/env';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import './portrait.css';
 
 type VideoPhase = 'idle' | 'resting' | 'orbiting';
 
 export default function PortraitPage() {
-  const { closePortrait } = useAppContext();
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.scheherazade.id, GOOGLE_FONT_PRESETS.scheherazade.href);
+  }, []);
+
+  const { closePortrait } = useAppActions();
 
   // Pointer class is read once: a device does not change its input type
   // mid-session, and re-reading it would churn the canvas allocation.

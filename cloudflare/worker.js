@@ -1801,13 +1801,17 @@ async function handleGamesRadarProxy(reqUrl) {
   }
 
   try {
-    const upstream = await fetch(targetUrl, {
-      headers: {
-        "User-Agent": UA,
-        Accept: "application/json",
+    const upstream = await fetchWithTimeout(
+      targetUrl,
+      {
+        headers: {
+          "User-Agent": UA,
+          Accept: "application/json",
+        },
+        redirect: "follow",
       },
-      redirect: "follow",
-    });
+      8000,
+    );
 
     if (feed === "giveaways" && upstream.status === 404) {
       return new Response(
@@ -2422,15 +2426,62 @@ async function handleProxy(request, reqUrl, workerOrigin, ctx) {
     !rangeHeader &&
     (looksPlaylist || (!isKnownBinarySegment && (len === -1 || (len > 0 && len < 1_000_000))));
 
-  if (shouldSniffHead) {
-    const buf = await upstream.arrayBuffer();
+  if (shouldSniffHead && upstream.body) {
+    const reader = upstream.body.getReader();
+    const initialChunks = [];
+    let initialBytes = 0;
+    let streamDone = false;
+
+    while (!streamDone && initialBytes < 16) {
+      const next = await reader.read();
+      if (next.done) {
+        streamDone = true;
+        break;
+      }
+      const part = next.value instanceof Uint8Array ? next.value : new Uint8Array(next.value);
+      if (part.byteLength > 0) {
+        initialChunks.push(part);
+        initialBytes += part.byteLength;
+      }
+    }
+
+    const probeBuf = new Uint8Array(Math.min(64, initialBytes));
+    let probeOffset = 0;
+    for (const c of initialChunks) {
+      const take = Math.min(c.byteLength, probeBuf.byteLength - probeOffset);
+      if (take <= 0) break;
+      probeBuf.set(c.subarray(0, take), probeOffset);
+      probeOffset += take;
+    }
+
     const head = new TextDecoder()
-      .decode(buf.slice(0, 64))
+      .decode(probeBuf)
       .replace(/^\uFEFF/, "")
       .trimStart();
 
     if (head.startsWith("#EXTM3U")) {
-      const text = new TextDecoder().decode(buf);
+      const chunks = [...initialChunks];
+      let totalBytes = initialBytes;
+      while (!streamDone) {
+        const next = await reader.read();
+        if (next.done) break;
+        const part = next.value instanceof Uint8Array ? next.value : new Uint8Array(next.value);
+        if (part.byteLength > 0) {
+          chunks.push(part);
+          totalBytes += part.byteLength;
+          if (totalBytes > 4 * 1024 * 1024) {
+            try { await reader.cancel(); } catch {}
+            break;
+          }
+        }
+      }
+      const combined = new Uint8Array(totalBytes);
+      let offset = 0;
+      for (const c of chunks) {
+        combined.set(c, offset);
+        offset += c.byteLength;
+      }
+      const text = new TextDecoder().decode(combined);
       const base = new URL(upstream.url || target.href);
       return new Response(
         rewritePlaylist(text, base, workerOrigin, referer || target.origin + "/"),
@@ -2446,10 +2497,37 @@ async function handleProxy(request, reqUrl, workerOrigin, ctx) {
       );
     }
 
+    let initialIdx = 0;
+    const passthroughStream = new ReadableStream({
+      async pull(controller) {
+        if (initialIdx < initialChunks.length) {
+          controller.enqueue(initialChunks[initialIdx++]);
+          if (initialIdx >= initialChunks.length && streamDone) {
+            controller.close();
+          }
+          return;
+        }
+        if (streamDone) {
+          controller.close();
+          return;
+        }
+        const { done, value } = await reader.read();
+        if (done) {
+          streamDone = true;
+          controller.close();
+          return;
+        }
+        controller.enqueue(value);
+      },
+      cancel(reason) {
+        return reader.cancel(reason);
+      },
+    });
+
     const outHeaders = cleanHeaders(upstream.headers, true);
     outHeaders.set("X-NL-Stream-Type", "binary");
     outHeaders.set("X-NL-Upstream-Status", String(upstream.status));
-    return new Response(buf, { status: upstream.status, headers: outHeaders });
+    return new Response(passthroughStream, { status: upstream.status, headers: outHeaders });
   }
 
   if (upstream.status === 206 && rangeMatch && cache && method === "GET") {
@@ -3466,7 +3544,7 @@ async function wyzieSearch(url, env, workerOrigin) {
   }
   if (!/^(tt\d{5,10}|\d{1,9})$/.test(up.searchParams.get("id") || "")) return jsonResponse({ error: "bad_id" }, 400);
   up.searchParams.set("key", env.WYZIE_KEY);
-  const r = await fetch(up.toString(), { headers: { Accept: "application/json" } });
+  const r = await fetchWithTimeout(up.toString(), { headers: { Accept: "application/json" } }, 8000);
   if (r.status === 404) return jsonResponse([], 200, 1800);
   if (!r.ok) return jsonResponse({ error: `wyzie_${r.status}` }, 502);
   const data = await r.json();
@@ -3492,7 +3570,7 @@ async function wyzieFile(url, env) {
   if ((u.hostname === "sub.wyzie.io" || u.hostname.endsWith(".wyzie.io")) && env.WYZIE_KEY) {
     u.searchParams.set("key", env.WYZIE_KEY);
   }
-  const r = await fetch(u.toString(), { headers: { "User-Agent": UA } });
+  const r = await fetchWithTimeout(u.toString(), { headers: { "User-Agent": UA } }, 10000);
   if (!r.ok) return jsonResponse({ error: `wyzie_${r.status}` }, 502);
   const buffer = await r.arrayBuffer();
 
@@ -3547,7 +3625,7 @@ async function omdbMeta(url, env) {
   if (!env.OMDB_KEY) return jsonResponse({ error: "missing_key" }, 500);
   const id = url.searchParams.get("i") || "";
   if (!/^tt\d{5,10}$/.test(id)) return jsonResponse({ error: "bad_id" }, 400);
-  const r = await fetch(`https://www.omdbapi.com/?i=${id}&plot=short&apikey=${env.OMDB_KEY}`);
+  const r = await fetchWithTimeout(`https://www.omdbapi.com/?i=${id}&plot=short&apikey=${env.OMDB_KEY}`, {}, 8000);
   if (!r.ok) return jsonResponse({ error: `omdb_${r.status}` }, 502);
   const d = await r.json();
   if (d.Response === "False") return jsonResponse({ error: "not_found" }, 404);
@@ -3719,7 +3797,7 @@ async function tmdbProxy(url, env) {
   const up = new URL("https://api.themoviedb.org" + url.pathname.slice(5));
   url.searchParams.forEach((v, k) => { if (k !== "api_key") up.searchParams.set(k, v.slice(0, 300)); });
   up.searchParams.set("api_key", env.TMDB_KEY);
-  const r = await fetch(up.toString(), { headers: { Accept: "application/json" } });
+  const r = await fetchWithTimeout(up.toString(), { headers: { Accept: "application/json" } }, 8000);
   return new Response(await r.text(), {
     status: r.ok ? 200 : r.status,
     headers: { "Content-Type": "application/json; charset=utf-8",
@@ -5608,13 +5686,17 @@ async function handlePoetryQuoteOfDay(env) {
   if (!env || !env.ALDIWAN_KEY) {
     return jsonResponse({ error: "aldiwan_key_missing" }, 503);
   }
-  const res = await fetch(`${ALDIWAN_API_BASE}/quotes/random`, {
-    headers: {
-      Authorization: `Bearer ${env.ALDIWAN_KEY}`,
-      Accept: "application/json",
-      "User-Agent": UA,
+  const res = await fetchWithTimeout(
+    `${ALDIWAN_API_BASE}/quotes/random`,
+    {
+      headers: {
+        Authorization: `Bearer ${env.ALDIWAN_KEY}`,
+        Accept: "application/json",
+        "User-Agent": UA,
+      },
     },
-  });
+    8000,
+  );
   if (!res.ok) {
     return jsonResponse(
       { error: "aldiwan_upstream_error", status: res.status },
@@ -5895,7 +5977,9 @@ async function readFromHfArchive(
     if (noCache) {
       fetchOpts.cf = { cacheTtl: 0, cacheEverything: false };
     }
-    const res = await fetchWithTimeout(url, fetchOpts, timeoutMs);
+    const res = asBinary
+      ? await fetchWithHeaderTimeout(url, fetchOpts, timeoutMs)
+      : await fetchWithTimeout(url, fetchOpts, timeoutMs);
     if (res.status === 404 || (!res.ok && res.status !== 206)) {
       try { await res.body?.cancel(); } catch {}
       return null;
@@ -8865,9 +8949,10 @@ async function handlePoetryCleanVersesPool(env, ctx) {
   const dayOfYear = Math.max(1, Math.floor((now.getTime() - startOfYear) / 86400000));
   const page = (dayOfYear % 20) + 1;
 
-  const listRes = await fetch(
+  const listRes = await fetchWithTimeout(
     `${ALDIWAN_API_BASE}/poems?per_page=12&page=${page}`,
     { headers },
+    8000,
   );
   if (!listRes.ok) {
     return new Response(
@@ -8930,7 +9015,7 @@ async function handlePoetryCleanVersesPool(env, ctx) {
         }
       }
 
-      const res = await fetch(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(idStr)}`, { headers });
+      const res = await fetchWithTimeout(`${ALDIWAN_API_BASE}/poems/${encodeURIComponent(idStr)}`, { headers }, 8000);
       if (!res.ok) return null;
       const json = await res.json();
       if (bucket && poemArchiveHasNonEmptyBody(json)) {
@@ -11872,9 +11957,13 @@ async function fetchWikiRestSummary(lang, title) {
   if (!title) return null;
   const url = `https://${lang}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(title.replace(/\s+/g, "_"))}`;
   try {
-    const res = await fetch(url, {
-      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
-    });
+    const res = await fetchWithTimeout(
+      url,
+      {
+        headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+      },
+      8000,
+    );
     if (!res.ok) return null;
     return await res.json();
   } catch {
@@ -11890,9 +11979,13 @@ async function resolveWikidataPoet(name, initialQid) {
       `https://www.wikidata.org/w/api.php?action=wbsearchentities` +
       `&search=${encodeURIComponent(name)}&language=ar&format=json&limit=3`;
     try {
-      const res = await fetch(searchUrl, {
-        headers: { Accept: "application/json", "User-Agent": WIKI_UA },
-      });
+      const res = await fetchWithTimeout(
+        searchUrl,
+        {
+          headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+        },
+        8000,
+      );
       if (res.ok) {
         const json = await res.json();
         const normTarget = normalizeArabicTokenText(name).replace(/\s+/g, " ").trim();
@@ -11924,9 +12017,13 @@ async function resolveWikidataPoet(name, initialQid) {
     const entityUrl =
       `https://www.wikidata.org/w/api.php?action=wbgetentities` +
       `&ids=${encodeURIComponent(qid)}&props=claims|sitelinks|labels&languages=ar|en|fr&format=json`;
-    const res = await fetch(entityUrl, {
-      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
-    });
+    const res = await fetchWithTimeout(
+      entityUrl,
+      {
+        headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+      },
+      8000,
+    );
     if (!res.ok) {
       return { enName: null, p18Url: null, enwikiTitle: null, frwikiTitle: null, gender: null };
     }
@@ -11987,9 +12084,13 @@ async function fetchStrictCommonsPoetPortrait(name, enName) {
     `&gsrlimit=6&prop=imageinfo&iiprop=url|mime|dimensions&iiurlwidth=330&format=json`;
 
   try {
-    const res = await fetch(commonsUrl, {
-      headers: { Accept: "application/json", "User-Agent": WIKI_UA },
-    });
+    const res = await fetchWithTimeout(
+      commonsUrl,
+      {
+        headers: { Accept: "application/json", "User-Agent": WIKI_UA },
+      },
+      8000,
+    );
     if (!res.ok) return null;
     const json = await res.json();
     const pages = Object.values(json?.query?.pages || {});
@@ -12496,25 +12597,29 @@ async function generatePortraitWithGemini(env, prompt) {
 
   for (const apiKey of geminiKeys) {
     try {
-      const geminiRes = await fetch("https://generativelanguage.googleapis.com/v1beta/interactions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: JSON.stringify({
-          model: "gemini-3.1-flash-lite-image",
-          input: prompt,
-          store: false,
-          generation_config: { thinking_level: "minimal" },
-          response_format: {
-            type: "image",
-            mime_type: "image/jpeg",
-            aspect_ratio: "3:4",
-            image_size: "1K",
+      const geminiRes = await fetchWithTimeout(
+        "https://generativelanguage.googleapis.com/v1beta/interactions",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
           },
-        }),
-      });
+          body: JSON.stringify({
+            model: "gemini-3.1-flash-lite-image",
+            input: prompt,
+            store: false,
+            generation_config: { thinking_level: "minimal" },
+            response_format: {
+              type: "image",
+              mime_type: "image/jpeg",
+              aspect_ratio: "3:4",
+              image_size: "1K",
+            },
+          }),
+        },
+        60000,
+      );
       if (!geminiRes.ok) {
         const status = geminiRes.status;
         if (status === 429 || status === 401 || status === 403 || status >= 500) {
@@ -12710,8 +12815,8 @@ async function handlePoetryMuseumPool() {
     "https://api.artic.edu/api/v1/artworks/search?q=islamic+miniature+portrait&fields=id,title,image_id&limit=25";
 
   const [clevRes, articRes] = await Promise.allSettled([
-    fetch(clevelandUrl, { headers: { Accept: "application/json", "User-Agent": WIKI_UA } }),
-    fetch(articUrl, { headers: { Accept: "application/json", "User-Agent": WIKI_UA } }),
+    fetchWithTimeout(clevelandUrl, { headers: { Accept: "application/json", "User-Agent": WIKI_UA } }, 10000),
+    fetchWithTimeout(articUrl, { headers: { Accept: "application/json", "User-Agent": WIKI_UA } }, 10000),
   ]);
 
   const clevItems = [];
@@ -15176,13 +15281,17 @@ async function handleStudioWhisperTranscribe(request, env) {
             groqForm.append("prompt", rawPrompt);
           }
 
-          const groqRes = await fetch("https://api.groq.com/openai/v1/audio/transcriptions", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${apiKey}`,
+          const groqRes = await fetchWithTimeout(
+            "https://api.groq.com/openai/v1/audio/transcriptions",
+            {
+              method: "POST",
+              headers: {
+                Authorization: `Bearer ${apiKey}`,
+              },
+              body: groqForm,
             },
-            body: groqForm,
-          });
+            60000,
+          );
 
           if (groqRes.ok) {
             const data = await groqRes.json();
@@ -15259,14 +15368,18 @@ async function handleStudioWhisperTranscribe(request, env) {
 
     for (const dgKey of deepgramKeys) {
       try {
-        const dgRes = await fetch(dgUrl, {
-          method: "POST",
-          headers: {
-            Authorization: `Token ${dgKey}`,
-            "Content-Type": dgContentType,
+        const dgRes = await fetchWithTimeout(
+          dgUrl,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Token ${dgKey}`,
+              "Content-Type": dgContentType,
+            },
+            body: dgAudioBuf,
           },
-          body: dgAudioBuf,
-        });
+          60000,
+        );
         if (dgRes.ok) {
           const dgData = await dgRes.json();
           const dgAlt = dgData?.results?.channels?.[0]?.alternatives?.[0] || {};
@@ -15894,19 +16007,23 @@ async function callGroqGulfArabicTts(env, textInput) {
   for (let attempt = 0; attempt < groqKeys.length; attempt++) {
     const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
     try {
-      const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
+      const res = await fetchWithTimeout(
+        "https://api.groq.com/openai/v1/audio/speech",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "canopylabs/orpheus-arabic-saudi",
+            voice: "sultan",
+            input: cleanText,
+            response_format: "wav",
+          }),
         },
-        body: JSON.stringify({
-          model: "canopylabs/orpheus-arabic-saudi",
-          voice: "sultan",
-          input: cleanText,
-          response_format: "wav",
-        }),
-      });
+        45000,
+      );
       if (res.ok) {
         const buf = await res.arrayBuffer();
         const bytes = new Uint8Array(buf);
@@ -15941,19 +16058,23 @@ async function callGroqOrpheusEnglishTts(env, textInput) {
   for (let attempt = 0; attempt < groqKeys.length; attempt++) {
     const apiKey = groqKeys[(startIdx + attempt) % groqKeys.length];
     try {
-      const res = await fetch("https://api.groq.com/openai/v1/audio/speech", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          "Content-Type": "application/json",
+      const res = await fetchWithTimeout(
+        "https://api.groq.com/openai/v1/audio/speech",
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: "canopylabs/orpheus-v1-english",
+            voice: "tara",
+            input: cleanText,
+            response_format: "wav",
+          }),
         },
-        body: JSON.stringify({
-          model: "canopylabs/orpheus-v1-english",
-          voice: "tara",
-          input: cleanText,
-          response_format: "wav",
-        }),
-      });
+        45000,
+      );
       if (res.ok) {
         const buf = await res.arrayBuffer();
         const bytes = new Uint8Array(buf);
@@ -16721,15 +16842,19 @@ async function runNvidiaChatCompletionWithFailover(
           payload.response_format = { type: "json_object" };
         }
 
-        const res = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            Accept: "application/json",
+        const res = await fetchWithTimeout(
+          "https://integrate.api.nvidia.com/v1/chat/completions",
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${apiKey}`,
+              "Content-Type": "application/json",
+              Accept: "application/json",
+            },
+            body: JSON.stringify(payload),
           },
-          body: JSON.stringify(payload),
-        });
+          45000,
+        );
 
         if (res.ok) {
           const data = await res.json();
@@ -16749,20 +16874,24 @@ async function runNvidiaChatCompletionWithFailover(
           // If response_format json_object was rejected by a model, retry once without response_format
           if (expectJson) {
             try {
-              const retryRes = await fetch("https://integrate.api.nvidia.com/v1/chat/completions", {
-                method: "POST",
-                headers: {
-                  Authorization: `Bearer ${apiKey}`,
-                  "Content-Type": "application/json",
-                  Accept: "application/json",
+              const retryRes = await fetchWithTimeout(
+                "https://integrate.api.nvidia.com/v1/chat/completions",
+                {
+                  method: "POST",
+                  headers: {
+                    Authorization: `Bearer ${apiKey}`,
+                    "Content-Type": "application/json",
+                    Accept: "application/json",
+                  },
+                  body: JSON.stringify({
+                    model,
+                    messages,
+                    temperature: 0.3,
+                    max_tokens: maxTokens,
+                  }),
                 },
-                body: JSON.stringify({
-                  model,
-                  messages,
-                  temperature: 0.3,
-                  max_tokens: maxTokens,
-                }),
-              });
+                45000,
+              );
               if (retryRes.ok) {
                 const retryData = await retryRes.json();
                 const retryContent = String(retryData?.choices?.[0]?.message?.content || "").trim();
@@ -16828,16 +16957,20 @@ async function runDeepSeekV4FlashTextAssist(
       if (pKey) {
         headers.Authorization = `Bearer ${pKey}`;
       }
-      const res = await fetch("https://gen.pollinations.ai/v1/chat/completions", {
-        method: "POST",
-        headers,
-        body: JSON.stringify({
-          model: "deepseek-v4-flash",
-          messages,
-          temperature: 0.4,
-          max_tokens: 2048,
-        }),
-      });
+      const res = await fetchWithTimeout(
+        "https://gen.pollinations.ai/v1/chat/completions",
+        {
+          method: "POST",
+          headers,
+          body: JSON.stringify({
+            model: "deepseek-v4-flash",
+            messages,
+            temperature: 0.4,
+            max_tokens: 2048,
+          }),
+        },
+        45000,
+      );
       if (res.ok) {
         const data = await res.json();
         const content = String(data?.choices?.[0]?.message?.content || "").trim();
@@ -35320,56 +35453,52 @@ async function handleSiteBackgroundsMediaGet(request, reqUrl, env, ctx) {
 
   const dataset = getHfUserVaultDataset(env);
   const hfPath = `${SITE_BACKGROUNDS_MEDIA_PREFIX}${rawFilename}`;
+  const forwardedRange =
+    rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())
+      ? rangeHeader.trim()
+      : null;
   const upstreamRes = await readFromHfArchive(
     hfPath,
     env,
     true,
-    null,
+    forwardedRange,
     15000,
     dataset,
     false,
   );
-  if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
+  if (!upstreamRes || (!upstreamRes.ok && upstreamRes.status !== 206)) {
     return jsonResponse({ ok: false, error: "media_not_found" }, 404, 0);
   }
 
-  const bytes = new Uint8Array(await upstreamRes.arrayBuffer());
-  const total = bytes.byteLength;
-  const baseHeaders = {
+  const outHeaders = {
     ...CORS,
     "Content-Type": mime,
-    "Accept-Ranges": "bytes",
+    "Accept-Ranges": upstreamRes.headers.get("accept-ranges") || "bytes",
     "X-Content-Type-Options": "nosniff",
     "Cross-Origin-Resource-Policy": "cross-origin",
     "Cache-Control": "public, max-age=31536000, immutable",
   };
-
-  if (rangeHeader && /^bytes=\d*-\d*$/i.test(rangeHeader.trim())) {
-    const match = rangeHeader.trim().match(/^bytes=(\d*)-(\d*)$/i);
-    const start = match[1] ? Number(match[1]) : 0;
-    const end = match[2] ? Math.min(total - 1, Number(match[2])) : total - 1;
-    if (Number.isFinite(start) && Number.isFinite(end) && start <= end && start < total) {
-      const slice = bytes.subarray(start, end + 1);
-      return new Response(request.method === "HEAD" ? null : slice, {
-        status: 206,
-        headers: {
-          ...baseHeaders,
-          "Content-Length": String(slice.byteLength),
-          "Content-Range": `bytes ${start}-${end}/${total}`,
-        },
-      });
-    }
+  const upstreamLength = upstreamRes.headers.get("content-length");
+  if (upstreamLength) {
+    outHeaders["Content-Length"] = upstreamLength;
+  }
+  const upstreamRange = upstreamRes.headers.get("content-range");
+  if (upstreamRange) {
+    outHeaders["Content-Range"] = upstreamRange;
   }
 
-  const response = new Response(request.method === "HEAD" ? null : bytes, {
-    status: 200,
-    headers: {
-      ...baseHeaders,
-      "Content-Length": String(total),
-    },
+  const isHead = request.method === "HEAD";
+  if (isHead) {
+    try { await upstreamRes.body?.cancel(); } catch {}
+  }
+
+  const responseStatus = upstreamRes.status === 206 ? 206 : 200;
+  const response = new Response(isHead ? null : upstreamRes.body, {
+    status: responseStatus,
+    headers: outHeaders,
   });
 
-  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+  if (canUseEdgeCache && responseStatus === 200 && ctx && typeof ctx.waitUntil === "function") {
     ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
   }
 
@@ -36991,6 +37120,7 @@ async function handleStudioImagesConfigPut(request, env) {
 
 const VALID_GENERIC_STUDIO_CONFIG_IDS = new Set([
   "aiImages",
+  "photoLab",
   "aiVideo",
   "voiceCloning",
   "aiMusic",
@@ -40335,12 +40465,10 @@ async function handleUniversalVaultFile(request, env, ctx) {
     });
   }
 
-  const bytes = new Uint8Array(await upstreamRes.arrayBuffer());
   const mime = getMimeForUniversalVaultPath(rawPath);
   const responseHeaders = {
     ...CORS,
     "Content-Type": mime,
-    "Content-Length": String(bytes.byteLength),
     "X-Content-Type-Options": "nosniff",
     "Cache-Control": isAdminRestrictedFile
       ? "private, no-store, no-cache"
@@ -40348,11 +40476,20 @@ async function handleUniversalVaultFile(request, env, ctx) {
         ? "no-store, no-cache"
         : "public, max-age=31536000, immutable",
   };
+  const upstreamLength = upstreamRes.headers.get("content-length");
+  if (upstreamLength) {
+    responseHeaders["Content-Length"] = upstreamLength;
+  }
   if (isAdminRestrictedFile) {
     responseHeaders["Vary"] = "X-NL-Admin-Email";
   }
 
-  const response = new Response(request.method === "HEAD" ? null : bytes, {
+  const isHead = request.method === "HEAD";
+  if (isHead) {
+    try { await upstreamRes.body?.cancel(); } catch {}
+  }
+
+  const response = new Response(isHead ? null : upstreamRes.body, {
     status: 200,
     headers: responseHeaders,
   });
@@ -45442,16 +45579,21 @@ async function handleEarthGibsTile(reqUrl) {
     }
 
     if (!res.ok) {
+      try { await res.body?.cancel(); } catch {}
       return new Response(null, { status: res.status === 404 ? 404 : 502, headers: CORS });
     }
-    const buf = await res.arrayBuffer();
-    return new Response(buf, {
+    const tileHeaders = {
+      ...CORS,
+      "Content-Type": res.headers.get("Content-Type") || "image/jpeg",
+      "Cache-Control": "public, max-age=604800",
+    };
+    const tileLength = res.headers.get("content-length");
+    if (tileLength) {
+      tileHeaders["Content-Length"] = tileLength;
+    }
+    return new Response(res.body, {
       status: 200,
-      headers: {
-        ...CORS,
-        "Content-Type": res.headers.get("Content-Type") || "image/jpeg",
-        "Cache-Control": "public, max-age=604800",
-      },
+      headers: tileHeaders,
     });
   } catch {
     return new Response(null, { status: 502, headers: CORS });
@@ -48492,11 +48634,14 @@ async function handlePhotoCraftAssetsProxy(request, reqUrl, env, ctx) {
 
   let upstream;
   try {
-    upstream = await fetch(upstreamUrl, {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-      headers,
-      redirect: "follow",
-    });
+    upstream = await fetchWithHeaderTimeout(
+      upstreamUrl,
+      {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers,
+      },
+      15000,
+    );
   } catch {
     return jsonResponse({ ok: false, error: "photocraft_upstream_unreachable" }, 502, 0);
   }
@@ -48685,11 +48830,14 @@ async function handleCraftSuiteAssetsProxy(request, reqUrl, env, ctx) {
 
   let upstream;
   try {
-    upstream = await fetch(upstreamUrl, {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-      headers,
-      redirect: "follow",
-    });
+    upstream = await fetchWithHeaderTimeout(
+      upstreamUrl,
+      {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers,
+      },
+      15000,
+    );
   } catch {
     return jsonResponse({ ok: false, error: "craft_upstream_unreachable", app: rawApp }, 502, 0);
   }
@@ -48951,9 +49099,13 @@ async function handlePhotoLabWebSearch(reqUrl) {
     const iconifyUrl = `https://api.iconify.design/search?query=${encodeURIComponent(translated)}&limit=96`;
     let res;
     try {
-      res = await fetch(iconifyUrl, {
-        headers: { "User-Agent": PHOTOLAB_USER_AGENT, Accept: "application/json" },
-      });
+      res = await fetchWithTimeout(
+        iconifyUrl,
+        {
+          headers: { "User-Agent": PHOTOLAB_USER_AGENT, Accept: "application/json" },
+        },
+        8000,
+      );
     } catch {
       return jsonResponse({ ok: false, error: "iconify_unreachable" }, 502, 0);
     }
@@ -49042,12 +49194,16 @@ async function handlePhotoLabWebSearch(reqUrl) {
   const openverseUrl = `https://api.openverse.org/v1/images/?${params.toString()}`;
   let res;
   try {
-    res = await fetch(openverseUrl, {
-      headers: {
-        "User-Agent": PHOTOLAB_USER_AGENT,
-        Accept: "application/json",
+    res = await fetchWithTimeout(
+      openverseUrl,
+      {
+        headers: {
+          "User-Agent": PHOTOLAB_USER_AGENT,
+          Accept: "application/json",
+        },
       },
-    });
+      8000,
+    );
   } catch {
     return jsonResponse({ ok: false, error: "openverse_unreachable" }, 502, 0);
   }
@@ -49164,9 +49320,13 @@ async function handlePhotoLabWebDownload(reqUrl) {
     const iconFetchUrl = `https://api.iconify.design${parsed.pathname}?${iconParams.toString()}`;
     let res;
     try {
-      res = await fetch(iconFetchUrl, {
-        headers: { "User-Agent": PHOTOLAB_USER_AGENT, Accept: "image/svg+xml" },
-      });
+      res = await fetchWithHeaderTimeout(
+        iconFetchUrl,
+        {
+          headers: { "User-Agent": PHOTOLAB_USER_AGENT, Accept: "image/svg+xml" },
+        },
+        15000,
+      );
     } catch {
       return jsonResponse({ ok: false, error: "icon_fetch_failed" }, 502, 0);
     }
@@ -49195,13 +49355,16 @@ async function handlePhotoLabWebDownload(reqUrl) {
   // kind === "photo" -> stream validated image bytes (<= 25 MB)
   let res;
   try {
-    res = await fetch(parsed.toString(), {
-      headers: {
-        "User-Agent": PHOTOLAB_USER_AGENT,
-        Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+    res = await fetchWithHeaderTimeout(
+      parsed.toString(),
+      {
+        headers: {
+          "User-Agent": PHOTOLAB_USER_AGENT,
+          Accept: "image/avif,image/webp,image/png,image/jpeg,image/*;q=0.8",
+        },
       },
-      redirect: "follow",
-    });
+      15000,
+    );
   } catch {
     return jsonResponse({ ok: false, error: "photo_fetch_failed" }, 502, 0);
   }
@@ -51343,11 +51506,14 @@ async function handleStudioVocalRemoverFile(request, reqUrl, env) {
 
   let upstream;
   try {
-    upstream = await fetch(parsed.toString(), {
-      method: request.method === "HEAD" ? "HEAD" : "GET",
-      headers,
-      redirect: "follow",
-    });
+    upstream = await fetchWithHeaderTimeout(
+      parsed.toString(),
+      {
+        method: request.method === "HEAD" ? "HEAD" : "GET",
+        headers,
+      },
+      15000,
+    );
   } catch {
     return jsonResponse({ ok: false, error: "upstream_fetch_failed" }, 502, 0);
   }

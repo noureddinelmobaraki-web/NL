@@ -9,6 +9,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Eraser, Paintbrush, RotateCcw, Trash2 } from 'lucide-react';
 import type { PhotoLabLocale } from '../photoLabTypes';
+import { getClampedInpaintDimensions } from '../utils/photoLabWebUtils';
 
 export interface InpaintMaskCanvasProps {
   imageDataUrl: string;
@@ -45,11 +46,17 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
       return;
     }
 
+    const target = getClampedInpaintDimensions(
+      imageWidth || src.width,
+      imageHeight || src.height,
+    );
     const out = document.createElement('canvas');
-    out.width = imageWidth || src.width;
-    out.height = imageHeight || src.height;
+    out.width = target.width;
+    out.height = target.height;
     const octx = out.getContext('2d');
     if (!octx) {
+      out.width = 0;
+      out.height = 0;
       onMaskChange(null);
       return;
     }
@@ -83,14 +90,22 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
       }
       tctx.putImageData(data, 0, 0);
       if (paintedPixels === 0) {
+        tmp.width = 0;
+        tmp.height = 0;
+        out.width = 0;
+        out.height = 0;
         setHasStrokes(false);
         onMaskChange(null);
         return;
       }
       octx.drawImage(tmp, 0, 0, out.width, out.height);
     }
+    tmp.width = 0;
+    tmp.height = 0;
 
     out.toBlob((blob) => {
+      out.width = 0;
+      out.height = 0;
       onMaskChange(blob);
     }, 'image/png');
   }, [imageWidth, imageHeight, onMaskChange]);
@@ -129,7 +144,12 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
 
     canvas.setPointerCapture(e.pointerId);
     const snapshot = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    historyRef.current = [...historyRef.current.slice(-14), snapshot];
+    const maxHistory =
+      typeof window !== 'undefined' &&
+      (window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches)
+        ? 8
+        : 15;
+    historyRef.current = [...historyRef.current.slice(-(maxHistory - 1)), snapshot];
 
     const pt = getPointerPos(e);
     drawingRef.current = true;
@@ -204,23 +224,25 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
         </span>
       </div>
 
-      <div className="relative w-full overflow-hidden border border-[rgba(17,17,17,0.2)] bg-[#F5F1E8]">
-        <img
-          src={imageDataUrl}
-          alt={isAr ? 'معاينة القناع' : 'Mask preview source'}
-          className="block w-full h-auto max-h-56 object-contain select-none pointer-events-none"
-          draggable={false}
-        />
-        <canvas
-          ref={canvasRef}
-          width={canvasW}
-          height={canvasH}
-          onPointerDown={handlePointerDown}
-          onPointerMove={handlePointerMove}
-          onPointerUp={handlePointerUp}
-          onPointerCancel={handlePointerUp}
-          className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
-        />
+      <div className="flex min-h-40 w-full items-center justify-center overflow-hidden border border-[rgba(17,17,17,0.2)] bg-[#F5F1E8]">
+        <div className="relative inline-block max-w-full">
+          <img
+            src={imageDataUrl}
+            alt={isAr ? 'معاينة القناع' : 'Mask preview source'}
+            className="block max-h-56 max-w-full w-auto h-auto select-none pointer-events-none"
+            draggable={false}
+          />
+          <canvas
+            ref={canvasRef}
+            width={canvasW}
+            height={canvasH}
+            onPointerDown={handlePointerDown}
+            onPointerMove={handlePointerMove}
+            onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerUp}
+            className="absolute inset-0 h-full w-full touch-none cursor-crosshair"
+          />
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">

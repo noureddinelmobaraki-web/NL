@@ -57,9 +57,10 @@
   padding: 0;
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-.st-planet-orb-trigger:hover {
+@media (hover: hover) {
+  .st-planet-orb-trigger:hover {
   transform: translateY(-6px) scale(1.05);
+}
 }
 
 .st-planet-orb-trigger.is-active {
@@ -110,10 +111,15 @@
   transition: opacity 0.35s ease, transform 0.35s ease;
 }
 
-.st-planet-orb-trigger:hover .st-planet-corona,
 .st-planet-orb-trigger.is-active .st-planet-corona {
   opacity: 0.95;
   transform: scale(1.12);
+}
+@media (hover: hover) {
+  .st-planet-orb-trigger:hover .st-planet-corona {
+  opacity: 0.95;
+  transform: scale(1.12);
+}
 }
 
 /* 3D Rotating Celestial Sphere */
@@ -256,10 +262,11 @@
   cursor: pointer;
   transition: all 0.25s ease;
 }
-
-.st-orbs-nav-btn:hover {
+@media (hover: hover) {
+  .st-orbs-nav-btn:hover {
   background: rgba(255, 255, 255, 0.22);
   transform: translateY(-50%) scale(1.08);
+}
 }
 
 .st-orbs-nav-btn--right {

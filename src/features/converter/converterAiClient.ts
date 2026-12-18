@@ -7,7 +7,7 @@
  * and the user's instruction — ZERO file bytes are ever transmitted.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { ConvertAiPlan, ConverterQueueItem } from './converter.types';
 import { sanitizeFfmpegArgs } from './ffmpegSanitizer';
 

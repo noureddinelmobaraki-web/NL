@@ -11,7 +11,7 @@
  *   using `@breezystack/lamejs`.
  */
 
-import { Mp3Encoder } from '@breezystack/lamejs';
+import { encodeStereoMp3InWorker } from '../../utils/mp3EncoderClient';
 
 const DB_NAME = 'nl_vocal_remover_cache_v1';
 const DB_VERSION = 1;
@@ -21,6 +21,7 @@ const LAST_ACTIVE_HASH_KEY = 'nl_vr_last_active_hash_v1';
 
 const MAX_CACHED_FILES = 5;
 const MAX_CACHED_BYTES = 150 * 1024 * 1024; // 150 MB
+export const STEM_CACHE_TTL_MS = 45 * 60 * 1000; // 45 minutes
 
 const COMPRESSED_PASSTHROUGH_LIMIT = 30 * 1024 * 1024; // 30 MB
 const LOSSLESS_PASSTHROUGH_LIMIT = 15 * 1024 * 1024; // 15 MB
@@ -201,29 +202,38 @@ export async function getStagedSourceFromCache(fileHash: string): Promise<Cached
 
 async function pruneStagedSourcesLru(db: IDBDatabase): Promise<void> {
   try {
-    const allEntries = await new Promise<CachedStagedSource[]>((resolve) => {
+    const evictedHashes = await new Promise<string[]>((resolve) => {
       const tx = db.transaction(STORE_STAGED, 'readonly');
-      const req = tx.objectStore(STORE_STAGED).getAll();
-      req.onsuccess = () => resolve((req.result as CachedStagedSource[]) || []);
-      req.onerror = () => resolve([]);
+      const store = tx.objectStore(STORE_STAGED);
+      const cursorReq = store.indexNames.contains('updatedAt')
+        ? store.index('updatedAt').openCursor(null, 'prev')
+        : store.openCursor();
+
+      let keptCount = 0;
+      let runningBytes = 0;
+      const toEvict: string[] = [];
+
+      cursorReq.onsuccess = () => {
+        const cursor = cursorReq.result;
+        if (!cursor) {
+          resolve(toEvict);
+          return;
+        }
+        const entry = cursor.value as CachedStagedSource;
+        const entryBytes = entry?.compressedBlob?.size || entry?.sizeBytes || 0;
+        const keep =
+          keptCount < MAX_CACHED_FILES &&
+          (keptCount === 0 || runningBytes + entryBytes <= MAX_CACHED_BYTES);
+        if (keep) {
+          keptCount += 1;
+          runningBytes += entryBytes;
+        } else if (entry?.fileHash) {
+          toEvict.push(entry.fileHash);
+        }
+        cursor.continue();
+      };
+      cursorReq.onerror = () => resolve([]);
     });
-
-    if (allEntries.length === 0) return;
-
-    allEntries.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-
-    let runningBytes = 0;
-    const evictedHashes: string[] = [];
-    for (let i = 0; i < allEntries.length; i += 1) {
-      const entry = allEntries[i];
-      const entryBytes = entry.compressedBlob?.size || entry.sizeBytes || 0;
-      const keep = i < MAX_CACHED_FILES && (i === 0 || runningBytes + entryBytes <= MAX_CACHED_BYTES);
-      if (keep) {
-        runningBytes += entryBytes;
-      } else {
-        evictedHashes.push(entry.fileHash);
-      }
-    }
 
     if (evictedHashes.length === 0) return;
 
@@ -281,14 +291,45 @@ export async function getStemResultFromCache(cacheKey: string): Promise<CachedSt
   const db = await openCacheDb();
   if (!db) return null;
   try {
-    return await new Promise<CachedStemResult | null>((resolve) => {
+    const entry = await new Promise<CachedStemResult | null>((resolve) => {
       const tx = db.transaction(STORE_STEMS, 'readonly');
       const req = tx.objectStore(STORE_STEMS).get(cacheKey);
       req.onsuccess = () => resolve((req.result as CachedStemResult | undefined) ?? null);
       req.onerror = () => resolve(null);
     });
+    if (!entry) return null;
+    if (Date.now() - (entry.updatedAt || 0) > STEM_CACHE_TTL_MS) {
+      await new Promise<void>((resolve) => {
+        const tx = db.transaction(STORE_STEMS, 'readwrite');
+        tx.objectStore(STORE_STEMS).delete(cacheKey);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+        tx.onabort = () => resolve();
+      });
+      return null;
+    }
+    return entry;
   } catch {
     return null;
+  } finally {
+    db.close();
+  }
+}
+
+export async function deleteStemResultFromCache(cacheKey: string): Promise<void> {
+  if (!cacheKey) return;
+  const db = await openCacheDb();
+  if (!db) return;
+  try {
+    await new Promise<void>((resolve) => {
+      const tx = db.transaction(STORE_STEMS, 'readwrite');
+      tx.objectStore(STORE_STEMS).delete(cacheKey);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => resolve();
+      tx.onabort = () => resolve();
+    });
+  } catch {
+    // Ignore cache delete failure
   } finally {
     db.close();
   }
@@ -371,21 +412,6 @@ function isLosslessAudio(file: File): boolean {
   );
 }
 
-function floatToInt16Slice(input: Float32Array, offset: number, length: number): Int16Array {
-  const out = new Int16Array(length);
-  for (let i = 0; i < length; i += 1) {
-    const s = Math.max(-1, Math.min(1, input[offset + i]));
-    out[i] = s < 0 ? Math.round(s * 0x8000) : Math.round(s * 0x7fff);
-  }
-  return out;
-}
-
-function yieldToMainThread(): Promise<void> {
-  return new Promise((resolve) => {
-    setTimeout(resolve, 0);
-  });
-}
-
 /**
  * Prepares an audio file for instant cloud staging:
  * - Passthrough if `keepLossless` is enabled.
@@ -449,45 +475,23 @@ export async function compressAudioForStaging(
     }
 
     const sampleRate = audioBuffer.sampleRate;
-    const totalSamples = audioBuffer.length;
     const leftChannel = audioBuffer.getChannelData(0);
     const rightChannel =
       audioBuffer.numberOfChannels > 1 ? audioBuffer.getChannelData(1) : leftChannel;
 
-    const encoder = new Mp3Encoder(2, sampleRate, 320);
-    const mp3Chunks: BlobPart[] = [];
-    const blockSamples = 1152 * 16; // 18,432 samples (~0.4s per chunk)
-    let chunksSinceYield = 0;
-
-    for (let offset = 0; offset < totalSamples; offset += blockSamples) {
-      if (options?.signal?.aborted) {
-        throw new DOMException('Aborted', 'AbortError');
-      }
-      const len = Math.min(blockSamples, totalSamples - offset);
-      const leftI16 = floatToInt16Slice(leftChannel, offset, len);
-      const rightI16 = floatToInt16Slice(rightChannel, offset, len);
-      const encoded = encoder.encodeBuffer(leftI16, rightI16);
-      if (encoded.length > 0) {
-        mp3Chunks.push(new Uint8Array(encoded));
-      }
-
-      chunksSinceYield += 1;
-      if (chunksSinceYield >= 4) {
-        chunksSinceYield = 0;
-        const pct = Math.min(96, Math.round(10 + ((offset + len) / totalSamples) * 86));
-        options?.onProgress?.(pct);
-        await yieldToMainThread();
-      }
-    }
-
-    const flushed = encoder.flush();
-    if (flushed.length > 0) {
-      mp3Chunks.push(new Uint8Array(flushed));
-    }
+    const compressedBlob = await encodeStereoMp3InWorker(
+      leftChannel,
+      rightChannel,
+      sampleRate,
+      320,
+      {
+        onProgress: options?.onProgress,
+        signal: options?.signal,
+      },
+    );
 
     options?.onProgress?.(100);
     const baseName = (file.name || 'audio').replace(/\.[^.]+$/, '');
-    const compressedBlob = new Blob(mp3Chunks, { type: 'audio/mpeg' });
     const compressedFile = new File([compressedBlob], `${baseName}.mp3`, {
       type: 'audio/mpeg',
       lastModified: file.lastModified,

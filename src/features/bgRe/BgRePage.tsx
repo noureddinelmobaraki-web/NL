@@ -47,9 +47,10 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { consumePendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
@@ -58,7 +59,7 @@ import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArch
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 import { useDualPreUpload } from '../universalVault/useDualPreUpload';
-import { removeImageBackground } from './aiBgEngine';
+import { extractMaskFromCutoutBlob, removeImageBackground } from './aiBgEngine';
 import {
   BG_RE_TRANSLATIONS,
   loadBgReLang,
@@ -118,7 +119,11 @@ export interface BgRePageProps {
 const MAX_HISTORY_STEPS = 25;
 
 export function BgRePage({ onClose }: BgRePageProps) {
-  const auth = useAuthOptional();
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.editorialSerif.id, GOOGLE_FONT_PRESETS.editorialSerif.href);
+  }, []);
+
+  const auth = useAuthSessionOptional();
   const { preUploadSilently, getPreStagedVaultPath } = useDualPreUpload('bgRe');
   const [historyOpen, setHistoryOpen] = useState(false);
 
@@ -622,6 +627,17 @@ export function BgRePage({ onClose }: BgRePageProps) {
         width: item.width,
         height: item.height,
       });
+    } else if (item.cutoutBlob) {
+      try {
+        const extracted = await extractMaskFromCutoutBlob(item.cutoutBlob, item.width, item.height);
+        await loadAndCutImageFile(item.file, engine, {
+          maskImageData: extracted.maskImageData,
+          width: extracted.width,
+          height: extracted.height,
+        });
+      } catch {
+        await loadAndCutImageFile(item.file, engine);
+      }
     } else {
       await loadAndCutImageFile(item.file, engine);
     }
@@ -1171,7 +1187,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                               solidColor: e.target.value,
                             }))
                           }
-                          className="w-10 h-8 rounded-lg cursor-pointer bg-transparent border-0"
+                          className="w-11 h-11 rounded-lg cursor-pointer bg-transparent border-0"
                         />
                       </div>
                     </div>
@@ -1229,7 +1245,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                             bokehBlur: Number(e.target.value),
                           }))
                         }
-                        className="w-full accent-sky-400 cursor-pointer"
+                        className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                       />
                       <p className="text-[11px] opacity-75">{t.bg.bokehHint}</p>
                     </div>
@@ -1375,7 +1391,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                               </select>
                             </div>
 
-                            <div className="flex items-center justify-between gap-2 pt-4">
+                            <div className="flex flex-wrap items-center justify-between gap-2 pt-4">
                               <span className="text-xs opacity-75">{t.text.textColor}</span>
                               <input
                                 type="color"
@@ -1383,7 +1399,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                 onChange={(e) =>
                                   updateSelectedTextLayer({ color: e.target.value })
                                 }
-                                className="w-9 h-8 rounded cursor-pointer bg-transparent border-0"
+                                className="w-11 h-11 rounded cursor-pointer bg-transparent border-0"
                               />
                               <span className="text-xs opacity-75">{t.text.strokeColor}</span>
                               <input
@@ -1392,7 +1408,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                 onChange={(e) =>
                                   updateSelectedTextLayer({ strokeColor: e.target.value })
                                 }
-                                className="w-9 h-8 rounded cursor-pointer bg-transparent border-0"
+                                className="w-11 h-11 rounded cursor-pointer bg-transparent border-0"
                               />
                             </div>
                           </div>
@@ -1416,7 +1432,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                     fontSize: Number(e.target.value),
                                   })
                                 }
-                                className="accent-sky-400 cursor-pointer"
+                                className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                               />
                             </div>
 
@@ -1437,7 +1453,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                     strokeWidth: Number(e.target.value),
                                   })
                                 }
-                                className="accent-sky-400 cursor-pointer"
+                                className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                               />
                             </div>
 
@@ -1458,7 +1474,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                     shadowBlur: Number(e.target.value),
                                   })
                                 }
-                                className="accent-sky-400 cursor-pointer"
+                                className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                               />
                             </div>
 
@@ -1479,7 +1495,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                     rotation: Number(e.target.value),
                                   })
                                 }
-                                className="accent-sky-400 cursor-pointer"
+                                className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                               />
                             </div>
                           </div>
@@ -1529,7 +1545,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                         }));
                         if (stageView === 'compare') setStageView('composite');
                       }}
-                      className="w-full accent-sky-400 cursor-pointer"
+                      className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                     />
                     <div className="flex items-center justify-between text-xs">
                       <span>{t.effects.stickerColor}</span>
@@ -1539,7 +1555,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                         onChange={(e) =>
                           setEffects((prev) => ({ ...prev, stickerColor: e.target.value }))
                         }
-                        className="w-9 h-7 rounded cursor-pointer bg-transparent border-0"
+                        className="w-11 h-11 rounded cursor-pointer bg-transparent border-0"
                       />
                     </div>
                   </div>
@@ -1582,7 +1598,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                 shadowOffsetX: Number(e.target.value),
                               }))
                             }
-                            className="accent-sky-400 cursor-pointer"
+                            className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                           />
                         </div>
 
@@ -1604,7 +1620,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                 shadowOffsetY: Number(e.target.value),
                               }))
                             }
-                            className="accent-sky-400 cursor-pointer"
+                            className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                           />
                         </div>
 
@@ -1626,7 +1642,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                 shadowBlur: Number(e.target.value),
                               }))
                             }
-                            className="accent-sky-400 cursor-pointer"
+                            className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                           />
                         </div>
 
@@ -1649,7 +1665,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                 shadowOpacity: Number(e.target.value),
                               }))
                             }
-                            className="accent-sky-400 cursor-pointer"
+                            className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                           />
                         </div>
                       </div>
@@ -1712,7 +1728,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                       onChange={(e) =>
                         setBrush((b) => ({ ...b, size: Number(e.target.value) }))
                       }
-                      className="w-full accent-sky-400 cursor-pointer"
+                      className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                     />
                   </div>
 
@@ -1813,7 +1829,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                             });
                             if (stageView === 'compare') setStageView('composite');
                           }}
-                          className="accent-sky-400 cursor-pointer"
+                          className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                         />
                       </div>
                     ))}
@@ -1912,7 +1928,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                             quality: Number(e.target.value),
                           }))
                         }
-                        className="w-full accent-sky-400 cursor-pointer"
+                        className="w-full min-h-[44px] py-2.5 accent-sky-400 cursor-pointer"
                       />
                     </div>
                   )}

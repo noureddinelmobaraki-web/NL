@@ -20,7 +20,7 @@ import {
   MagnifyingGlass,
   Scissors,
 } from '@phosphor-icons/react';
-import { useAppContext } from '../../../context/AppContext';
+import { useAppActions } from '../../../context/AppContext';
 import {
   STOCK_COLOR_OPTIONS,
   STOCK_ORIENTATION_OPTIONS,
@@ -57,7 +57,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
   savedIds,
   onToggleSave,
 }) => {
-  const { openBgRe, openDesignLab } = useAppContext();
+  const { openBgRe, openDesignLab } = useAppActions();
   const [mediaMode, setMediaMode] = useState<'photo' | 'video'>('photo');
   const [searchInput, setSearchInput] = useState(externalQuery || '');
   const [activeQuery, setActiveQuery] = useState(externalQuery || 'cinematic nature');

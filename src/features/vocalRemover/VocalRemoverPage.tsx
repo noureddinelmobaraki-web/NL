@@ -30,10 +30,11 @@ import {
 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
-import { useApp } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import {
   AGENT_PAGE_COMMAND_EVENT,
   ackPageCommand,
@@ -59,6 +60,7 @@ import {
   compressAudioForStaging,
   computeFileSha256Hex,
   deleteCachedFileAndStems,
+  deleteStemResultFromCache,
   getStagedSourceFromCache,
   getStemResultFromCache,
   loadLastActiveFileHash,
@@ -73,6 +75,7 @@ import {
   buildCleanvoiceConfig,
   buildMvsepParams,
   fetchStemBlob,
+  resolveStemDownloadUrl,
   runVocalRemoverPipeline,
   stageAudioFileToCloud,
   type AuphonicAdvancedOptions,
@@ -193,8 +196,12 @@ function formatBytes(bytes: number): string {
 }
 
 export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) => {
-  const { openSub, openVoiceCloning, openAudioLab } = useApp();
-  const auth = useAuthOptional();
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.win95.id, GOOGLE_FONT_PRESETS.win95.href);
+  }, []);
+
+  const { openSub, openVoiceCloning, openAudioLab } = useAppActions();
+  const auth = useAuthSessionOptional();
   useOverlayPageFrame({ onClose });
 
   const [activeTab, setActiveTab] = useState<VocalRemoverTab>('separate');
@@ -247,6 +254,18 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
   const stagingAbortRef = useRef<AbortController | null>(null);
   const stagingPromiseRef = useRef<Promise<string | null> | null>(null);
   const localUrlsRef = useRef<string[]>([]);
+  const mixerSectionRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollMixerIntoViewOnMobile = useCallback(() => {
+    if (typeof window === 'undefined' || window.innerWidth >= 768) return;
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    window.requestAnimationFrame(() => {
+      mixerSectionRef.current?.scrollIntoView({
+        behavior: reduced ? 'auto' : 'smooth',
+        block: 'start',
+      });
+    });
+  }, []);
 
   const visiblePresets = useMemo(
     () => MODE_PRESETS.filter((preset) => preset.tab === activeTab),
@@ -491,20 +510,46 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       outputFormat: currentJobConfig.effectiveFormat,
       optionsHash: currentJobConfig.optionsHash,
     });
+    const probeController = new AbortController();
+    const probeCachedStemsAlive = async (stemsToCheck: readonly { downloadUrl: string }[]) => {
+      const firstUrl = stemsToCheck[0]?.downloadUrl;
+      if (!firstUrl || firstUrl.startsWith('blob:')) return true;
+      const resolvedUrl = resolveStemDownloadUrl(firstUrl);
+      const timeoutId = window.setTimeout(() => probeController.abort(), 3500);
+      try {
+        const res = await fetch(resolvedUrl, {
+          method: 'HEAD',
+          signal: probeController.signal,
+        });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        window.clearTimeout(timeoutId);
+      }
+    };
     void (async () => {
       const cached = await getStemResultFromCache(cacheKey);
       if (cancelled) return;
       if (cached && Array.isArray(cached.stems) && cached.stems.length > 0) {
-        setStems(cached.stems);
-        setProviderLabel('NL STUDIO');
-        setCachedHit(true);
-        setProgress(100);
+        const alive = await probeCachedStemsAlive(cached.stems);
+        if (cancelled) return;
+        if (alive) {
+          setStems(cached.stems);
+          setProviderLabel('NL STUDIO');
+          setCachedHit(true);
+          setProgress(100);
+        } else {
+          void deleteStemResultFromCache(cacheKey);
+          setCachedHit(false);
+        }
       } else {
         setCachedHit(false);
       }
     })();
     return () => {
       cancelled = true;
+      probeController.abort();
     };
   }, [
     activePreset.engine,
@@ -649,6 +694,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
           setStems([readyStem]);
           setProviderLabel('LOCAL');
           setProgress(100);
+          scrollMixerIntoViewOnMobile();
 
           void recordUniversalVaultItem({
             user: userRef.current,
@@ -685,11 +731,35 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
         if (!forceRerun) {
           const cachedResult = await getStemResultFromCache(cacheKey);
           if (cachedResult && cachedResult.stems.length > 0) {
-            setStems(cachedResult.stems);
-            setProviderLabel('NL STUDIO');
-            setCachedHit(true);
-            setProgress(100);
-            return;
+            const firstUrl = cachedResult.stems[0]?.downloadUrl;
+            let alive = true;
+            if (firstUrl && !firstUrl.startsWith('blob:')) {
+              const probeAc = new AbortController();
+              const onOuterAbort = () => probeAc.abort();
+              ac.signal.addEventListener('abort', onOuterAbort, { once: true });
+              const timer = window.setTimeout(() => probeAc.abort(), 3500);
+              try {
+                const res = await fetch(resolveStemDownloadUrl(firstUrl), {
+                  method: 'HEAD',
+                  signal: probeAc.signal,
+                });
+                alive = res.ok;
+              } catch {
+                alive = false;
+              } finally {
+                window.clearTimeout(timer);
+                ac.signal.removeEventListener('abort', onOuterAbort);
+              }
+            }
+            if (ac.signal.aborted) return;
+            if (alive) {
+              setStems(cachedResult.stems);
+              setProviderLabel('NL STUDIO');
+              setCachedHit(true);
+              setProgress(100);
+              return;
+            }
+            void deleteStemResultFromCache(cacheKey);
           }
         }
 
@@ -723,6 +793,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
         setStems(result.stems);
         setProviderLabel('NL STUDIO');
         setProgress(100);
+        scrollMixerIntoViewOnMobile();
 
         // Cache stems in IndexedDB for instant reload/mode switch restore
         void saveStemResultToCache({
@@ -812,6 +883,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       keepLossless,
       localHighPassHz,
       localStrength,
+      scrollMixerIntoViewOnMobile,
       sourceToken,
       sourceTokenExp,
       stageFileInBackground,
@@ -1655,35 +1727,37 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
             </section>
 
             {/* Studio Output & Synchronized Multi-Track Mixer Window */}
-            <Win95StemMixer
-              originalFile={audioFile}
-              stems={stems}
-              providerLabel={providerLabel}
-              onHandoffToSub={(file) => {
-                setPendingSubHandoff({
-                  file,
-                  lyrics: '',
-                  stem: file.name.replace(/\.[^.]+$/, ''),
-                });
-                openSub();
-              }}
-              onHandoffToVoiceCloning={(file, stem) => {
-                setPendingVoiceCloningHandoff({
-                  file,
-                  name: stem.label || file.name,
-                  source: 'vocal_remover',
-                });
-                openVoiceCloning();
-              }}
-              onHandoffToAudioLab={(file, stem) => {
-                setPendingAudioLabHandoff({
-                  file,
-                  title: stem.label || file.name,
-                  source: 'vocal_remover',
-                });
-                openAudioLab();
-              }}
-            />
+            <div ref={mixerSectionRef} className="min-w-0">
+              <Win95StemMixer
+                originalFile={audioFile}
+                stems={stems}
+                providerLabel={providerLabel}
+                onHandoffToSub={(file) => {
+                  setPendingSubHandoff({
+                    file,
+                    lyrics: '',
+                    stem: file.name.replace(/\.[^.]+$/, ''),
+                  });
+                  openSub();
+                }}
+                onHandoffToVoiceCloning={(file, stem) => {
+                  setPendingVoiceCloningHandoff({
+                    file,
+                    name: stem.label || file.name,
+                    source: 'vocal_remover',
+                  });
+                  openVoiceCloning();
+                }}
+                onHandoffToAudioLab={(file, stem) => {
+                  setPendingAudioLabHandoff({
+                    file,
+                    title: stem.label || file.name,
+                    source: 'vocal_remover',
+                  });
+                  openAudioLab();
+                }}
+              />
+            </div>
           </div>
 
           {/* Classic Win95 Bottom Status Strip */}

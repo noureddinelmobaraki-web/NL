@@ -170,18 +170,20 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
       aria-label="عين الإله — NL Earth"
       className="fixed inset-0 z-40 h-screen w-screen overflow-hidden bg-[#020612] select-none"
     >
-      {/* Active 3D Globe Engine — strictly exclusive mount inside crash-proof ErrorBoundary */}
-      <EarthEngineErrorBoundary
-        key={`boundary-${engine}`}
-        engine={engine}
-        onSwitchToLightGlobe={() => setEngine('maplibre')}
-      >
-        {engine === 'cesium' ? (
-          <CesiumGlobeEngine key="cesium-engine" data={data} />
-        ) : (
-          <MapLibreGlobeEngine key="maplibre-engine" data={data} />
-        )}
-      </EarthEngineErrorBoundary>
+      {/* Active 3D Globe Engine — strictly exclusive mount inside crash-proof ErrorBoundary; unmount while A/B compare holds 2 WebGL contexts */}
+      {!isHistoricalCompareOpen && (
+        <EarthEngineErrorBoundary
+          key={`boundary-${engine}`}
+          engine={engine}
+          onSwitchToLightGlobe={() => setEngine('maplibre')}
+        >
+          {engine === 'cesium' ? (
+            <CesiumGlobeEngine key="cesium-engine" data={data} />
+          ) : (
+            <MapLibreGlobeEngine key="maplibre-engine" data={data} />
+          )}
+        </EarthEngineErrorBoundary>
+      )}
 
       {/* Tactical Liquid Glass HUD */}
       <EarthHudOverlay data={data} onClose={onClose} />

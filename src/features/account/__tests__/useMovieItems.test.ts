@@ -13,9 +13,14 @@ vi.mock('../../../config/supabase', () => ({
   },
 }));
 
-vi.mock('../../../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'user-uuid-001' } }),
-}));
+vi.mock('../../../context/AuthContext', () => {
+  const sessionVal = { user: { id: 'user-uuid-001' } };
+  return {
+    useAuth: () => sessionVal,
+    useAuthSession: () => sessionVal,
+    useAuthSessionOptional: () => sessionVal,
+  };
+});
 
 import { useMovieItems } from '../useMovieItems';
 

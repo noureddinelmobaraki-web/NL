@@ -127,8 +127,10 @@
   cursor: pointer;
   transition: transform 0.2s;
 }
-.glassSlider::-webkit-slider-thumb:hover {
+@media (hover: hover) {
+  .glassSlider::-webkit-slider-thumb:hover {
   transform: scale(1.2);
+}
 }
 .glassSlider::-moz-range-track {
   width: 100%;
@@ -147,8 +149,10 @@
   cursor: pointer;
   transition: transform 0.2s;
 }
-.glassSlider::-moz-range-thumb:hover {
+@media (hover: hover) {
+  .glassSlider::-moz-range-thumb:hover {
   transform: scale(1.2);
+}
 }
 
 .nlp-seek { position: relative; padding: 6px 0; }
@@ -266,20 +270,22 @@
   line-height: 1;
   padding: 0;
 }
-
-.xpButton:hover {
+@media (hover: hover) {
+  .xpButton:hover {
   background: linear-gradient(to bottom, #fff, #d0d0d0);
+}
 }
 
 .xpButton:active {
   background: linear-gradient(to bottom, #a0a0a0, #c0c0c0);
   box-shadow: inset 1px 1px 3px rgba(0,0,0,0.3);
 }
-
-.xpButtonClose:hover {
+@media (hover: hover) {
+  .xpButtonClose:hover {
   background: linear-gradient(to bottom, #f8b090, #e05030);
   color: white;
   border-color: #802010;
+}
 }
 
 .xpButtonClose:active {
@@ -301,9 +307,10 @@
   font-size: 13px;
   transition: background 0.1s;
 }
-
-.trackRow:hover {
+@media (hover: hover) {
+  .trackRow:hover {
   background: rgba(255, 255, 255, 0.06);
+}
 }
 
 .trackRowActive {
@@ -323,8 +330,10 @@
   border: 1px solid rgba(255,255,255,0.5);
   border-radius: 6px;
 }
-.scrollArea::-webkit-scrollbar-thumb:hover {
+@media (hover: hover) {
+  .scrollArea::-webkit-scrollbar-thumb:hover {
   background: linear-gradient(to bottom, #34E89E, #6FF5B8);
+}
 }
 
 .reflection {
@@ -353,10 +362,11 @@
   cursor: pointer;
   color: #333;
 }
-
-.xpIconButton:hover {
+@media (hover: hover) {
+  .xpIconButton:hover {
   background: linear-gradient(to bottom, #f0f0f0, #c0c0c0);
   box-shadow: inset 1px 1px 0 rgba(255,255,255,0.9), 0 0 4px rgba(77, 147, 232, 0.6);
+}
 }
 
 .xpIconButton:active {

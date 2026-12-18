@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, useCallback, useEffect } from 'react';
+import { useMemo, useState, useCallback, useEffect } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useMusicStore } from '../store/musicStore';
 import { selectDisplayTracks } from '../store/selectors';
@@ -42,7 +42,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [showAdd, setShowAdd] = useState(false);
   const [suggestOpen, setSuggestOpen] = useState(false);
-  const scrollRef = useRef<HTMLDivElement>(null);
+  const [scrollEl, setScrollEl] = useState<HTMLDivElement | null>(null);
 
   const favSet = useMemo(() => new Set(favorites), [favorites]);
   const dlSet = useMemo(() => new Set(downloaded), [downloaded]);
@@ -117,7 +117,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
     count: rowCount,
     rowHeight: ROW_HEIGHT,
     overscan: 8,
-    scrollElRef: scrollRef,
+    scrollEl,
   });
 
   useEffect(() => {
@@ -230,7 +230,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
           </div>
 
           {/* Virtualized list */}
-          <div ref={scrollRef} className={'flex-1 min-h-0 overflow-y-auto ' + styles.scrollArea}>
+          <div ref={setScrollEl} className={'flex-1 min-h-0 overflow-y-auto ' + styles.scrollArea}>
             {!isEndless && filtered.length === 0 ? (
               <div className="h-full flex items-center justify-center text-sm text-slate-500 px-6 text-center">
                 {tab === 'downloaded'

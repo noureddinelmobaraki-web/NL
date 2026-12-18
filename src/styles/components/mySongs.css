@@ -45,10 +45,11 @@
   justify-content: center;
   white-space: nowrap;
 }
-
-.lyrics-btn:hover {
+@media (hover: hover) {
+  .lyrics-btn:hover {
   background: linear-gradient(135deg, rgba(249, 115, 22, 0.48), rgba(250, 204, 21, 0.36));
   transform: scale(1.05);
+}
 }
 
 .lyrics-btn-active {
@@ -67,8 +68,8 @@
 }
 
 @keyframes wave {
-  0%, 100% { height: 4px; }
-  50%      { height: 16px; }
+  0%, 100% { transform: scaleY(0.25); }
+  50%      { transform: scaleY(1); }
 }
 
 @property --angle {
@@ -112,9 +113,10 @@
   pointer-events: none;
   z-index: 15;
 }
-
-.song-card:hover::before {
+@media (hover: hover) {
+  .song-card:hover::before {
   opacity: 1;
+}
 }
 
 .song-card.active {
@@ -130,7 +132,9 @@
 .nl-suggest-fab{ position:fixed; bottom:18px; inset-inline-end:18px; z-index:120; display:inline-flex; align-items:center; gap:7px;
   padding:10px 16px; border-radius:999px; border:1px solid rgba(255,255,255,.2); cursor:pointer; font-weight:700; font-size:12.5px; color:#fff;
   background:linear-gradient(135deg,#ff7a1a,#ffb070); box-shadow:0 8px 22px rgba(255,122,26,.4); }
-.nl-suggest-fab:hover{ filter:brightness(1.06); }
+@media (hover: hover) {
+  .nl-suggest-fab:hover{ filter:brightness(1.06); }
+}
 .nl-suggest-overlay{ position:fixed; inset:0; z-index:10060; display:grid; place-items:center; background:rgba(6,7,10,.6); backdrop-filter:blur(6px); }
 .nl-suggest{ width:90%; max-width:380px; padding:18px; border-radius:22px; color:#fff;
   background:linear-gradient(160deg,#1b1e26,#0d0e12); border:1px solid rgba(255,255,255,.14); box-shadow:0 30px 80px rgba(0,0,0,.6); }

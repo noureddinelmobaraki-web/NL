@@ -119,12 +119,14 @@ export interface MusicState {
   };
 }
 
+let hydrateInFlight: Promise<void> | null = null;
+
 export const useMusicStore = create<MusicState>()(
   persist(
     (set, get) => ({
       tracks: getFvTracksSync(),
       displayOrder: [],
-      status: 'loading',
+      status: 'idle',
       isPlaying: false,
       currentTime: 0,
       duration: 0,
@@ -158,21 +160,28 @@ export const useMusicStore = create<MusicState>()(
 
       hydrateTracks: async () => {
         if (get().status === 'ready') return;
-        try {
-          const tracks = await loadFvTracks();
-          const valid = new Set(tracks.map((t) => t.id));
-          const prev = get();
-          set({
-            tracks,
-            displayOrder: buildInitialOrder(tracks),
-            queue: (prev.queue ?? []).filter((id) => valid.has(id)),
-            currentId:
-              prev.currentId && valid.has(prev.currentId) ? prev.currentId : undefined,
-            status: 'ready',
-          });
-        } catch (e) {
-          set({ status: 'error', error: (e as Error).message });
-        }
+        if (hydrateInFlight) return hydrateInFlight;
+        set({ status: 'loading', error: undefined });
+        hydrateInFlight = (async () => {
+          try {
+            const tracks = await loadFvTracks();
+            const valid = new Set(tracks.map((t) => t.id));
+            const prev = get();
+            set({
+              tracks,
+              displayOrder: buildInitialOrder(tracks),
+              queue: (prev.queue ?? []).filter((id) => valid.has(id)),
+              currentId:
+                prev.currentId && valid.has(prev.currentId) ? prev.currentId : undefined,
+              status: 'ready',
+            });
+          } catch (e) {
+            set({ status: 'error', error: (e as Error).message });
+          } finally {
+            hydrateInFlight = null;
+          }
+        })();
+        return hydrateInFlight;
       },
 
       actions: {

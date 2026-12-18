@@ -228,3 +228,61 @@ export async function getBlobDimensions(
     dataUrl,
   };
 }
+
+export const MAX_INPAINT_DIM = 2048;
+
+export function getClampedInpaintDimensions(
+  width: number,
+  height: number,
+  maxDim: number = MAX_INPAINT_DIM,
+): { width: number; height: number } {
+  const w = Math.max(1, Math.round(width || 1));
+  const h = Math.max(1, Math.round(height || 1));
+  const longest = Math.max(w, h);
+  if (longest <= maxDim) {
+    return { width: w, height: h };
+  }
+  const scale = maxDim / longest;
+  return {
+    width: Math.max(1, Math.round(w * scale)),
+    height: Math.max(1, Math.round(h * scale)),
+  };
+}
+
+export async function downscaleBlobToMaxDim(
+  blob: Blob,
+  maxDim: number = MAX_INPAINT_DIM,
+): Promise<Blob> {
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const img = await loadImageElement(objectUrl);
+    const naturalW = img.naturalWidth || img.width;
+    const naturalH = img.naturalHeight || img.height;
+    if (!naturalW || !naturalH) return blob;
+    const target = getClampedInpaintDimensions(naturalW, naturalH, maxDim);
+    if (target.width === naturalW && target.height === naturalH) {
+      return blob;
+    }
+    const canvas = document.createElement('canvas');
+    canvas.width = target.width;
+    canvas.height = target.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      canvas.width = 0;
+      canvas.height = 0;
+      return blob;
+    }
+    ctx.drawImage(img, 0, 0, target.width, target.height);
+    try {
+      const scaled = await new Promise<Blob | null>((resolve) => {
+        canvas.toBlob((out) => resolve(out), 'image/png');
+      });
+      return scaled ?? blob;
+    } finally {
+      canvas.width = 0;
+      canvas.height = 0;
+    }
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}

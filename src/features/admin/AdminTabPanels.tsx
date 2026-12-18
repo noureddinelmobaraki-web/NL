@@ -230,7 +230,7 @@ export function AdminTabPanels({
             <div key={s.id} className="flex flex-col gap-2 p-4 rounded-xl bg-zinc-800/50 border border-zinc-700/40 relative group">
               <button
                 onClick={() => deleteSuggestion(s.id)}
-                className="absolute top-3 right-3 p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-zinc-800/80 opacity-0 group-hover:opacity-100 transition-opacity"
+                className="absolute top-3 right-3 p-1.5 rounded-lg text-zinc-500 hover:text-red-400 hover:bg-zinc-800/80 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition-opacity"
                 title="Delete Suggestion"
               >
                 <X size={14} />

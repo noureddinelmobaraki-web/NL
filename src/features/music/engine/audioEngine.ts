@@ -23,6 +23,8 @@ export class AudioEngine {
   private eqPreset: string = 'Flat';
   private eqGains: number[] = new Array(10).fill(0);
   private isPlayingState: boolean = false;
+  private wantPlay: boolean = false;
+  private loadSeq: number = 0;
   private rafId: number | null = null;
   private loopStart: number | null = null;
   private loopEnd: number | null = null;
@@ -120,7 +122,10 @@ export class AudioEngine {
 
   public async load(track: Track, opts?: { autoplay?: boolean }): Promise<void> {
     this.init();
+    const seq = ++this.loadSeq;
+    this.wantPlay = Boolean(opts?.autoplay);
     await this.resumeContext();
+    if (seq !== this.loadSeq) return;
 
     this.currentTrack = track;
     this.triedFallback = false;
@@ -140,10 +145,17 @@ export class AudioEngine {
 
   public async play(): Promise<void> {
     this.init();
+    const seq = this.loadSeq;
+    this.wantPlay = true;
     await this.resumeContext();
+    if (seq !== this.loadSeq || !this.wantPlay) return;
 
     try {
       await this.audio.play();
+      if (seq !== this.loadSeq || !this.wantPlay) {
+        this.audio.pause();
+        return;
+      }
       this.setPlayState(true);
       setMediaSessionPlaybackState('playing');
     } catch (error: any) {
@@ -151,6 +163,7 @@ export class AudioEngine {
         // Expected when interrupted by a new track load
         return;
       }
+      if (seq !== this.loadSeq) return;
       console.error('[AudioEngine] Play failed', error);
       this.setPlayState(false);
       setMediaSessionPlaybackState('paused');
@@ -158,6 +171,7 @@ export class AudioEngine {
   }
 
   public pause(): void {
+    this.wantPlay = false;
     this.audio.pause();
     this.setPlayState(false);
     setMediaSessionPlaybackState('paused');
@@ -276,8 +290,8 @@ export class AudioEngine {
       this.triedFallback = true;
       this.audio.src = fb as string;
       this.audio.load();
-      if (this.isPlayingState) {
-        this.audio.play().catch(() => {});
+      if (this.wantPlay) {
+        void this.play();
       }
       return;
     }

@@ -35,7 +35,7 @@ import {
   searchNoirPublicDomainArchives,
 } from './services/noirStreamResolver';
 import { createNoirOrthogonalShelves } from './catalog/noirShelvesConfig';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
@@ -46,7 +46,7 @@ export interface NoirCinemaPageProps {
 }
 
 export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const [activeCategory, setActiveCategory] = useState<NoirCategoryId>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);

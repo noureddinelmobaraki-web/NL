@@ -91,7 +91,9 @@
   .nl-accounts__search input { font-size: 0.85rem; }
   .nl-accounts__close { width: 34px; height: 34px; flex-shrink: 0; }
   /* على اللمس نلغي رفع البطاقة عند hover (لا فائدة منه ويكلّف رسمًا) */
+@media (hover: hover) {
   .nl-accounts .nl-acct-card:hover { transform: none; }
+}
 
   /* البروفايل العام: عرض كامل ونصوص متناسبة */
   .nl-public-card {

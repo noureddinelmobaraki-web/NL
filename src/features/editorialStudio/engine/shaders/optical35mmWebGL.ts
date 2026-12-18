@@ -163,16 +163,49 @@ export class Optical35mmWebGL {
   private lastSigKey = '';
   private ok = false;
   private attempted = false;
+  private onContextLost: ((e: Event) => void) | null = null;
+  private onContextRestored: (() => void) | null = null;
+
+  private detachContextListeners(): void {
+    if (this.glCv) {
+      if (this.onContextLost) {
+        this.glCv.removeEventListener('webglcontextlost', this.onContextLost, false);
+      }
+      if (this.onContextRestored) {
+        this.glCv.removeEventListener('webglcontextrestored', this.onContextRestored, false);
+      }
+    }
+    this.onContextLost = null;
+    this.onContextRestored = null;
+  }
 
   public init(): boolean {
-    if (this.ok) return true;
+    if (this.ok && this.gl && !this.gl.isContextLost()) return true;
+    if (this.gl?.isContextLost()) {
+      this.ok = false;
+      return false;
+    }
     if (this.attempted) return false;
     this.attempted = true;
 
+    this.detachContextListeners();
     const cv = document.createElement('canvas');
     cv.width = 1280;
     cv.height = 720;
     this.glCv = cv;
+
+    this.onContextLost = (e: Event) => {
+      e.preventDefault();
+      this.ok = false;
+      this.lastSigKey = '';
+    };
+    this.onContextRestored = () => {
+      this.ok = false;
+      this.attempted = false;
+      this.lastSigKey = '';
+    };
+    cv.addEventListener('webglcontextlost', this.onContextLost, false);
+    cv.addEventListener('webglcontextrestored', this.onContextRestored, false);
 
     let gl: WebGLRenderingContext | null = null;
     try {
@@ -184,7 +217,7 @@ export class Optical35mmWebGL {
     } catch {
       gl = null;
     }
-    if (!gl) return false;
+    if (!gl || gl.isContextLost()) return false;
     this.gl = gl;
 
     const compile = (type: number, src: string): WebGLShader | null => {
@@ -278,7 +311,7 @@ export class Optical35mmWebGL {
     const opt = cfg.optical35mm;
     const opticalOn = opt.enabled;
 
-    if (this.init() && this.gl && this.glCv && this.prog && this.locs) {
+    if (this.init() && this.gl && !this.gl.isContextLost() && this.glCv && this.prog && this.locs) {
       const gl = this.gl;
       const glCv = this.glCv;
       const locs = this.locs;
@@ -377,7 +410,8 @@ export class Optical35mmWebGL {
   }
 
   public dispose(): void {
-    if (this.gl) {
+    this.detachContextListeners();
+    if (this.gl && !this.gl.isContextLost()) {
       if (this.tex) this.gl.deleteTexture(this.tex);
       if (this.sigTex) this.gl.deleteTexture(this.sigTex);
       if (this.vbo) this.gl.deleteBuffer(this.vbo);
@@ -392,6 +426,10 @@ export class Optical35mmWebGL {
     this.vs = null;
     this.fs = null;
     this.gl = null;
+    if (this.glCv) {
+      this.glCv.width = 0;
+      this.glCv.height = 0;
+    }
     this.glCv = null;
     this.locs = null;
     this.lastSigKey = '';

@@ -13,11 +13,23 @@ import {
 } from '../themeSongTypes';
 
 const FULL_VOL = 0.85;
-const MAX_DECODED_BUFFER_CACHE = 12;
+
+function getMaxDecodedBufferCache(): number {
+  if (typeof window === 'undefined') return 3;
+  const isMobile =
+    window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches;
+  return isMobile ? 1 : 3;
+}
 
 const decodedBufferCache = new Map<string, AudioBuffer>();
 const inflightFetchCache = new Map<string, Promise<AudioBuffer>>();
 let sharedProfileAudioCtx: AudioContext | null = null;
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('pagehide', () => {
+    decodedBufferCache.clear();
+  });
+}
 
 function getSharedProfileAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -33,13 +45,14 @@ function getSharedProfileAudioContext(): AudioContext | null {
 }
 
 function rememberDecodedBuffer(src: string, buffer: AudioBuffer): void {
+  const maxEntries = getMaxDecodedBufferCache();
   if (decodedBufferCache.has(src)) {
     decodedBufferCache.delete(src);
-  } else if (decodedBufferCache.size >= MAX_DECODED_BUFFER_CACHE) {
+  }
+  while (decodedBufferCache.size >= maxEntries) {
     const oldestKey = decodedBufferCache.keys().next().value;
-    if (oldestKey !== undefined) {
-      decodedBufferCache.delete(oldestKey);
-    }
+    if (oldestKey === undefined) break;
+    decodedBufferCache.delete(oldestKey);
   }
   decodedBufferCache.set(src, buffer);
 }
@@ -742,11 +755,11 @@ export function ThemeSongBar({
         )}
         <div aria-hidden="true" className="nl-song-dock__scrim" />
         <div className="nl-song-dock__overlay">
-          <div className="nl-song-dock__title" title={resolvedTrack.title}>
+          <div className="nl-song-dock__title" dir="auto" title={resolvedTrack.title}>
             {resolvedTrack.title}
           </div>
           {resolvedTrack.artist && (
-            <div className="nl-song-dock__artist" title={resolvedTrack.artist}>
+            <div className="nl-song-dock__artist" dir="auto" title={resolvedTrack.artist}>
               {resolvedTrack.artist}
             </div>
           )}

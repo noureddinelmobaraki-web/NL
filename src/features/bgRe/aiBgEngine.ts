@@ -9,7 +9,7 @@
  * - Strict CSP compliance: zero dynamic code evaluation, using native dynamic ESM import.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { BgEngineId, BgRemovalProgress, BgRemovalResult } from './bgReTypes';
 
 export const TRANSFORMERS_CDN_URL =

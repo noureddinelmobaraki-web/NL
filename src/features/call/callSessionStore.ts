@@ -111,6 +111,7 @@ const EMPTY_METER: AudioMeterSnapshot = {
 let activeClient: GeminiLiveCallClient | null = null;
 let activeVideoStream: MediaStream | null = null;
 let sessionEpoch = 0;
+let videoRequestEpoch = 0;
 let registeredSiteControlHandler:
   | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
   | null = null;
@@ -178,6 +179,7 @@ export function registerCallSiteControlBridge(
 }
 
 function stopAndClearVideoStream(): void {
+  videoRequestEpoch += 1;
   activeClient?.attachVideoStream(null);
   if (activeVideoStream) {
     for (const track of activeVideoStream.getTracks()) {
@@ -554,6 +556,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       return false;
     }
     stopAndClearVideoStream();
+    const reqEpoch = ++videoRequestEpoch;
     set({ videoMode: 'none' });
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -564,12 +567,24 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
         },
         audio: false,
       });
+      if (reqEpoch !== videoRequestEpoch) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // Ignore already-stopped tracks
+          }
+        }
+        return false;
+      }
       activeVideoStream = stream;
       set({ facingMode: mode, videoMode: 'camera', errorText: null });
       activeClient?.attachVideoStream(stream);
       return true;
     } catch {
-      set({ errorText: 'تعذّر الوصول إلى الكاميرا.' });
+      if (reqEpoch === videoRequestEpoch) {
+        set({ errorText: 'تعذّر الوصول إلى الكاميرا.' });
+      }
       return false;
     }
   },
@@ -601,12 +616,23 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
     }
     if (!navigator.mediaDevices?.getDisplayMedia) return;
     stopAndClearVideoStream();
+    const reqEpoch = ++videoRequestEpoch;
     set({ videoMode: 'none' });
     try {
       const stream = await navigator.mediaDevices.getDisplayMedia({
         video: true,
         audio: false,
       });
+      if (reqEpoch !== videoRequestEpoch) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {
+            // Ignore already-stopped tracks
+          }
+        }
+        return;
+      }
       const [track] = stream.getVideoTracks();
       if (track) {
         track.onended = () => {

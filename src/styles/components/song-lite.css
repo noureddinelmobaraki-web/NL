@@ -801,7 +801,9 @@
   background: linear-gradient(180deg,rgba(255,255,255,.30),transparent);
   pointer-events: none;
 }
-.nl-song-ladder__page-button:hover { transform: translateY(-1px); }
+@media (hover: hover) {
+  .nl-song-ladder__page-button:hover { transform: translateY(-1px); }
+}
 .nl-song-ladder__page-button:active { transform: translateY(1px) scale(.96); }
 .nl-song-ladder__page-button:focus-visible { outline: 2px solid #c9f7ff; outline-offset: 3px; }
 .nl-song-ladder__page-button:disabled { opacity: .32; cursor: not-allowed; }

@@ -31,13 +31,19 @@ export function createPlaybackActions(
       set({ status, error }),
 
     playTrack: async (id: string, startAutoplay = true) => {
-      const { tracks, queue, shuffle, actions } = get();
-      const track = tracks.find((t) => t.id === id);
+      let state = get();
+      let track = state.tracks.find((t) => t.id === id);
+      if (!track && state.status !== 'ready') {
+        await state.hydrateTracks();
+        state = get();
+        track = state.tracks.find((t) => t.id === id);
+      }
       if (!track) return;
+      const { tracks, queue, shuffle, actions } = state;
 
       let workingQueue = queue;
       let index = queue.indexOf(id);
-      let nextShuffleQueue = get().shuffleQueue;
+      let nextShuffleQueue = state.shuffleQueue;
 
       if (queue.length <= 1 || index === -1) {
         workingQueue = tracks.map((t) => t.id);

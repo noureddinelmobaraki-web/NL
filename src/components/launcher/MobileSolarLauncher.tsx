@@ -163,6 +163,17 @@ export function MobileSolarLauncher({
     () => SOLAR_WEDGES.map((w) => wedgeSubItemsMap.get(w.id)?.length ?? 1),
     [wedgeSubItemsMap],
   );
+  const wedgeItemCountsRef = useRef(wedgeItemCounts);
+  wedgeItemCountsRef.current = wedgeItemCounts;
+  const wedgeSubItemsMapRef = useRef(wedgeSubItemsMap);
+  wedgeSubItemsMapRef.current = wedgeSubItemsMap;
+  const viewportRef = useRef({ w: viewportW, h: viewportH });
+  viewportRef.current = { w: viewportW, h: viewportH };
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const buffersRef = useRef<CapsuleBufferManager | null>(null);
+  const loopControlRef = useRef<{ pause: () => void; resume: () => void } | null>(null);
+  const lastSubDRef = useRef<Array<string | undefined>>([]);
 
   const activeSubItems = useMemo(
     () => (activeWedge ? wedgeSubItemsMap.get(activeWedge) ?? [] : []),
@@ -197,36 +208,60 @@ export function MobileSolarLauncher({
     return () => window.clearTimeout(timer);
   }, [triggerWhiteBurst]);
 
-  // Unified Mobile Canvas 2D + CameraZoom + Coupled 360° Spring Loop
+  // Mount-only CapsuleBufferManager lifecycle (never dispose on modal pause to prevent black flash)
+  useEffect(() => {
+    const buffers = new CapsuleBufferManager(true);
+    buffersRef.current = buffers;
+    return () => {
+      buffers.dispose();
+      buffersRef.current = null;
+    };
+  }, []);
+
+  // Resize canvas cleanly without tearing down buffers or the rAF loop
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || paused) return;
-    const ctx = canvas.getContext('2d', { alpha: true });
-    if (!ctx) return;
-
-    const buffers = new CapsuleBufferManager(true);
-    const whiteOrb = getWhiteOrbEngine();
-    whiteOrb?.init();
-
+    if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
     canvas.width = Math.round(viewportW * dpr);
     canvas.height = Math.round(viewportH * dpr);
+  }, [viewportW, viewportH]);
+
+  // Unified Mobile Canvas 2D + CameraZoom + Coupled 360° Spring Loop
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+
+    const whiteOrb = getWhiteOrbEngine();
+    whiteOrb?.init();
 
     const wedgeAnchorMap = new Map<CapsuleId, Point2D>();
 
     let rafId = 0;
+    let frameCount = 0;
     let lastNowMs = performance.now();
     const bootMs = lastNowMs;
 
     const tick = (nowMs: number) => {
-      if (document.hidden) {
+      if (document.hidden || pausedRef.current) {
         rafId = 0;
         return;
       }
 
+      const buffers = buffersRef.current;
+      if (!buffers) {
+        rafId = 0;
+        return;
+      }
+
+      frameCount += 1;
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastNowMs) * 0.001));
       lastNowMs = nowMs;
       const tSec = (nowMs - bootMs) * 0.001;
+      const { w: curW, h: curH } = viewportRef.current;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
 
       const curDisc = discRef.current;
       const curWedge = activeWedgeRef.current;
@@ -237,7 +272,7 @@ export function MobileSolarLauncher({
       const actIdx = spotlightWedge ? SOLAR_WEDGES.findIndex((w) => w.id === spotlightWedge) : -1;
 
       // 1) Coupled 360° wedge spring expansion & midpoint anchoring (never resets rotation!)
-      const targetSpans = computeTargetSpans(wedgeItemCounts, actIdx);
+      const targetSpans = computeTargetSpans(wedgeItemCountsRef.current, actIdx);
       const curSpans = curSpansRef.current;
       let prevMid: number | null = null;
       if (actIdx >= 0) {
@@ -298,16 +333,25 @@ export function MobileSolarLauncher({
       // Update expanded wedge colored 3D Liquid-Glass SVG sub-slices
       if (actIdx >= 0) {
         const { a0, a1 } = wedgeArcs[actIdx];
-        const subItems = wedgeSubItemsMap.get(SOLAR_WEDGES[actIdx].id) ?? [];
+        const subItems = wedgeSubItemsMapRef.current.get(SOLAR_WEDGES[actIdx].id) ?? [];
         const nSub = subItems.length;
         const subSpan = nSub > 0 ? (a1 - a0) / nSub : 0;
+        const isSpringExpanding = Math.abs(targetSpans[actIdx] - curSpans[actIdx]) > 0.002;
+        const shouldUpdateSubPaths = isSpringExpanding || frameCount % 3 === 0;
         for (let j = 0; j < nSub; j++) {
           const sa0 = a0 + j * subSpan;
           const sa1 = sa0 + subSpan;
           const saMid = (sa0 + sa1) * 0.5;
           const pathEl = subSlicePathRefs.current[j];
           if (pathEl) {
-            pathEl.setAttribute('d', buildSubSliceSvgPath(curDisc, sa0, sa1, tSec, 14));
+            const needsInitialPath = !pathEl.hasAttribute('d');
+            if (shouldUpdateSubPaths || needsInitialPath) {
+              const d = buildSubSliceSvgPath(curDisc, sa0, sa1, tSec, 14);
+              if (d !== lastSubDRef.current[j] || needsInitialPath) {
+                pathEl.setAttribute('d', d);
+                lastSubDRef.current[j] = d;
+              }
+            }
           }
           const pinEl = subSlicePinRefs.current[j];
           if (pinEl) {
@@ -319,8 +363,8 @@ export function MobileSolarLauncher({
 
       const positions = projectMobileOrbPositions(
         curOrbs.length,
-        viewportW,
-        viewportH,
+        curW,
+        curH,
         curDisc,
         tSec,
       );
@@ -338,15 +382,15 @@ export function MobileSolarLauncher({
       const cam = cameraRef.current;
       const focIdx = curFocusedOrb ? curOrbs.findIndex((o) => o.id === curFocusedOrb) : -1;
       if (curVerseFoc) {
-        cam.focusOn(curDisc.cx, curDisc.cy, 1.24, viewportW, viewportH, false);
+        cam.focusOn(curDisc.cx, curDisc.cy, 1.24, curW, curH, false);
       } else if (focIdx >= 0 && positions[focIdx]) {
-        cam.focusOn(positions[focIdx].x, positions[focIdx].y, 1.16, viewportW, viewportH, true);
+        cam.focusOn(positions[focIdx].x, positions[focIdx].y, 1.16, curW, curH, true);
       } else if (actIdx >= 0) {
         const arc = wedgeArcs[actIdx];
         const midA = (arc.a0 + arc.a1) * 0.5;
         const midR = (curDisc.rIn + curDisc.rOut) * 0.5;
         const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, tSec, false);
-        cam.focusOn(wp.x, wp.y, 1.18, viewportW, viewportH, false);
+        cam.focusOn(wp.x, wp.y, 1.18, curW, curH, false);
       } else {
         cam.reset();
       }
@@ -360,7 +404,7 @@ export function MobileSolarLauncher({
       const verseFocusBlend = verseFocusBlendRef.current;
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, viewportW, viewportH);
+      ctx.clearRect(0, 0, curW, curH);
       whiteOrb?.stampDiscHalo(ctx, curDisc.cx, curDisc.cy, curDisc.rOut, 0.28);
 
       // Luminous tethers for visible mobile satellites
@@ -432,31 +476,56 @@ export function MobileSolarLauncher({
       rafId = requestAnimationFrame(tick);
     };
 
-    const onVisibility = () => {
-      if (!document.hidden && !rafId) {
+    const pause = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const resume = () => {
+      if (!document.hidden && !pausedRef.current && !rafId) {
         lastNowMs = performance.now();
         rafId = requestAnimationFrame(tick);
       }
     };
 
+    loopControlRef.current = { pause, resume };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        pause();
+      } else {
+        resume();
+      }
+    };
+
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted && !document.hidden && !rafId) {
-        lastNowMs = performance.now();
-        rafId = requestAnimationFrame(tick);
+      if (e.persisted) {
+        resume();
       }
     };
 
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
-    rafId = requestAnimationFrame(tick);
+    resume();
 
     return () => {
+      loopControlRef.current = null;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pageshow', onPageShow);
-      if (rafId) cancelAnimationFrame(rafId);
-      buffers.dispose();
+      pause();
     };
-  }, [viewportW, viewportH, paused, wedgeItemCounts, wedgeSubItemsMap]);
+  }, []);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) {
+      loopControlRef.current?.pause();
+    } else {
+      loopControlRef.current?.resume();
+    }
+  }, [paused]);
 
   // Tapping ANY wedge syncs bottom dock pill, expands colored sub-slices & reveals satellites without resetting rotation
   const handleWedgeTap = useCallback(

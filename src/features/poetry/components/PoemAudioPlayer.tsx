@@ -28,7 +28,7 @@ import {
   Volume2,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthSession } from '../../../context/AuthContext';
 import {
   PoemAudioError,
   deleteCachedPoemAudio,
@@ -129,7 +129,7 @@ export function PoemAudioPlayer({
   onAudioPresetCached,
   onAudioPresetDeleted,
 }: PoemAudioPlayerProps) {
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const canAdmin = isAdmin(user?.email);
 
   const [knownCachedPresets, setKnownCachedPresets] = useState<string[]>(cachedAudioPresets);

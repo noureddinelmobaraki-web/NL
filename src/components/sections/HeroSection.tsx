@@ -12,10 +12,10 @@ import { useLightProfileImage } from '../../hooks/useLightProfileImage';
 import siteData from '../../../metadata.json';
 
 import { isAutomatedEnv } from '../../utils/env';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 
 export const HeroSection = memo(() => {
-  const { openLiquidGlass } = useAppContext();
+  const { openLiquidGlass } = useAppActions();
   const resolvedTheme = useResolvedTheme();
   const { isMobile } = useDeviceType(); // MOBILE-ONLY
   const isAutomated = isAutomatedEnv();

@@ -1,9 +1,9 @@
 import { useEffect } from 'react';
 import { useMusicStore } from '../store/musicStore';
-import { useAppContext } from '../../../context/AppContext';
+import { useAppActions } from '../../../context/AppContext';
 
 export function useHotkeys() {
-  const { closeMusic } = useAppContext();
+  const { closeMusic } = useAppActions();
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

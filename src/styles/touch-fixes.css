@@ -1,7 +1,4 @@
 @media (hover: none) and (pointer: coarse) {
-  /* Remove stuck hover states on touch */
-  *:hover { transition: none !important; }
-
   /* Minimum 44x44px tap target (Apple HIG + WCAG 2.5.5) — exclude compact pills, dots & micro-controls */
   button:not([data-compact-touch]):not(.nl-dot-btn):not(.nl-wheel-trigger-pill):not(.nl-active-call-pill):not(.nl-accounts__close),
   a:not([data-compact-touch]),

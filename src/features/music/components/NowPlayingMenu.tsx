@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import { Plus, Share2, Send, Music, Disc3 } from 'lucide-react';
 import { useMusicStore } from '../store/musicStore';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../../context/AuthContext';
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { shareSong } from '../data/shareSong';
@@ -45,7 +45,8 @@ const itemVariants = {
 };
 
 export function NowPlayingMenu({ track, onClose }: NowPlayingMenuProps) {
-  const { user, openAuthModal } = useAuth();
+  const { user } = useAuthSession();
+  const { openAuthModal } = useAuthActions();
   const playlists = useMusicStore((s) => s.playlists);
   const actions = useMusicStore((s) => s.actions);
 

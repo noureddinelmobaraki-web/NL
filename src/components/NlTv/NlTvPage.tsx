@@ -117,7 +117,8 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
     broadcastMode === "stremio"
   );
 
-  const { isFullscreen, containerRef, handleToggleFullscreen } = useTvFullscreen();
+  const { isFullscreen, isPseudoFullscreen, containerRef, handleToggleFullscreen } =
+    useTvFullscreen();
 
   const { handlePrevChannel, handleNextChannel } = useTvChannelZapping({
     selectedChannel,
@@ -291,9 +292,11 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
   return (
     <div
       ref={containerRef}
-      className={`nl-tv-root fixed inset-0 w-full h-[100dvh] sm:h-full bg-black z-[9999] overflow-hidden flex flex-col font-sans transition-all duration-300 ${
-        hideOverlays ? "cursor-none" : "cursor-default"
-      }`}
+      className={`nl-tv-root fixed inset-0 bg-black overflow-hidden flex flex-col font-sans transition-all duration-300 ${
+        isPseudoFullscreen
+          ? "w-screen h-[100dvh] z-[10500]"
+          : "w-full h-[100dvh] sm:h-full z-[9999]"
+      } ${hideOverlays ? "cursor-none" : "cursor-default"}`}
     >
       {/* 1. Canvas Static noise background */}
       <TvStatic active={!!selectedChannel} />

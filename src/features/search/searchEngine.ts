@@ -28,6 +28,7 @@ async function build(): Promise<MiniSearch<SearchRecord>> {
     import('minisearch'),
     fetch(base + 'data/search-index.json', { cache: 'force-cache' }),
   ]);
+  if (!res.ok) throw new Error(`search-index fetch failed: ${res.status}`);
   const records: SearchRecord[] = await res.json();
   const mini = new MiniSearchCtor<SearchRecord>({
     idField: 'id',
@@ -36,12 +37,17 @@ async function build(): Promise<MiniSearch<SearchRecord>> {
     processTerm,
     searchOptions: { fuzzy: 0.2, prefix: true, boost: { title: 2 }, combineWith: 'AND' },
   });
-  mini.addAll(records);
+  await mini.addAllAsync(records, { chunkSize: 250 });
   return mini;
 }
 
 export function ensureIndex(): Promise<MiniSearch<SearchRecord>> {
-  if (!miniPromise) miniPromise = build();
+  if (!miniPromise) {
+    miniPromise = build().catch((err) => {
+      miniPromise = null;
+      throw err;
+    });
+  }
   return miniPromise;
 }
 

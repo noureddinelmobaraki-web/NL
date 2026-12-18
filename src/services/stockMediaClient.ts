@@ -7,7 +7,7 @@
  * so Unsplash, Pexels, and Pixabay keys remain 100% server-side.
  */
 
-import { WORKER_STUDIO_BASE } from '../features/sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../config/studioWorker';
 
 export type StockMediaType = 'photo' | 'video' | 'vector';
 export type StockProviderId = 'unsplash' | 'pexels' | 'pixabay';

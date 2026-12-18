@@ -84,11 +84,12 @@
   cursor: pointer;
   transition: all 0.2s ease;
 }
-
-.nl-accounts__close:hover {
+@media (hover: hover) {
+  .nl-accounts__close:hover {
   background: rgba(255, 255, 255, 0.12);
   color: var(--text-primary, #ffffff);
   transform: rotate(90deg);
+}
 }
 
 .nl-accounts__error {
@@ -135,12 +136,13 @@
   overflow: hidden;
   isolation: isolate;
 }
-
-.nl-acc-card:hover {
+@media (hover: hover) {
+  .nl-acc-card:hover {
   background: rgba(255, 255, 255, 0.07);
   border-color: rgba(255, 255, 255, 0.15);
   transform: translateY(-4px);
   box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+}
 }
 
 .nl-acc-card img:not(.nl-acc-card__cover-media) {
@@ -288,10 +290,11 @@
   cursor: pointer;
   transition: all 0.2s ease;
 }
-
-.nl-pub__close:hover {
+@media (hover: hover) {
+  .nl-pub__close:hover {
   background: rgba(255, 255, 255, 0.1);
   color: var(--text-primary, #ffffff);
+}
 }
 
 .nl-pub__loading {
@@ -357,10 +360,11 @@
   cursor: pointer;
   transition: all 0.2s ease;
 }
-
-.nl-pub__star:hover:not(:disabled) {
+@media (hover: hover) {
+  .nl-pub__star:hover:not(:disabled) {
   background: rgba(255,255,255,0.08);
   transform: scale(1.05);
+}
 }
 
 .nl-pub__star.is-on {
@@ -403,9 +407,10 @@
   font-weight: 600;
   transition: opacity 0.2s;
 }
-
-.nl-pub__admin button:hover {
+@media (hover: hover) {
+  .nl-pub__admin button:hover {
   opacity: 0.9;
+}
 }
 
 .nl-pub__sec {
@@ -458,9 +463,10 @@
   box-shadow: 0 4px 12px rgba(0,0,0,0.3);
   transition: transform 0.2s;
 }
-
-.nl-pub__movies img:hover {
+@media (hover: hover) {
+  .nl-pub__movies img:hover {
   transform: scale(1.1);
+}
 }
 
 .spin {

@@ -25,8 +25,13 @@ function saveCurrentPlaybackState() {
   }
 }
 
-function showUpdateToast() {
-  if (document.getElementById('sw-update-toast')) return;
+let userRequestedUpdate = false;
+
+function showUpdateToast(waitingWorker?: ServiceWorker | null) {
+  const existing = document.getElementById('sw-update-toast');
+  if (existing) {
+    existing.remove();
+  }
   const toast = document.createElement('div');
   toast.id = 'sw-update-toast';
   toast.className = 'sw-toast';
@@ -44,6 +49,15 @@ function showUpdateToast() {
   refresh.className = 'sw-toast-btn-refresh';
   refresh.onclick = () => {
     saveCurrentPlaybackState();
+    userRequestedUpdate = true;
+    if (waitingWorker && waitingWorker.state !== 'redundant' && waitingWorker.state !== 'activated') {
+      waitingWorker.postMessage({ type: 'SKIP_WAITING' });
+      // Fallback reload if controllerchange does not fire promptly
+      window.setTimeout(() => {
+        window.location.reload();
+      }, 2000);
+      return;
+    }
     window.location.reload();
   };
   btns.append(dismiss, refresh);
@@ -122,10 +136,9 @@ function attachProdUpdateListeners(
     const nw = reg.installing;
     if (!nw) return;
     const onState = () => {
-      if (nw.state === 'installed' && navigator.serviceWorker.controller && !isBusy()) {
-        nw.postMessage({ type: 'SKIP_WAITING' });
-      } else if (nw.state === 'installed' && navigator.serviceWorker.controller) {
-        showUpdateToast();
+      // Mid-session update: notify user with toast rather than forcing a reload
+      if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+        showUpdateToast(nw);
       }
     };
     nw.addEventListener('statechange', onState);
@@ -166,7 +179,7 @@ export function registerServiceWorker(): () => void {
       if (!isBusy()) {
         reg.waiting.postMessage({ type: 'SKIP_WAITING' });
       } else {
-        showUpdateToast();
+        showUpdateToast(reg.waiting);
       }
     }
     reg.update().catch(() => {});
@@ -218,7 +231,7 @@ export function registerServiceWorker(): () => void {
     }
     if (refreshing) return;
     saveCurrentPlaybackState();
-    if (isBusy()) {
+    if (!userRequestedUpdate && isBusy()) {
       showUpdateToast();
       return;
     }

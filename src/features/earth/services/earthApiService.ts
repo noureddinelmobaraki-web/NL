@@ -7,7 +7,7 @@
  * with clean fallbacks to verified December 2026 free public endpoints.
  */
 
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type {
   EarthAiCommandPayload,
   EarthChokepoint,

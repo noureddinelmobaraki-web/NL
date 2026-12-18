@@ -42,8 +42,37 @@ const MAX_TITLE = 80
 const MAX_DESCRIPTION = 240
 
 let currentStop: null | (() => void) = null
+let startSessionSeq = 0
 let isApplyingRemote = false
 let debounceTimer: ReturnType<typeof setTimeout> | null = null
+let remotePullTimer: ReturnType<typeof setTimeout> | null = null
+let syncInFlight = false
+let pendingSyncMode: 'pull' | 'push' | null = null
+let suppressEchoUntil = 0
+const lastSyncedSnapshots = new Map<string, string>()
+const activeRemotePlaylistIds = new Set<string>()
+
+function playlistSignature(pl: LocalMusicPlaylist): string {
+  return JSON.stringify([
+    pl.title,
+    pl.description ?? null,
+    pl.color ?? null,
+    pl.position,
+    pl.songIds,
+  ])
+}
+
+function updateSyncTracking(playlists: LocalMusicPlaylist[]) {
+  lastSyncedSnapshots.clear()
+  activeRemotePlaylistIds.clear()
+  for (const pl of playlists) {
+    const key = pl.remoteId ?? pl.localId
+    lastSyncedSnapshots.set(key, playlistSignature(pl))
+    if (pl.remoteId) {
+      activeRemotePlaylistIds.add(pl.remoteId)
+    }
+  }
+}
 
 function normalizeSongId(value: unknown): string | null {
   if (typeof value !== 'string') return null
@@ -260,19 +289,38 @@ async function fetchRemotePlaylists(supabase: SupabaseLike, userId: string) {
   return remoteToLocal(rows, (itemsRes.data ?? []) as RemotePlaylistItemRow[])
 }
 
-async function upsertRemotePlaylists(supabase: SupabaseLike, userId: string, playlists: LocalMusicPlaylist[]) {
+async function upsertRemotePlaylists(
+  supabase: SupabaseLike,
+  userId: string,
+  playlists: LocalMusicPlaylist[],
+  forceAll = false,
+) {
   const saved: LocalMusicPlaylist[] = []
+  const dirtyPlaylistIds: string[] = []
+  const dirtyItemsToInsert: Array<{ playlist_id: string; song_id: string; position: number }> = []
 
   for (const playlist of playlists) {
-    const payload = {
-      user_id: userId,
-      title: playlist.title.slice(0, MAX_TITLE),
-      description: playlist.description?.slice(0, MAX_DESCRIPTION) ?? null,
-      color: playlist.color ?? null,
-      position: playlist.position,
+    const uniqueSongs = Array.from(new Set(playlist.songIds.map(normalizeSongId).filter(Boolean))) as string[]
+    const normalized: LocalMusicPlaylist = { ...playlist, songIds: uniqueSongs }
+    const cacheKey = normalized.remoteId ?? normalized.localId
+    const sig = playlistSignature(normalized)
+
+    if (!forceAll && normalized.remoteId && lastSyncedSnapshots.get(cacheKey) === sig) {
+      saved.push(normalized)
+      continue
     }
 
-    let playlistId = playlist.remoteId
+    suppressEchoUntil = Date.now() + 2500
+
+    const payload = {
+      user_id: userId,
+      title: normalized.title.slice(0, MAX_TITLE),
+      description: normalized.description?.slice(0, MAX_DESCRIPTION) ?? null,
+      color: normalized.color ?? null,
+      position: normalized.position,
+    }
+
+    let playlistId = normalized.remoteId
     if (playlistId) {
       const res = await supabase
         .from('music_playlists')
@@ -292,39 +340,100 @@ async function upsertRemotePlaylists(supabase: SupabaseLike, userId: string, pla
       playlistId = res.data.id
     }
 
+    if (playlistId) {
+      dirtyPlaylistIds.push(playlistId)
+      uniqueSongs.forEach((songId, index) => {
+        dirtyItemsToInsert.push({
+          playlist_id: playlistId!,
+          song_id: songId,
+          position: index,
+        })
+      })
+    }
+
+    saved.push({ ...normalized, remoteId: playlistId })
+  }
+
+  if (dirtyPlaylistIds.length > 0) {
+    suppressEchoUntil = Date.now() + 2500
     const deleteRes = await supabase
       .from('music_playlist_items')
       .delete()
-      .eq('playlist_id', playlistId)
+      .in('playlist_id', dirtyPlaylistIds)
     if (deleteRes.error) throw deleteRes.error
 
-    const uniqueSongs = Array.from(new Set(playlist.songIds.map(normalizeSongId).filter(Boolean))) as string[]
-    if (uniqueSongs.length) {
-      const insertRes = await supabase.from('music_playlist_items').insert(
-        uniqueSongs.map((songId, index) => ({
-          playlist_id: playlistId,
-          song_id: songId,
-          position: index,
-        })),
-      )
+    if (dirtyItemsToInsert.length > 0) {
+      const insertRes = await supabase
+        .from('music_playlist_items')
+        .insert(dirtyItemsToInsert)
       if (insertRes.error) throw insertRes.error
     }
-
-    saved.push({ ...playlist, remoteId: playlistId, songIds: uniqueSongs })
   }
 
   return saved
 }
 
-async function syncOnce(supabase: SupabaseLike, userId: string) {
+function applyLocalSnapshot(playlists: LocalMusicPlaylist[]) {
+  isApplyingRemote = true
+  try {
+    writeLocalMusicPlaylists(playlists)
+  } finally {
+    isApplyingRemote = false
+  }
+  updateSyncTracking(playlists)
+}
+
+async function pullRemotePlaylists(supabase: SupabaseLike, userId: string) {
+  const remote = await fetchRemotePlaylists(supabase, userId)
+  applyLocalSnapshot(remote)
+  console.debug('[sync] playlists: pulled remote', remote.length)
+}
+
+async function syncOnce(supabase: SupabaseLike, userId: string, isInitial = false) {
   const local = readLocalMusicPlaylists()
   const remote = await fetchRemotePlaylists(supabase, userId)
+  // Seed snapshot tracking from remote state on initial sync so unchanged playlists skip redundant writes
+  if (isInitial) {
+    updateSyncTracking(remote)
+  }
   const merged = mergePlaylists(local, remote)
-  const saved = await upsertRemotePlaylists(supabase, userId, merged)
-  isApplyingRemote = true
-  writeLocalMusicPlaylists(saved)
-  isApplyingRemote = false
+  const saved = await upsertRemotePlaylists(supabase, userId, merged, false)
+  applyLocalSnapshot(saved)
   console.debug('[sync] playlists: synced', saved.length)
+}
+
+async function runSerializedSync(
+  supabase: SupabaseLike,
+  userId: string,
+  mode: 'initial' | 'pull' | 'push',
+) {
+  if (syncInFlight) {
+    // Prefer push over pull if a local mutation happened while syncing
+    if (mode === 'push' || pendingSyncMode === null) {
+      pendingSyncMode = mode === 'initial' ? 'push' : mode
+    }
+    return
+  }
+
+  syncInFlight = true
+  try {
+    if (mode === 'pull') {
+      await pullRemotePlaylists(supabase, userId)
+    } else if (mode === 'initial') {
+      await syncOnce(supabase, userId, true)
+    } else {
+      await syncOnce(supabase, userId, false)
+    }
+  } finally {
+    syncInFlight = false
+    const next = pendingSyncMode
+    pendingSyncMode = null
+    if (next && currentStop) {
+      void runSerializedSync(supabase, userId, next).catch((err) =>
+        console.warn('[sync] playlists: queued sync failed', err),
+      )
+    }
+  }
 }
 
 function scheduleLocalPush(supabase: SupabaseLike, userId: string) {
@@ -332,19 +441,30 @@ function scheduleLocalPush(supabase: SupabaseLike, userId: string) {
   if (debounceTimer) clearTimeout(debounceTimer)
   debounceTimer = setTimeout(() => {
     debounceTimer = null
-    syncOnce(supabase, userId).catch(err => console.warn('[sync] playlists: local push failed', err))
+    runSerializedSync(supabase, userId, 'push').catch(err => console.warn('[sync] playlists: local push failed', err))
   }, 800)
+}
+
+function scheduleRemotePull(supabase: SupabaseLike, userId: string) {
+  if (Date.now() < suppressEchoUntil) return
+  if (remotePullTimer) clearTimeout(remotePullTimer)
+  remotePullTimer = setTimeout(() => {
+    remotePullTimer = null
+    runSerializedSync(supabase, userId, 'pull').catch(err => console.warn('[sync] playlists: remote pull failed', err))
+  }, 350)
 }
 
 export async function startMusicPlaylistsSync(userId: string) {
   if (currentStop) currentStop()
+  const mySeq = ++startSessionSeq
 
   if (!supabase || !isSupabaseConfigured) {
     console.debug('[sync] playlists: supabase not configured')
     return () => undefined
   }
 
-  await syncOnce(supabase, userId)
+  await runSerializedSync(supabase, userId, 'initial')
+  if (mySeq !== startSessionSeq) return () => undefined
 
   const onStorage = (event: StorageEvent) => {
     if (event.key === STORAGE_KEY) scheduleLocalPush(supabase, userId)
@@ -365,20 +485,30 @@ export async function startMusicPlaylistsSync(userId: string) {
   if (channel) {
     channel
       .on('postgres_changes', { event: '*', schema: 'public', table: 'music_playlists', filter: `user_id=eq.${userId}` }, () => {
-        syncOnce(supabase, userId).catch(err => console.warn('[sync] playlists: remote playlist event failed', err))
+        scheduleRemotePull(supabase, userId)
       })
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'music_playlist_items' }, () => {
-        syncOnce(supabase, userId).catch(err => console.warn('[sync] playlists: remote item event failed', err))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'music_playlist_items' }, (payload: any) => {
+        const playlistId: string | undefined = payload?.new?.playlist_id ?? payload?.old?.playlist_id
+        if (!playlistId || !activeRemotePlaylistIds.has(playlistId)) {
+          return
+        }
+        scheduleRemotePull(supabase, userId)
       })
       .subscribe()
   }
 
   currentStop = () => {
+    startSessionSeq += 1
     window.removeEventListener('storage', onStorage)
     window.removeEventListener('nl:music-playlists-changed', onCustom)
     unsubscribeStore()
     if (debounceTimer) clearTimeout(debounceTimer)
     debounceTimer = null
+    if (remotePullTimer) clearTimeout(remotePullTimer)
+    remotePullTimer = null
+    pendingSyncMode = null
+    lastSyncedSnapshots.clear()
+    activeRemotePlaylistIds.clear()
     if (channel && supabase.removeChannel) void supabase.removeChannel(channel)
     currentStop = null
     console.debug('[sync] playlists: stopped')
@@ -388,5 +518,6 @@ export async function startMusicPlaylistsSync(userId: string) {
 }
 
 export function stopMusicPlaylistsSync() {
+  startSessionSeq += 1
   if (currentStop) currentStop()
 }

@@ -26,7 +26,7 @@ import {
   X,
 } from 'lucide-react';
 import { isAdmin } from '../../config/admin';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthSession } from '../../context/AuthContext';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import {
@@ -36,6 +36,7 @@ import {
 import { useUserLibrary } from '../account/useUserLibrary';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import {
   AGENT_SWITCH_TAB_EVENT,
   type DispatchAgentEventDetail,
@@ -101,7 +102,11 @@ export interface PoetryPageProps {
 }
 
 export function PoetryPage({ onClose }: PoetryPageProps) {
-  const { user } = useAuth();
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.arabicClassical.id, GOOGLE_FONT_PRESETS.arabicClassical.href);
+  }, []);
+
+  const { user } = useAuthSession();
   const isAdminUser = isAdmin(user?.email);
 
   const {
@@ -1203,7 +1208,10 @@ interface PoemGridCardProps {
 function PoemGridCard({ poem, saved, onOpen, onToggleSave }: PoemGridCardProps) {
   const excerpt = poem.excerpt ? poem.excerpt.slice(0, 240) : '';
   return (
-    <article className="group rounded-2xl bg-white/[0.04] hover:bg-amber-400/[0.08] border border-amber-200/15 hover:border-amber-300/40 shadow-[inset_0_1px_0_rgba(251,191,36,0.08),0_10px_28px_rgba(0,0,0,0.24)] backdrop-blur-md p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3">
+    <article
+      style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
+      className="group rounded-2xl bg-white/[0.04] hover:bg-amber-400/[0.08] border border-amber-200/15 hover:border-amber-300/40 shadow-[inset_0_1px_0_rgba(251,191,36,0.08),0_10px_28px_rgba(0,0,0,0.24)] backdrop-blur-md p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3"
+    >
       <button
         type="button"
         onClick={() => onOpen(poem)}

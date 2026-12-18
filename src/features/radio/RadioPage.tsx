@@ -23,7 +23,7 @@ import {
   Timer,
   X,
 } from 'lucide-react';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   consumePendingDeepLink,
   subscribeDeepLink,
@@ -208,7 +208,7 @@ const RadioStationCard: React.FC<{
 };
 
 export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const user = auth?.user ?? null;
 
   const {

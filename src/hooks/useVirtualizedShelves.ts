@@ -59,6 +59,7 @@ export function useVirtualizedShelves<T extends { id: string | number; title: st
   const [isLoadingMore, setIsLoadingMore] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const loadingLockRef = useRef(false);
+  const generationRef = useRef(0);
   const fetchFnRef = useRef(options.fetchShelfPage);
   fetchFnRef.current = options.fetchShelfPage;
   const getKeyRef = useRef(getKeyFn);
@@ -86,14 +87,20 @@ export function useVirtualizedShelves<T extends { id: string | number; title: st
   );
 
   const hydrateBatch = useCallback(
-    async (defsToLoad: readonly ShelfDefinition<T>[], roundSuffix = '') => {
-      if (defsToLoad.length === 0 || loadingLockRef.current) return;
+    async (
+      defsToLoad: readonly ShelfDefinition<T>[],
+      roundSuffix = '',
+      expectedGen?: number,
+    ) => {
+      const batchGen = expectedGen ?? generationRef.current;
+      if (defsToLoad.length === 0) return;
+      if (expectedGen === undefined && loadingLockRef.current) return;
       loadingLockRef.current = true;
       setIsLoadingMore(true);
 
       try {
-        const results: HydratedShelf<T>[] = [];
         for (const def of defsToLoad) {
+          if (batchGen !== generationRef.current) return;
           const shelfKey = roundSuffix ? `${def.id}__r${roundSuffix}` : def.id;
           const shelfTitle = roundSuffix ? `${def.title} · Part ${roundSuffix}` : def.title;
           const items = await orchestratorRef.current.fetchDeduplicatedShelf<T>(
@@ -104,26 +111,26 @@ export function useVirtualizedShelves<T extends { id: string | number; title: st
             2,
             getKeyRef.current,
           );
+          if (batchGen !== generationRef.current) return;
           if (items.length > 0) {
-            results.push({
+            const hydrated: HydratedShelf<T> = {
               id: shelfKey,
               title: shelfTitle,
               definition: def,
               items,
               loading: false,
+            };
+            setShelves((prev) => {
+              if (prev.some((s) => s.id === hydrated.id)) return prev;
+              return [...prev, hydrated];
             });
           }
         }
-        if (results.length > 0) {
-          setShelves((prev) => {
-            const existingIds = new Set(prev.map((s) => s.id));
-            const fresh = results.filter((r) => !existingIds.has(r.id));
-            return [...prev, ...fresh];
-          });
-        }
       } finally {
-        loadingLockRef.current = false;
-        setIsLoadingMore(false);
+        if (batchGen === generationRef.current) {
+          loadingLockRef.current = false;
+          setIsLoadingMore(false);
+        }
       }
     },
     [resolvedPrefix, runShelfFetcher],
@@ -131,12 +138,15 @@ export function useVirtualizedShelves<T extends { id: string | number; title: st
 
   useEffect(() => {
     if (!enabled || resolvedDefinitions.length === 0) return;
+    generationRef.current += 1;
+    const gen = generationRef.current;
+    loadingLockRef.current = false;
     orchestratorRef.current.reset();
     setShelves([]);
     const firstSlice = resolvedDefinitions.slice(0, resolvedInitialCount);
     setMountedCursor(firstSlice.length);
     setExtraPageRound(1);
-    void hydrateBatch(firstSlice);
+    void hydrateBatch(firstSlice, '', gen);
   }, [resolvedDefinitions, enabled, resolvedInitialCount, hydrateBatch]);
 
   const loadNextShelves = useCallback(() => {
@@ -165,10 +175,12 @@ export function useVirtualizedShelves<T extends { id: string | number; title: st
 
   const appendHorizontalPage = useCallback(
     async (shelfId: string) => {
+      const gen = generationRef.current;
       const target = shelves.find((s) => s.id === shelfId);
       if (!target) return;
       const nextPage = orchestratorRef.current.getNextPageForShelf(shelfId);
       const { items } = await runShelfFetcher(target.definition, nextPage, []);
+      if (gen !== generationRef.current) return;
       const uniqueMore = orchestratorRef.current.filterUniqueItems(
         resolvedPrefix,
         items,

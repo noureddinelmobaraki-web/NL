@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthActionsOptional, useAuthSessionOptional } from '../../../context/AuthContext';
 import type { CinemaHubId } from '../progress/progressStore';
 import {
   castServerVote,
@@ -51,8 +51,9 @@ export function useServerVotes(
   itemId: string | number | null | undefined,
   enabled: boolean,
 ) {
-  const auth = useAuthOptional();
-  const user = auth?.user ?? null;
+  const authSession = useAuthSessionOptional();
+  const authActions = useAuthActionsOptional();
+  const user = authSession?.user ?? null;
 
   const [votesMap, setVotesMap] = useState<ServerVotesMap>({});
   const [guestPromptVisible, setGuestPromptVisible] = useState(false);
@@ -132,7 +133,7 @@ export function useServerVotes(
     dismissGuestPrompt: () => setGuestPromptVisible(false),
     openAuthModal: () => {
       setGuestPromptVisible(false);
-      auth?.openAuthModal();
+      authActions?.openAuthModal();
     },
     isAuthenticated: Boolean(user),
   };

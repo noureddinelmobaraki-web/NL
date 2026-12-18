@@ -93,9 +93,11 @@
   pointer-events: none;
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.75), rgba(255, 255, 255, 0.05));
 }
-.aero-pill:hover {
+@media (hover: hover) {
+  .aero-pill:hover {
   transform: translateY(-1px);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 8px 20px rgba(20, 90, 150, 0.45);
+}
 }
 .aero-pill:active {
   transform: translateY(0);

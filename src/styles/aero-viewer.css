@@ -131,10 +131,11 @@
   -webkit-backdrop-filter: blur(18px) saturate(185%);
   transition: transform 0.26s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.22s ease;
 }
-
-.nlav-btn:hover {
+@media (hover: hover) {
+  .nlav-btn:hover {
   border-top-color: #ffffff;
   transform: scale3d(1.08, 0.94, 1);
+}
 }
 
 .nlav-btn:active {
@@ -188,9 +189,10 @@
   transform: translateY(-50%);
   padding-bottom: 4px;
 }
-
-.nlav-nav:hover {
+@media (hover: hover) {
+  .nlav-nav:hover {
   transform: translateY(-50%) scale3d(1.08, 0.94, 1);
+}
 }
 
 .nlav-prev {

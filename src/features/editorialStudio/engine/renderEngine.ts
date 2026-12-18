@@ -308,6 +308,7 @@ export class PlaybackLockedRenderEngine {
     const frameIntervalMs = 1000 / fps;
     const frameDurationUs = Math.round(1_000_000 / fps);
     let lastDrawPerf = 0;
+    let lastTimestampUs = -1;
 
     return new Promise((resolve, reject) => {
       const tick = (now: number) => {
@@ -441,7 +442,9 @@ export class PlaybackLockedRenderEngine {
         if (now - lastDrawPerf >= frameIntervalMs * 0.85 && videoEncoder.encodeQueueSize < 8) {
           lastDrawPerf = now;
           callbacks.renderFrameAt(exportCtx, exportCanvas, currentSec, targetW, targetH);
-          const timestampUs = Math.round(currentSec * 1_000_000);
+          const rawUs = Math.max(0, Math.round(currentSec * 1_000_000));
+          const timestampUs = Math.max(rawUs, lastTimestampUs + 1);
+          lastTimestampUs = timestampUs;
           const frame = new VideoFrame(exportCanvas, {
             timestamp: timestampUs,
             duration: frameDurationUs,

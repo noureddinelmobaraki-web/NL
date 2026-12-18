@@ -1,5 +1,5 @@
 import { isAdmin } from '../../../config/admin';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type {
   StyleLabDiagnostic,
   StyleLabGarmentCategory,

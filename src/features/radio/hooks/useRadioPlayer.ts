@@ -50,6 +50,7 @@ let audioRegistered = false;
 let audioListenersAttached = false;
 let sleepTimeoutId: number | null = null;
 let activePlaySeq = 0;
+let intentionalStop = false;
 
 let playerState: RadioPlayerState = {
   currentStation: null,
@@ -147,7 +148,7 @@ function getOrCreateAudio(): HTMLAudioElement | null {
     });
 
     singletonAudio.addEventListener('error', () => {
-      if (!playerState.currentStation) return;
+      if (intentionalStop || !playerState.currentStation || !singletonAudio?.getAttribute('src')) return;
       setState({
         isPlaying: false,
         isBuffering: false,
@@ -270,6 +271,7 @@ export async function playRadioStation(
   if (!audio) return;
 
   activePlaySeq += 1;
+  intentionalStop = false;
   const mySeq = activePlaySeq;
 
   if (options?.queue) {
@@ -303,6 +305,9 @@ export async function toggleRadioPlayback(): Promise<void> {
   if (!audio || !station) return;
 
   if (playerState.isPlaying || playerState.isBuffering) {
+    activePlaySeq += 1;
+    intentionalStop = true;
+    destroyHls();
     setState({ isPlaying: false, isBuffering: false });
     try {
       audioManager.pause('radio', 120);
@@ -320,6 +325,7 @@ export async function toggleRadioPlayback(): Promise<void> {
 
 export function stopRadioPlayback(): void {
   activePlaySeq += 1;
+  intentionalStop = true;
   destroyHls();
   if (singletonAudio) {
     try {
@@ -375,6 +381,7 @@ export function setRadioVolume(nextVolume: number): void {
     singletonAudio.volume = clamped;
     singletonAudio.muted = clamped === 0;
   }
+  audioManager.setSourceVolume('radio', clamped);
   try {
     window.localStorage.setItem(VOLUME_STORAGE_KEY, String(clamped));
   } catch {
@@ -388,10 +395,12 @@ export function setRadioVolume(nextVolume: number): void {
 
 export function toggleRadioMute(): void {
   const nextMuted = !playerState.isMuted;
+  const effectiveVolume = nextMuted ? 0 : playerState.volume;
   if (singletonAudio) {
     singletonAudio.muted = nextMuted;
-    singletonAudio.volume = nextMuted ? 0 : playerState.volume;
+    singletonAudio.volume = effectiveVolume;
   }
+  audioManager.setSourceVolume('radio', effectiveVolume);
   setState({ isMuted: nextMuted });
 }
 

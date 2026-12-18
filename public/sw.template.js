@@ -132,7 +132,6 @@ self.addEventListener('message', (event) => {
 });
 
 self.addEventListener('install', (event) => {
-  self.skipWaiting();
   event.waitUntil(
     caches.open(CACHE_SHELL).then(async (cache) => {
       for (const url of PRECACHE_URLS) {
@@ -169,7 +168,7 @@ self.addEventListener('activate', (event) => {
     );
     await Promise.all(staleOwnedCaches.map((key) => caches.delete(key)));
 
-    if (self.registration.navigationPreload) {
+    if (self.registration?.navigationPreload) {
       try {
         await self.registration.navigationPreload.enable();
       } catch {}
@@ -192,27 +191,44 @@ self.addEventListener('activate', (event) => {
 });
 
 async function handleRangeRequest(request, responseOverride = null) {
-  const cache = await caches.open(CACHE_AUDIO);
-  const response = responseOverride || await cache.match(request);
+  const response = responseOverride || await (await caches.open(CACHE_AUDIO)).match(request);
   if (!response) return fetch(request);
+  if (response.type === 'opaque') return response;
 
   const range = request.headers.get('range');
   if (!range) return response;
 
   const blob = await response.blob();
-  const parts = range.replace(/bytes=/, "").split("-");
-  const start = parseInt(parts[0], 10);
-  const end = parts[1] ? parseInt(parts[1], 10) : blob.size - 1;
+  const buildFullResponse = () =>
+    new Response(blob, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: new Headers(response.headers),
+    });
+  if (blob.size === 0) return buildFullResponse();
 
-  const slicedBlob = blob.slice(start, end + 1);
+  const parsed = tpParseRange(range, blob.size);
+  if (parsed.status === 200) return buildFullResponse();
+  if (parsed.status === 416) {
+    return new Response(null, {
+      status: 416,
+      statusText: 'Range Not Satisfiable',
+      headers: {
+        'Content-Range': `bytes */${blob.size}`,
+      },
+    });
+  }
+
+  const slicedBlob = blob.slice(parsed.start, parsed.end + 1);
+  const headers = new Headers(response.headers);
+  headers.set('Accept-Ranges', 'bytes');
+  headers.set('Content-Range', `bytes ${parsed.start}-${parsed.end}/${blob.size}`);
+  headers.set('Content-Length', String(slicedBlob.size));
+
   return new Response(slicedBlob, {
     status: 206,
     statusText: 'Partial Content',
-    headers: {
-      ...Object.fromEntries(response.headers),
-      'Content-Range': `bytes ${start}-${end}/${blob.size}`,
-      'Content-Length': String(slicedBlob.size),
-    },
+    headers,
   });
 }
 
@@ -278,15 +294,21 @@ function tpParseRange(header, total) {
   let start, end;
   if (!m[1]) {
     const suffix = parseInt(m[2], 10);
+    if (isNaN(suffix) || suffix <= 0) {
+      return total > 0 ? { status: 416, start: 0, end: -1 } : { status: 200, start: 0, end: -1 };
+    }
     start = Math.max(0, total - suffix);
     end = total - 1;
   } else {
     start = parseInt(m[1], 10);
     end = m[2] ? parseInt(m[2], 10) : total - 1;
+    if (isNaN(start) || isNaN(end)) {
+      return { status: 416, start: 0, end: -1 };
+    }
   }
   if (total > 0) end = Math.min(end, total - 1);
-  if (total > 0 && start >= total) return { status: 416, start, end };
-  return { status: 206, start, end: Math.max(start, end) };
+  if (total > 0 && (start >= total || start > end)) return { status: 416, start, end };
+  return { status: 206, start, end };
 }
 
 async function tpPickClient(event) {
@@ -604,17 +626,25 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(event.request);
         if (cached) {
           const cachedAt = cached.headers.get('x-cached-at');
-          if (cachedAt && Date.now() - parseInt(cachedAt, 10) < 30 * 24 * 60 * 60 * 1000) {
+          if (!cachedAt || Date.now() - parseInt(cachedAt, 10) < 30 * 24 * 60 * 60 * 1000) {
             return cached;
           }
         }
         const response = await fetch(event.request);
-        const cloned = response.clone();
-        const headers = new Headers(cloned.headers);
-        headers.append('x-cached-at', Date.now().toString());
-        const body = await cloned.blob();
-        await cache.put(event.request, new Response(body, { headers }));
-        event.waitUntil(trimCache(CACHE_IMAGES));
+        if (response && response.ok) {
+          const cloned = response.clone();
+          const headers = new Headers(cloned.headers);
+          headers.append('x-cached-at', Date.now().toString());
+          const body = await cloned.blob();
+          await cache.put(
+            event.request,
+            new Response(body, { status: response.status, statusText: response.statusText, headers })
+          );
+          event.waitUntil(trimCache(CACHE_IMAGES));
+        } else if (response && response.type === 'opaque') {
+          await cache.put(event.request, response.clone());
+          event.waitUntil(trimCache(CACHE_IMAGES));
+        }
         return response;
       })()
     );
@@ -726,7 +756,7 @@ self.addEventListener('fetch', (event) => {
       (async () => {
         const cache = await caches.open(CACHE_AUDIO);
         const cached = await cache.match(event.request);
-        if (cached) return handleRangeRequest(event.request);
+        if (cached) return handleRangeRequest(event.request, cached);
 
         const response = await fetch(event.request);
         if (response.status === 200) {
@@ -752,12 +782,18 @@ self.addEventListener('fetch', (event) => {
           }
         }
         const response = await fetch(event.request);
-        const cloned = response.clone();
-        const headers = new Headers(cloned.headers);
-        headers.append('x-cached-at', Date.now().toString());
-        const body = await cloned.blob();
-        await cache.put(event.request, new Response(body, { headers }));
-        event.waitUntil(trimCache(CACHE_IMAGES));
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (response && response.ok && !contentType.includes('text/html')) {
+          const cloned = response.clone();
+          const headers = new Headers(cloned.headers);
+          headers.append('x-cached-at', Date.now().toString());
+          const body = await cloned.blob();
+          await cache.put(
+            event.request,
+            new Response(body, { status: response.status, statusText: response.statusText, headers })
+          );
+          event.waitUntil(trimCache(CACHE_IMAGES));
+        }
         return response;
       })()
     );
@@ -772,7 +808,10 @@ self.addEventListener('fetch', (event) => {
         const cached = await cache.match(event.request);
         if (cached) return cached;
         const response = await fetch(event.request);
-        await cache.put(event.request, response.clone());
+        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+        if (response && response.ok && !contentType.includes('text/html')) {
+          await cache.put(event.request, response.clone());
+        }
         return response;
       })()
     );

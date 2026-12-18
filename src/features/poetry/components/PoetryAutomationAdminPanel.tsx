@@ -30,8 +30,8 @@ import {
   SkipForward,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuthOptional } from '../../../context/AuthContext';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type {
   PoetryAutomationLogItem,
   PoetryAutomationQueueItem,
@@ -127,7 +127,7 @@ function deriveFallbackTelemetry(state: PoetryAutomationState | null): PoetryAut
 }
 
 export const PoetryAutomationAdminPanel: React.FC = () => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const adminEmail = auth?.user?.email?.trim() || '';
   const canAdmin = isAdmin(adminEmail);
 

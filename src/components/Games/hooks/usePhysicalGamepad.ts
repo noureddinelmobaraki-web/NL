@@ -52,17 +52,55 @@ export function usePhysicalGamepad(
   const [gamepadConnected, setGamepadConnected] = useState(false);
   const [gamepadName, setGamepadName] = useState<string | null>(null);
   const pressedStateRef = useRef<Record<string, boolean>>({});
+  const getTargetElementRef = useRef(getTargetElement);
+  getTargetElementRef.current = getTargetElement;
 
   useEffect(() => {
+    const releaseAllHeldKeys = () => {
+      const target = getTargetElementRef.current();
+      const stickMap: Record<string, KeyMapping> = {
+        stick_left: { key: 'ArrowLeft', code: 'ArrowLeft' },
+        stick_right: { key: 'ArrowRight', code: 'ArrowRight' },
+        stick_up: { key: 'ArrowUp', code: 'ArrowUp' },
+        stick_down: { key: 'ArrowDown', code: 'ArrowDown' },
+      };
+      for (const [stateKey, isHeld] of Object.entries(pressedStateRef.current)) {
+        if (!isHeld) continue;
+        pressedStateRef.current[stateKey] = false;
+        if (stateKey.startsWith('btn_')) {
+          const idx = Number(stateKey.slice(4));
+          const mapping = BUTTON_TO_KEY[idx];
+          if (mapping) dispatchKeyToTarget(target, 'keyup', mapping);
+        } else if (stickMap[stateKey]) {
+          dispatchKeyToTarget(target, 'keyup', stickMap[stateKey]);
+        }
+      }
+    };
+
+    // Detect already-connected controllers once on mount
+    if (typeof navigator.getGamepads === 'function') {
+      try {
+        const initialPads = navigator.getGamepads();
+        const existing = initialPads ? Array.from(initialPads).find(Boolean) : null;
+        if (existing) {
+          setGamepadConnected(true);
+          setGamepadName(existing.id || 'Controller');
+        }
+      } catch {
+        // Ignore browser permission/API edge cases
+      }
+    }
+
     const onConnect = (e: GamepadEvent) => {
       setGamepadConnected(true);
       setGamepadName(e.gamepad?.id || 'Controller');
     };
     const onDisconnect = () => {
-      const pads = navigator.getGamepads ? navigator.getGamepads() : [];
-      const anyActive = Array.from(pads).some(Boolean);
-      setGamepadConnected(anyActive);
-      if (!anyActive) setGamepadName(null);
+      releaseAllHeldKeys();
+      const pads = typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [];
+      const activePad = pads ? Array.from(pads).find(Boolean) : null;
+      setGamepadConnected(Boolean(activePad));
+      setGamepadName(activePad ? activePad.id || 'Controller' : null);
     };
 
     window.addEventListener('gamepadconnected', onConnect);
@@ -76,7 +114,9 @@ export function usePhysicalGamepad(
   const timeFrozen = useIsTimeFrozen();
 
   useEffect(() => {
-    if (!enabled || timeFrozen || typeof navigator.getGamepads !== 'function') return;
+    if (!enabled || timeFrozen || !gamepadConnected || typeof navigator.getGamepads !== 'function') {
+      return;
+    }
 
     let rafId = 0;
     const poll = () => {
@@ -84,11 +124,7 @@ export function usePhysicalGamepad(
       const pad = pads?.[0] || pads?.[1] || pads?.[2] || pads?.[3];
 
       if (pad) {
-        if (!gamepadConnected) {
-          setGamepadConnected(true);
-          setGamepadName(pad.id);
-        }
-        const target = getTargetElement();
+        const target = getTargetElementRef.current();
 
         for (const [btnIndexStr, mapping] of Object.entries(BUTTON_TO_KEY)) {
           const idx = Number(btnIndexStr);
@@ -131,7 +167,7 @@ export function usePhysicalGamepad(
 
     rafId = requestAnimationFrame(poll);
     return () => cancelAnimationFrame(rafId);
-  }, [enabled, timeFrozen, gamepadConnected, getTargetElement]);
+  }, [enabled, timeFrozen, gamepadConnected]);
 
   return {
     gamepadConnected,

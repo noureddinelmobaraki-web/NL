@@ -567,9 +567,11 @@ function AppStageRouter() {
 
   return (
     <>
-      <Suspense fallback={null}>
-        <LazyAdminArchiveWindowHost />
-      </Suspense>
+      {adminUser && (
+        <Suspense fallback={null}>
+          <LazyAdminArchiveWindowHost />
+        </Suspense>
+      )}
       {loaded && !isAdminPageOpen && !showGlobalMaintenance && (
         <Suspense fallback={null}>
           <LazyGlobalBroadcastBanner />

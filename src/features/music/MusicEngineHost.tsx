@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { parseNlLocation } from '../../utils/nlRouter';
 import { useMusicEngine } from './hooks/useMusicEngine';
 import { useMusicStore } from './store/musicStore';
 
@@ -7,13 +8,18 @@ import { useMusicStore } from './store/musicStore';
  * فيبقى محرك الموسيقى موصولاً بالمتجر عبر كل الصفحات. بفضل هذا لا تتوقف
  * الأغنية الظاهرة في النوتش عند التنقل - تستمر حتى يوقفها المستخدم.
  *
- * يتولى أيضاً ترطيب بيانات المسارات مرة واحدة (بعد الرسمة الأولى).
+ * يؤجل جلب فهرس الأغاني إلا عند وجود أغنية نشطة أو فتح صفحة الموسيقى.
  */
 export function MusicEngineHost(): null {
   useMusicEngine();
   const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
+  const hasCurrentId = useMusicStore((s) => Boolean(s.currentId));
 
   useEffect(() => {
+    const isMusicRoute =
+      typeof window !== 'undefined' && parseNlLocation().page === 'music';
+    if (!hasCurrentId && !isMusicRoute) return;
+
     // نؤخر الجلب إلى ما بعد الرسمة الأولى حتى لا ينافس موارد الـ LCP
     const schedule =
       typeof requestIdleCallback === 'function'
@@ -29,7 +35,7 @@ export function MusicEngineHost(): null {
         clearTimeout(handle as unknown as number);
       }
     };
-  }, [hydrateTracks]);
+  }, [hasCurrentId, hydrateTracks]);
 
   return null;
 }

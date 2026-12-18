@@ -9,7 +9,7 @@
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { normalizeCoverPlaylist } from '../../account/utils/coverPlaylistTypes';
-import type { StudioConfigId } from '../../studioAdmin/studioAdminTypes';
+import { VALID_STUDIO_IDS, type StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import {
   DEFAULT_SITE_CONTROL_SETTINGS,
   sanitizeSafeHref,
@@ -30,16 +30,6 @@ const VALID_SEVERITIES: readonly AnnouncementSeverity[] = [
   'success',
   'warning',
   'urgent',
-];
-
-const VALID_STUDIO_IDS: readonly StudioConfigId[] = [
-  'aiImages',
-  'photoLab',
-  'aiVideo',
-  'voiceCloning',
-  'vocalRemover',
-  'aiMusic',
-  'aiStyleLab',
 ];
 
 function parseRestrictedFeatures(raw: unknown): UserRestrictedFeatures {
@@ -217,7 +207,7 @@ export async function listUsersFull(): Promise<FullAdminUser[]> {
 
   // Graceful fallback to legacy view + profiles columns if SQL migration is partially applied
   const [viewRes, profRes] = await Promise.all([
-    supabase.from('admin_user_list').select('*'),
+    supabase.rpc('admin_get_user_list'),
     supabase
       .from('profiles')
       .select(

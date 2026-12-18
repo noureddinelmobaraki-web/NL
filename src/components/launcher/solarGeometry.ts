@@ -99,7 +99,7 @@ export function computeDiscMetrics(
   const minDim = Math.min(viewportW, viewportH);
 
   const rOut = isMobile
-    ? Math.max(138, Math.min(viewportW * 0.44, viewportH * 0.285, 205))
+    ? Math.max(96, Math.min(viewportW * 0.31, viewportH * 0.22, 185))
     : Math.max(168, Math.min(minDim * 0.285, viewportW * 0.215, 248));
   const rIn = rOut * 0.50;
   const tiltX = isMobile ? 0.88 : 0.82;
@@ -178,7 +178,7 @@ export function projectMobileOrbPositions(
   timeSec: number,
 ): Point2D[] {
   if (count <= 0) return [];
-  const padX = 48;
+  const padX = viewportW < 520 ? 34 : 48;
   const padTop = 78;
   const padBottom = 112; // Clears bottom dock cleanly
   const out: Point2D[] = [];
@@ -193,6 +193,9 @@ export function projectMobileOrbPositions(
   const maxRyBot = Math.max(disc.rOut * disc.tiltX + 34, viewportH - disc.cy - padBottom);
   const maxRy = Math.min(maxRyTop, maxRyBot);
 
+  const innerRxBase = disc.rOut + 24;
+  const innerRyBase = disc.rOut * disc.tiltX + 24;
+
   for (let i = 0; i < count; i++) {
     const isOuter = twoRings && i >= innerCount;
     const idx = isOuter ? i - innerCount : i;
@@ -205,12 +208,12 @@ export function projectMobileOrbPositions(
     const rx = twoRings
       ? isOuter
         ? maxRx
-        : disc.rOut * 0.96 + (maxRx - disc.rOut * 0.96) * 0.32
+        : innerRxBase + Math.max(0, maxRx - innerRxBase) * 0.32
       : Math.min(maxRx, disc.rOut + 36);
     const ry = twoRings
       ? isOuter
         ? maxRy
-        : disc.rOut * disc.tiltX + (maxRy - disc.rOut * disc.tiltX) * 0.46
+        : innerRyBase + Math.max(0, maxRy - innerRyBase) * 0.4
       : Math.min(maxRy, disc.rOut * disc.tiltX + 58);
 
     const x = Math.max(padX, Math.min(viewportW - padX, disc.cx + Math.cos(angle) * rx));

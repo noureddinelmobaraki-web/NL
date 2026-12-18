@@ -151,10 +151,11 @@
   cursor: pointer;
   transition: transform 140ms ease, background-color 140ms ease, border-color 140ms ease;
 }
-
-.mwh-top-pill-btn:hover {
+@media (hover: hover) {
+  .mwh-top-pill-btn:hover {
   background: rgba(255, 255, 255, 0.14);
   border-color: rgba(255, 255, 255, 0.36);
+}
 }
 
 .mwh-top-pill-btn:active {
@@ -841,10 +842,11 @@
   cursor: pointer;
   flex-shrink: 0;
 }
-
-.mwh-allworlds-close:hover {
+@media (hover: hover) {
+  .mwh-allworlds-close:hover {
   background: rgba(239, 68, 68, 0.25);
   border-color: rgba(248, 113, 113, 0.55);
+}
 }
 
 .mwh-allworlds-scroll {
@@ -936,11 +938,12 @@
   cursor: pointer;
   transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease;
 }
-
-.mwh-allworlds-card:hover {
+@media (hover: hover) {
+  .mwh-allworlds-card:hover {
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(248, 113, 113, 0.45);
   transform: translateX(2px);
+}
 }
 
 .mwh-allworlds-card-icon {
@@ -1023,11 +1026,12 @@
   width: 44px;
   height: 44px;
 }
-
-.mwh-root.mwh-desktop .mwh-top-btn:hover {
+@media (hover: hover) {
+  .mwh-root.mwh-desktop .mwh-top-btn:hover {
   border-color: rgba(255, 255, 255, 0.34);
   background: rgba(26, 30, 44, 0.92);
   transform: translateY(-1px);
+}
 }
 
 .mwh-root.mwh-desktop .mwh-top-btn:active {
@@ -1065,15 +1069,17 @@
 .mwh-root.mwh-desktop .mwh-wheel-shadow {
   inset: -24px;
 }
-
-.mwh-root.mwh-desktop .mwh-wedge:not(.is-active):hover .mwh-wedge-path {
+@media (hover: hover) {
+  .mwh-root.mwh-desktop .mwh-wedge:not(.is-active):hover .mwh-wedge-path {
   fill: rgba(24, 26, 38, 0.96);
   stroke: rgba(255, 255, 255, 0.24);
 }
-
-.mwh-root.mwh-desktop .mwh-wedge:not(.is-active):hover .mwh-wedge-dry,
+}
+@media (hover: hover) {
+  .mwh-root.mwh-desktop .mwh-wedge:not(.is-active):hover .mwh-wedge-dry,
 .mwh-root.mwh-desktop .mwh-wedge:not(.is-active):hover .mwh-wedge-speck {
   fill: rgba(30, 32, 46, 0.92);
+}
 }
 
 .mwh-root.mwh-desktop .mwh-wedge-icon-slot .nl-icon[data-variant='orb'] {
@@ -1093,13 +1099,15 @@
   gap: 3px;
   padding: 8px;
 }
-
-.mwh-root.mwh-desktop .mwh-hub:hover .mwh-hub-ring {
+@media (hover: hover) {
+  .mwh-root.mwh-desktop .mwh-hub:hover .mwh-hub-ring {
   stroke: rgba(255, 255, 255, 0.36);
 }
-
-.mwh-root.mwh-desktop .mwh-hub:hover .mwh-hub-cta {
+}
+@media (hover: hover) {
+  .mwh-root.mwh-desktop .mwh-hub:hover .mwh-hub-cta {
   filter: brightness(1.1);
+}
 }
 
 .mwh-root.mwh-desktop .mwh-hub-code {
@@ -1140,9 +1148,10 @@
 .mwh-root.mwh-desktop .mwh-sheet {
   max-width: 560px;
 }
-
-.mwh-root.mwh-desktop .mwh-search-row:hover {
+@media (hover: hover) {
+  .mwh-root.mwh-desktop .mwh-search-row:hover {
   background: rgba(15, 23, 42, 0.06);
+}
 }
 
 @keyframes mwhFadeIn {

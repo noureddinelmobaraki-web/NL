@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '../../config/supabase';
-import { useAuth }   from '../../context/AuthContext';
+import { useAuthSession }   from '../../context/AuthContext';
 import { isAdmin }   from '../../config/admin';
 
 export interface AdminStats {
@@ -18,7 +18,7 @@ export interface AdminUser {
 export interface ActivityRow { email: string; action: string; item: string; media_type: string | null; at: string; }
 
 export function useAdminStats() {
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const [stats, setStats]         = useState<AdminStats | null>(null);
   const [topSongs, setTopSongs]   = useState<TopSong[]>([]);
   const [topMovies, setTopMovies] = useState<TopMovie[]>([]);
@@ -31,11 +31,11 @@ export function useAdminStats() {
     if (!user || !isAdmin(user.email)) return;
     setLoading(true); setError(null);
     const [statsRes, songsRes, moviesRes, usersRes, activityRes] = await Promise.all([
-      supabase.from('admin_stats').select('*').single(),
-      supabase.from('admin_top_songs').select('*'),
-      supabase.from('admin_top_movies').select('*'),
-      supabase.from('admin_user_list').select('*'),
-      supabase.from('admin_recent_activity').select('*'),
+      supabase.rpc('admin_get_stats').maybeSingle(),
+      supabase.rpc('admin_get_top_songs'),
+      supabase.rpc('admin_get_top_movies'),
+      supabase.rpc('admin_get_user_list'),
+      supabase.rpc('admin_get_recent_activity'),
     ]);
     if (statsRes.error) setError(statsRes.error.message); else setStats(statsRes.data as AdminStats);
     if (songsRes.data)

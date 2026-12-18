@@ -12,24 +12,16 @@
 
 import { ADMIN_EMAIL, isAdmin } from '../../config/admin';
 import { isSupabaseConfigured, supabase } from '../../config/supabase';
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
-import type {
-  BaseStudioModelLike,
-  ResolvedStudioWindowModel,
-  ResolvedWindowModelsResult,
-  StudioAdminModelConfig,
-  StudioConfigId,
-  StudioModelOverride,
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
+import {
+  VALID_STUDIO_IDS,
+  type BaseStudioModelLike,
+  type ResolvedStudioWindowModel,
+  type ResolvedWindowModelsResult,
+  type StudioAdminModelConfig,
+  type StudioConfigId,
+  type StudioModelOverride,
 } from './studioAdminTypes';
-
-const VALID_STUDIO_IDS: readonly StudioConfigId[] = [
-  'aiImages',
-  'photoLab',
-  'aiVideo',
-  'voiceCloning',
-  'aiMusic',
-  'aiStyleLab',
-];
 
 export function isValidStudioConfigId(value: unknown): value is StudioConfigId {
   return (

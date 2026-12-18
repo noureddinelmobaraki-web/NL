@@ -10,7 +10,7 @@
  */
 
 import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   Bookmark,
   BookOpenText,
@@ -345,7 +345,7 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
   };
 
   return (
-    <motion.div
+    <m.div
       dir="rtl"
       layoutId={MUSHAF_HERO_LAYOUT_ID}
       transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
@@ -505,6 +505,6 @@ export const MushafDualPageBook: React.FC<MushafDualPageBookProps> = ({
           <ChevronLeft className="h-5 w-5" />
         </button>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

@@ -9,7 +9,9 @@
   contain-intrinsic-size: 220px;
   transition: transform 220ms var(--nl-spring);
 }
-.nl-artifact-wrap:hover { transform: translateY(-4px); }
+@media (hover: hover) {
+  .nl-artifact-wrap:hover { transform: translateY(-4px); }
+}
 
 /* 1. Cinema Theatrical Lightbox Poster */
 .nl-art-cinema {
@@ -231,7 +233,9 @@
   transform: translateX(0) rotate(0deg);
   transition: transform 320ms var(--nl-spring);
 }
-.nl-artifact-wrap:hover .nl-jewel-disc { transform: translateX(9px) rotate(28deg); }
+@media (hover: hover) {
+  .nl-artifact-wrap:hover .nl-jewel-disc { transform: translateX(9px) rotate(28deg); }
+}
 .nl-art-jewel {
   position: relative;
   z-index: 1;

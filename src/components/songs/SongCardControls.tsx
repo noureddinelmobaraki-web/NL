@@ -1,6 +1,6 @@
 import { Play, Pause, Volume2, SkipBack, SkipForward } from 'lucide-react';
 import type { Song } from '../../types';
-import { formatTime } from './formatTime';
+import { formatTime } from '../../utils/formatTime';
 
 interface SongCardControlsProps {
   isMobile: boolean;

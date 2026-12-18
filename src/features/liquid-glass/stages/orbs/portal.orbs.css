@@ -15,15 +15,17 @@
   perspective: 900px;
   transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), filter 0.38s ease;
 }
-
-.lg-wireframe-trigger--books:hover {
+@media (hover: hover) {
+  .lg-wireframe-trigger--books:hover {
   transform: scale(1.05);
   filter: drop-shadow(0 0 22px rgba(56, 189, 248, 0.55));
 }
-
-.lg-wireframe-trigger--audiobooks:hover {
+}
+@media (hover: hover) {
+  .lg-wireframe-trigger--audiobooks:hover {
   transform: scale(1.05);
   filter: drop-shadow(0 0 22px rgba(192, 132, 252, 0.58));
+}
 }
 
 .lg-wireframe-trigger:active {
@@ -312,10 +314,11 @@
   cursor: pointer;
   transition: background 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
 }
-
-.lg-icon-tap:hover {
+@media (hover: hover) {
+  .lg-icon-tap:hover {
   background: rgba(255, 255, 255, 0.15);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 0 12px rgba(255, 255, 255, 0.15);
+}
 }
 
 .lg-icon-tap:active {
@@ -429,13 +432,21 @@
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
 }
 
-.lg-seek-hit:hover .lg-seek-thumb,
 .lg-seek-hit:active .lg-seek-thumb {
   transform: translate(-50%, -50%) scale(1.28);
   box-shadow:
     0 2px 10px rgba(0, 0, 0, 0.5),
     0 0 18px rgba(245, 30, 58, 0.95),
     inset 0 1.5px 2px rgba(255, 255, 255, 0.95);
+}
+@media (hover: hover) {
+  .lg-seek-hit:hover .lg-seek-thumb {
+  transform: translate(-50%, -50%) scale(1.28);
+  box-shadow:
+    0 2px 10px rgba(0, 0, 0, 0.5),
+    0 0 18px rgba(245, 30, 58, 0.95),
+    inset 0 1.5px 2px rgba(255, 255, 255, 0.95);
+}
 }
 
 .lg-time-readout {
@@ -542,9 +553,10 @@
   filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.35));
   transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
-
-.lg-next-random-btn:hover .lg-next-random-btn__icon {
+@media (hover: hover) {
+  .lg-next-random-btn:hover .lg-next-random-btn__icon {
   transform: scale(1.14) rotate(12deg);
+}
 }
 
 @keyframes lgShuffleBubbleWobble {
@@ -603,10 +615,11 @@
   transform: scale(var(--lg-orb-scale, 1));
   transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.32s ease;
 }
-
-.lg-earth-trigger:hover .lg-earth-scale-wrap {
+@media (hover: hover) {
+  .lg-earth-trigger:hover .lg-earth-scale-wrap {
   transform: scale(calc(var(--lg-orb-scale, 1) * 1.035));
   filter: drop-shadow(0 0 18px rgba(195, 244, 255, 0.36));
+}
 }
 
 .lg-sun-scale-wrap {
@@ -616,10 +629,11 @@
   transform: scale(calc(var(--lg-orb-scale, 1) * 0.9583));
   transition: transform 0.32s cubic-bezier(0.2, 0.8, 0.2, 1), filter 0.32s ease;
 }
-
-.lg-sun-trigger:hover .lg-sun-scale-wrap {
+@media (hover: hover) {
+  .lg-sun-trigger:hover .lg-sun-scale-wrap {
   transform: scale(calc(var(--lg-orb-scale, 1) * 0.992));
   filter: drop-shadow(0 0 22px rgba(255, 155, 45, 0.48));
+}
 }
 
 .lg-section-banner {

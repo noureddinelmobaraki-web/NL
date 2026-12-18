@@ -4,7 +4,7 @@
  */
 
 import { X, Users, Heart, ListMusic, RefreshCw, Activity, LayoutGrid, ShieldAlert, Archive } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthSession } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { UserDetailPanel } from './UserDetailPanel';
 import { useAdminDashboardState } from './useAdminDashboardState';
@@ -15,7 +15,7 @@ export interface AdminDashboardProps {
 }
 
 export function AdminDashboard({ onClose }: AdminDashboardProps) {
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const {
     tab,
     setTab,

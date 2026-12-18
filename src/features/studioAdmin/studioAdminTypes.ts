@@ -2,17 +2,20 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Shared types for the unified Supabase-backed Admin Model Manager across all 5 NL Studios.
+ * Shared types for the unified Supabase-backed Admin Model Manager across all NL Studios.
  */
 
-export type StudioConfigId =
-  | 'aiImages'
-  | 'photoLab'
-  | 'aiVideo'
-  | 'voiceCloning'
-  | 'vocalRemover'
-  | 'aiMusic'
-  | 'aiStyleLab';
+export const VALID_STUDIO_IDS = [
+  'aiImages',
+  'photoLab',
+  'aiVideo',
+  'voiceCloning',
+  'vocalRemover',
+  'aiMusic',
+  'aiStyleLab',
+] as const;
+
+export type StudioConfigId = (typeof VALID_STUDIO_IDS)[number];
 
 export interface StudioModelOverride {
   customName?: string;

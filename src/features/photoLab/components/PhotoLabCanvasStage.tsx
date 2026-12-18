@@ -19,7 +19,7 @@ import {
   SlidersHorizontal,
   Upload,
 } from 'lucide-react';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type {
   PhotoCraftEngineStatus,
   PhotoLabAssetItem,

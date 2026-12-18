@@ -115,6 +115,9 @@ export function TvPlayer({
         hls.detachMedia();
         hls.destroy();
       }
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
       onVideoRefReady(null);
     };
   }, [url, isIframe, onVideoRefReady, onErrorState]);

@@ -2,7 +2,7 @@ import { useState, useEffect } from "react";
 import { m, AnimatePresence } from "framer-motion";
 import { ActiveSong } from "../../types";
 import { useDeviceType } from "../../hooks/useDeviceType";
-import { formatTime } from "../songs/formatTime";
+import { formatTime } from "../../utils/formatTime";
 import type { BarGeometry } from "../../hooks/useBarOrchestrator";
 import { NowPlayingBarDesktop } from "./NowPlayingBarDesktop";
 import { NowPlayingBarMobile } from "./NowPlayingBarMobile";

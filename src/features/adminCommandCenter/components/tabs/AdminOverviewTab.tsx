@@ -22,12 +22,13 @@ import {
   Users,
   Wrench,
 } from 'lucide-react';
-import type {
-  AdminSectionId,
-  FullAdminUser,
-  LiveErrorLog,
-  SiteAnnouncement,
-  SiteControlSettings,
+import {
+  AI_STUDIO_CATALOG_META,
+  type AdminSectionId,
+  type FullAdminUser,
+  type LiveErrorLog,
+  type SiteAnnouncement,
+  type SiteControlSettings,
 } from '../../types/adminCommandCenter.types';
 
 export interface AdminOverviewTabProps {
@@ -172,7 +173,10 @@ export const AdminOverviewTab: React.FC<AdminOverviewTabProps> = ({
               </span>
               <span className="inline-flex items-center gap-1.5 text-emerald-200 font-bold">
                 <CheckCircle2 className="h-3.5 w-3.5" />
-                <span>{5 - siteControl.disabled_studios.length} / 5 نشطة</span>
+                <span>
+                  {Math.max(0, AI_STUDIO_CATALOG_META.length - siteControl.disabled_studios.length)} /{' '}
+                  {AI_STUDIO_CATALOG_META.length} نشطة
+                </span>
               </span>
             </div>
 

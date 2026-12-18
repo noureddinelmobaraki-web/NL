@@ -11,7 +11,10 @@ vi.mock('../../../config/admin', () => ({
   isAdmin: (email: string | null | undefined) => email === OWNER_EMAIL,
 }));
 
-vi.mock('../../../context/AuthContext', () => ({ useAuth: vi.fn() }));
+vi.mock('../../../context/AuthContext', () => {
+  const fn = vi.fn();
+  return { useAuth: fn, useAuthSession: fn, useAuthSessionOptional: fn };
+});
 vi.mock('../useAdminStats', () => ({
   useAdminStats: () => ({
     stats: {
@@ -26,10 +29,10 @@ vi.mock('../useAdminStats', () => ({
   }),
 }));
 
-import { useAuth }         from '../../../context/AuthContext';
+import { useAuthSession }  from '../../../context/AuthContext';
 import { AdminDashboard }  from '../AdminDashboard';
 
-const mockUseAuth = useAuth as ReturnType<typeof vi.fn>;
+const mockUseAuth = useAuthSession as ReturnType<typeof vi.fn>;
 
 describe('AdminDashboard', () => {
   afterEach(() => {

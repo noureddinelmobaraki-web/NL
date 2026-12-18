@@ -92,6 +92,30 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
   const preloadedSetRef = useRef<Set<string>>(new Set());
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
+  // Local GPU pinch-to-zoom state (never writes readerSettings.zoom per frame)
+  const [pinchScale, setPinchScale] = useState(1);
+  const [pinchPan, setPinchPan] = useState({ x: 0, y: 0 });
+  const pinchScaleRef = useRef(1);
+  const pinchPanRef = useRef({ x: 0, y: 0 });
+  const suppressTapUntilRef = useRef(0);
+  const pinchStateRef = useRef<{
+    mode: 'pinch' | 'pan' | null;
+    startDist: number;
+    startScale: number;
+    startMidX: number;
+    startMidY: number;
+    startPanX: number;
+    startPanY: number;
+  }>({
+    mode: null,
+    startDist: 0,
+    startScale: 1,
+    startMidX: 0,
+    startMidY: 0,
+    startPanX: 0,
+    startPanY: 0,
+  });
+
   const effectiveMode = readerSettings.mode;
   const zoom = readerSettings.zoom || 100;
   const brightness = readerSettings.brightness || 100;
@@ -412,10 +436,143 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
     return () => observer.disconnect();
   }, [effectiveMode, pages.length, activeChapter.id]);
 
+  // Reset local pinch zoom when changing page, chapter, or mode
+  useEffect(() => {
+    pinchScaleRef.current = 1;
+    pinchPanRef.current = { x: 0, y: 0 };
+    pinchStateRef.current.mode = null;
+    setPinchScale(1);
+    setPinchPan({ x: 0, y: 0 });
+  }, [pageIndex, activeChapter.id, effectiveMode]);
+
+  // Native non-passive pinch-to-zoom & zoomed pan (prevents default ONLY on 2-finger pinch or zoomed pan)
+  useEffect(() => {
+    const el = viewportRef.current;
+    if (!el) return;
+
+    const clampPan = (x: number, y: number, scale: number) => {
+      const rect = el.getBoundingClientRect();
+      const maxX = Math.max(0, ((scale - 1) * rect.width) / 2);
+      const maxY = Math.max(0, ((scale - 1) * rect.height) / 2);
+      return {
+        x: Math.min(maxX, Math.max(-maxX, x)),
+        y: Math.min(maxY, Math.max(-maxY, y)),
+      };
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) {
+        e.preventDefault();
+        const [t0, t1] = [e.touches[0], e.touches[1]];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        pinchStateRef.current = {
+          mode: 'pinch',
+          startDist: Math.max(1, dist),
+          startScale: pinchScaleRef.current,
+          startMidX: (t0.clientX + t1.clientX) / 2,
+          startMidY: (t0.clientY + t1.clientY) / 2,
+          startPanX: pinchPanRef.current.x,
+          startPanY: pinchPanRef.current.y,
+        };
+        touchStartRef.current = null;
+      } else if (e.touches.length === 1 && pinchScaleRef.current > 1.02) {
+        const t = e.touches[0];
+        pinchStateRef.current = {
+          mode: 'pan',
+          startDist: 0,
+          startScale: pinchScaleRef.current,
+          startMidX: t.clientX,
+          startMidY: t.clientY,
+          startPanX: pinchPanRef.current.x,
+          startPanY: pinchPanRef.current.y,
+        };
+        touchStartRef.current = null;
+      }
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      const st = pinchStateRef.current;
+      if (e.touches.length === 2 && st.mode === 'pinch') {
+        e.preventDefault();
+        const [t0, t1] = [e.touches[0], e.touches[1]];
+        const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
+        const midX = (t0.clientX + t1.clientX) / 2;
+        const midY = (t0.clientY + t1.clientY) / 2;
+        const nextScale = Math.min(3, Math.max(1, st.startScale * (dist / st.startDist)));
+        const nextPan = clampPan(
+          st.startPanX + (midX - st.startMidX),
+          st.startPanY + (midY - st.startMidY),
+          nextScale,
+        );
+        pinchScaleRef.current = nextScale;
+        pinchPanRef.current = nextPan;
+        setPinchScale(nextScale);
+        setPinchPan(nextPan);
+      } else if (e.touches.length === 1 && st.mode === 'pan' && pinchScaleRef.current > 1.02) {
+        e.preventDefault();
+        const t = e.touches[0];
+        const nextPan = clampPan(
+          st.startPanX + (t.clientX - st.startMidX),
+          st.startPanY + (t.clientY - st.startMidY),
+          pinchScaleRef.current,
+        );
+        pinchPanRef.current = nextPan;
+        setPinchPan(nextPan);
+      }
+    };
+
+    const onTouchEndOrCancel = (e: TouchEvent) => {
+      const st = pinchStateRef.current;
+      if (!st.mode) return;
+      if (e.touches.length === 0) {
+        suppressTapUntilRef.current = Date.now() + 250;
+        st.mode = null;
+        if (pinchScaleRef.current < 1.04) {
+          pinchScaleRef.current = 1;
+          pinchPanRef.current = { x: 0, y: 0 };
+          setPinchScale(1);
+          setPinchPan({ x: 0, y: 0 });
+        }
+      } else if (e.touches.length === 1 && st.mode === 'pinch') {
+        suppressTapUntilRef.current = Date.now() + 250;
+        if (pinchScaleRef.current > 1.02) {
+          const t = e.touches[0];
+          pinchStateRef.current = {
+            mode: 'pan',
+            startDist: 0,
+            startScale: pinchScaleRef.current,
+            startMidX: t.clientX,
+            startMidY: t.clientY,
+            startPanX: pinchPanRef.current.x,
+            startPanY: pinchPanRef.current.y,
+          };
+        } else {
+          st.mode = null;
+        }
+      }
+    };
+
+    el.addEventListener('touchstart', onTouchStart, { passive: false });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEndOrCancel, { passive: true });
+    el.addEventListener('touchcancel', onTouchEndOrCancel, { passive: true });
+    return () => {
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEndOrCancel);
+      el.removeEventListener('touchcancel', onTouchEndOrCancel);
+    };
+  }, []);
+
   // 3-zone tap / click on canvas (single-page modes) & HUD toggle (webtoon)
   const handleViewportTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (Date.now() < suppressTapUntilRef.current) return;
     if (settingsOpen) {
       setSettingsOpen(false);
+      return;
+    }
+    if (pinchScaleRef.current > 1.02) {
+      setHudVisible((v) => !v);
       return;
     }
     if (effectiveMode === 'webtoon') {
@@ -437,12 +594,24 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
 
   // Horizontal touch swipe (> 48px deltaX with |deltaX| > |deltaY| * 1.3)
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (e.touches.length !== 1 || effectiveMode === 'webtoon' || zoom > 100) return;
+    if (
+      e.touches.length !== 1 ||
+      effectiveMode === 'webtoon' ||
+      zoom > 100 ||
+      pinchScaleRef.current > 1.02
+    ) {
+      return;
+    }
     touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
 
   const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
-    if (!touchStartRef.current || e.changedTouches.length !== 1 || effectiveMode === 'webtoon') {
+    if (
+      !touchStartRef.current ||
+      e.changedTouches.length !== 1 ||
+      effectiveMode === 'webtoon' ||
+      pinchScaleRef.current > 1.02
+    ) {
       touchStartRef.current = null;
       return;
     }
@@ -598,11 +767,18 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
             className="mx-auto w-full flex flex-col items-center gap-0"
             style={{
               maxWidth: zoom > 100 ? 'none' : '48rem',
+              transform:
+                pinchScale > 1.001
+                  ? `translate3d(${pinchPan.x}px, ${pinchPan.y}px, 0) scale(${pinchScale})`
+                  : undefined,
+              transformOrigin: 'center top',
+              willChange: pinchScale > 1.001 ? 'transform' : undefined,
             }}
           >
             {pages.map((rawUrl, idx) => {
               const src = getPageSrc(idx);
               const failed = Boolean(failedPages[idx]);
+              const loaded = Boolean(src && loadedSrcs[src]);
               return (
                 <div
                   key={`${activeChapter.id}-${idx}`}
@@ -610,7 +786,9 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
                     webtoonPanelRefs.current[idx] = el;
                   }}
                   data-page-idx={idx}
-                  className="w-full flex items-center justify-center"
+                  className={`w-full flex items-center justify-center ${
+                    !failed && !loaded ? 'min-h-[60vh] bg-white/[0.02]' : ''
+                  }`}
                 >
                   {failed ? (
                     <div className="w-full min-h-[240px] flex flex-col items-center justify-center gap-3 bg-white/[0.03] border-y border-white/10 px-4 py-8 text-center">
@@ -675,6 +853,14 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
                 ? 'min-h-[100dvh] min-w-full w-max flex items-center justify-center p-0 mx-auto'
                 : 'w-full h-[100dvh] flex items-center justify-center p-0 overflow-hidden relative'
             }
+            style={{
+              transform:
+                pinchScale > 1.001
+                  ? `translate3d(${pinchPan.x}px, ${pinchPan.y}px, 0) scale(${pinchScale})`
+                  : undefined,
+              transformOrigin: 'center center',
+              willChange: pinchScale > 1.001 ? 'transform' : undefined,
+            }}
           >
             {currentPageFailed ? (
               <div className="flex flex-col items-center justify-center gap-3 px-6 py-8 rounded-2xl bg-white/[0.04] border border-white/12 text-center">

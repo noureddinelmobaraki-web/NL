@@ -387,7 +387,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     const padX = 24;
     const padY = 24;
     const fitScale = Math.max(
-      0.24,
+      0.16,
       Math.min((vpW - padX) / treeW, (vpH - padY) / treeH, 1),
     );
     const roundedScale = Math.round(fitScale * 1000) / 1000;
@@ -506,7 +506,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
     manualOverrideRef.current = true;
     cancelAutoAdvance();
     setCinematicTransition(false);
-    setZoom((prev) => Math.max(0.24, Math.round((prev - 0.14) * 100) / 100));
+    setZoom((prev) => Math.max(0.16, Math.round((prev - 0.14) * 100) / 100));
   };
 
   const handleZoomIn = (): void => {

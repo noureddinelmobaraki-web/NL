@@ -47,12 +47,12 @@ export async function isolateVocalsForSub(params: {
     file: params.file,
     engine: 'mvsep',
     mode: 'vocals_inst',
-    outputFormat: 'wav',
+    outputFormat: 'mp3',
     options: {
       sep_type: '40',
       add_opt1: '81',
       add_opt2: '2',
-      output_format: '1',
+      output_format: '0',
     },
     onProgress: (rawPct, msg) => {
       // Map 0..100 into 6..32% of Sub alignment progress

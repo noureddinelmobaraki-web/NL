@@ -71,9 +71,10 @@
   padding: 0.05em 0.14em;
   transition: background-color 220ms ease, box-shadow 220ms ease, color 180ms ease;
 }
-
-.nl-quran-ayah:hover {
+@media (hover: hover) {
+  .nl-quran-ayah:hover {
   background-color: rgba(201, 158, 60, 0.16);
+}
 }
 
 .nl-quran-ayah.is-selected {
@@ -130,9 +131,10 @@
   background: rgba(185, 145, 62, 0.42);
   border-radius: 9999px;
 }
-
-.nl-quran-scroll::-webkit-scrollbar-thumb:hover {
+@media (hover: hover) {
+  .nl-quran-scroll::-webkit-scrollbar-thumb:hover {
   background: rgba(185, 145, 62, 0.72);
+}
 }
 
 /* Luminous Golden Liquid Glass Button System — Exclusively for /quran */
@@ -170,8 +172,8 @@
   transition: transform 520ms ease;
   pointer-events: none;
 }
-
-.nl-quran-gold-glass-btn:hover:not(:disabled) {
+@media (hover: hover) {
+  .nl-quran-gold-glass-btn:hover:not(:disabled) {
   transform: translateY(-1px);
   border-color: rgba(253, 224, 138, 0.82);
   box-shadow:
@@ -179,9 +181,11 @@
     0 10px 30px rgba(217, 164, 48, 0.36),
     0 0 22px rgba(250, 204, 88, 0.28);
 }
-
-.nl-quran-gold-glass-btn:hover:not(:disabled)::before {
+}
+@media (hover: hover) {
+  .nl-quran-gold-glass-btn:hover:not(:disabled)::before {
   transform: translateX(120%);
+}
 }
 
 .nl-quran-gold-glass-btn:disabled {

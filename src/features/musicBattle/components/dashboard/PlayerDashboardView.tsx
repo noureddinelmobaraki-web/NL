@@ -9,7 +9,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from '../../../../config/supabase';
-import { useAuthOptional } from '../../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../../context/AuthContext';
 import { loadLocalBattleRuns } from '../../engine/localBattleStorage';
 import {
   fetchLivePlayerLeaderboard,
@@ -227,7 +227,7 @@ export const PlayerDashboardView: React.FC<PlayerDashboardViewProps> = ({
   localStats,
   onReturnToArena,
 }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const user = auth?.user ?? null;
   const userId = user?.id ?? null;
 

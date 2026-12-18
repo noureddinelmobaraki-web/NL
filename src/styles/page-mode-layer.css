@@ -41,14 +41,6 @@ html[data-theme="dark"] :is(.nl-cinema-root) :is(img, video, canvas, picture, [d
   filter: saturate(1.087) contrast(0.926) brightness(1.136);
 }
 
-/* ===== LIGHT — أنصع / أدفأ ===== */
-html[data-theme="light"] :is(.nl-cinema-root) {
-  filter: brightness(1.08) contrast(0.98) saturate(1.04);
-}
-html[data-theme="light"] :is(.nl-cinema-root) :is(img, video, canvas, picture, [data-keep-color]) {
-  filter: saturate(0.961) contrast(1.02) brightness(0.926);
-}
-
 /* ===== BIT ===== */
 html[data-theme="bit"] :is(.nl-cinema-root) {
   filter: brightness(1.02) contrast(1.14) saturate(1.25);

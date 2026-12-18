@@ -307,6 +307,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     let clickHandler: any = null;
     let removeCameraListener: (() => void) | null = null;
+    let removeWebglListeners: (() => void) | null = null;
 
     async function boot() {
       setLoading(true);
@@ -347,6 +348,24 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           (viewer.cesiumWidget.creditContainer as HTMLElement).style.display = 'none';
         }
 
+        const cesiumCanvas = viewer.scene?.canvas as HTMLCanvasElement | undefined;
+        if (cesiumCanvas) {
+          const onContextLost = (e: Event) => {
+            e.preventDefault();
+          };
+          const onContextRestored = () => {
+            if (!cancelled && !viewer.isDestroyed()) {
+              viewer.scene.requestRender();
+            }
+          };
+          cesiumCanvas.addEventListener('webglcontextlost', onContextLost, false);
+          cesiumCanvas.addEventListener('webglcontextrestored', onContextRestored, false);
+          removeWebglListeners = () => {
+            cesiumCanvas.removeEventListener('webglcontextlost', onContextLost, false);
+            cesiumCanvas.removeEventListener('webglcontextrestored', onContextRestored, false);
+          };
+        }
+
         let loadedGoogle3d = false;
         if (token && typeof Cesium.createGooglePhotorealistic3DTileset === 'function') {
           try {
@@ -383,6 +402,8 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
         }
 
         if (cancelled || viewer.isDestroyed()) {
+          removeWebglListeners?.();
+          removeWebglListeners = null;
           if (!viewer.isDestroyed()) viewer.destroy();
           return;
         }
@@ -547,6 +568,11 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
       setViewerReady(false);
       try {
         removeCameraListener?.();
+      } catch {
+        // ignore
+      }
+      try {
+        removeWebglListeners?.();
       } catch {
         // ignore
       }

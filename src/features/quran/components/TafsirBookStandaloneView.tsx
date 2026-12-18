@@ -13,7 +13,7 @@
  */
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
+import { m } from 'framer-motion';
 import {
   BookOpen,
   Grid2x2,
@@ -134,7 +134,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
       className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-col items-center px-3 pb-32 pt-3 sm:px-6"
     >
       {/* Gilded Classical Tafsir Book Header & Surah / Filter Controls */}
-      <motion.div
+      <m.div
         layoutId={bookSpec.layoutId}
         transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
         className="w-full overflow-hidden rounded-3xl border-2 border-amber-300/40 shadow-[0_24px_60px_rgba(0,0,0,0.85)]"
@@ -266,7 +266,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
             ) : null}
           </div>
         </div>
-      </motion.div>
+      </m.div>
 
       {/* Warm Archival Parchment Tafsir Book Body */}
       <div className="nl-mushaf-parchment nl-mushaf-parchment-grain relative mt-4 w-full rounded-3xl border-[5px] border-[#2c1a0b] p-5 shadow-[0_28px_65px_rgba(0,0,0,0.85)] sm:p-8">
@@ -317,6 +317,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
               return (
                 <article
                   key={ayahKey}
+                  style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 260px' }}
                   className={`rounded-2xl border p-4 transition sm:p-6 ${
                     isRecitingThis
                       ? 'border-[#b58a2d] bg-[#f7e7be] shadow-[0_0_24px_rgba(201,158,60,0.35)]'

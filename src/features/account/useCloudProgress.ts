@@ -9,7 +9,7 @@
  */
 
 import { useEffect } from 'react';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import type { CinemaHubId } from '../cinema/progress/progressStore';
 
 export type CloudProgressCategory =
@@ -276,7 +276,7 @@ function hydrateLocalStoresFromCloud(records: CloudProgressRecord[]): void {
 }
 
 export function useCloudProgressHydrator(): void {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userId = auth?.user?.id ?? null;
 
   useEffect(() => {

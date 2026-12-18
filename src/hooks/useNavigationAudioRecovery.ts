@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { audioManager } from '../audio/audioManager';
-import { useAppContext } from '../context/AppContext';
+import { useAppUi } from '../context/AppContext';
 
 /**
  * Listens to currentPage changes. After a 250ms debounce, calls
@@ -20,7 +20,7 @@ import { useAppContext } from '../context/AppContext';
  * back-to-back (scroll + click). We only want one recovery attempt.
  */
 export function useNavigationAudioRecovery(debounceMs = 250): void {
-  const { currentPage } = useAppContext();
+  const { currentPage } = useAppUi();
   const firstRun = useRef(true);
 
   useEffect(() => {

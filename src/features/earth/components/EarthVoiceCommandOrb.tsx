@@ -10,7 +10,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, MicOff, PhoneCall, Send, Sparkles, X } from 'lucide-react';
-import { useAppContext } from '../../../context/AppContext';
+import { useAppActions } from '../../../context/AppContext';
 import { sendEarthAiCommand } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 import type { EarthAiCommandPayload } from '../types/earth.types';
@@ -50,7 +50,7 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
 }
 
 export const EarthVoiceCommandOrb: React.FC = () => {
-  const { openCall } = useAppContext();
+  const { openCall } = useAppActions();
   const viewport = useEarthStore((s) => s.viewport);
   const flyTo = useEarthStore((s) => s.flyTo);
   const setLayerActive = useEarthStore((s) => s.setLayerActive);

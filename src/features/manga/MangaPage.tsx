@@ -26,8 +26,8 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   consumePendingDeepLink,
   setPendingDeepLink,
@@ -77,8 +77,8 @@ const LANGUAGE_PILLS: ReadonlyArray<{ id: 'all' | 'ar' | 'en' | 'fr'; label: str
 ];
 
 export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
-  const { openAnime } = useAppContext();
-  const auth = useAuthOptional();
+  const { openAnime } = useAppActions();
+  const auth = useAuthSessionOptional();
   const user = auth?.user ?? null;
 
   const {
@@ -967,7 +967,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                             type="button"
                             onClick={() => removeMangaReadingProgress(prog.mangaId, user)}
                             aria-label="إزالة من متابعة القراءة"
-                            className="absolute top-2 left-2 w-7 h-7 rounded-full bg-slate-950/75 hover:bg-rose-600/85 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition cursor-pointer"
+                            className="absolute top-2 left-2 w-7 h-7 rounded-full bg-slate-950/75 hover:bg-rose-600/85 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition cursor-pointer"
                           >
                             <Trash2 size={13} />
                           </button>

@@ -13,9 +13,14 @@ vi.mock('../../../config/supabase', () => ({
   },
 }));
 
-vi.mock('../../../context/AuthContext', () => ({
-  useAuth: () => ({ user: { id: 'user-uuid-test', email: 'test@example.com' } }),
-}));
+vi.mock('../../../context/AuthContext', () => {
+  const sessionVal = { user: { id: 'user-uuid-test', email: 'test@example.com' } };
+  return {
+    useAuth: () => sessionVal,
+    useAuthSession: () => sessionVal,
+    useAuthSessionOptional: () => sessionVal,
+  };
+});
 
 import { useDeleteAccount } from '../useDeleteAccount';
 

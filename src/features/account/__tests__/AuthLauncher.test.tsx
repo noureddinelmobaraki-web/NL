@@ -9,6 +9,15 @@ vi.mock('../../../context/AuthContext', () => ({
     user: mockUser,
     openAuthModal: mockOpenAuthModal,
   }),
+  useAuthSession: () => ({
+    user: mockUser,
+    session: null,
+    loading: false,
+    isConfigured: true,
+  }),
+  useAuthActions: () => ({
+    openAuthModal: mockOpenAuthModal,
+  }),
 }))
 
 afterEach(() => {

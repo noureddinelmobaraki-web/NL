@@ -1,5 +1,6 @@
-import { memo, useCallback, useMemo, useRef } from 'react';
+import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { useSongLyrics } from '../../hooks/useSongLyrics';
+import { useNowPlayingState } from '../../audio/nowPlayingBus';
 import { normalizeLyrics } from './normalizeLyrics';
 import { useLyricEngine } from './useLyricEngine';
 import { LyricsLine } from './LyricsLine';
@@ -14,6 +15,10 @@ interface Props {
 
 export const TetherLyricsBox = memo(({ song, getCurrentTime, onSeek }: Props) => {
   const { lyrics, isLoading } = useSongLyrics({ song, enableSelfFetch: true });
+  const nowPlaying = useNowPlayingState();
+  const isPlaying = Boolean(nowPlaying?.isPlaying);
+  const [seekVersion, setSeekVersion] = useState(0);
+
   const { lines, mode, hasTranslations } = useMemo(
     () => normalizeLyrics(lyrics),
     [lyrics],
@@ -26,12 +31,22 @@ export const TetherLyricsBox = memo(({ song, getCurrentTime, onSeek }: Props) =>
     lineElsRef.current[i] = el;
   }, []);
 
+  const handleSeek = useCallback(
+    (t: number) => {
+      onSeek(t);
+      setSeekVersion((v) => v + 1);
+    },
+    [onSeek],
+  );
+
   useLyricEngine({
     lines,
     getCurrentTime,
     containerRef,
     lineElsRef,
     enabled: lines.length > 0,
+    isPlaying,
+    seekVersion,
   });
 
   if (isLoading && lines.length === 0) {
@@ -46,7 +61,7 @@ export const TetherLyricsBox = memo(({ song, getCurrentTime, onSeek }: Props) =>
     <div ref={containerRef} className={cls} role="region" aria-label={`Lyrics: ${song.title}`}>
       <div className="nl-lyr-inner">
         {lines.map((line, i) => (
-          <LyricsLine key={i} line={line} index={i} register={register} onSeek={onSeek} />
+          <LyricsLine key={i} line={line} index={i} register={register} onSeek={handleSeek} />
         ))}
       </div>
     </div>

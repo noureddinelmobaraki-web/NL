@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Lock, LogIn, Mail, ShieldCheck, UserPlus } from 'lucide-react';
 import { NlStagLoader } from '../../../../components/common/NlStagLoader';
-import { useAuthOptional } from '../../../../context/AuthContext';
+import { useAuthActionsOptional, useAuthSessionOptional } from '../../../../context/AuthContext';
 
 export interface BattleAuthGateProps {
   children: React.ReactNode;
@@ -21,7 +21,8 @@ const GoogleGlyph: React.FC = () => (
 );
 
 export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
+  const authActions = useAuthActionsOptional();
   const [showEmailForm, setShowEmailForm] = useState(false);
   const [authMode, setAuthMode] = useState<'signin' | 'signup'>('signin');
   const [email, setEmail] = useState('');
@@ -32,7 +33,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
 
   // E2E / Offline bypass safety: when Supabase auth is not configured, allow entry immediately.
-  if (!auth || !auth.isConfigured) {
+  if (!auth || !auth.isConfigured || !authActions) {
     return <>{children}</>;
   }
 
@@ -52,7 +53,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
     setBusy(true);
     setErrorMsg(null);
     setStatusMsg(null);
-    const res = await auth.signInWithOAuth('google');
+    const res = await authActions.signInWithOAuth('google');
     if (res.error) {
       setErrorMsg(res.error);
       setBusy(false);
@@ -72,7 +73,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
     setStatusMsg(null);
 
     if (authMode === 'signin') {
-      const res = await auth.signInWithPassword(cleanEmail, password);
+      const res = await authActions.signInWithPassword(cleanEmail, password);
       if (res.error) {
         setErrorMsg(res.error);
       }
@@ -80,7 +81,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
       return;
     }
 
-    const res = await auth.signUpWithPassword(cleanEmail, password, displayName.trim() || undefined);
+    const res = await authActions.signUpWithPassword(cleanEmail, password, displayName.trim() || undefined);
     if (!res.ok) {
       setErrorMsg(res.error ?? 'Could not create account.');
     } else {
@@ -243,7 +244,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
 
         <button
           type="button"
-          onClick={() => auth.openAuthModal()}
+          onClick={() => authActions.openAuthModal()}
           className="text-xs font-mono text-[#C0C0C0] hover:text-[#F3DF9C] underline underline-offset-4 cursor-pointer"
         >
           Open full NL Sign-In modal

@@ -7,7 +7,7 @@
  * Zero provider/model brand names anywhere in UI messages.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import { getOrCreateGuestVaultId } from '../universalVault/universalVaultClient';
 import { convertImageBlobFormat, fileToNormalizedBase64 } from './aiImagesClient';
 import type {

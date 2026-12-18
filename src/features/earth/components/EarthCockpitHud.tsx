@@ -323,7 +323,7 @@ export const EarthCockpitHud: React.FC<EarthCockpitHudProps> = ({ data }) => {
       {/* Bottom Interactive Cockpit Bar (lightweight glass) */}
       <div
         dir="rtl"
-        className="pointer-events-auto fixed bottom-16 left-1/2 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-slate-950/55 px-4 py-2 text-xs text-slate-100 shadow-[0_14px_40px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm sm:bottom-20"
+        className="pointer-events-auto fixed bottom-[calc(4rem+env(safe-area-inset-bottom,0px))] left-1/2 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2.5 rounded-2xl border border-white/15 bg-slate-950/55 px-4 py-2 text-xs text-slate-100 shadow-[0_14px_40px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm sm:bottom-[calc(5rem+env(safe-area-inset-bottom,0px))]"
       >
         <div className="flex items-center gap-2">
           <span

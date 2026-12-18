@@ -9,6 +9,7 @@
  */
 
 import { Mp3Encoder } from '@breezystack/lamejs';
+import { encodeMonoMp3InWorker } from '../../utils/mp3EncoderClient';
 import { normalizeAnyWordForMatch } from './alignmentEngine';
 import type {
   SubActiveProvider,
@@ -470,8 +471,9 @@ export function encodeMonoMp3Blob(
 }
 
 /**
- * Non-blocking async MP3 encoder yielding to the browser event loop every 40 frames
- * so long audio chunks never freeze the UI thread.
+ * Non-blocking async MP3 encoder: offloads encoding to a dedicated Web Worker
+ * (`mp3Encoder.worker.ts`) first, falling back to yielded main-thread encoding
+ * only if the worker is unavailable.
  */
 async function encodeMonoMp3BlobAsync(
   samples: Float32Array,
@@ -479,6 +481,12 @@ async function encodeMonoMp3BlobAsync(
   kbps = MP3_BITRATE_KBPS,
   signal?: AbortSignal,
 ): Promise<Blob> {
+  try {
+    return await encodeMonoMp3InWorker(samples, sampleRate, kbps, { signal });
+  } catch (err) {
+    if ((err as Error)?.name === 'AbortError') throw err;
+  }
+
   const numSamples = samples.length;
   const pcm16 = new Int16Array(numSamples);
   for (let i = 0; i < numSamples; i++) {

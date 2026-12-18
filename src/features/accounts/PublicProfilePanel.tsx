@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useRef, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { X, Star, Loader2, ShieldCheck, Pencil, Share2, Check, Camera, Trash2, Layers } from 'lucide-react';
 import { supabase } from '../../config/supabase';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { buildNlUrl } from '../../utils/nlRouter';
 import { AvatarFrame } from '../account/components/AvatarFrame';
@@ -76,7 +76,8 @@ export function PublicProfilePanel({
   initialListSlug?: string | null;
   onListSlugChange?: (slug: string | null) => void;
 }) {
-  const { user, openProfile } = useAuth();
+  const { user } = useAuthSession();
+  const { openProfile } = useAuthActions();
   const admin = isAdmin(user?.email);
   const { toggle, adminSet } = useProfileRating();
   const [data, setData] = useState<Pub | null>(null);

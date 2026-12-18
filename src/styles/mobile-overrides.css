@@ -163,20 +163,6 @@ body.lens-immersive {
     background-size: 30px 30px !important;
   }
 
-  /* FIXED: Reduced backdrop-filter from 12px to 8px on mobile for perf */
-  [data-theme="dark"] [style*="backdrop-filter"],
-  [data-theme="midnight"] [style*="backdrop-filter"],
-  [data-theme="dark"] .backdrop-blur-md,
-  [data-theme="midnight"] .backdrop-blur-md,
-  [data-theme="dark"] .backdrop-blur,
-  [data-theme="midnight"] .backdrop-blur {
-    backdrop-filter: blur(8px) !important;
-    -webkit-backdrop-filter: blur(8px) !important;
-  }
-
-  [data-theme="midnight"] {
-    --backdrop-blur: 8px !important;
-  }
 
   /* BIT THEME (8-bit retro) ------------------------------------------------- */
   [data-theme="bit"] img,
@@ -358,11 +344,8 @@ body.bh-transitioning {
 /* ========================================================================== */
 @supports (-webkit-touch-callout: none) {
 
-  /* 1. Dynamic Viewport Height — يحل مشكلة address bar على iOS */
-  .min-h-screen { min-height: 100dvh !important; }
-  
   /* Full-height overlays وmodals */
-  .fixed.inset-0,
+  .fixed.inset-0:not(.nl-studio-mode-app),
   [style*="height: 100vh"],
   .fullscreen-overlay { height: 100dvh !important; }
 
@@ -425,8 +408,10 @@ body.bh-transitioning {
   color: #fff;
   transition: transform 0.15s ease, background 0.2s ease, opacity 0.2s ease;
 }
-.nld-rail-btn:hover {
+@media (hover: hover) {
+  .nld-rail-btn:hover {
   background: rgba(255, 255, 255, 0.24);
+}
 }
 .nld-rail-btn:active {
   transform: scale(0.92);
@@ -472,13 +457,21 @@ body.bh-transitioning {
   cursor: pointer;
   outline: none;
 }
-.nld-glass-window:hover,
 .nld-glass-window:focus-visible {
   transform: translateY(-6px) scale(1.03);
   box-shadow:
     0 32px 60px -14px rgba(0, 0, 0, 0.6),
     0 0 0 1px rgba(255, 255, 255, 0.45),
     inset 0 4px 12px rgba(255, 255, 255, 0.32);
+}
+@media (hover: hover) {
+  .nld-glass-window:hover {
+  transform: translateY(-6px) scale(1.03);
+  box-shadow:
+    0 32px 60px -14px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.45),
+    inset 0 4px 12px rgba(255, 255, 255, 0.32);
+}
 }
 .nld-glass-window:active {
   transform: translateY(-2px) scale(1.01);
@@ -556,9 +549,13 @@ body.bh-transitioning {
   font-weight: 600;
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.6);
 }
-.nld-glass-window:hover .nld-window-cta,
 .nld-glass-window:focus-visible .nld-window-cta {
   opacity: 1;
+}
+@media (hover: hover) {
+  .nld-glass-window:hover .nld-window-cta {
+  opacity: 1;
+}
 }
 .nld-window-cta svg {
   width: 34px;
@@ -623,13 +620,21 @@ body.bh-transitioning {
 /* black, clearly-readable text on the light glass */
 .nl-contact-chip span { color: #0e1319 !important; }
 .nl-contact-chip span:last-child { color: #33404e !important; }
-.nl-contact-chip:hover,
 .nl-contact-chip:focus-visible {
   transform: translateY(-4px) scale(1.03);
   box-shadow:
     0 22px 40px -12px rgba(0, 0, 0, 0.6),
     0 0 0 1px rgba(255, 255, 255, 0.4),
     inset 0 3px 9px rgba(255, 255, 255, 0.3);
+}
+@media (hover: hover) {
+  .nl-contact-chip:hover {
+  transform: translateY(-4px) scale(1.03);
+  box-shadow:
+    0 22px 40px -12px rgba(0, 0, 0, 0.6),
+    0 0 0 1px rgba(255, 255, 255, 0.4),
+    inset 0 3px 9px rgba(255, 255, 255, 0.3);
+}
 }
 .nl-contact-chip:active { transform: translateY(-1px) scale(1.01); }
 

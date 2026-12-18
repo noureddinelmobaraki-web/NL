@@ -160,12 +160,12 @@ class AudioManager {
       const current = this.registry.get(source);
       if (
         current &&
+        current === entry &&
         current.element === element &&
-        current.generation === generation &&
         current.pendingPlay
       ) {
         current.pendingPlay = false;
-        this.executePlay(current, generation);
+        void this.executePlay(current, current.generation);
       }
     };
 
@@ -331,6 +331,7 @@ class AudioManager {
     if (!entry) return;
 
     entry.pendingPlay = false;
+    entry.generation += 1;
     const pauseGen = entry.playGen ?? 0;
 
     if (source === 'song') {
@@ -368,6 +369,7 @@ class AudioManager {
     if (!entry) return;
 
     entry.pendingPlay = false;
+    entry.generation += 1;
     this.clearFade(entry.element);
     entry.element.pause();
     entry.element.volume = 0;
@@ -383,6 +385,17 @@ class AudioManager {
 
     if (source === this.active) {
       this.setActive(null);
+    }
+  }
+
+  setSourceVolume(source: AudioSource, volume: number): void {
+    const entry = this.registry.get(source);
+    if (!entry) return;
+    const clamped = Math.max(0, Math.min(1, Number.isFinite(volume) ? volume : 0));
+    entry.volume = clamped;
+    this.clearFade(entry.element);
+    if (this.active === source || !entry.element.paused) {
+      entry.element.volume = this.masterMuted ? 0 : clamped;
     }
   }
 

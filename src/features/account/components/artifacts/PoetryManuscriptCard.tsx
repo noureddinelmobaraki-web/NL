@@ -118,7 +118,7 @@ export const PoetryManuscriptCard = memo(function PoetryManuscriptCard({
             className={`flex items-center gap-1 shrink-0 transition-opacity ${
               editingPinned || isPinned || card.isFeatured || isHiddenFromPublic
                 ? 'opacity-100'
-                : 'opacity-0 group-hover:opacity-100 focus-within:opacity-100'
+                : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-within:opacity-100'
             }`}
             onClick={(e) => e.stopPropagation()}
           >

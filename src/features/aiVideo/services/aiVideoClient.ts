@@ -1,5 +1,5 @@
 import { isAdmin } from '../../../config/admin';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type { ZeroGpuHeartbeatInfo } from '../../shared/zeroGpuBatchQueue';
 import {
   consumeZeroGpuSseResponse,
@@ -610,15 +610,15 @@ export async function runAiVideoJobWithStream(
       };
     }
     await new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, 2800);
-      params.signal?.addEventListener(
-        'abort',
-        () => {
-          clearTimeout(t);
-          resolve();
-        },
-        { once: true },
-      );
+      const onAbort = () => {
+        clearTimeout(t);
+        resolve();
+      };
+      const t = setTimeout(() => {
+        params.signal?.removeEventListener('abort', onAbort);
+        resolve();
+      }, 2800);
+      params.signal?.addEventListener('abort', onAbort, { once: true });
     });
   }
 

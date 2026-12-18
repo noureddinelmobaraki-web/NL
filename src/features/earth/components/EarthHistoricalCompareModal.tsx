@@ -14,7 +14,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
 import { ArrowLeftRight, Calendar, Columns2, Layers, Loader2, MoveHorizontal, X } from 'lucide-react';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import { fetchWaybackConfig, type EarthWaybackRelease } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 
@@ -257,12 +257,17 @@ export const EarthHistoricalCompareModal: React.FC = () => {
     );
     const initialCenter: [number, number] = [viewport.lon, viewport.lat];
 
+    const isMobileViewport =
+      window.innerWidth < 768 || window.matchMedia?.('(pointer: coarse)').matches;
+    const cappedPixelRatio = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
+
     const mapA = new maplibregl.Map({
       container: elA,
       center: initialCenter,
       zoom: initialZoom,
       minZoom: 1.5,
       maxZoom: initialMaxZ,
+      pixelRatio: cappedPixelRatio,
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,
@@ -275,6 +280,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       zoom: initialZoom,
       minZoom: 1.5,
       maxZoom: initialMaxZ,
+      pixelRatio: cappedPixelRatio,
       pitchWithRotate: false,
       dragRotate: false,
       attributionControl: false,

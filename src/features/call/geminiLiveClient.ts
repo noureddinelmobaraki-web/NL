@@ -12,7 +12,7 @@
  */
 
 import { getSiteSectionById } from '../../config/nlSiteKnowledge';
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import {
   base64Int16LeToFloat32,
   buildLiveSetupPayload,
@@ -471,8 +471,10 @@ export class GeminiLiveCallClient {
 
     try {
       await this.ensureAudioPipelines();
+      if (this.intentionalClose) return;
       await this.openWebSocketWithFallback();
     } catch (err) {
+      if (this.intentionalClose) return;
       const msg =
         err instanceof Error && err.name === 'NotAllowedError'
           ? 'يرجى السماح بالوصول إلى الميكروفون لبدء المكالمة.'
@@ -491,7 +493,7 @@ export class GeminiLiveCallClient {
     }
 
     if (!this.micStream) {
-      this.micStream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
           noiseSuppression: true,
@@ -499,6 +501,15 @@ export class GeminiLiveCallClient {
           channelCount: 1,
         },
       });
+      if (this.intentionalClose) {
+        for (const track of stream.getTracks()) {
+          try {
+            track.stop();
+          } catch {}
+        }
+        return;
+      }
+      this.micStream = stream;
       for (const track of this.micStream.getAudioTracks()) {
         track.enabled = !this.muted;
       }
@@ -518,6 +529,15 @@ export class GeminiLiveCallClient {
     }
     if (this.inputCtx.state === 'suspended') {
       await this.inputCtx.resume();
+    }
+    if (this.intentionalClose) {
+      if (this.inputCtx) {
+        try {
+          await this.inputCtx.close();
+        } catch {}
+        this.inputCtx = null;
+      }
+      return;
     }
 
     if (!this.inputSource && this.micStream) {
@@ -641,6 +661,12 @@ export class GeminiLiveCallClient {
     }
     if (this.outputCtx.state === 'suspended') {
       await this.outputCtx.resume();
+    }
+    if (this.intentionalClose && this.outputCtx) {
+      try {
+        await this.outputCtx.close();
+      } catch {}
+      this.outputCtx = null;
     }
   }
 

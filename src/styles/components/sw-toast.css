@@ -48,9 +48,10 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   transition: all 0.2s;
 }
-
-.sw-toast-btn-dismiss:hover {
+@media (hover: hover) {
+  .sw-toast-btn-dismiss:hover {
   color: #ffffff;
+}
 }
 
 .sw-toast-btn-refresh {
@@ -66,7 +67,8 @@
   box-shadow: 0 2px 4px rgba(184, 255, 63, 0.2);
   transition: all 0.2s;
 }
-
-.sw-toast-btn-refresh:hover {
+@media (hover: hover) {
+  .sw-toast-btn-refresh:hover {
   background-color: #a3e635;
+}
 }

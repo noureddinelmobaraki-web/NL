@@ -1,5 +1,3 @@
-import { supabase } from '../../../config/supabase';
-
 export type PlayItemType = 'song' | 'movie' | 'series';
 
 /**
@@ -13,15 +11,17 @@ export function logPlay(p: {
   title?: string | null;
   seconds?: number;
 }): void {
-  try {
-    void supabase
-      .rpc('log_play', {
+  void (async () => {
+    try {
+      const { supabase } = await import('../../../config/supabase');
+      const { error } = await supabase.rpc('log_play', {
         p_item_type: p.item_type,
         p_item_id: String(p.item_id),
         p_media_type: p.media_type ?? null,
         p_title: p.title ?? null,
         p_seconds: Math.max(0, Math.round(p.seconds ?? 0)),
-      })
-      .then(({ error }) => { if (error) console.debug('[logPlay]', error.message); });
-  } catch { /* noop */ }
+      });
+      if (error) console.debug('[logPlay]', error.message);
+    } catch { /* noop */ }
+  })();
 }

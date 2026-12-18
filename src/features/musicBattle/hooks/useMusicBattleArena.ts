@@ -412,7 +412,11 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   const [readinessTick, setReadinessTick] = useState(0);
 
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastVotedMatchIdRef = useRef<string | null>(null);
+  const auditionReqSeqRef = useRef(0);
   const currentMatchup = useMemo(() => (session ? getCurrentMatchup(session) : null), [session]);
+  const currentMatchIdRef = useRef<string | null>(null);
+  currentMatchIdRef.current = currentMatchup?.matchId ?? null;
   const championArtistProfile = useChampionArtistProfile(session);
   const deck = useDualBattleAudioDeck(currentMatchup, {
     durationTierSec: config.durationTierSec,
@@ -513,6 +517,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const submitSearch = useCallback(
     (term: string) => {
+      lastVotedMatchIdRef.current = null;
+      auditionReqSeqRef.current += 1;
       deckResetForNewSession();
       resetLookaheadPipeline();
       battleAudioPrewarmer.disposeAll();
@@ -522,6 +528,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   );
 
   const restartChampionship = useCallback(() => {
+    lastVotedMatchIdRef.current = null;
+    auditionReqSeqRef.current += 1;
     deckResetForNewSession();
     resetLookaheadPipeline();
     battleAudioPrewarmer.disposeAll();
@@ -533,6 +541,8 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
   }, [deckResetForNewSession]);
 
   const exitToIntro = useCallback(() => {
+    lastVotedMatchIdRef.current = null;
+    auditionReqSeqRef.current += 1;
     deckResetForNewSession();
     resetLookaheadPipeline();
     battleAudioPrewarmer.disposeAll();
@@ -623,6 +633,9 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
       const bypassGate = Boolean(options?.bypassGate);
       if (!session || !currentMatchup) return;
       if (!bypassGate && !deckGateStatus.valid) return;
+      if (lastVotedMatchIdRef.current === currentMatchup.matchId) return;
+      lastVotedMatchIdRef.current = currentMatchup.matchId;
+      auditionReqSeqRef.current += 1;
 
       const prevRoundNumber = session.activeRoundNumber;
       const prevRoundLabel = currentMatchup.roundLabel;
@@ -712,15 +725,23 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
 
   const selectAuditionTrack = useCallback(
     async (side: BattleSide, source: BattleBackupSource) => {
+      const reqSeq = ++auditionReqSeqRef.current;
+      const expectedMatchId = currentMatchIdRef.current;
       const comp =
         side === 'A' ? currentMatchup?.competitorA : currentMatchup?.competitorB;
       let url = await hydrateBackupSourcePreview(source, undefined, comp?.countryCode);
+      if (reqSeq !== auditionReqSeqRef.current || currentMatchIdRef.current !== expectedMatchId) {
+        return;
+      }
       if (!url && comp) {
         const resolved = await resolveExactAudioViaWorker(
           comp.artistName,
           source.title || '',
           comp.countryCode,
         );
+        if (reqSeq !== auditionReqSeqRef.current || currentMatchIdRef.current !== expectedMatchId) {
+          return;
+        }
         if (resolved?.previewUrl) {
           source.previewUrl = resolved.previewUrl;
           if (resolved.provider === 'itunes') {
@@ -738,6 +759,9 @@ export function useMusicBattleArena(initialLeagueSlug?: string) {
         if (directFallback) {
           url = directFallback.trim();
         }
+      }
+      if (reqSeq !== auditionReqSeqRef.current || currentMatchIdRef.current !== expectedMatchId) {
+        return;
       }
       if (url && deckSwitchSidePreview) {
         if (comp) {

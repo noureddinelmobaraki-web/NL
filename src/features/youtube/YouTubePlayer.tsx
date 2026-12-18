@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Play, Pause, Volume2, VolumeX, Maximize2, X } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, Maximize2, Minimize2, X } from 'lucide-react';
 import { useYouTubeIframeApi } from './useYouTubeIframeApi';
 import { formatDuration } from './format';
 
@@ -16,11 +16,15 @@ export function YouTubePlayer({ videoId, autoplay = true, onClose }: YouTubePlay
   const playerRef = useRef<YT.Player | null>(null);
   const fillRef = useRef<HTMLDivElement | null>(null);
   const rafRef = useRef<number>(0);
+  const lastSecRef = useRef<number>(-1);
   const [ready, setReady] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(false);
   const [duration, setDuration] = useState(0);
   const [current, setCurrent] = useState(0);
+  const [isNativeFullscreen, setIsNativeFullscreen] = useState(false);
+  const [isPseudoFullscreen, setIsPseudoFullscreen] = useState(false);
+  const isFullscreen = isNativeFullscreen || isPseudoFullscreen;
 
   const killCaptions = useCallback((p: YT.Player) => {
     try { p.unloadModule('captions'); } catch (err) { void err; }
@@ -29,6 +33,13 @@ export function YouTubePlayer({ videoId, autoplay = true, onClose }: YouTubePlay
 
   useEffect(() => {
     if (!apiReady || !hostRef.current) return;
+    lastSecRef.current = -1;
+    setCurrent(0);
+    if (fillRef.current) {
+      fillRef.current.style.width = '100%';
+      fillRef.current.style.transformOrigin = 'left center';
+      fillRef.current.style.transform = 'scaleX(0)';
+    }
     const hostEl = hostRef.current;
     const placeholder = document.createElement('div');
     hostEl.appendChild(placeholder);
@@ -78,6 +89,7 @@ export function YouTubePlayer({ videoId, autoplay = true, onClose }: YouTubePlay
   }, [apiReady, videoId, autoplay, killCaptions]);
 
   // Progress ticker runs ONLY while playing.
+  // Fill bar animates imperatively via scaleX; React state updates once per whole second.
   useEffect(() => {
     if (!playing) return;
     const loop = () => {
@@ -85,9 +97,16 @@ export function YouTubePlayer({ videoId, autoplay = true, onClose }: YouTubePlay
       if (p && typeof p.getCurrentTime === 'function') {
         const cur = p.getCurrentTime();
         const dur = p.getDuration();
-        setCurrent(cur);
+        const wholeSec = Math.floor(cur);
+        if (wholeSec !== lastSecRef.current) {
+          lastSecRef.current = wholeSec;
+          setCurrent(cur);
+        }
         if (dur && fillRef.current) {
-          fillRef.current.style.width = ((cur / dur) * 100).toFixed(2) + '%';
+          const ratio = Math.min(1, Math.max(0, cur / dur));
+          fillRef.current.style.width = '100%';
+          fillRef.current.style.transformOrigin = 'left center';
+          fillRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
         }
       }
       rafRef.current = window.requestAnimationFrame(loop);
@@ -124,20 +143,107 @@ export function YouTubePlayer({ videoId, autoplay = true, onClose }: YouTubePlay
     const rect = el.getBoundingClientRect();
     const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
     const dur = p.getDuration() || duration;
-    p.seekTo(ratio * dur, true);
+    const targetSec = ratio * dur;
+    p.seekTo(targetSec, true);
+    if (fillRef.current) {
+      fillRef.current.style.width = '100%';
+      fillRef.current.style.transformOrigin = 'left center';
+      fillRef.current.style.transform = `scaleX(${ratio.toFixed(4)})`;
+    }
+    lastSecRef.current = Math.floor(targetSec);
+    setCurrent(targetSec);
   }, [duration]);
 
   const onTrackClick = useCallback((ev: React.MouseEvent<HTMLDivElement>) => {
     seek(ev.clientX, ev.currentTarget);
   }, [seek]);
 
-  const goFullscreen = useCallback(() => {
-    const el = wrapRef.current;
-    if (el && el.requestFullscreen) { el.requestFullscreen(); }
+  useEffect(() => {
+    const onFsChange = () => {
+      const doc = document as Document & { webkitFullscreenElement?: Element | null };
+      setIsNativeFullscreen(Boolean(doc.fullscreenElement || doc.webkitFullscreenElement));
+    };
+    document.addEventListener('fullscreenchange', onFsChange);
+    document.addEventListener('webkitfullscreenchange', onFsChange);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFsChange);
+      document.removeEventListener('webkitfullscreenchange', onFsChange);
+    };
   }, []);
 
+  useEffect(() => {
+    if (!isPseudoFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (ev: KeyboardEvent) => {
+      if (ev.key === 'Escape') {
+        setIsPseudoFullscreen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isPseudoFullscreen]);
+
+  const toggleFullscreen = useCallback(() => {
+    const el = wrapRef.current as (HTMLDivElement & {
+      webkitRequestFullscreen?: () => Promise<void> | void;
+    }) | null;
+    if (!el) return;
+
+    const doc = document as Document & {
+      webkitFullscreenElement?: Element | null;
+      webkitExitFullscreen?: () => Promise<void> | void;
+    };
+
+    if (isPseudoFullscreen) {
+      setIsPseudoFullscreen(false);
+      return;
+    }
+
+    if (doc.fullscreenElement || doc.webkitFullscreenElement) {
+      if (typeof doc.exitFullscreen === 'function') {
+        doc.exitFullscreen().catch(() => setIsNativeFullscreen(false));
+      } else if (typeof doc.webkitExitFullscreen === 'function') {
+        try {
+          doc.webkitExitFullscreen();
+        } catch {
+          // ignore
+        }
+        setIsNativeFullscreen(false);
+      }
+      return;
+    }
+
+    if (typeof el.requestFullscreen === 'function') {
+      el.requestFullscreen().catch(() => {
+        setIsPseudoFullscreen(true);
+      });
+      return;
+    }
+
+    if (typeof el.webkitRequestFullscreen === 'function') {
+      try {
+        const res = el.webkitRequestFullscreen();
+        if (res && typeof (res as Promise<void>).catch === 'function') {
+          (res as Promise<void>).catch(() => setIsPseudoFullscreen(true));
+        }
+        return;
+      } catch {
+        // fall through to pseudo-fullscreen
+      }
+    }
+
+    setIsPseudoFullscreen(true);
+  }, [isPseudoFullscreen]);
+
   return (
-    <div className="nl-tube-player" ref={wrapRef}>
+    <div
+      className={`nl-tube-player${isPseudoFullscreen ? ' nl-tube-player--pseudo-fs' : ''}`}
+      ref={wrapRef}
+    >
       <div className="nl-tube-stage">
         <div ref={hostRef} className="nl-tube-iframe-host" />
         <button className="nl-tube-surface" onClick={togglePlay} aria-label="Play or pause" />
@@ -159,8 +265,12 @@ export function YouTubePlayer({ videoId, autoplay = true, onClose }: YouTubePlay
         <button className="nl-tube-ctl" onClick={toggleMute} aria-label={muted ? 'Unmute' : 'Mute'}>
           {muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
         </button>
-        <button className="nl-tube-ctl" onClick={goFullscreen} aria-label="Fullscreen">
-          <Maximize2 size={18} />
+        <button
+          className="nl-tube-ctl"
+          onClick={toggleFullscreen}
+          aria-label={isFullscreen ? 'Exit fullscreen' : 'Fullscreen'}
+        >
+          {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}
         </button>
       </div>
     </div>

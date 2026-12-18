@@ -7,7 +7,7 @@
  * and Cloudflare Worker ZeroGPU endpoints.
  */
 
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import { removeImageBackground } from '../../bgRe/aiBgEngine';
 import type { BgEngineId } from '../../bgRe/bgReTypes';
 import { generateStudioImage } from '../../aiImages/aiImagesClient';
@@ -29,7 +29,9 @@ import type {
   PhotoLabWebSearchResponse,
 } from '../photoLabTypes';
 import {
+  MAX_INPAINT_DIM,
   blobToDataUrl,
+  downscaleBlobToMaxDim,
   getAspectRatioDimensions,
   getBlobDimensions,
   loadImageElement,
@@ -238,12 +240,17 @@ export async function runAiEditInpaint(params: {
   const { imageBlob, maskBlob, prompt, modelId, onProgress, signal } = params;
   onProgress?.(12, 'Uploading source image to NL Creative Lab');
 
+  const normalizedImageBlob = await downscaleBlobToMaxDim(imageBlob, MAX_INPAINT_DIM);
+  const normalizedMaskBlob = maskBlob
+    ? await downscaleBlobToMaxDim(maskBlob, MAX_INPAINT_DIM)
+    : null;
+
   const form = new FormData();
   form.append('modelId', modelId);
   form.append('prompt', prompt.trim());
-  form.append('image', imageBlob, 'source.png');
-  if (maskBlob) {
-    form.append('maskImage', maskBlob, 'mask.png');
+  form.append('image', normalizedImageBlob, 'source.png');
+  if (normalizedMaskBlob) {
+    form.append('maskImage', normalizedMaskBlob, 'mask.png');
   }
 
   const res = await fetch(`${WORKER_STUDIO_BASE}/studio/creative-lab/start`, {

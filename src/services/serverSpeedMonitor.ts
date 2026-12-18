@@ -30,9 +30,63 @@ const PROBE_CACHE_TTL_MS = 50_000;
 const probeMemoryCache = new Map<string, { timestamp: number; order: string[] }>();
 const inflightProbes = new Map<string, Promise<string[]>>();
 
+const SPEED_WRITE_DEBOUNCE_MS = 300;
+
+let cachedSpeedState: StoredSpeedState | null = null;
+let lastWrittenSpeedRaw: string | null = null;
+let speedFlushTimer: ReturnType<typeof setTimeout> | null = null;
+let speedDirty = false;
+let speedLifecycleBound = false;
+
+function isTestMode(): boolean {
+  try {
+    return import.meta.env?.MODE === "test";
+  } catch {
+    return false;
+  }
+}
+
+function flushSpeedStorage(): void {
+  if (speedFlushTimer !== null) {
+    clearTimeout(speedFlushTimer);
+    speedFlushTimer = null;
+  }
+  if (!speedDirty || !cachedSpeedState) return;
+  speedDirty = false;
+  try {
+    const raw = JSON.stringify(cachedSpeedState);
+    localStorage.setItem(SPEED_STORAGE_KEY, raw);
+    lastWrittenSpeedRaw = raw;
+  } catch {
+    // Ignore private browsing / quota errors
+  }
+}
+
+function bindSpeedLifecycleFlush(): void {
+  if (speedLifecycleBound || typeof window === "undefined") return;
+  speedLifecycleBound = true;
+  window.addEventListener("pagehide", flushSpeedStorage);
+  if (typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) flushSpeedStorage();
+    });
+  }
+}
+
 function readStorage(): StoredSpeedState {
   try {
     const raw = localStorage.getItem(SPEED_STORAGE_KEY);
+    if (cachedSpeedState !== null && raw === lastWrittenSpeedRaw) {
+      return {
+        metrics: { ...cachedSpeedState.metrics },
+        byTitle: { ...cachedSpeedState.byTitle },
+      };
+    }
+    if (speedFlushTimer !== null) {
+      clearTimeout(speedFlushTimer);
+      speedFlushTimer = null;
+    }
+    speedDirty = false;
     const parsed = raw ? JSON.parse(raw) : null;
     const metrics =
       parsed && typeof parsed.metrics === "object" && parsed.metrics !== null
@@ -42,15 +96,32 @@ function readStorage(): StoredSpeedState {
       parsed && typeof parsed.byTitle === "object" && parsed.byTitle !== null
         ? { ...parsed.byTitle }
         : {};
-    return { metrics, byTitle };
+    cachedSpeedState = { metrics, byTitle };
+    lastWrittenSpeedRaw = raw;
+    return { metrics: { ...metrics }, byTitle: { ...byTitle } };
   } catch {
+    cachedSpeedState = { metrics: {}, byTitle: {} };
+    lastWrittenSpeedRaw = null;
     return { metrics: {}, byTitle: {} };
   }
 }
 
 function writeStorage(state: StoredSpeedState): void {
   try {
-    localStorage.setItem(SPEED_STORAGE_KEY, JSON.stringify(state));
+    cachedSpeedState = {
+      metrics: { ...state.metrics },
+      byTitle: { ...state.byTitle },
+    };
+    speedDirty = true;
+    if (isTestMode()) {
+      flushSpeedStorage();
+      return;
+    }
+    bindSpeedLifecycleFlush();
+    if (speedFlushTimer !== null) {
+      clearTimeout(speedFlushTimer);
+    }
+    speedFlushTimer = setTimeout(flushSpeedStorage, SPEED_WRITE_DEBOUNCE_MS);
   } catch {
     // Ignore private browsing / quota errors
   }
@@ -296,4 +367,11 @@ export async function probeAllServersSpeed(
 export function clearServerProbeCache(): void {
   probeMemoryCache.clear();
   inflightProbes.clear();
+  if (speedFlushTimer !== null) {
+    clearTimeout(speedFlushTimer);
+    speedFlushTimer = null;
+  }
+  speedDirty = false;
+  cachedSpeedState = null;
+  lastWrittenSpeedRaw = null;
 }

@@ -9,7 +9,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, m } from 'framer-motion';
 import { BookOpen, ChevronLeft, ChevronRight, Library, X } from 'lucide-react';
 import {
   getTafsirBookSpec,
@@ -79,7 +79,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
       {/* Expanded Upward Tafsir Reading Sheet */}
       <AnimatePresence>
         {activeTafsirBook && activeSpec ? (
-          <motion.div
+          <m.div
             key={activeSpec.id}
             layoutId={activeSpec.layoutId}
             initial={{ opacity: 0, y: 36, scale: 0.96 }}
@@ -172,7 +172,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
                 </p>
               )}
             </div>
-          </motion.div>
+          </m.div>
         ) : null}
       </AnimatePresence>
 
@@ -193,7 +193,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
         {TAFSIR_BOOKS_CATALOG.map((book) => {
           const isActive = activeTafsirBook === book.id;
           return (
-            <motion.button
+            <m.button
               key={book.id}
               type="button"
               layoutId={isActive ? undefined : book.layoutId}
@@ -209,7 +209,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
                 style={{ backgroundColor: book.coverPrimary }}
               />
               <span>{book.shortLabelAr}</span>
-            </motion.button>
+            </m.button>
           );
         })}
       </div>

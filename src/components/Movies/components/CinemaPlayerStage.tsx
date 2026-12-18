@@ -1081,15 +1081,19 @@ export function CinemaPlayerStage({
               >
                 {activeSubtitlesList
                   .filter((sub) => sub.loaded !== false && Boolean(sub.proxiedUrl || sub.url))
-                  .map((sub, subIdx) => (
-                    <track
-                      key={`${sub.lang}-${subIdx}-${sub.id || sub.url}`}
-                      kind="subtitles"
-                      src={sub.proxiedUrl || sub.url}
-                      srcLang={sub.lang}
-                      label={sub.label}
-                    />
-                  ))}
+                  .map((sub, subIdx) => {
+                    const trackId = sub.id || sub.url;
+                    return (
+                      <track
+                        key={`${sub.lang}-${subIdx}-${trackId}`}
+                        data-track-id={trackId}
+                        kind="subtitles"
+                        src={sub.proxiedUrl || sub.url}
+                        srcLang={sub.lang}
+                        label={sub.label}
+                      />
+                    );
+                  })}
               </video>
             )}
 

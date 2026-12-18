@@ -9,7 +9,7 @@
  */
 
 import { useCallback, useRef } from 'react';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   buildFileFingerprint,
   getCachedPreStagedVaultEntry,
@@ -18,7 +18,7 @@ import {
 import type { PreStagedUploadResult, UniversalVaultTool } from './universalVaultTypes';
 
 export function useDualPreUpload(tool: UniversalVaultTool) {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const user = auth?.user ?? null;
   const activePromisesRef = useRef<Map<string, Promise<PreStagedUploadResult | null>>>(new Map());
 

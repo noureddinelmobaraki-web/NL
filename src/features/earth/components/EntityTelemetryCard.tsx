@@ -546,7 +546,10 @@ const CountryTvPanel: React.FC<{
                     <img
                       src={ch.logo}
                       alt=""
+                      width={20}
+                      height={20}
                       loading="lazy"
+                      decoding="async"
                       referrerPolicy="no-referrer"
                       className="h-5 w-5 shrink-0 rounded bg-black/40 object-contain"
                     />
@@ -863,9 +866,10 @@ const WebcamMediaStage: React.FC<{
           <img
             src={displayedImgSrc}
             alt={cam.title}
+            decoding="async"
             referrerPolicy="no-referrer"
             onError={handleStillImgError}
-            className="aspect-video w-full object-cover"
+            className="aspect-video w-full bg-slate-900/60 object-cover"
           />
         ) : (
           <div className="flex aspect-video flex-col items-center justify-center gap-2.5 bg-gradient-to-b from-slate-900/70 to-slate-950/90 px-4 text-center">
@@ -1396,6 +1400,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
                 <img
                   src={aircraftExtra.photoUrl}
                   alt={liveFlight.flight}
+                  decoding="async"
                   referrerPolicy="no-referrer"
                   onError={() => setImgFailed(true)}
                   className="h-40 w-full object-cover"
@@ -1407,7 +1412,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
                 )}
               </div>
             ) : aircraftLoading ? (
-              <div className="flex h-20 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300">
+              <div className="flex h-40 items-center justify-center rounded-xl border border-white/10 bg-white/[0.04] text-slate-300">
                 <Loader2 className="ml-2 h-4 w-4 animate-spin text-sky-300" />
                 <span>جاري جلب بيانات وصورة الطائرة...</span>
               </div>
@@ -1674,9 +1679,10 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
               <img
                 src={selectedEntity.data.image}
                 alt={selectedEntity.data.name}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className="h-40 w-full rounded-xl border border-white/15 object-cover"
+                className="h-40 w-full rounded-xl border border-white/15 bg-slate-900/60 object-cover"
               />
             )}
             <div className="text-[11px] text-violet-300">
@@ -1759,9 +1765,10 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
               <img
                 src={selectedEntity.data.thumbnail}
                 alt={selectedEntity.data.name}
+                decoding="async"
                 referrerPolicy="no-referrer"
                 onError={() => setImgFailed(true)}
-                className="h-40 w-full rounded-xl border border-white/15 object-cover"
+                className="h-40 w-full rounded-xl border border-white/15 bg-slate-900/60 object-cover"
               />
             )}
             <p className="text-[11px] text-slate-300">{selectedEntity.data.displayName}</p>

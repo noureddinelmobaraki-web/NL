@@ -52,19 +52,34 @@ export function useSongLyrics({
   });
   const [isLoading, setIsLoading] = useState(false);
 
-  // Latest lyrics in a ref so self-fetch doesn't re-run on every update.
+  // Track song transitions synchronously so Effect C never sees stale lyrics from the previous song.
+  const prevSongIdRef = useRef(song.id);
   const lyricsRef = useRef(lyrics);
-  lyricsRef.current = lyrics;
+  if (prevSongIdRef.current !== song.id) {
+    prevSongIdRef.current = song.id;
+    const nextInitial =
+      externalLyrics && externalLyrics.length > 0
+        ? externalLyrics
+        : readSessionLyrics(song.id) ?? [];
+    lyricsRef.current = nextInitial;
+    setLyrics(nextInitial);
+  } else {
+    lyricsRef.current = lyrics;
+  }
 
   // ── A: parent prop / warm cache ─────────────────────────────────
   useEffect(() => {
     if (externalLyrics && externalLyrics.length > 0) {
+      lyricsRef.current = externalLyrics;
       setLyrics(externalLyrics);
       return;
     }
     const cached = readSessionLyrics(song.id);
-    if (cached) setLyrics(cached);
-    // Never call setLyrics([]) here.
+    if (cached) {
+      lyricsRef.current = cached;
+      setLyrics(cached);
+    }
+    // Never call setLyrics([]) here for the same song.
   }, [song.id, externalLyrics]);
 
   // ── B: preloader broadcast ───────────────────────────────────────

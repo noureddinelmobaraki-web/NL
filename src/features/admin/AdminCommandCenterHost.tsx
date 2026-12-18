@@ -8,7 +8,7 @@
 
 import React, { lazy, Suspense, useEffect, useState } from 'react';
 import { isAdmin } from '../../config/admin';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   closeAdminCommandCenter,
   getAdminCommandCenterOpen,
@@ -21,7 +21,7 @@ const AdminDashboard = lazy(() =>
 );
 
 export const AdminCommandCenterHost: React.FC = () => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const canAccess = isAdmin(auth?.user?.email);
   const [open, setOpen] = useState<boolean>(() => getAdminCommandCenterOpen());
 

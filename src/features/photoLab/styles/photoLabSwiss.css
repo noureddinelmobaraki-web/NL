@@ -126,9 +126,10 @@
   cursor: pointer;
   transition: transform 200ms ease-out, opacity 200ms ease-out;
 }
-
-[data-nl-skin="swiss-minimalism"] .pl-btn-primary:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="swiss-minimalism"] .pl-btn-primary:hover:not(:disabled) {
   opacity: 0.88;
+}
 }
 
 [data-nl-skin="swiss-minimalism"] .pl-btn-primary:active:not(:disabled) {
@@ -156,9 +157,10 @@
   cursor: pointer;
   transition: transform 200ms ease-out, opacity 200ms ease-out;
 }
-
-[data-nl-skin="swiss-minimalism"] .pl-btn-secondary:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="swiss-minimalism"] .pl-btn-secondary:hover:not(:disabled) {
   background-color: var(--pl-beige);
+}
 }
 
 [data-nl-skin="swiss-minimalism"] .pl-btn-secondary:active:not(:disabled) {
@@ -186,10 +188,11 @@
   cursor: pointer;
   transition: transform 200ms ease-out, opacity 200ms ease-out;
 }
-
-[data-nl-skin="swiss-minimalism"] .pl-btn-ghost:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="swiss-minimalism"] .pl-btn-ghost:hover:not(:disabled) {
   border-color: var(--pl-hairline-strong);
   background-color: var(--pl-beige);
+}
 }
 
 [data-nl-skin="swiss-minimalism"] .pl-btn-ghost:active:not(:disabled) {
@@ -236,10 +239,11 @@
   cursor: pointer;
   transition: transform 200ms ease-out, opacity 200ms ease-out;
 }
-
-[data-nl-skin="swiss-minimalism"] .pl-tool-tab:hover {
+@media (hover: hover) {
+  [data-nl-skin="swiss-minimalism"] .pl-tool-tab:hover {
   color: var(--pl-ink);
   background-color: var(--pl-beige);
+}
 }
 
 [data-nl-skin="swiss-minimalism"] .pl-tool-tab[data-active="true"] {

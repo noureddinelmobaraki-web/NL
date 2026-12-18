@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import type { RoomAudioPlayerState } from '../hooks/useRoomAudioPlayer';
 import type { RoomItem } from '../types/roomTypes';
 import { AudioArtifact } from './artifacts/AudioArtifact';
@@ -228,7 +228,7 @@ export const RoomFocusOverlay = memo(function RoomFocusOverlay({
   onAdminUpdateSignature,
   onAdminDelete,
 }: RoomFocusOverlayProps) {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userIsAdmin = isAdmin(auth?.user?.email);
 
   const [slideIndex, setSlideIndex] = useState(0);

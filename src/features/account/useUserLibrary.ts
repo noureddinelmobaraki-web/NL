@@ -11,8 +11,8 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { supabase } from '../../config/supabase';
-import { useAuthOptional } from '../../context/AuthContext';
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { useAuthActionsOptional, useAuthSessionOptional } from '../../context/AuthContext';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 
 export type LibraryCategory =
   | 'art'
@@ -679,9 +679,10 @@ function subscribeStore(cb: () => void): () => void {
 }
 
 export function useUserLibrary() {
-  const auth = useAuthOptional();
-  const userId = auth?.user?.id ?? null;
-  const openAuthModal = auth?.openAuthModal;
+  const authSession = useAuthSessionOptional();
+  const authActions = useAuthActionsOptional();
+  const userId = authSession?.user?.id ?? null;
+  const openAuthModal = authActions?.openAuthModal;
 
   const snap = useSyncExternalStore(
     subscribeStore,

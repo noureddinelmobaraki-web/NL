@@ -215,7 +215,9 @@
 .nl-room-root.lamp-on .nl-torch-mount.torch-lit .torch-container .side div {
   filter: brightness(1.12) sepia(0.18) contrast(1.04);
 }
-.nl-room-root .torch-container:hover .torch { transform: scale(1.04); }
+@media (hover: hover) {
+  .nl-room-root .torch-container:hover .torch { transform: scale(1.04); }
+}
 
 /* ------------------------------------------------------------
    4. Wall Item Wrapper, Flush Shadows & Physical Pushpin
@@ -232,10 +234,11 @@
   will-change: transform;
   cursor: pointer;
 }
-
-.nl-room-root .nl-wall-item-wrap:hover {
+@media (hover: hover) {
+  .nl-room-root .nl-wall-item-wrap:hover {
   z-index: 25;
   transform: rotate(0deg) scale(1.025);
+}
 }
 
 .nl-room-root .nl-wall-item-inner {
@@ -300,6 +303,13 @@
 .nl-room-root.overlay-open .nl-torch-mount {
   filter: blur(11px);
   pointer-events: none;
+}
+
+@media (max-width: 767px) {
+  .nl-room-root.overlay-open .nl-room-stage,
+  .nl-room-root.overlay-open .nl-torch-mount {
+    filter: none;
+  }
 }
 
 @media (max-width: 640px) {

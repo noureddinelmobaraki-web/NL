@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAdmin } from '../../../config/admin';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import { getCreativeLabModelById, type CreativeLabModelId } from '../constants/creativeLabsModels';
 
 function resolveCreativeLabAdminHeaders(adminEmail?: string | null): Record<string, string> {
@@ -145,11 +145,15 @@ export function useCreativeLab() {
         );
       }
 
+      if (ctrl.signal.aborted) return;
+
       const jobToken = startData.jobToken;
       const startedAt = Date.now();
+      let consecutivePollErrors = 0;
       setStatusMessage('جاري تنفيذ المعالجة البصرية الدقيقة في السحابة...');
 
       const pollOnce = async () => {
+        pollTimerRef.current = null;
         if (ctrl.signal.aborted) return;
         if (Date.now() - startedAt > 180_000) {
           setIsRunning(false);
@@ -158,93 +162,122 @@ export function useCreativeLab() {
           return;
         }
 
-        const pollRes = await fetch(
-          `${WORKER_STUDIO_BASE}/studio/creative-lab/poll?jobToken=${encodeURIComponent(jobToken)}`,
-          { method: 'GET', headers, signal: ctrl.signal },
-        );
-        const pollData = (await pollRes.json().catch(() => null)) as {
-          ok?: boolean;
-          status?: string;
-          mediaUrl?: string;
-          textResult?: string;
-          outputText?: string;
-          content?: string;
-          message?: string;
-        } | null;
-
-        const statusStr = String(pollData?.status || '').toLowerCase();
-        const inlineText =
-          pollData?.textResult || pollData?.outputText || pollData?.content || '';
-        if (
-          (statusStr === 'completed' || statusStr === 'complete') &&
-          (pollData?.mediaUrl || inlineText)
-        ) {
-          const mediaUrl = pollData?.mediaUrl || '';
-          const isSvg = Boolean(spec.outputsSvg || /\.svg($|\?)/i.test(mediaUrl));
-          const isGlb = Boolean(spec.outputsGlb || /\.(glb|gltf)($|\?)/i.test(mediaUrl));
-          const isText = Boolean(
-            spec.outputsText ||
-              inlineText ||
-              /\.(txt|md|json|html|tsx|jsx)($|\?)/i.test(mediaUrl),
+        try {
+          const pollRes = await fetch(
+            `${WORKER_STUDIO_BASE}/studio/creative-lab/poll?jobToken=${encodeURIComponent(jobToken)}`,
+            { method: 'GET', headers, signal: ctrl.signal },
           );
+          if (ctrl.signal.aborted) return;
+          if (!pollRes.ok) {
+            throw new Error(`HTTP ${pollRes.status}`);
+          }
+          const pollData = (await pollRes.json().catch(() => null)) as {
+            ok?: boolean;
+            status?: string;
+            mediaUrl?: string;
+            textResult?: string;
+            outputText?: string;
+            content?: string;
+            message?: string;
+          } | null;
+          if (ctrl.signal.aborted) return;
 
-          let textContent = inlineText || undefined;
-          let glbBlob: Blob | null = null;
+          consecutivePollErrors = 0;
 
-          if (isText && !textContent && mediaUrl) {
-            try {
-              const txtRes = await fetch(mediaUrl, { signal: ctrl.signal });
-              if (txtRes.ok) {
-                textContent = await txtRes.text();
+          const statusStr = String(pollData?.status || '').toLowerCase();
+          const inlineText =
+            pollData?.textResult || pollData?.outputText || pollData?.content || '';
+          if (
+            (statusStr === 'completed' || statusStr === 'complete') &&
+            (pollData?.mediaUrl || inlineText)
+          ) {
+            const mediaUrl = pollData?.mediaUrl || '';
+            const isSvg = Boolean(spec.outputsSvg || /\.svg($|\?)/i.test(mediaUrl));
+            const isGlb = Boolean(spec.outputsGlb || /\.(glb|gltf)($|\?)/i.test(mediaUrl));
+            const isText = Boolean(
+              spec.outputsText ||
+                inlineText ||
+                /\.(txt|md|json|html|tsx|jsx)($|\?)/i.test(mediaUrl),
+            );
+
+            let textContent = inlineText || undefined;
+            let glbBlob: Blob | null = null;
+
+            if (isText && !textContent && mediaUrl) {
+              try {
+                const txtRes = await fetch(mediaUrl, { signal: ctrl.signal });
+                if (txtRes.ok) {
+                  textContent = await txtRes.text();
+                }
+              } catch {
+                // ignore text fetch failure; user can still download via mediaUrl
               }
-            } catch {
-              // ignore text fetch failure; user can still download via mediaUrl
             }
+            if (ctrl.signal.aborted) return;
+
+            if (isGlb && mediaUrl) {
+              try {
+                const glbRes = await fetch(mediaUrl, { signal: ctrl.signal });
+                if (glbRes.ok) {
+                  glbBlob = await glbRes.blob();
+                }
+              } catch {
+                // ignore GLB fetch failure; user can still download via mediaUrl
+              }
+            }
+            if (ctrl.signal.aborted) return;
+
+            const item: CreativeLabResult = {
+              id: `clab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+              modelId: params.modelId,
+              modelName: spec.name,
+              prompt: params.prompt.trim(),
+              mediaUrl,
+              isSvg,
+              isGlb,
+              isText,
+              textContent,
+              glbBlob,
+              createdAt: Date.now(),
+            };
+            setResults((prev) => [item, ...prev]);
+            setActiveResultId(item.id);
+            setIsRunning(false);
+            setStatusMessage('');
+            return;
           }
 
-          if (isGlb && mediaUrl) {
-            try {
-              const glbRes = await fetch(mediaUrl, { signal: ctrl.signal });
-              if (glbRes.ok) {
-                glbBlob = await glbRes.blob();
-              }
-            } catch {
-              // ignore GLB fetch failure; user can still download via mediaUrl
-            }
+          if (statusStr === 'failed') {
+            setIsRunning(false);
+            setStatusMessage('');
+            setErrorMessage(
+              pollData?.message || 'تعذر إتمام المعالجة بهذه الأداة حالياً، يرجى تجربة أداة بديلة.',
+            );
+            return;
           }
 
-          const item: CreativeLabResult = {
-            id: `clab_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
-            modelId: params.modelId,
-            modelName: spec.name,
-            prompt: params.prompt.trim(),
-            mediaUrl,
-            isSvg,
-            isGlb,
-            isText,
-            textContent,
-            glbBlob,
-            createdAt: Date.now(),
-          };
-          setResults((prev) => [item, ...prev]);
-          setActiveResultId(item.id);
-          setIsRunning(false);
-          setStatusMessage('');
-          return;
+          if (!ctrl.signal.aborted) {
+            pollTimerRef.current = window.setTimeout(() => {
+              void pollOnce();
+            }, 2500);
+          }
+        } catch (pollErr) {
+          if (ctrl.signal.aborted) return;
+          consecutivePollErrors += 1;
+          if (consecutivePollErrors >= 5) {
+            setIsRunning(false);
+            setStatusMessage('');
+            setErrorMessage(
+              pollErr instanceof Error && pollErr.message
+                ? `انقطع الاتصال أثناء متابعة المعالجة (${pollErr.message}). يرجى المحاولة مجدداً.`
+                : 'انقطع الاتصال أثناء متابعة المعالجة، يرجى المحاولة مرة أخرى.',
+            );
+            return;
+          }
+          pollTimerRef.current = window.setTimeout(() => {
+            void pollOnce();
+          }, 2500);
         }
-
-        if (statusStr === 'failed') {
-          setIsRunning(false);
-          setStatusMessage('');
-          setErrorMessage(
-            pollData?.message || 'تعذر إتمام المعالجة بهذه الأداة حالياً، يرجى تجربة أداة بديلة.',
-          );
-          return;
-        }
-
-        pollTimerRef.current = window.setTimeout(() => {
-          void pollOnce();
-        }, 2500);
       };
 
       pollTimerRef.current = window.setTimeout(() => {

@@ -22,7 +22,7 @@ export const DownloadFloatingPill: React.FC<Props> = ({ visible, task, isAr, onO
       {visible && task && (
         <m.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}
           dir={isAr ? 'rtl' : 'ltr'}
-          className="fixed bottom-4 end-4 z-[10250] max-w-[360px] w-[calc(100vw-2rem)] rounded-2xl p-3 text-white shadow-2xl border border-white/25 bg-slate-900/90 backdrop-blur-xl">
+          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] end-4 z-[10250] max-w-[360px] w-[calc(100vw-2rem)] rounded-2xl p-3 text-white shadow-2xl border border-white/25 bg-slate-900/90 backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <img src={task.media.posterUrl} alt="" className="w-10 h-14 rounded-lg object-cover" />
             <button type="button" onClick={onOpenModal} className="flex-1 min-w-0 text-start cursor-pointer">

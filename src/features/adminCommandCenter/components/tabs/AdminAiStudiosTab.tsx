@@ -24,7 +24,7 @@ import {
   Route,
   Save,
 } from 'lucide-react';
-import { useAuthOptional } from '../../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../../context/AuthContext';
 import { CREATIVE_LAB_MODELS } from '../../../aiImages/constants/creativeLabsModels';
 import { AI_VIDEO_MODELS } from '../../../aiVideo/constants/aiVideoModels';
 import { VOICE_CLONING_MODELS } from '../../../voiceCloning/constants/voiceCloningModels';
@@ -141,7 +141,7 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
   savingSiteControl,
   onSaveSiteControl,
 }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const adminEmail = auth?.user?.email || '';
   const [activeStudioId, setActiveStudioId] = useState<StudioConfigId>('aiImages');
   const [routeDrawerModel, setRouteDrawerModel] = useState<{

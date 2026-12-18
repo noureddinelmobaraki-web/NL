@@ -147,11 +147,12 @@
   letter-spacing: 0.05em;
   transition: box-shadow 0s, transform 0s !important;
 }
-
-[data-theme="bit"] button:hover,
+@media (hover: hover) {
+  [data-theme="bit"] button:hover,
 [data-theme="bit"] a[role="button"]:hover {
   box-shadow: 2px 2px 0 var(--ink-color) !important;
   transform: translate(2px, 2px) !important;
+}
 }
 
 [data-theme="bit"] button:active {

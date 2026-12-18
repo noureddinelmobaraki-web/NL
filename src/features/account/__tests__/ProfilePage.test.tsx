@@ -31,13 +31,30 @@ vi.mock('../../../config/supabase', () => ({
 const mockCloseProfile = vi.fn()
 const mockSignOut = vi.fn().mockResolvedValue({ ok: true })
 
-vi.mock('../../../context/AuthContext', () => ({
-  useAuth: () => ({
+vi.mock('../../../context/AuthContext', () => {
+  const sessionVal = {
     user: { id: 'u1', email: 'noureddinelmobaraki@gmail.com' },
+    session: null,
+    loading: false,
+    isConfigured: true,
+  };
+  const actionsVal = {
+    openAuthModal: vi.fn(),
+    closeAuthModal: vi.fn(),
+    openProfile: vi.fn(),
     closeProfile: mockCloseProfile,
     signOut: mockSignOut,
-  }),
-}))
+  };
+  return {
+    useAuth: () => ({ ...sessionVal, ...actionsVal }),
+    useAuthOptional: () => ({ ...sessionVal, ...actionsVal }),
+    useAuthSession: () => sessionVal,
+    useAuthSessionOptional: () => sessionVal,
+    useAuthActions: () => actionsVal,
+    useAuthActionsOptional: () => actionsVal,
+    useAuthOverlay: () => ({ isAuthModalOpen: false, isProfileOpen: true }),
+  };
+})
 
 vi.mock('../../music/store/musicStore', () => ({
   useMusicStore: (selector: (s: any) => any) =>

@@ -20,7 +20,7 @@ import {
 } from 'lucide-react';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import type {
   PhotoCraftEngineStatus,
   PhotoLabAssetItem,
@@ -42,7 +42,7 @@ export interface PhotoLabPageProps {
 }
 
 export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const [locale, setLocale] = useState<PhotoLabLocale>('en');
   const [workspaceMode, setWorkspaceMode] = useState<PhotoLabWorkspaceMode>('split');
   const [mobilePane, setMobilePane] = useState<'ai' | 'canvas'>('ai');

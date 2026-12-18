@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo, memo } from 'react';
+import '@fontsource/share-tech-mono/400.css';
 import { LyricLine } from '../../types';
 
 export const LyricsWindowContent = memo(({ 

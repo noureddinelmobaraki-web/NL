@@ -26,13 +26,14 @@
   border-radius: 255px 15px 225px 15px/15px 225px 15px 255px;
   transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
 }
-
-.manga-button:hover {
+@media (hover: hover) {
+  .manga-button:hover {
   transform: translate(-4px, -4px);
   box-shadow: var(--manga-shadow);
   background: var(--bg-elevated);
   /* Animated border-radius for "wobble" effect */
   border-radius: 225px 30px 255px 10px/10px 255px 30px 225px;
+}
 }
 
 .halftone-bg {
@@ -81,8 +82,10 @@
   transition: opacity 0.3s ease;
   pointer-events: none;
 }
-.manga-card-hover:hover::before {
+@media (hover: hover) {
+  .manga-card-hover:hover::before {
   opacity: 1;
+}
 }
 
 .manga-highlight {
@@ -173,10 +176,11 @@
   border-bottom-left-radius: 4px;
   pointer-events: none;
 }
-
-.manga-paper-tab:hover {
+@media (hover: hover) {
+  .manga-paper-tab:hover {
   transform: rotate(0deg) translate(-3px, -3px) !important;
   box-shadow: 9px 9px 0 rgba(0,0,0,0.9), 14px 14px 24px rgba(0,0,0,0.35);
+}
 }
 
 .manga-paper-tab:active {
@@ -258,12 +262,13 @@
   padding: 0 !important;
   display: flex !important;
 }
-
-[data-theme="light"] .manga-button:hover {
+@media (hover: hover) {
+  [data-theme="light"] .manga-button:hover {
   transform: none !important;
   box-shadow: none !important;
   background: #DDDDDD !important;
   border-radius: 0 !important;
+}
 }
 
 [data-theme="dark"] .manga-button {
@@ -279,11 +284,12 @@
   padding: 0 !important;
   display: flex !important;
 }
-
-[data-theme="dark"] .manga-button:hover {
+@media (hover: hover) {
+  [data-theme="dark"] .manga-button:hover {
   transform: none !important;
   box-shadow: none !important;
   background: #ffffff !important;
   color: #000000 !important;
   border-radius: 0 !important;
+}
 }

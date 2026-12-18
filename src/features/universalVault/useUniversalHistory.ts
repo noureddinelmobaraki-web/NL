@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useState } from 'react';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   fetchUniversalHistory,
   recordUniversalVaultItem,
@@ -27,7 +27,7 @@ export interface UseUniversalHistoryOptions {
 }
 
 export function useUniversalHistory(options: UseUniversalHistoryOptions) {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const user = auth?.user ?? null;
   const { category, tool, limit = 60, autoLoad = false } = options;
 

@@ -34,11 +34,12 @@ export function useBubbleAvoidance(
     if (!el || typeof document === 'undefined') return;
 
     let timer = 0;
+    let rafId = 0;
     let stableHit = false;
     let pending = 0;
 
     const compute = () => {
-      timer = 0;
+      rafId = 0;
       if (document.hidden) return;
       const r = el.getBoundingClientRect();
       if (r.width === 0 || r.height === 0) return;
@@ -47,8 +48,6 @@ export function useBubbleAvoidance(
         [r.left + 4, r.top + 4], [r.right - 4, r.top + 4],
         [r.left + 4, r.bottom - 4], [r.right - 4, r.bottom - 4],
       ];
-      const prevPE = el.style.pointerEvents;
-      el.style.pointerEvents = 'none';
       let hit = false;
       for (const [x, y] of pts) {
         const stack = document.elementsFromPoint(x, y) as HTMLElement[];
@@ -59,7 +58,6 @@ export function useBubbleAvoidance(
           return isFloating(target);
         })) { hit = true; break; }
       }
-      el.style.pointerEvents = prevPE;
 
       // Require two consecutive identical readings before flipping (anti-flicker).
       if (hit === stableHit) { pending = 0; return; }
@@ -71,10 +69,14 @@ export function useBubbleAvoidance(
       }
     };
 
-    // Debounced scheduler — coalesces bursts of DOM mutations into one check.
+    // Debounced scheduler — coalesces bursts into a single rAF-aligned hit test.
     const schedule = () => {
-      if (timer || document.hidden) return;
-      timer = window.setTimeout(compute, 160);
+      if (timer || rafId || document.hidden) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (document.hidden) return;
+        rafId = window.requestAnimationFrame(compute);
+      }, 160);
     };
 
     let iv: number | null = null;
@@ -90,6 +92,10 @@ export function useBubbleAvoidance(
       if (timer) {
         window.clearTimeout(timer);
         timer = 0;
+      }
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
       }
     };
 
@@ -107,20 +113,24 @@ export function useBubbleAvoidance(
 
     window.addEventListener('resize', schedule, { passive: true });
     document.addEventListener('visibilitychange', onVisibilityChange);
-    const mo = new MutationObserver(schedule);
-    // NOTE: Deliberately omit 'style' from attributeFilter so CSS variable writes
-    // (--lx/--ly from liquidGlassPhysics) never trigger layout-flushing hit tests.
-    mo.observe(document.body, {
-      childList: true,
-      subtree: true,
+    const moBody = new MutationObserver(schedule);
+    moBody.observe(document.body, {
+      subtree: false,
       attributes: true,
-      attributeFilter: ['class', 'data-modal-context', 'data-active-page', 'aria-hidden'],
+      attributeFilter: ['data-modal-context'],
+    });
+    const moRoot = new MutationObserver(schedule);
+    moRoot.observe(document.documentElement, {
+      subtree: false,
+      attributes: true,
+      attributeFilter: ['data-active-page'],
     });
 
     return () => {
       window.removeEventListener('resize', schedule);
       document.removeEventListener('visibilitychange', onVisibilityChange);
-      mo.disconnect();
+      moBody.disconnect();
+      moRoot.disconnect();
       stopPoll();
       el.classList.remove('is-evaporated');
     };

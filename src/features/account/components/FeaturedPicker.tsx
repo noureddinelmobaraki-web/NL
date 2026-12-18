@@ -68,6 +68,12 @@ export function FeaturedPicker({ userId, onClose, onSaved }: Props) {
   const [error, setError] = useState<string | null>(null);
 
   const allTracks = useMusicStore((s) => s.tracks);
+  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
+
+  useEffect(() => {
+    void hydrateTracks();
+  }, [hydrateTracks]);
+
   const catalog = useMemo(() => {
     const m = new Map<string, Track>();
     for (const t of allTracks) m.set(t.id, t);

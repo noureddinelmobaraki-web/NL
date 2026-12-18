@@ -33,7 +33,7 @@ import {
   VolumeX,
   X,
 } from 'lucide-react';
-import { useAuth } from '../../../../context/AuthContext';
+import { useAuthSession } from '../../../../context/AuthContext';
 import { AvatarFrame, FRAME_IDS, FRAME_LABELS, type FrameId } from '../../../account/components/AvatarFrame';
 import {
   BADGE_DEFS,
@@ -130,7 +130,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
   onRefresh,
   onOpenUserArchive,
 }) => {
-  const { user: authUser } = useAuth();
+  const { user: authUser } = useAuthSession();
   const adminEmail = authUser?.email?.trim() || '';
 
   const [searchQuery, setSearchQuery] = useState('');

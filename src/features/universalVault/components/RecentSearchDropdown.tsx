@@ -8,7 +8,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Clock, X } from 'lucide-react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import { useUniversalHistory } from '../useUniversalHistory';
 import { recordUniversalVaultItem } from '../universalVaultClient';
 import type { UniversalVaultTool } from '../universalVaultTypes';
@@ -47,7 +47,7 @@ export function recordSearchQuerySilently(params: {
 }
 
 export function useRecentSearchTracker(tool: UniversalVaultTool, query: string, debounceMs = 1000) {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const [focused, setFocused] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
   const lastRecordedRef = useRef('');

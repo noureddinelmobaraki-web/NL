@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { isAdmin } from '../../../config/admin';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import {
   clearLiveErrorLogs,
   deleteAnnouncement,
@@ -31,7 +31,7 @@ import {
 } from '../types/adminCommandCenter.types';
 
 export function useAdminCommandCenter() {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userEmail = auth?.user?.email ?? null;
   const adminAuthorized = isAdmin(userEmail);
 

@@ -6,7 +6,7 @@
  * Never leaks infrastructure provider names or internal runner paths to end users.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import { getReadyWarmId, clearWarmSession } from '../../utils/cloudRunnerWarmClient';
 
 export type ConverterCloudRemoteState =

@@ -1,5 +1,5 @@
 import { useLayoutEffect } from 'react';
-import { useAppContext } from '../context/AppContext';
+import { useAppThemeLang } from '../context/AppContext';
 
 /**
  * Hook يُجبر المتصفح على تطبيق "وضع سطح المكتب" على الصفحة الحالية فقط.
@@ -22,7 +22,7 @@ export function useRetroViewport(
 ): void {
   let theme = 'retro';
   try {
-    const context = useAppContext();
+    const context = useAppThemeLang();
     theme = context?.theme ?? 'retro';
   } catch {
     // خارج سياق الـ Context (مفيد للاختبارات الفردية)

@@ -19,6 +19,8 @@ import {
   getAlbumForInfiniteCell,
   getInitialAlbumRgb,
   getOrEnsureAlbumTexture,
+  hasPendingAlbumBakes,
+  subscribeAlbumTextureReady,
   type WarpedCellHitRegion,
   warpSphericalFisheyePoint,
 } from './fisheyeMeshMath';
@@ -40,6 +42,7 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
   onBackToOrbs,
 }) => {
   const meshCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const scheduleFrameRef = useRef<() => void>(() => {});
 
   const {
     isDraggingGrid,
@@ -95,7 +98,15 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
     let lastDrawnTexVersion = -1;
     let lastDrawnN = 4;
 
+    const scheduleFrame = () => {
+      if (rafId || isTimeFrozen() || (typeof document !== 'undefined' && document.hidden)) {
+        return;
+      }
+      rafId = requestAnimationFrame(renderMeshFrame);
+    };
+
     const renderMeshFrame = () => {
+      rafId = 0;
       flushReadyAlbumBakes(2);
 
       if (!p.isDown) {
@@ -127,9 +138,10 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
         focusDelta < 0.15 &&
         focusTargetDelta < 0.25 &&
         albumTextureVersion === lastDrawnTexVersion &&
+        !hasPendingAlbumBakes() &&
         N === lastDrawnN
       ) {
-        rafId = requestAnimationFrame(renderMeshFrame);
+        rafId = 0;
         return;
       }
 
@@ -316,16 +328,24 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
 
       ctx.restore();
       hitRegionsRef.current = newHitRegions;
-      if (isTimeFrozen()) {
-        rafId = 0;
-        return;
-      }
-      rafId = requestAnimationFrame(renderMeshFrame);
+      scheduleFrame();
     };
 
-    if (!isTimeFrozen()) {
-      rafId = requestAnimationFrame(renderMeshFrame);
-    }
+    scheduleFrameRef.current = scheduleFrame;
+    scheduleFrame();
+
+    const unsubTex = subscribeAlbumTextureReady(scheduleFrame);
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        scheduleFrame();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
 
     const unsubFreeze = subscribeTimeFreeze((snap) => {
       if (snap.frozen) {
@@ -333,13 +353,16 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
           cancelAnimationFrame(rafId);
           rafId = 0;
         }
-      } else if (!rafId) {
-        rafId = requestAnimationFrame(renderMeshFrame);
+      } else {
+        scheduleFrame();
       }
     });
 
     return () => {
+      scheduleFrameRef.current = () => {};
+      unsubTex();
       unsubFreeze();
+      document.removeEventListener('visibilitychange', onVisibility);
       if (rafId) cancelAnimationFrame(rafId);
     };
   }, [albums, fisheyeFocusRef, gridConfig, hitRegionsRef, panRef, viewportWidth, viewportHeight]);
@@ -347,11 +370,26 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
   return (
     <div
       className={`lg-brick-viewport${isDraggingGrid ? ' lg-brick-viewport--dragging' : ''}`}
-      onPointerDown={handleGridPointerDown}
-      onPointerMove={handleGridPointerMove}
-      onPointerUp={handleGridPointerUp}
-      onPointerCancel={handleGridPointerCancel}
-      onWheel={handleGridWheel}
+      onPointerDown={(e) => {
+        handleGridPointerDown(e);
+        scheduleFrameRef.current();
+      }}
+      onPointerMove={(e) => {
+        handleGridPointerMove(e);
+        scheduleFrameRef.current();
+      }}
+      onPointerUp={(e) => {
+        handleGridPointerUp(e);
+        scheduleFrameRef.current();
+      }}
+      onPointerCancel={(e) => {
+        handleGridPointerCancel(e);
+        scheduleFrameRef.current();
+      }}
+      onWheel={(e) => {
+        handleGridWheel(e);
+        scheduleFrameRef.current();
+      }}
       role="region"
       aria-label="شبكة الألبومات المتصلة بعدسة عين السمكة"
     >

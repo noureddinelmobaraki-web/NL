@@ -2,10 +2,11 @@ import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Lightbulb, X, Send, Check } from 'lucide-react';
 import { supabase } from '../../../config/supabase';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../../context/AuthContext';
 
 export function SuggestSongModal({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const { user, openAuthModal } = useAuth();
+  const { user } = useAuthSession();
+  const { openAuthModal } = useAuthActions();
   const [text, setText] = useState('');
   const [sent, setSent] = useState(false);
   const [busy, setBusy] = useState(false);

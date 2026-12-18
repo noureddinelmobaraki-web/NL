@@ -3,7 +3,12 @@ import { createElement } from 'react';
 import { fireEvent, render } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { SOLAR_ORBS, SOLAR_WEDGES, getOrbsForMobileTab } from '../solarCatalog';
-import { computeDiscMetrics, projectDiscPoint, projectSafeOrbit } from '../solarGeometry';
+import {
+  computeDiscMetrics,
+  projectDiscPoint,
+  projectMobileOrbPositions,
+  projectSafeOrbit,
+} from '../solarGeometry';
 import { initLauncherEngines, getWhiteOrbEngine, getVerseManuscriptEngine, getCapsuleAnimation } from '../engines/engineRegistry';
 import { getAnimatedIconDef } from '../icons/iconRegistry';
 import { VerseManuscriptCore } from '../VerseManuscriptCore';
@@ -81,6 +86,27 @@ describe('NL Cosmic Liquid-Glass Solar Launcher contract', () => {
         expect(pt.x).toBeLessThanOrEqual(w - 40);
         expect(pt.y).toBeGreaterThanOrEqual(40);
         expect(pt.y).toBeLessThanOrEqual(h - 40);
+      }
+    }
+  });
+
+  it('keeps mobile 360x640 satellite orbs outside the central disc and inside viewport safe bounds', () => {
+    const w = 360;
+    const h = 640;
+    const disc = computeDiscMetrics(w, h, true);
+    for (const count of [6, 18]) {
+      const pts = projectMobileOrbPositions(count, w, h, disc, 0);
+      expect(pts).toHaveLength(count);
+      for (const pt of pts) {
+        expect(pt.x).toBeGreaterThanOrEqual(34);
+        expect(pt.x).toBeLessThanOrEqual(w - 34);
+        expect(pt.y).toBeGreaterThanOrEqual(78);
+        expect(pt.y).toBeLessThanOrEqual(h - 112);
+        const normDist = Math.hypot(
+          (pt.x - disc.cx) / disc.rOut,
+          (pt.y - disc.cy) / (disc.rOut * disc.tiltX),
+        );
+        expect(normDist).toBeGreaterThan(1.08);
       }
     }
   });

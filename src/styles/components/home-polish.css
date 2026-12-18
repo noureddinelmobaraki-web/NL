@@ -254,7 +254,9 @@ body.low-perf .nl-bottom-nav { backdrop-filter: none; -webkit-backdrop-filter: n
 .nl-contact-textarea:focus { border-color: rgba(255, 255, 255, 0.6); background: rgba(0, 0, 0, 0.35); box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.14), inset 0 1.5px 4px rgba(0, 0, 0, 0.4); }
 .nl-contact-counter { position: absolute; right: 13px; bottom: 10px; color: rgba(220, 235, 245, 0.45); font: 600 10px/1 ui-monospace,monospace; }
 .nl-contact-submit { display: grid; place-items: center; width: 100%; min-height: 49px; color: #fff; background: linear-gradient(135deg, #ff575c 0%, #d8202e 55%, #8f0e1a 100%); border: 1px solid rgba(255, 255, 255, 0.35); border-radius: 16px; box-shadow: inset 0 1.5px 1px rgba(255, 255, 255, 0.7), 0 8px 24px -4px rgba(216, 32, 46, 0.45); font: 850 13px/1 ui-sans-serif,system-ui,sans-serif; letter-spacing: .10em; cursor: pointer; transition: transform .2s cubic-bezier(0.16, 1, 0.3, 1), filter .2s ease, box-shadow .2s ease; transform: translateZ(0); }
-.nl-contact-submit:hover { filter: brightness(1.08); transform: translateY(-2px); box-shadow: inset 0 2px 1.5px rgba(255, 255, 255, 0.85), 0 12px 30px -4px rgba(216, 32, 46, 0.6); }
+@media (hover: hover) {
+  .nl-contact-submit:hover { filter: brightness(1.08); transform: translateY(-2px); box-shadow: inset 0 2px 1.5px rgba(255, 255, 255, 0.85), 0 12px 30px -4px rgba(216, 32, 46, 0.6); }
+}
 .nl-contact-submit:active { transform: translateY(0) scale(.99); }
 .nl-contact-submit:disabled { opacity: .56; cursor: wait; }
 .nl-contact-remaining { margin: 0; color: rgba(210,238,240,.48); font: 600 10px/1.4 ui-monospace,monospace; text-align: center; }

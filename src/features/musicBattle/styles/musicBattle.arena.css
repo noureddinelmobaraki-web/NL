@@ -45,12 +45,13 @@
     cursor: pointer;
     transition: background-color 0.16s ease, border-color 0.16s ease, transform 0.15s ease;
   }
-
+@media (hover: hover) {
   .nl-mb-root .mb-icon-circle:hover {
     background: rgba(255, 255, 255, 0.13);
     border-color: rgba(255, 255, 255, 0.3);
     transform: translateY(-1px);
   }
+}
 
   .nl-mb-root .mb-round-slanted-badge {
     display: inline-flex;
@@ -107,10 +108,11 @@
     cursor: pointer;
     transition: background-color 0.18s ease, color 0.18s ease;
   }
-
+@media (hover: hover) {
   .nl-mb-root .mb-segmented button:hover {
     color: var(--mb-ink);
   }
+}
 
   .nl-mb-root .mb-segmented button[aria-pressed="true"] {
     background: var(--mb-yellow);
@@ -571,10 +573,11 @@
   .nl-mb-root .mb-fighter[data-state="waiting"] {
     opacity: 0.9;
   }
-
+@media (hover: hover) {
   .nl-mb-root .mb-fighter[data-state="waiting"]:hover {
     opacity: 1;
   }
+}
 
   .nl-mb-root .mb-fighter[data-state="winner"] {
     z-index: 4;
@@ -705,12 +708,18 @@
     transition: transform 0.18s var(--mb-ease-snap), background-color 0.18s ease, border-color 0.18s ease;
   }
 
-  .nl-mb-root .mb-photo-frame:hover .mb-play-fab,
   .nl-mb-root .mb-fighter[data-state="playing"] .mb-play-fab {
     transform: scale(1.06);
     border-color: var(--side-color);
     background: rgba(9, 7, 15, 0.9);
   }
+@media (hover: hover) {
+  .nl-mb-root .mb-photo-frame:hover .mb-play-fab {
+    transform: scale(1.06);
+    border-color: var(--side-color);
+    background: rgba(9, 7, 15, 0.9);
+  }
+}
 
   .nl-mb-root .mb-art-progress {
     position: absolute;
@@ -897,11 +906,12 @@
     font-weight: 900;
     box-shadow: 0 0 28px rgba(245, 243, 71, 0.36), 0 10px 26px -8px rgba(0, 0, 0, 0.65);
   }
-
+@media (hover: hover) {
   .nl-mb-root .mb-btn-pick[data-unlocked="true"]:hover {
     transform: translateY(-2px);
     filter: brightness(1.05);
   }
+}
 
   /* Center VS Emblem with Yellow Lightning Glow */
   .nl-mb-root .mb-vs-core {

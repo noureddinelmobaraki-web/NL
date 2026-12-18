@@ -6,13 +6,15 @@
  * smooth progress indicator, and working Cancel button.
  */
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, Loader2, Scissors, Sparkles, XCircle } from 'lucide-react';
 import type { AiImageTierOption, GenerationProgressStage } from '../aiImagesTypes';
 
 interface GenerationProgressCardProps {
   stage: GenerationProgressStage;
-  elapsedMs: number;
+  startedAt?: number;
+  autoEnhancePrompt?: boolean;
+  elapsedMs?: number;
   tier: AiImageTierOption;
   isSignedIn: boolean;
   transparentBg?: boolean;
@@ -21,12 +23,35 @@ interface GenerationProgressCardProps {
 
 export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
   stage,
+  startedAt,
+  autoEnhancePrompt = false,
   elapsedMs,
   tier,
   isSignedIn,
   transparentBg = false,
   onCancel,
 }) => {
+  const [liveElapsedMs, setLiveElapsedMs] = useState<number>(() =>
+    startedAt !== undefined ? Math.max(0, Date.now() - startedAt) : (elapsedMs ?? 0),
+  );
+
+  useEffect(() => {
+    if (startedAt === undefined) return;
+    setLiveElapsedMs(Math.max(0, Date.now() - startedAt));
+    const intervalId = window.setInterval(() => {
+      setLiveElapsedMs(Math.max(0, Date.now() - startedAt));
+    }, 100);
+    return () => window.clearInterval(intervalId);
+  }, [startedAt]);
+
+  const effectiveElapsedMs = startedAt !== undefined ? liveElapsedMs : (elapsedMs ?? 0);
+  const effectiveStage: GenerationProgressStage =
+    stage === 'cutting_bg' || stage === 'finalizing'
+      ? stage
+      : autoEnhancePrompt && effectiveElapsedMs < 900
+        ? 'enhancing'
+        : stage;
+
   const stages: readonly {
     id: GenerationProgressStage;
     stepNum: number;
@@ -43,19 +68,19 @@ export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
         { id: 'finalizing', stepNum: 3, label: 'Finalizing output' },
       ];
 
-  const elapsedSec = elapsedMs / 1000;
+  const elapsedSec = effectiveElapsedMs / 1000;
   const activeIndex = Math.max(
     0,
-    stages.findIndex((s) => s.id === stage),
+    stages.findIndex((s) => s.id === effectiveStage),
   );
 
   const targetSec = Math.max(4, (tier.etaMinSec + tier.etaMaxSec) / 2);
   const rawPct =
-    stage === 'enhancing'
+    effectiveStage === 'enhancing'
       ? Math.min(22, 8 + elapsedSec * 9)
-      : stage === 'cutting_bg'
+      : effectiveStage === 'cutting_bg'
         ? 88
-        : stage === 'finalizing'
+        : effectiveStage === 'finalizing'
           ? 96
           : Math.min(86, 22 + (1 - Math.exp(-elapsedSec / targetSec)) * 64);
   const progressPct = Math.round(rawPct);

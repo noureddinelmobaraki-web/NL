@@ -8,7 +8,7 @@
 
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import { compressCoverImageToWebp } from './coverImageCompress';
 import {
   inferCoverMediaType,

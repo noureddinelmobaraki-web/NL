@@ -1,5 +1,5 @@
 import { useCallback } from 'react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthActionsOptional } from '../../../context/AuthContext';
 import { buildNlUrl } from '../../../utils/nlRouter';
 import { useUserLibrary, type UserLibraryItem } from '../../account/useUserLibrary';
 import type {
@@ -56,7 +56,7 @@ export interface ToggleBattleProfileResult {
 }
 
 export function useBattleProfileLibrary() {
-  const auth = useAuthOptional();
+  const auth = useAuthActionsOptional();
   const library = useUserLibrary();
 
   const isSavedToProfile = useCallback(

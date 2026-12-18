@@ -34,9 +34,11 @@
   transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s, padding 0.25s, gap 0.25s;
   animation: auth-launcher-in 0.45s cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
-.auth-launcher:hover {
+@media (hover: hover) {
+  .auth-launcher:hover {
   transform: translateY(-1px) scale(1.03);
   box-shadow: 0 16px 38px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
 }
 .auth-launcher:active { transform: translateY(0) scale(0.98); }
 .auth-launcher:focus-visible { outline: 2px solid #ff7a1a; outline-offset: 3px; }

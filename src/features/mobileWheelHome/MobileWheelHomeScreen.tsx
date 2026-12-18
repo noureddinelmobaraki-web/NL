@@ -436,27 +436,32 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     return () => window.clearTimeout(timerId);
   }, [activeSlice, isInteractive, safeActiveIdx, slices]);
 
-  // Escape handling for inner sheets & slice lock
+  // Escape handling for inner sheets & slice lock (capture phase so outer NotchIsland doesn't steal Escape)
   useEffect(() => {
     if (!isInteractive) return;
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (searchOpen) {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setSearchOpen(false);
         setSearchQuery('');
       } else if (allWorldsOpen) {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setAllWorldsOpen(false);
       } else if (lockedSliceIdx !== null) {
-        e.stopPropagation();
+        e.preventDefault();
+        e.stopImmediatePropagation();
         setLockedSliceIdx(null);
       } else if (isOverlay) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
         onCloseOverlay?.();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keydown', onKeyDown, true);
+    return () => window.removeEventListener('keydown', onKeyDown, true);
   }, [allWorldsOpen, isInteractive, isOverlay, lockedSliceIdx, onCloseOverlay, searchOpen]);
 
   // Desktop keyboard navigation (ArrowLeft / ArrowRight + 1-9 instant launch + wheel spin)
@@ -616,6 +621,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       className={`mwh-root${isDesktop ? ' mwh-desktop' : ''}${isDesktopSplit ? ' mwh-split-mode' : ' mwh-mobile-drawer-mode'}${isOverlay ? ' mwh-overlay-mode' : ''}`}
       data-variant={isDesktopSplit ? 'desktop' : 'mobile'}
       data-mode={mode}
+      data-slice-locked={lockedSliceIdx !== null ? 'true' : undefined}
       aria-label={isOverlay ? 'NL World Switcher' : isDesktop ? 'NL Radial Worlds Home' : 'NL Mobile Radial Home'}
       onPointerDown={(e) => {
         backdropPointerDownRef.current = isBackdropElement(e.target);
@@ -692,16 +698,6 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                 onClick={handleHotlineAction}
               >
                 <Phone size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                className="mwh-top-btn mwh-home-nav-btn"
-                aria-label="Open Classic Home"
-                title="Classic Home (/home)"
-                onClick={handleOpenClassicHome}
-              >
-                <Home size={18} strokeWidth={2.2} aria-hidden="true" />
               </button>
 
               <button

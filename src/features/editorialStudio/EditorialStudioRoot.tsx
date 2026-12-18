@@ -1,5 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Film, FileText, Image as ImageIcon, Type } from 'lucide-react';
+import '@fontsource/bangers/400.css';
+import '@fontsource/patrick-hand/400.css';
+import '@fontsource/share-tech-mono/400.css';
+import '@fontsource/space-grotesk/400.css';
+import '@fontsource/space-grotesk/500.css';
+import '@fontsource/space-grotesk/600.css';
+import '@fontsource/space-grotesk/700.css';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import type {
   BeatFxConfig,
   CoverConfig,
@@ -45,7 +53,7 @@ import { LyricsAndAudioPanel } from './components/LyricsAndAudioPanel';
 import { TypographyAndOpticalPanel } from './components/TypographyAndOpticalPanel';
 import { RenderExportPanel } from './components/RenderExportPanel';
 import { ColorStudioModal } from './components/ColorStudioModal';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 
 export interface EditorialStudioHandoffProps {
@@ -83,7 +91,12 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
     ensureAllStylesRegistered();
   }, []);
 
-  const auth = useAuthOptional();
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.editorialSerif.id, GOOGLE_FONT_PRESETS.editorialSerif.href);
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.arabicClassical.id, GOOGLE_FONT_PRESETS.arabicClassical.href);
+  }, []);
+
+  const auth = useAuthSessionOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
   const { profile: hardwareProfile } = useHardwareProfile();

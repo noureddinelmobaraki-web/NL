@@ -10,7 +10,7 @@
  */
 
 import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, m } from 'framer-motion';
 import { Bookmark, CheckCircle2, Pin, Trash2, X } from 'lucide-react';
 import { getSurahByNumber, toArabicIndicDigits, TOTAL_MUSHAF_PAGES } from '../constants/quranSurahMeta';
 import type { HizbMeta, JuzMeta, KhatmahState } from '../types/quran.types';
@@ -52,14 +52,14 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
           className="fixed inset-0 z-50 flex justify-start bg-black/70 backdrop-blur-sm"
         >
-          <motion.aside
+          <m.aside
             dir="rtl"
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
@@ -288,8 +288,8 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
                 )
               ) : null}
             </div>
-          </motion.aside>
-        </motion.div>
+          </m.aside>
+        </m.div>
       ) : null}
     </AnimatePresence>
   );

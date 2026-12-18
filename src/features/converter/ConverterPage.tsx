@@ -53,7 +53,7 @@ import {
   X,
 } from '@phosphor-icons/react';
 import { introAudioController } from '../../audio/introAudioController';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
@@ -241,7 +241,7 @@ function mapCategoryForAgent(
 }
 
 export function ConverterPage({ onClose }: ConverterPageProps) {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userEmail = auth?.user?.email ?? null;
 
   // Media Queue & Conversion State (strictly local in-browser)

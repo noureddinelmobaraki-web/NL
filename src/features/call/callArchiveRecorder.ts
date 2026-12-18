@@ -217,8 +217,9 @@ export function attachCallAudioStreamsForArchive(streams: {
   const hasOut = Boolean(streams.outputStream && streams.outputStream.getAudioTracks().length > 0);
   if (!hasMic && !hasOut) return;
 
+  let mixCtx: AudioContext | null = null;
   try {
-    const mixCtx = new AudioCtx();
+    mixCtx = new AudioCtx();
     const dest = mixCtx.createMediaStreamDestination();
 
     if (hasMic && streams.micStream) {
@@ -265,6 +266,10 @@ export function attachCallAudioStreamsForArchive(streams: {
 
     recorder.start(1500);
   } catch {
+    if (mixCtx) {
+      void mixCtx.close().catch(() => undefined);
+    }
+    session.mixCtx = null;
     session.audioCaptured = false;
     session.recorder = null;
   }

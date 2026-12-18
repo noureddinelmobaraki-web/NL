@@ -28,13 +28,14 @@ export const Waveform = ({ isPlaying }: { isPlaying: boolean }) => {
           key={i}
           style={{
             width: '3px',
+            height: '16px',
             background: '#a78bfa',
             borderRadius: '1px',
+            transformOrigin: 'bottom',
+            transform: prefersReducedMotion ? 'scaleY(0.625)' : 'scaleY(0.25)',
             animation: prefersReducedMotion ? 'none' : 'wave 0.8s ease-in-out infinite',
             animationDelay: `calc(${i} * 0.1s)`,
             animationPlayState: playState,
-            // When reduced-motion is on, bars render at static mid-height.
-            height: prefersReducedMotion ? '10px' : undefined,
           } as React.CSSProperties}
         />
       ))}

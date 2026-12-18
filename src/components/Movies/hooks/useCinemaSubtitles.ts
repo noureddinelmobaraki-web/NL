@@ -58,8 +58,11 @@ export function useCinemaSubtitles({
   const [loadingSubtitleIdx, setLoadingSubtitleIdx] = useState<number | null>(null);
   const [subtitleOffsetSec, setSubtitleOffsetSec] = useState(0);
   const [activeTrackCues, setActiveTrackCues] = useState<SubtitleCue[]>([]);
-  const [activeSubtitleIdx, setActiveSubtitleIdx] = useState<number | null>(0);
+  const [activeSubtitleIdx, setActiveSubtitleIdxState] = useState<number | null>(0);
   const [isSubtitleMenuOpen, setIsSubtitleMenuOpen] = useState(false);
+  const userSubtitleChoiceRef = useRef<
+    { kind: "auto" } | { kind: "off" } | { kind: "track"; trackId: string }
+  >({ kind: "auto" });
 
   const clearExternalSubtitleBlobs = useCallback(() => {
     if (externalSubtitlesRef.current.length > 0) {
@@ -69,6 +72,7 @@ export function useCinemaSubtitles({
     setExternalSubtitles([]);
     setWorkerBridgeSubtitles([]);
     retimedTrackIdsRef.current.clear();
+    userSubtitleChoiceRef.current = { kind: "auto" };
   }, []);
 
   useEffect(() => {
@@ -82,6 +86,7 @@ export function useCinemaSubtitles({
 
   // Background External Subtitles Loader (Decoupled so subtitle APIs NEVER block video/iframe startup)
   useEffect(() => {
+    userSubtitleChoiceRef.current = { kind: "auto" };
     if (!isWatchingInGallery || !detailedItem) {
       return undefined;
     }
@@ -175,16 +180,46 @@ export function useCinemaSubtitles({
     externalSubtitles,
   ]);
 
-  // Select default subtitle track (Arabic prioritized) whenever available tracks change
+  const setActiveSubtitleIdx = useCallback(
+    (idx: number | null) => {
+      if (idx === null) {
+        userSubtitleChoiceRef.current = { kind: "off" };
+      } else {
+        const chosen = activeSubtitlesList[idx];
+        const chosenId = chosen?.id || chosen?.url || "";
+        userSubtitleChoiceRef.current = chosenId
+          ? { kind: "track", trackId: chosenId }
+          : { kind: "auto" };
+      }
+      setActiveSubtitleIdxState(idx);
+    },
+    [activeSubtitlesList],
+  );
+
+  // Select default subtitle track (Arabic prioritized) without overriding explicit user choices
   useEffect(() => {
     if (activeSubtitlesList.length === 0) {
-      setActiveSubtitleIdx(null);
+      setActiveSubtitleIdxState(null);
       setActiveTrackCues([]);
       setLoadingSubtitleIdx(null);
       return;
     }
+    const choice = userSubtitleChoiceRef.current;
+    if (choice.kind === "off") {
+      setActiveSubtitleIdxState(null);
+      return;
+    }
+    if (choice.kind === "track") {
+      const matchedIdx = activeSubtitlesList.findIndex(
+        (s) => (s.id || s.url) === choice.trackId,
+      );
+      if (matchedIdx >= 0) {
+        setActiveSubtitleIdxState(matchedIdx);
+        return;
+      }
+    }
     const defaultIdx = activeSubtitlesList.findIndex((s) => s.default);
-    setActiveSubtitleIdx(defaultIdx >= 0 ? defaultIdx : 0);
+    setActiveSubtitleIdxState(defaultIdx >= 0 ? defaultIdx : 0);
   }, [activeSubtitlesList]);
 
   // Lazy-load parsed cues for the active subtitle track and hide native iframe subtitles when our overlay is active
@@ -331,24 +366,52 @@ export function useCinemaSubtitles({
           subtitles: [localTrack, ...(v.subtitles || [])],
         })),
       );
-      setActiveSubtitleIdx(0);
+      const localId = localTrack.id || localTrack.url || "";
+      userSubtitleChoiceRef.current = localId
+        ? { kind: "track", trackId: localId }
+        : { kind: "auto" };
+      setActiveSubtitleIdxState(0);
     },
     [setExtractedStreams],
   );
 
-  // Synchronize HTML5 <video> TextTrackList mode with activeSubtitleIdx
+  // Synchronize HTML5 <video> TextTrackList mode with activeSubtitleIdx via stable data-track-id
   const syncVideoTextTracks = useCallback(
     (selectedIdx: number | null) => {
       const video = videoElementRef.current;
       if (!video || !video.textTracks) return;
       const isIosVideoFs = Boolean((video as any).webkitDisplayingFullscreen);
       const activeMode: TextTrackMode = isIosVideoFs ? "showing" : "hidden";
+      const selectedSub =
+        selectedIdx !== null ? activeSubtitlesList[selectedIdx] ?? null : null;
+      const targetTrackId = selectedSub ? selectedSub.id || selectedSub.url || "" : "";
+
+      const trackEls = Array.from(video.querySelectorAll("track"));
+      if (trackEls.length > 0) {
+        const matchedTextTracks = new Set<TextTrack>();
+        for (const el of trackEls) {
+          const track = el.track;
+          if (!track) continue;
+          const elTrackId = el.getAttribute("data-track-id") || "";
+          const isMatch = Boolean(targetTrackId && elTrackId === targetTrackId);
+          track.mode = isMatch ? activeMode : "disabled";
+          if (isMatch) matchedTextTracks.add(track);
+        }
+        const allTracks = video.textTracks;
+        for (let i = 0; i < allTracks.length; i += 1) {
+          if (!matchedTextTracks.has(allTracks[i])) {
+            allTracks[i].mode = "disabled";
+          }
+        }
+        return;
+      }
+
       const tracks = video.textTracks;
       for (let i = 0; i < tracks.length; i += 1) {
         tracks[i].mode = selectedIdx !== null && i === selectedIdx ? activeMode : "disabled";
       }
     },
-    [videoElementRef],
+    [activeSubtitlesList, videoElementRef],
   );
 
   useEffect(() => {

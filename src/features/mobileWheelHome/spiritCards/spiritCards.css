@@ -188,7 +188,6 @@
   background: rgba(20, 24, 38, 0.82);
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered {
   background: rgba(22, 27, 42, 0.84);
@@ -196,6 +195,15 @@
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.22),
     0 14px 32px rgba(0, 0, 0, 0.46);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover {
+  background: rgba(22, 27, 42, 0.84);
+  border-color: color-mix(in srgb, var(--spirit-accent, #d4a574) 48%, rgba(255, 255, 255, 0.2));
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.22),
+    0 14px 32px rgba(0, 0, 0, 0.46);
+}
 }
 
 /* Desktop absolute orbital placement + safe backwards-only entrance */
@@ -212,7 +220,6 @@
   animation-delay: var(--stagger-ms, 0ms);
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:hover,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:focus-visible,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop.is-hovered {
   z-index: 8;
@@ -220,6 +227,15 @@
   transform: translate3d(var(--arc-x, 0px), calc(var(--arc-y, 0px) - 4px), 0)
     rotate(0deg)
     scale3d(1.045, 1.045, 1);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:hover {
+  z-index: 8;
+  opacity: 1;
+  transform: translate3d(var(--arc-x, 0px), calc(var(--arc-y, 0px) - 4px), 0)
+    rotate(0deg)
+    scale3d(1.045, 1.045, 1);
+}
 }
 
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:active {
@@ -260,11 +276,16 @@
     opacity 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-aura,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-aura,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .mwh-spirit-aura {
   opacity: 1;
   transform: scale3d(1.08, 1.08, 1);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-aura {
+  opacity: 1;
+  transform: scale3d(1.08, 1.08, 1);
+}
 }
 
 /* L0.5 — Diagonal satin luminous sheen on hover/focus */
@@ -286,11 +307,16 @@
     transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-sheen,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-sheen,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .mwh-spirit-sheen {
   opacity: 0.68;
   transform: translate3d(8px, 0, 0);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-sheen {
+  opacity: 0.68;
+  transform: translate3d(8px, 0, 0);
+}
 }
 
 /* --------------------------------------------------------------------------
@@ -312,11 +338,16 @@
     opacity 220ms ease;
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-artwork,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-artwork,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .mwh-spirit-artwork {
   opacity: 1;
   transform: translate3d(4px, -2px, 0) scale3d(1.04, 1.04, 1);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-artwork {
+  opacity: 1;
+  transform: translate3d(4px, -2px, 0) scale3d(1.04, 1.04, 1);
+}
 }
 
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-svg,
@@ -355,22 +386,30 @@
   transition: opacity 220ms ease;
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-float,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .nl-sp-float,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .nl-sp-float,
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-spin,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .nl-sp-spin,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .nl-sp-spin,
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-pulse,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .nl-sp-pulse,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .nl-sp-pulse {
   animation-play-state: running;
 }
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-float,
+[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-spin,
+[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-pulse {
+  animation-play-state: running;
+}
+}
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-dash,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .nl-sp-dash,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .nl-sp-dash {
   opacity: 1;
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .nl-sp-dash {
+  opacity: 1;
+}
 }
 
 /* Lightweight GPU-only shimmer placeholder during initial chunk fetch */
@@ -452,11 +491,17 @@
     transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-hotkey,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-hotkey {
   opacity: 1;
   color: var(--spirit-accent, #d4a574);
   transform: scale3d(1.08, 1.08, 1);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-hotkey {
+  opacity: 1;
+  color: var(--spirit-accent, #d4a574);
+  transform: scale3d(1.08, 1.08, 1);
+}
 }
 
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-label-row {
@@ -490,11 +535,16 @@
     transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-launch-cue,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-launch-cue,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .mwh-spirit-launch-cue {
   opacity: 0.96;
   transform: translate3d(0, 0, 0);
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-launch-cue {
+  opacity: 0.96;
+  transform: translate3d(0, 0, 0);
+}
 }
 
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-sub {
@@ -530,11 +580,16 @@
     opacity 220ms ease;
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-accent-trace,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-accent-trace,
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .mwh-spirit-accent-trace {
   transform: scaleX(1);
   opacity: 0.94;
+}
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-accent-trace {
+  transform: scaleX(1);
+  opacity: 0.94;
+}
 }
 
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-admin-hidden-tag {
@@ -793,9 +848,13 @@
     transition: opacity 120ms ease !important;
   }
 
-  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:hover,
   [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:focus-visible,
   [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop.is-hovered {
     transform: translate3d(var(--arc-x, 0px), var(--arc-y, 0px), 0) !important;
   }
+@media (hover: hover) {
+  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-desktop:hover {
+    transform: translate3d(var(--arc-x, 0px), var(--arc-y, 0px), 0) !important;
+  }
+}
 }

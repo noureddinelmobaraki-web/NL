@@ -103,11 +103,12 @@
     box-shadow 90ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 110ms ease;
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn:hover:not(:disabled) {
   background-color: #F6F4EE;
   transform: translate(-1px, -1px);
   box-shadow: var(--nb-shadow-md);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-btn:active:not(:disabled) {
@@ -126,45 +127,50 @@
   background-color: var(--nb-yellow);
   color: var(--nb-ink);
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn-yellow:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn-yellow:hover:not(:disabled) {
   background-color: var(--nb-yellow-hover);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-btn-mint {
   background-color: var(--nb-mint);
   color: var(--nb-ink);
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn-mint:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn-mint:hover:not(:disabled) {
   background-color: var(--nb-mint-hover);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-btn-lilac {
   background-color: var(--nb-lilac);
   color: var(--nb-ink);
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn-lilac:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn-lilac:hover:not(:disabled) {
   background-color: var(--nb-lilac-hover);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-btn-coral {
   background-color: var(--nb-coral);
   color: var(--nb-ink);
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn-coral:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn-coral:hover:not(:disabled) {
   background-color: var(--nb-coral-hover);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-btn-ink {
   background-color: var(--nb-ink);
   color: var(--nb-bg);
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn-ink:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn-ink:hover:not(:disabled) {
   background-color: #242422;
+}
 }
 
 /* Compact Mechanical Action Button (Message & Icon Controls) */
@@ -182,11 +188,12 @@
   cursor: pointer;
   transition: transform 85ms ease, box-shadow 85ms ease, background-color 110ms ease;
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-btn-sm:hover:not(:disabled) {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-btn-sm:hover:not(:disabled) {
   background-color: #F2EFE9;
   transform: translate(-1px, -1px);
   box-shadow: var(--nb-shadow-sm);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-btn-sm:active:not(:disabled) {
@@ -227,10 +234,11 @@
     box-shadow 95ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 120ms ease;
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-starter:hover {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-starter:hover {
   transform: translate(-2px, -2px);
   box-shadow: var(--nb-shadow-lg);
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-starter:active {
@@ -293,10 +301,11 @@
   color: var(--nb-ink);
   transition: background-color 100ms ease, border-color 100ms ease, box-shadow 100ms ease, transform 90ms ease;
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-sidebar-row:hover {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-sidebar-row:hover {
   background-color: var(--nb-surface);
   border-color: #111111;
+}
 }
 
 [data-nl-skin="neobrutal-chat"] .nl-nb-sidebar-row.is-active {
@@ -332,11 +341,12 @@
   font-weight: 700 !important;
   min-height: 36px;
 }
-
-[data-nl-skin="neobrutal-chat"] .nl-nb-header-admin-slot button:hover {
+@media (hover: hover) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-header-admin-slot button:hover {
   background-color: var(--nb-lilac) !important;
   transform: translate(-1px, -1px);
   box-shadow: var(--nb-shadow-md) !important;
+}
 }
 
 /* Accessible High-Contrast Focus Ring */

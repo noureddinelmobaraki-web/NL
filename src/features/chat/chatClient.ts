@@ -11,7 +11,7 @@
 import { generateStudioImage } from '../aiImages/aiImagesClient';
 import type { AiImageTierId } from '../aiImages/aiImagesTypes';
 import { runStudioTextAssist } from '../studioAssist/textAssistClient';
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import {
   ALLOWED_TEXT_ATTACHMENT_EXTS,
   CHAT_IMAGE_ASPECTS,

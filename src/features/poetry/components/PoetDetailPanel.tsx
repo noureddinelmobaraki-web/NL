@@ -22,7 +22,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuth } from '../../../context/AuthContext';
+import { useAuthSession } from '../../../context/AuthContext';
 import { useBackToClose } from '../../../hooks/useBackToClose';
 import { usePoetPortrait } from '../hooks/usePoetPortrait';
 import {
@@ -61,7 +61,7 @@ export function PoetDetailPanel({
   isPoemSaved,
   onToggleSavePoem,
 }: PoetDetailPanelProps) {
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const isOwnerAdmin = isAdmin(user?.email);
 
   const [poet, setPoet] = useState<PoetItem | null>(initialPoet);
@@ -454,6 +454,7 @@ export function PoetDetailPanel({
               return (
                 <div
                   key={poem.id}
+                  style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
                   className="group rounded-2xl bg-[#15121b]/75 hover:bg-[#1c1724]/90 border border-amber-200/[0.1] hover:border-amber-300/35 p-4 transition-all duration-200 flex flex-col justify-between gap-3"
                 >
                   <button

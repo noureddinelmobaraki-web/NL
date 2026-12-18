@@ -6,8 +6,8 @@
  * with ergonomic touch controls and shared layoutId spring transition.
  */
 
-import React, { useState } from 'react';
-import { motion } from 'framer-motion';
+import React, { useRef, useState } from 'react';
+import { m } from 'framer-motion';
 import {
   Bookmark,
   BookOpenText,
@@ -77,6 +77,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
   onPrevPage,
 }) => {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
   const surah = getSurahForPage(pageNumber);
   const juz = getJuzForPage(pageNumber);
   const hizb = getHizbForPage(pageNumber);
@@ -90,8 +91,42 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
     window.setTimeout(() => setCopiedKey(null), 1600);
   };
 
+  const handleParchmentTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('button, a, input, select, textarea')) {
+      swipeStartRef.current = null;
+      return;
+    }
+    swipeStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleParchmentTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!swipeStartRef.current || e.changedTouches.length !== 1) {
+      swipeStartRef.current = null;
+      return;
+    }
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (window.getSelection?.()?.toString()) return;
+
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    if (Math.abs(dx) <= 56 || Math.abs(dx) <= Math.abs(dy) * 1.5) return;
+
+    // RTL Mushaf book direction: swipe right advances to next page, swipe left returns to previous page
+    if (dx > 0) {
+      if (pageNumber < TOTAL_MUSHAF_PAGES) onNextPage();
+    } else {
+      if (pageNumber > 1) onPrevPage();
+    }
+  };
+
   return (
-    <motion.div
+    <m.div
       dir="rtl"
       layoutId={MUSHAF_HERO_LAYOUT_ID}
       transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
@@ -185,7 +220,12 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
       ) : null}
 
       {/* Single Warm Parchment Mobile Page */}
-      <div className="nl-mushaf-parchment nl-mushaf-parchment-grain relative rounded-2xl border-4 border-[#2c1a0b] p-4 shadow-2xl">
+      <div
+        onTouchStart={handleParchmentTouchStart}
+        onTouchEnd={handleParchmentTouchEnd}
+        style={{ touchAction: 'pan-y' }}
+        className="nl-mushaf-parchment nl-mushaf-parchment-grain relative rounded-2xl border-4 border-[#2c1a0b] p-4 shadow-2xl"
+      >
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-2 rounded-xl border border-[#c99e3c]/65"
@@ -319,6 +359,6 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           </button>
         </div>
       </div>
-    </motion.div>
+    </m.div>
   );
 };

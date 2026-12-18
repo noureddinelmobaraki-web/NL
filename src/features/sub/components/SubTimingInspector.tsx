@@ -57,6 +57,27 @@ function roundTime(v: number): number {
   return Math.round(Math.max(0, v) * 1000) / 1000;
 }
 
+function findActivePos(
+  lines: AlignedLine[],
+  t: number,
+  hasAudioPreview: boolean,
+): { lineIdx: number; wordIdx: number } {
+  if (!hasAudioPreview) return { lineIdx: -1, wordIdx: -1 };
+  for (let l = 0; l < lines.length; l++) {
+    const line = lines[l];
+    if (t >= line.start - 0.02 && t <= line.end + 0.03) {
+      for (let w = 0; w < line.words.length; w++) {
+        const word = line.words[w];
+        if (t >= word.start - 0.015 && t <= word.end + 0.015) {
+          return { lineIdx: l, wordIdx: w };
+        }
+      }
+      return { lineIdx: l, wordIdx: -1 };
+    }
+  }
+  return { lineIdx: -1, wordIdx: -1 };
+}
+
 export function SubTimingInspector({
   lines,
   audioDuration,
@@ -69,11 +90,16 @@ export function SubTimingInspector({
 }: SubTimingInspectorProps) {
   const [editing, setEditing] = useState<SelectedWordEdit | null>(null);
   const [undoStack, setUndoStack] = useState<AlignedLine[][]>([]);
-  const [playhead, setPlayhead] = useState<number>(0);
+  const [activePos, setActivePos] = useState<{ lineIdx: number; wordIdx: number }>({
+    lineIdx: -1,
+    wordIdx: -1,
+  });
+  const [seekVersion, setSeekVersion] = useState<number>(0);
   const [playbackRate, setPlaybackRate] = useState<number>(1);
   const [autoScroll, setAutoScroll] = useState<boolean>(true);
   const [loopSelectedLine, setLoopSelectedLine] = useState<boolean>(false);
 
+  const playheadRef = useRef<number>(0);
   const listContainerRef = useRef<HTMLDivElement | null>(null);
   const lineRefs = useRef<Map<number, HTMLDivElement>>(new Map());
   const lastScrolledLineRef = useRef<number>(-1);
@@ -94,21 +120,31 @@ export function SubTimingInspector({
     }
   }, [playbackRate, audioElRef, hasAudioPreview]);
 
-  // Smooth 60fps requestAnimationFrame playhead tracking + optional selected-line loop
+  // Smooth 60fps requestAnimationFrame loop for -0.015s loopSelectedLine precision;
+  // only triggers React re-renders when active lineIdx or wordIdx actually changes.
   useEffect(() => {
     const el = audioElRef.current;
-    if (!el || !hasAudioPreview) return;
+    if (!el || !hasAudioPreview) {
+      setActivePos((prev) =>
+        prev.lineIdx === -1 && prev.wordIdx === -1 ? prev : { lineIdx: -1, wordIdx: -1 },
+      );
+      return;
+    }
 
     const syncNow = () => {
-      const t = el.currentTime;
-      setPlayhead(t);
+      let t = el.currentTime;
       if (loopSelectedLine && editing) {
         const selLine = lines[editing.lineIdx];
         if (selLine && t >= selLine.end - 0.015) {
           el.currentTime = selLine.start;
-          setPlayhead(selLine.start);
+          t = selLine.start;
         }
       }
+      playheadRef.current = t;
+      const next = findActivePos(lines, t, hasAudioPreview);
+      setActivePos((prev) =>
+        prev.lineIdx === next.lineIdx && prev.wordIdx === next.wordIdx ? prev : next,
+      );
     };
 
     if (!isPlaying) {
@@ -124,24 +160,6 @@ export function SubTimingInspector({
     rafId = window.requestAnimationFrame(tick);
     return () => window.cancelAnimationFrame(rafId);
   }, [isPlaying, hasAudioPreview, audioElRef, loopSelectedLine, editing, lines]);
-
-  // Determine currently active line & word from live playhead
-  const activePos = useMemo(() => {
-    if (!hasAudioPreview) return { lineIdx: -1, wordIdx: -1 };
-    for (let l = 0; l < lines.length; l++) {
-      const line = lines[l];
-      if (playhead >= line.start - 0.02 && playhead <= line.end + 0.03) {
-        for (let w = 0; w < line.words.length; w++) {
-          const word = line.words[w];
-          if (playhead >= word.start - 0.015 && playhead <= word.end + 0.015) {
-            return { lineIdx: l, wordIdx: w };
-          }
-        }
-        return { lineIdx: l, wordIdx: -1 };
-      }
-    }
-    return { lineIdx: -1, wordIdx: -1 };
-  }, [hasAudioPreview, lines, playhead]);
 
   // Auto-scroll active line inside the inspector container
   useEffect(() => {
@@ -169,14 +187,19 @@ export function SubTimingInspector({
     (sec: number, playImmediately = false) => {
       const el = audioElRef.current;
       const clamped = Math.max(0, Math.min(effectiveDuration, sec));
-      setPlayhead(clamped);
+      playheadRef.current = clamped;
+      const next = findActivePos(lines, clamped, hasAudioPreview);
+      setActivePos((prev) =>
+        prev.lineIdx === next.lineIdx && prev.wordIdx === next.wordIdx ? prev : next,
+      );
+      setSeekVersion((v) => v + 1);
       if (!el || !hasAudioPreview) return;
       el.currentTime = clamped;
       if (playImmediately) {
         void el.play().catch(() => {});
       }
     },
-    [audioElRef, effectiveDuration, hasAudioPreview],
+    [audioElRef, effectiveDuration, hasAudioPreview, lines],
   );
 
   const handleTogglePlay = useCallback(() => {
@@ -284,7 +307,7 @@ export function SubTimingInspector({
 
   const snapSelectedToPlayhead = (field: 'start' | 'end') => {
     if (!editing) return;
-    const liveTime = audioElRef.current ? audioElRef.current.currentTime : playhead;
+    const liveTime = audioElRef.current ? audioElRef.current.currentTime : playheadRef.current;
     const clamped = Math.max(0, Math.min(effectiveDuration, liveTime));
     const nextDraft: SelectedWordEdit = {
       ...editing,
@@ -435,7 +458,9 @@ export function SubTimingInspector({
       <SubSyncedPlayerBar
         hasAudio={hasAudioPreview}
         isPlaying={isPlaying}
-        playhead={playhead}
+        audioElRef={audioElRef}
+        playheadRef={playheadRef}
+        seekVersion={seekVersion}
         duration={effectiveDuration}
         playbackRate={playbackRate}
         autoScroll={autoScroll}

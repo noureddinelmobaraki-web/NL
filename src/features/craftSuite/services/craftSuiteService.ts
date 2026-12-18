@@ -6,7 +6,7 @@
  * delivered via Cloudflare Worker (`/craft-assets/<craftSlug>/...`).
  */
 
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type { CraftEngineSlug } from '../craftSuiteRegistry';
 
 export type CraftRendererMode = 'auto' | 'webgl' | 'cpu';

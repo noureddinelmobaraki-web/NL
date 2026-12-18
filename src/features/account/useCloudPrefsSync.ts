@@ -9,8 +9,8 @@
 
 import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useAuthOptional } from '../../context/AuthContext';
-import { useAppContext } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
+import { useAppThemeLang } from '../../context/AppContext';
 import type { Theme } from '../../utils/userPrefs';
 import { applyDirection } from '../../i18n';
 
@@ -36,9 +36,9 @@ function readLocalSubtitlePrefs(): Record<string, unknown> | undefined {
 }
 
 export function useCloudPrefsSync(): void {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userId = auth?.user?.id ?? null;
-  const { theme } = useAppContext();
+  const { theme } = useAppThemeLang();
   const { i18n } = useTranslation();
 
   const hydratedUserRef = useRef<string | null>(null);

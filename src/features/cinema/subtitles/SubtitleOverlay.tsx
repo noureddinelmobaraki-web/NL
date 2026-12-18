@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import type { SubtitleCue } from "../../../services/videoExtractor";
-import { clockNow } from "../player/playbackClock";
+import { clockGetState, clockNow, clockSubscribe } from "../player/playbackClock";
 import { buildSubtitleTextStyle, useSubtitlePrefs } from "./subtitlePrefs";
 
 export function findActiveCueText(cues: SubtitleCue[], t: number): string {
@@ -33,13 +33,47 @@ export const SubtitleOverlay = React.memo(function SubtitleOverlay({
     if (!cues.length) { setText(""); return undefined; }
     let raf = 0;
     let last = "\u0000";
-    const tick = () => {
+
+    const tickOnce = () => {
       const next = findActiveCueText(cues, clockNow() - offsetSec);
-      if (next !== last) { last = next; setText(next); }
+      if (next !== last) {
+        last = next;
+        setText(next);
+      }
+    };
+
+    const tick = () => {
+      raf = 0;
+      if (clockGetState().paused || (typeof document !== "undefined" && document.hidden)) {
+        return;
+      }
+      tickOnce();
       raf = requestAnimationFrame(tick);
     };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
+
+    const syncLoop = () => {
+      tickOnce();
+      const shouldRun =
+        !clockGetState().paused && !(typeof document !== "undefined" && document.hidden);
+      if (!shouldRun) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (!raf) {
+        raf = requestAnimationFrame(tick);
+      }
+    };
+
+    syncLoop();
+    const unsubClock = clockSubscribe(syncLoop);
+    document.addEventListener("visibilitychange", syncLoop);
+
+    return () => {
+      unsubClock();
+      document.removeEventListener("visibilitychange", syncLoop);
+      if (raf) cancelAnimationFrame(raf);
+    };
   }, [cues, offsetSec]);
 
   return (

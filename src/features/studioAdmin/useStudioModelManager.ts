@@ -8,7 +8,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { isAdmin } from '../../config/admin';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   fetchAdminStudioRoutes,
   probeAdminSpaceRoute,
@@ -89,7 +89,7 @@ export function useStudioModelManager(
   studioId: StudioConfigId,
   options?: UseStudioModelManagerOptions,
 ): StudioModelManagerHandle {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const signedInEmail = auth?.user?.email?.trim() ?? '';
   const isAdminUser = isAdmin(signedInEmail);
 

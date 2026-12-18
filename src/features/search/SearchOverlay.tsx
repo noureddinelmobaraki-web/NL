@@ -4,8 +4,8 @@ import { X } from 'lucide-react'
 import { useBackToClose } from '../../hooks/useBackToClose'
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter'
 import { SmartLink } from '../../components/common/SmartLink'
-import { useAppContext } from '../../context/AppContext'
-import { useAuthOptional } from '../../context/AuthContext'
+import { useAppActions } from '../../context/AppContext'
+import { useAuthSessionOptional } from '../../context/AuthContext'
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton'
 import {
   RecentSearchDropdown,
@@ -79,8 +79,8 @@ export default function SearchOverlay({
   onClose?: () => void;
   initialQuery?: string;
 }) {
-  const { navigateTo, openLiquidGlass, openArt } = useAppContext()
-  const auth = useAuthOptional()
+  const { navigateTo, openLiquidGlass, openArt } = useAppActions()
+  const auth = useAuthSessionOptional()
   const [q, setQ] = useState<string>(() => initialQuery || currentQ())
   const [hits, setHits] = useState<SearchRecord[]>([])
   const [loading, setLoading] = useState<boolean>(false)

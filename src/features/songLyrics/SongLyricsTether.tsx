@@ -41,7 +41,7 @@ export const SongLyricsTether = () => {
       <div className="nl-lyr-scrim" onClick={close} />
       <TetherRope path={geom.ropePath} />
       <div className="nl-lyr-tetherbox" style={boxStyle} onClick={(e) => e.stopPropagation()}>
-        <TetherLyricsBox song={song} getCurrentTime={getCurrentTime} onSeek={onSeek} />
+        <TetherLyricsBox key={song.id} song={song} getCurrentTime={getCurrentTime} onSeek={onSeek} />
       </div>
     </div>,
     document.body,

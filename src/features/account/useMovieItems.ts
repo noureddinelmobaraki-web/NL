@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { supabase } from '../../config/supabase';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthSession } from '../../context/AuthContext';
 import type { CinemaHubId } from '../cinema/progress/progressStore';
 import { invalidateProfileShowcase } from './useProfileShowcase';
 
@@ -99,7 +99,7 @@ function fetchHubItemsOnce(userId: string, hub: CinemaHubId): Promise<MovieItemR
 }
 
 export function useMovieItems(hub: CinemaHubId = 'movies') {
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const userId = user?.id ?? null;
   const [items, setItems] = useState<MovieItemRecord[]>([]);
   const [loading, setLoading] = useState(false);

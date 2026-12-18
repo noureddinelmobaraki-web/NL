@@ -24,7 +24,7 @@ import {
 } from 'lucide-react';
 import { buildZipBlob, type ZipEntryInput } from '../../sub/zipBuilder';
 import { sanitizeStem } from '../../sub/subtitleExporters';
-import { decodeImageToRgba, removeImageBackground } from '../aiBgEngine';
+import { decodeImageToRgba, extractMaskFromCutoutBlob, removeImageBackground } from '../aiBgEngine';
 import type { BgReTranslations } from '../bgReI18n';
 import {
   DEFAULT_CUTOUT_EFFECTS,
@@ -178,12 +178,11 @@ export function BulkBatchStudio({
           setItems((prev) =>
             prev.map((it) =>
               it.id === nextItem.id
-                ? {
+                  ? {
                     ...it,
                     status: 'done',
                     progress: 100,
                     cutoutBlob: res.cutoutBlob,
-                    maskImageData: res.maskImageData,
                     composedBlob: composed.blob,
                     previewUrl,
                     width: composed.width,
@@ -240,10 +239,14 @@ export function BulkBatchStudio({
   };
 
   const handleDownloadSingle = async (item: BulkQueueItem) => {
-    if (!item.maskImageData && !item.composedBlob) return;
+    if (!item.cutoutBlob && !item.maskImageData && !item.composedBlob) return;
     let targetBlob = item.composedBlob;
     if (item.maskImageData) {
       const fresh = await composeBatchItemBlob(item.file, item.maskImageData);
+      targetBlob = fresh.blob;
+    } else if (item.cutoutBlob) {
+      const extracted = await extractMaskFromCutoutBlob(item.cutoutBlob, item.width, item.height);
+      const fresh = await composeBatchItemBlob(item.file, extracted.maskImageData);
       targetBlob = fresh.blob;
     }
     if (!targetBlob) return;
@@ -261,7 +264,9 @@ export function BulkBatchStudio({
   };
 
   const handleDownloadAllZip = async () => {
-    const doneItems = items.filter((it) => it.status === 'done' && (it.maskImageData || it.composedBlob));
+    const doneItems = items.filter(
+      (it) => it.status === 'done' && (it.cutoutBlob || it.maskImageData || it.composedBlob),
+    );
     if (doneItems.length === 0) return;
 
     setIsBuildingZip(true);
@@ -275,6 +280,10 @@ export function BulkBatchStudio({
         let blob = it.composedBlob;
         if (it.maskImageData) {
           const fresh = await composeBatchItemBlob(it.file, it.maskImageData);
+          blob = fresh.blob;
+        } else if (it.cutoutBlob) {
+          const extracted = await extractMaskFromCutoutBlob(it.cutoutBlob, it.width, it.height);
+          const fresh = await composeBatchItemBlob(it.file, extracted.maskImageData);
           blob = fresh.blob;
         }
         if (!blob) continue;

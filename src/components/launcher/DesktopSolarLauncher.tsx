@@ -128,6 +128,18 @@ export function DesktopSolarLauncher({
     () => SOLAR_WEDGES.map((w) => wedgeSubItemsMap.get(w.id)?.length ?? 1),
     [wedgeSubItemsMap],
   );
+  const wedgeItemCountsRef = useRef(wedgeItemCounts);
+  wedgeItemCountsRef.current = wedgeItemCounts;
+  const wedgeSubItemsMapRef = useRef(wedgeSubItemsMap);
+  wedgeSubItemsMapRef.current = wedgeSubItemsMap;
+  const viewportRef = useRef({ w: viewportW, h: viewportH });
+  viewportRef.current = { w: viewportW, h: viewportH };
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const buffersRef = useRef<CapsuleBufferManager | null>(null);
+  const loopControlRef = useRef<{ pause: () => void; resume: () => void } | null>(null);
+  const lastSubDRef = useRef<Array<string | undefined>>([]);
+  const lastPortalDRef = useRef<Array<string | undefined>>([]);
 
   const activeWedgeId: CapsuleId | null = verseHovered ? null : (lockedWedgeId ?? hoveredWedgeId);
   const activeSubItems = useMemo(
@@ -179,34 +191,58 @@ export function DesktopSolarLauncher({
     window.clearTimeout(orbLeaveTimerRef.current);
   }, []);
 
+  // Mount-only CapsuleBufferManager lifecycle (never dispose on modal pause to prevent black flash)
+  useEffect(() => {
+    const buffers = new CapsuleBufferManager(false);
+    buffersRef.current = buffers;
+    return () => {
+      buffers.dispose();
+      buffersRef.current = null;
+    };
+  }, []);
+
+  // Resize canvas cleanly without tearing down buffers or the rAF loop
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || paused) return;
-    const ctx = canvas.getContext('2d', { alpha: true });
-    if (!ctx) return;
-
-    const buffers = new CapsuleBufferManager(false);
-    const whiteOrb = getWhiteOrbEngine();
-    whiteOrb?.init();
-
+    if (!canvas) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
     canvas.width = Math.round(viewportW * dpr);
     canvas.height = Math.round(viewportH * dpr);
+  }, [viewportW, viewportH]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d', { alpha: true });
+    if (!ctx) return;
+
+    const whiteOrb = getWhiteOrbEngine();
+    whiteOrb?.init();
 
     const wedgeAnchorMap = new Map<CapsuleId, Point2D>();
     let rafId = 0;
+    let frameCount = 0;
     let lastNowMs = performance.now();
     const bootMs = lastNowMs;
 
     const tick = (nowMs: number) => {
-      if (document.hidden) {
+      if (document.hidden || pausedRef.current) {
         rafId = 0;
         return;
       }
 
+      const buffers = buffersRef.current;
+      if (!buffers) {
+        rafId = 0;
+        return;
+      }
+
+      frameCount += 1;
       const dt = Math.min(0.05, Math.max(0.001, (nowMs - lastNowMs) * 0.001));
       lastNowMs = nowMs;
       const tSec = (nowMs - bootMs) * 0.001;
+      const { w: curW, h: curH } = viewportRef.current;
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.35);
 
       const curDisc = discRef.current;
       const curHovWedge = hoveredWedgeRef.current;
@@ -218,7 +254,7 @@ export function DesktopSolarLauncher({
       const actIdx = spotlightWedge ? SOLAR_WEDGES.findIndex((w) => w.id === spotlightWedge) : -1;
 
       // 1) Coupled 360° wedge spring expansion & midpoint anchoring
-      const targetSpans = computeTargetSpans(wedgeItemCounts, actIdx);
+      const targetSpans = computeTargetSpans(wedgeItemCountsRef.current, actIdx);
       const curSpans = curSpansRef.current;
       let prevMid: number | null = null;
       if (actIdx >= 0) {
@@ -285,7 +321,7 @@ export function DesktopSolarLauncher({
       for (let i = 0; i < curOrbs.length; i++) {
         const orb = curOrbs[i];
         const ang = orb.baseAngleDeg * DEG2RAD + ringAngles[orb.orbitRing];
-        const pos = projectSafeOrbit(orb.orbitRing, ang, viewportW, viewportH, curDisc);
+        const pos = projectSafeOrbit(orb.orbitRing, ang, curW, curH, curDisc);
         orbPositionsRef.current[i] = pos;
         const el = orbElsRef.current[i];
         if (el) {
@@ -296,10 +332,10 @@ export function DesktopSolarLauncher({
       // 3) Rock-Steady Fixed-Point CameraZoomController
       const cam = cameraRef.current;
       if (curVerseHov) {
-        cam.focusOn(curDisc.cx, curDisc.cy, 1.34, viewportW, viewportH, true);
+        cam.focusOn(curDisc.cx, curDisc.cy, 1.34, curW, curH, true);
       } else if (hovOrbIdx >= 0 && actIdx < 0) {
         const hp = orbPositionsRef.current[hovOrbIdx];
-        cam.focusOn(hp.x, hp.y, 1.30, viewportW, viewportH, true);
+        cam.focusOn(hp.x, hp.y, 1.30, curW, curH, true);
       } else if (actIdx >= 0) {
         const arc = wedgeArcs[actIdx];
         const midA = (arc.a0 + arc.a1) * 0.5;
@@ -307,7 +343,7 @@ export function DesktopSolarLauncher({
         const wp = projectDiscPoint(midA, midR, curDisc.tiltX, curDisc.cx, curDisc.cy, 0, false);
         const fx = curDisc.cx * 0.72 + wp.x * 0.28;
         const fy = curDisc.cy * 0.72 + wp.y * 0.28;
-        cam.focusOn(fx, fy, 1.28, viewportW, viewportH, false);
+        cam.focusOn(fx, fy, 1.28, curW, curH, false);
       } else {
         cam.reset();
       }
@@ -348,16 +384,25 @@ export function DesktopSolarLauncher({
       // Expanded wedge 3D Liquid-Glass sub-slices
       if (actIdx >= 0) {
         const { a0, a1 } = wedgeArcs[actIdx];
-        const subItems = wedgeSubItemsMap.get(SOLAR_WEDGES[actIdx].id) ?? [];
+        const subItems = wedgeSubItemsMapRef.current.get(SOLAR_WEDGES[actIdx].id) ?? [];
         const nSub = subItems.length;
         const subSpan = nSub > 0 ? (a1 - a0) / nSub : 0;
+        const isSpringExpanding = Math.abs(targetSpans[actIdx] - curSpans[actIdx]) > 0.002;
+        const shouldUpdateSubPaths = isSpringExpanding || frameCount % 3 === 0;
         for (let j = 0; j < nSub; j++) {
           const sa0 = a0 + j * subSpan;
           const sa1 = sa0 + subSpan;
           const saMid = (sa0 + sa1) * 0.5;
           const pathEl = subSlicePathRefs.current[j];
           if (pathEl) {
-            pathEl.setAttribute('d', buildSubSliceSvgPath(curDisc, sa0, sa1, tSec, 14));
+            const needsInitialPath = !pathEl.hasAttribute('d');
+            if (shouldUpdateSubPaths || needsInitialPath) {
+              const d = buildSubSliceSvgPath(curDisc, sa0, sa1, tSec, 14);
+              if (d !== lastSubDRef.current[j] || needsInitialPath) {
+                pathEl.setAttribute('d', d);
+                lastSubDRef.current[j] = d;
+              }
+            }
           }
           const pinEl = subSlicePinRefs.current[j];
           if (pinEl) {
@@ -374,13 +419,21 @@ export function DesktopSolarLauncher({
         const nP = ringOrbs.length;
         const pSpan = TAU / Math.max(1, nP);
         const pBase = -Math.PI * 0.5;
+        const shouldUpdatePortalPaths = frameCount % 3 === 0;
         for (let j = 0; j < nP; j++) {
           const pa0 = pBase + j * pSpan;
           const pa1 = pa0 + pSpan;
           const paMid = (pa0 + pa1) * 0.5;
           const pathEl = portalPathRefs.current[j];
           if (pathEl) {
-            pathEl.setAttribute('d', buildSubSliceSvgPath(curDisc, pa0, pa1, tSec, 16));
+            const needsInitialPath = !pathEl.hasAttribute('d');
+            if (shouldUpdatePortalPaths || needsInitialPath) {
+              const d = buildSubSliceSvgPath(curDisc, pa0, pa1, tSec, 16);
+              if (d !== lastPortalDRef.current[j] || needsInitialPath) {
+                pathEl.setAttribute('d', d);
+                lastPortalDRef.current[j] = d;
+              }
+            }
           }
           const pinEl = portalPinRefs.current[j];
           if (pinEl) {
@@ -391,9 +444,9 @@ export function DesktopSolarLauncher({
       }
 
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, viewportW, viewportH);
+      ctx.clearRect(0, 0, curW, curH);
       whiteOrb?.stampDiscHalo(ctx, curDisc.cx, curDisc.cy, curDisc.rOut, 0.28);
-      drawOrbitGuides(ctx, viewportW, viewportH, curDisc);
+      drawOrbitGuides(ctx, curW, curH, curDisc);
 
       for (let i = 0; i < curOrbs.length; i++) {
         const orb = curOrbs[i];
@@ -438,7 +491,7 @@ export function DesktopSolarLauncher({
       const grayArr = orbGrayBlendRef.current;
       const tintArr = orbTintBlendRef.current;
       const hovArr = orbHoverBlendRef.current;
-      const baseScale = Math.max(0.58, Math.min(0.76, viewportW / 2150));
+      const baseScale = Math.max(0.58, Math.min(0.76, curW / 2150));
 
       for (let i = 0; i < curOrbs.length; i++) {
         const orb = curOrbs[i];
@@ -487,31 +540,56 @@ export function DesktopSolarLauncher({
       rafId = requestAnimationFrame(tick);
     };
 
-    const onVisibility = () => {
-      if (!document.hidden && !rafId) {
+    const pause = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const resume = () => {
+      if (!document.hidden && !pausedRef.current && !rafId) {
         lastNowMs = performance.now();
         rafId = requestAnimationFrame(tick);
       }
     };
 
+    loopControlRef.current = { pause, resume };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        pause();
+      } else {
+        resume();
+      }
+    };
+
     const onPageShow = (e: PageTransitionEvent) => {
-      if (e.persisted && !document.hidden && !rafId) {
-        lastNowMs = performance.now();
-        rafId = requestAnimationFrame(tick);
+      if (e.persisted) {
+        resume();
       }
     };
 
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('pageshow', onPageShow);
-    rafId = requestAnimationFrame(tick);
+    resume();
 
     return () => {
+      loopControlRef.current = null;
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('pageshow', onPageShow);
-      if (rafId) cancelAnimationFrame(rafId);
-      buffers.dispose();
+      pause();
     };
-  }, [viewportW, viewportH, paused, wedgeItemCounts, wedgeSubItemsMap]);
+  }, []);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) {
+      loopControlRef.current?.pause();
+    } else {
+      loopControlRef.current?.resume();
+    }
+  }, [paused]);
 
   const handleStagePointerMove = useCallback(
     (ev: React.PointerEvent<HTMLDivElement>) => {

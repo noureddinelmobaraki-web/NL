@@ -80,7 +80,9 @@ html.nl-avpick-active .profile-overlay {
   cursor: pointer;
   z-index: 6;
 }
-.nl-avpick__close:hover { background: rgba(255, 255, 255, 0.18); }
+@media (hover: hover) {
+  .nl-avpick__close:hover { background: rgba(255, 255, 255, 0.18); }
+}
 
 /* أزرار أيقونية (رفع / اختيار) */
 .nl-avpick__icon {
@@ -105,17 +107,23 @@ html.nl-avpick-active .profile-overlay {
   /* نبض خفيف: يكبر ويصغر ليدلّ أنه قابل للضغط */
   animation: nl-avpick-upload-pulse 1.8s ease-in-out infinite;
 }
-.nl-avpick__icon--upload:hover,
 .nl-avpick__icon--upload:active {
   animation-play-state: paused; /* يوقف النبض عند التفاعل ليظهر تأثير الضغط */
+}
+@media (hover: hover) {
+  .nl-avpick__icon--upload:hover {
+  animation-play-state: paused; /* يوقف النبض عند التفاعل ليظهر تأثير الضغط */
+}
 }
 @keyframes nl-avpick-upload-pulse {
   0%, 100% { transform: scale(1); }
   50% { transform: scale(1.12); }
 }
-.nl-avpick__icon--upload:hover {
+@media (hover: hover) {
+  .nl-avpick__icon--upload:hover {
   filter: brightness(1.08);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 3px rgba(60, 220, 130, 0.28), 0 8px 22px rgba(6, 30, 50, 0.5);
+}
 }
 
 /* زر الاختيار — أكبر قليلًا بلون برتقالي Aero */
@@ -124,9 +132,11 @@ html.nl-avpick-active .profile-overlay {
   height: 56px;
   background: linear-gradient(180deg, #ff9a3d, #ff7a1a);
 }
-.nl-avpick__icon--confirm:hover {
+@media (hover: hover) {
+  .nl-avpick__icon--confirm:hover {
   filter: brightness(1.06);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.7), 0 0 0 3px rgba(255, 122, 26, 0.3), 0 10px 26px rgba(6, 30, 50, 0.5);
+}
 }
 
 /* المسرح ثلاثي الأبعاد — الأفاتارات تطفو */
@@ -230,8 +240,10 @@ html.nl-avpick-active .profile-overlay {
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6);
   transition: background 0.18s ease;
 }
-.nl-avpick__arrow:hover {
+@media (hover: hover) {
+  .nl-avpick__arrow:hover {
   background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0.08));
+}
 }
 
 /* الهاتف */

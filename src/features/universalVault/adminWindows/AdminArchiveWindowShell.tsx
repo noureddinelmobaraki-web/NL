@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import {
   fetchAdminUniversalArchive,
   fetchAdminUniversalUsers,
@@ -199,7 +199,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
   extraHeaderControls,
   children,
 }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const adminEmail = auth?.user?.email?.trim() || '';
   const canAccess = isAdmin(adminEmail);
   const meta = useMemo(() => getAdminArchiveScopeMeta(slug), [slug]);

@@ -1,11 +1,12 @@
 import { useEffect, useState, useCallback } from 'react';
 import { LogIn, UserRound, Sparkles } from 'lucide-react';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../context/AuthContext';
 import { ProfileOrb } from '../../features/account/ProfileOrb';
 import './welcome-gate.css';
 
 export function WelcomeGate({ onDismiss }: { onDismiss: () => void }) {
-  const { user, openAuthModal } = useAuth();
+  const { user } = useAuthSession();
+  const { openAuthModal } = useAuthActions();
   const [leaving, setLeaving] = useState(false);
 
   // Warm the auth modal chunk the instant the gate appears (PART B).

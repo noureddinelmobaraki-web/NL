@@ -4,7 +4,7 @@ import { Pin, Check, Loader2, X, ExternalLink } from 'lucide-react';
 import type { RoomCatalogMeta } from '../types/roomTypes';
 import { pinCatalogWorkToRoom } from '../services/roomService';
 import { fetchTmdbTitleLogo } from '../services/roomCatalogSearch';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 
 export interface PinToRoomButtonProps {
   meta: RoomCatalogMeta;
@@ -36,7 +36,7 @@ export const PinToRoomButton: React.FC<PinToRoomButtonProps> = ({
   variant = 'cinema',
   className = '',
 }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const userId = auth?.user?.id ?? null;
 
   const [popoverOpen, setPopoverOpen] = useState(false);

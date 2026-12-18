@@ -8,7 +8,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { WORKER_STUDIO_BASE } from '../features/sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../config/studioWorker';
 
 export type FanartMediaType = 'movie' | 'tv' | 'music';
 
@@ -24,6 +24,7 @@ const EMPTY_FANART: FanartMetaResult = {
   hdBackdropUrl: null,
 };
 
+const MAX_FANART_CACHE_SIZE = 250;
 const fanartSessionCache = new Map<string, Promise<FanartMetaResult>>();
 
 function sanitizeFanartUrl(raw: unknown): string | null {
@@ -59,9 +60,15 @@ export async function fetchFanartMeta(params: {
 
   const cacheKey = `${type}:${cleanId || cleanArtist.toLowerCase()}`;
   const existing = fanartSessionCache.get(cacheKey);
-  if (existing) return existing;
+  if (existing) {
+    // Refresh LRU position on hit
+    fanartSessionCache.delete(cacheKey);
+    fanartSessionCache.set(cacheKey, existing);
+    return existing;
+  }
 
-  const task = (async (): Promise<FanartMetaResult> => {
+  let task!: Promise<FanartMetaResult>;
+  task = (async (): Promise<FanartMetaResult> => {
     try {
       const url = new URL(`${WORKER_STUDIO_BASE}/meta/fanart`);
       url.searchParams.set('type', type);
@@ -74,7 +81,14 @@ export async function fetchFanartMeta(params: {
         method: 'GET',
         signal: AbortSignal.timeout(6500),
       });
-      if (!res.ok) return EMPTY_FANART;
+      if (!res.ok) {
+        if (res.status === 429 || res.status >= 500) {
+          if (fanartSessionCache.get(cacheKey) === task) {
+            fanartSessionCache.delete(cacheKey);
+          }
+        }
+        return EMPTY_FANART;
+      }
       const json = (await res.json()) as {
         ok?: boolean;
         clearLogoUrl?: unknown;
@@ -86,11 +100,20 @@ export async function fetchFanartMeta(params: {
         hdBackdropUrl: sanitizeFanartUrl(json?.hdBackdropUrl),
       };
     } catch {
+      if (fanartSessionCache.get(cacheKey) === task) {
+        fanartSessionCache.delete(cacheKey);
+      }
       return EMPTY_FANART;
     }
   })();
 
   fanartSessionCache.set(cacheKey, task);
+  if (fanartSessionCache.size > MAX_FANART_CACHE_SIZE) {
+    const oldestKey = fanartSessionCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      fanartSessionCache.delete(oldestKey);
+    }
+  }
   return task;
 }
 

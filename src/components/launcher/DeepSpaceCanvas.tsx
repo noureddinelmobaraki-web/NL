@@ -39,10 +39,17 @@ const SPECTRAL: readonly { rgb: readonly [number, number, number]; w: number }[]
 
 export interface DeepSpaceCanvasProps {
   dimmed?: boolean;
+  paused?: boolean;
 }
 
-export const DeepSpaceCanvas = memo(function DeepSpaceCanvas({ dimmed = false }: DeepSpaceCanvasProps) {
+export const DeepSpaceCanvas = memo(function DeepSpaceCanvas({
+  dimmed = false,
+  paused = false,
+}: DeepSpaceCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const pausedRef = useRef(paused);
+  pausedRef.current = paused;
+  const loopControlRef = useRef<{ pause: () => void; resume: () => void } | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -203,7 +210,7 @@ export const DeepSpaceCanvas = memo(function DeepSpaceCanvas({ dimmed = false }:
     let lastDraw = 0;
 
     const drawFrame = (now: number) => {
-      if (document.hidden) {
+      if (document.hidden || pausedRef.current) {
         rafId = 0;
         return;
       }
@@ -285,32 +292,55 @@ export const DeepSpaceCanvas = memo(function DeepSpaceCanvas({ dimmed = false }:
       }
     };
 
-    const onVis = () => {
-      if (!document.hidden && !rafId) {
+    const resume = () => {
+      if (!document.hidden && !pausedRef.current && !rafId) {
         rafId = requestAnimationFrame(drawFrame);
+      }
+    };
+    const pause = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+    loopControlRef.current = { pause, resume };
+
+    const onVis = () => {
+      if (document.hidden) {
+        pause();
+      } else {
+        resume();
       }
     };
     const onPageShow = (e: PageTransitionEvent) => {
       if (e.persisted) {
         resize();
         lastDraw = 0;
-        if (!document.hidden && !rafId) {
-          rafId = requestAnimationFrame(drawFrame);
-        }
+        resume();
       }
     };
     document.addEventListener('visibilitychange', onVis);
     window.addEventListener('pageshow', onPageShow);
-    rafId = requestAnimationFrame(drawFrame);
+    resume();
 
     return () => {
+      loopControlRef.current = null;
       window.removeEventListener('resize', resize);
       window.removeEventListener('pointermove', onPointerMove);
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener('pageshow', onPageShow);
-      if (rafId) cancelAnimationFrame(rafId);
+      pause();
     };
   }, []);
+
+  useEffect(() => {
+    pausedRef.current = paused;
+    if (paused) {
+      loopControlRef.current?.pause();
+    } else {
+      loopControlRef.current?.resume();
+    }
+  }, [paused]);
 
   return (
     <canvas

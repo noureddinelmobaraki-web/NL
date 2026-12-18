@@ -53,8 +53,8 @@ import {
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
@@ -329,11 +329,11 @@ export interface AiImagesPageProps {
 }
 
 export function AiImagesPage({ onClose }: AiImagesPageProps) {
-  const appCtx = useAppContext() as ReturnType<typeof useAppContext> & {
+  const appCtx = useAppActions() as ReturnType<typeof useAppActions> & {
     openAiVideo?: () => void;
   };
   const { openBgRe, openSub } = appCtx;
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const signedInUserId = auth?.user?.id ?? null;
   const signedInEmail = auth?.user?.email ?? null;
   const isAdminUser = isAdmin(signedInEmail);
@@ -669,27 +669,6 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       objectUrlsRef.current.forEach((u) => URL.revokeObjectURL(u));
     };
   }, []);
-
-  const hasActiveJobs = useMemo(
-    () => jobs.some((j) => j.status === 'running' || j.status === 'cutting_bg'),
-    [jobs],
-  );
-
-  // Shared 100ms live timer interval while any job is active
-  useEffect(() => {
-    if (!hasActiveJobs) return;
-    const intervalId = window.setInterval(() => {
-      const now = Date.now();
-      setJobs((prev) =>
-        prev.map((j) =>
-          j.status === 'running' || j.status === 'cutting_bg'
-            ? { ...j, elapsedMs: Math.max(0, now - j.startedAt) }
-            : j,
-        ),
-      );
-    }, 100);
-    return () => window.clearInterval(intervalId);
-  }, [hasActiveJobs]);
 
   // Resolved catalog applying Admin display overrides, ordering, and hidden filtering
   const resolvedCatalog = useMemo(
@@ -2998,11 +2977,10 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                           stage={
                             latestActiveJob.status === 'cutting_bg'
                               ? 'cutting_bg'
-                              : latestActiveJob.elapsedMs < 900 && autoEnhancePrompt
-                                ? 'enhancing'
-                                : 'generating'
+                              : 'generating'
                           }
-                          elapsedMs={latestActiveJob.elapsedMs}
+                          startedAt={latestActiveJob.startedAt}
+                          autoEnhancePrompt={autoEnhancePrompt}
                           tier={resolveUnifiedModelSpec(latestActiveJob.modelId)}
                           isSignedIn={Boolean(signedInUserId)}
                           transparentBg={latestActiveJob.transparentBg}

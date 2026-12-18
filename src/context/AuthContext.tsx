@@ -80,7 +80,10 @@ function shouldEagerlyRestoreSession(bootedOnProfile: boolean): boolean {
   if (import.meta.env.MODE === 'test') return true
   if (bootedOnProfile) return true
   if (hasStoredSupabaseSession() || hasOAuthCallbackInUrl()) return true
-  if (typeof window !== 'undefined' && parseNlLocation().page === 'admin') return true
+  if (typeof window !== 'undefined') {
+    const loc = parseNlLocation()
+    if (loc.page === 'admin' || Boolean(loc.adminArchiveScope)) return true
+  }
   return false
 }
 
@@ -230,13 +233,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const authUnsubRef = useRef<(() => void) | null>(null)
   const mountedRef = useRef<boolean>(true)
   const playlistsSyncStopRef = useRef<null | (() => void)>(null)
+  const userRef = useRef<User | null>(user)
+  userRef.current = user
 
   const attachAuthListener = useCallback((client: SupabaseClient) => {
     if (authUnsubRef.current || !mountedRef.current) return
-    const { data: sub } = client.auth.onAuthStateChange((_event, newSession) => {
+    const { data: sub } = client.auth.onAuthStateChange((event, newSession) => {
       if (!mountedRef.current) return
       setSession(newSession)
-      setUser(newSession?.user ?? null)
+      setUser((prev) => {
+        const next = newSession?.user ?? null
+        if (!next) return null
+        if (event === 'USER_UPDATED') return next
+        if (
+          prev &&
+          prev.id === next.id &&
+          (event === 'TOKEN_REFRESHED' ||
+            (prev.email === next.email && prev.updated_at === next.updated_at))
+        ) {
+          return prev
+        }
+        return next
+      })
       if (newSession?.user) {
         startKeepAlive()
       } else {
@@ -287,7 +305,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data } = await client.auth.getSession()
         if (!mountedRef.current) return
         setSession(data.session)
-        setUser(data.session?.user ?? null)
+        setUser((prev) => {
+          const next = data.session?.user ?? null
+          if (!next) return null
+          if (
+            prev &&
+            prev.id === next.id &&
+            prev.email === next.email &&
+            prev.updated_at === next.updated_at
+          ) {
+            return prev
+          }
+          return next
+        })
         if (data.session?.user) {
           startKeepAlive()
         }
@@ -307,8 +337,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [getClient])
 
   // إغلاق نافذة الدخول تلقائيًا عند نجاح تسجيل الدخول + ترقية أرشيف الزائر بصمت
+  const userId = user?.id ?? null
+
   useEffect(() => {
-    if (!user) return
+    const activeUser = userRef.current
+    if (!userId || !activeUser) return
     setAuthModalOpen(false)
     if (typeof window !== 'undefined') {
       try {
@@ -329,23 +362,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
     const displayName =
-      typeof user.user_metadata?.full_name === 'string'
-        ? user.user_metadata.full_name
-        : typeof user.user_metadata?.name === 'string'
-          ? user.user_metadata.name
+      typeof activeUser.user_metadata?.full_name === 'string'
+        ? activeUser.user_metadata.full_name
+        : typeof activeUser.user_metadata?.name === 'string'
+          ? activeUser.user_metadata.name
           : ''
     void import('../features/universalVault/universalVaultClient')
       .then(({ claimGuestArchiveToUser }) =>
         claimGuestArchiveToUser({
-          userId: user.id,
+          userId: activeUser.id,
           displayName,
-          email: user.email ?? '',
+          email: activeUser.email ?? '',
         }),
       )
       .catch(() => {
         /* silent background promotion */
       })
-  }, [user])
+  }, [userId])
 
   // إغلاق الملف الشخصي تلقائيًا عند الخروج (user أصبح null)
   useEffect(() => {
@@ -391,11 +424,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [welcomeNamePromptOpen, setWelcomeNamePromptOpen] = useState(false)
 
   useEffect(() => {
-    if (!isConfigured || !user) {
+    const activeUser = userRef.current
+    if (!isConfigured || !userId || !activeUser) {
       setWelcomeNamePromptOpen(false)
       return
     }
-    if (isAdmin(user.email)) {
+    if (isAdmin(activeUser.email)) {
       setWelcomeNamePromptOpen(false)
       setAccountEnforcement({
         checked: true,
@@ -425,7 +459,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const { data, error } = await client
           .from('profiles')
           .select('display_name, display_name_changed_at, is_banned, ban_reason, banned_until, restricted_features')
-          .eq('id', user.id)
+          .eq('id', activeUser.id)
           .maybeSingle()
 
         if (cancelled) return
@@ -473,14 +507,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           if (
             !cancelled &&
             shouldPromptWelcomeDisplayName({
-              userId: user.id,
-              userEmail: user.email,
+              userId: activeUser.id,
+              userEmail: activeUser.email,
               isAdminUser: false,
               displayName: rawRow.display_name,
               displayNameChangedAt: rawRow.display_name_changed_at,
             })
           ) {
-            const firstOpenKey = `nl_first_profile_edit_opened_${user.id}`
+            const firstOpenKey = `nl_first_profile_edit_opened_${activeUser.id}`
             let alreadyAutoOpened = false
             try {
               alreadyAutoOpened = window.localStorage.getItem(firstOpenKey) === '1'
@@ -518,7 +552,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [getClient, openProfile, user])
+  }, [getClient, openProfile, userId])
 
   // [P-Playlists] تفعيل مزامنة قوائم تشغيل الموسيقى حسب دورة حياة المستخدم
   useEffect(() => {
@@ -529,14 +563,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       playlistsSyncStopRef.current = null
     }
 
-    if (!user) return
+    if (!userId) return
 
     ;(async () => {
       try {
         const mod = await import('../features/account/sync/musicPlaylistsSync')
         if (cancelled) return
-        console.debug('[sync] starting musicPlaylistsSync for user', user.id)
-        const stop = await mod.startMusicPlaylistsSync(user.id)
+        console.debug('[sync] starting musicPlaylistsSync for user', userId)
+        const stop = await mod.startMusicPlaylistsSync(userId)
         if (cancelled) {
           if (typeof stop === 'function') stop()
           return
@@ -554,7 +588,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         playlistsSyncStopRef.current = null
       }
     }
-  }, [user])
+  }, [userId])
 
 
   // Auto-open ProfilePage when booting directly on `/NL/profile`
@@ -787,7 +821,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
                     <AuthLauncher />
                   </>
                 )}
-                {isConfigured && (
+                {isConfigured && Boolean(user) && (
                   <Suspense fallback={null}>
                     <SongFavoritesSync />
                   </Suspense>

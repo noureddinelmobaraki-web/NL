@@ -194,30 +194,32 @@ export function CinemaHeroBanner({
               )}
             </div>
 
-            {activeClearLogo ? (
-              <button
-                type="button"
-                onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
-                className="mx-auto block cursor-pointer focus:outline-none"
-                aria-label={localizedHeroTitle}
-              >
-                <img
-                  src={activeClearLogo}
-                  alt={localizedHeroTitle}
-                  referrerPolicy="no-referrer"
-                  decoding="async"
-                  onError={() => setLogoFailed(true)}
-                  className="max-h-20 sm:max-h-24 w-auto max-w-[280px] mx-auto object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
-                />
-              </button>
-            ) : (
-              <h2
-                onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
-                className="text-2xl font-black leading-tight tracking-tight text-center text-balance cursor-pointer drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)] line-clamp-2"
-              >
-                {localizedHeroTitle}
-              </h2>
-            )}
+            <div className="min-h-[5rem] sm:min-h-[6rem] flex items-center justify-center">
+              {activeClearLogo ? (
+                <button
+                  type="button"
+                  onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
+                  className="mx-auto flex h-20 sm:h-24 items-center justify-center cursor-pointer focus:outline-none"
+                  aria-label={localizedHeroTitle}
+                >
+                  <img
+                    src={activeClearLogo}
+                    alt={localizedHeroTitle}
+                    referrerPolicy="no-referrer"
+                    decoding="async"
+                    onError={() => setLogoFailed(true)}
+                    className="max-h-full w-auto max-w-[280px] mx-auto object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+                  />
+                </button>
+              ) : (
+                <h2
+                  onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
+                  className="text-2xl font-black leading-tight tracking-tight text-center text-balance cursor-pointer drop-shadow-[0_4px_18px_rgba(0,0,0,0.9)] line-clamp-2"
+                >
+                  {localizedHeroTitle}
+                </h2>
+              )}
+            </div>
 
             <div className="flex items-center justify-center gap-2 pt-0.5 flex-wrap">
               <ServerBranchesInline
@@ -390,30 +392,32 @@ export function CinemaHeroBanner({
               ) : null}
         </div>
 
-        {activeClearLogo ? (
-          <button
-            type="button"
-            onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
-            className="w-fit cursor-pointer text-start focus:outline-none"
-            aria-label={localizedHeroTitle}
-          >
-            <img
-              src={activeClearLogo}
-              alt={localizedHeroTitle}
-              referrerPolicy="no-referrer"
-              decoding="async"
-              onError={() => setLogoFailed(true)}
-              className="max-h-20 sm:max-h-24 w-auto max-w-[360px] object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
-            />
-          </button>
-        ) : (
-          <h2
-            onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
-            className="text-3xl sm:text-5xl font-black leading-tight tracking-tight select-text cursor-pointer hover:text-white/90 transition-colors drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]"
-          >
-            {localizedHeroTitle}
-          </h2>
-        )}
+        <div className="min-h-[5rem] sm:min-h-[6rem] flex items-center">
+          {activeClearLogo ? (
+            <button
+              type="button"
+              onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
+              className="flex h-20 sm:h-24 w-fit items-center cursor-pointer text-start focus:outline-none"
+              aria-label={localizedHeroTitle}
+            >
+              <img
+                src={activeClearLogo}
+                alt={localizedHeroTitle}
+                referrerPolicy="no-referrer"
+                decoding="async"
+                onError={() => setLogoFailed(true)}
+                className="max-h-full w-auto max-w-[360px] object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+              />
+            </button>
+          ) : (
+            <h2
+              onClick={() => setSelectedItemId(activeHeroItem.id, activeHeroItem.mediaType)}
+              className="text-3xl sm:text-5xl font-black leading-tight tracking-tight select-text cursor-pointer hover:text-white/90 transition-colors drop-shadow-[0_4px_24px_rgba(0,0,0,0.85)]"
+            >
+              {localizedHeroTitle}
+            </h2>
+          )}
+        </div>
 
         <p className="text-xs sm:text-sm text-white/85 tracking-wide leading-relaxed line-clamp-2 select-text max-w-xl drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
           {activeHeroItem.overview}

@@ -188,8 +188,8 @@
     box-shadow 0.22s ease,
     border-color 0.22s ease;
 }
-
-.lg-cinema-icon-pill:hover,
+@media (hover: hover) {
+  .lg-cinema-icon-pill:hover,
 .lg-cinema-action-pill:hover {
   transform: translateY(-1.5px) scale(1.05);
   border-color: rgba(255, 255, 255, 0.55);
@@ -201,6 +201,7 @@
     0 12px 28px rgba(0, 0, 0, 0.44),
     0 0 18px rgba(155, 225, 255, 0.28),
     inset 0 1.5px 1px rgba(255, 255, 255, 0.88);
+}
 }
 
 .lg-cinema-icon-pill:active,
@@ -228,12 +229,13 @@
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1),
     box-shadow 0.22s ease;
 }
-
-.lg-cinema-primary-pill:hover {
+@media (hover: hover) {
+  .lg-cinema-primary-pill:hover {
   transform: translateY(-1.5px) scale(1.04);
   box-shadow:
     0 14px 32px -4px rgba(235, 25, 45, 0.72),
     inset 0 1.8px 1.2px rgba(255, 255, 255, 0.94);
+}
 }
 
 .lg-cinema-primary-pill:active {
@@ -263,8 +265,8 @@
     box-shadow 0.22s ease,
     background 0.22s ease;
 }
-
-.lg-server-branch-pill:hover {
+@media (hover: hover) {
+  .lg-server-branch-pill:hover {
   transform: translateY(-2px) scale(1.06);
   border-color: rgba(255, 255, 255, 0.75);
   background:
@@ -275,6 +277,7 @@
     0 14px 32px -4px rgba(0, 0, 0, 0.68),
     0 0 26px rgba(255, 42, 72, 0.62),
     inset 0 1.8px 1.2px rgba(255, 255, 255, 0.95);
+}
 }
 
 .lg-server-branch-pill:active {
@@ -344,10 +347,11 @@
   border: 1px solid rgba(255, 255, 255, 0.92);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
 }
-
-.lg-cinema-tip-close:hover {
+@media (hover: hover) {
+  .lg-cinema-tip-close:hover {
   background: rgba(255, 42, 68, 0.9);
   color: #ffffff;
+}
 }
 
 /* Black text with intense red glow for crystal legibility over tip.webp */
@@ -572,13 +576,14 @@
     0 6px 14px rgba(0, 0, 0, 0.32),
     inset 0 1px 0.8px rgba(255, 255, 255, 0.55);
 }
-
-.lg-cinema-tv-pill:hover,
+@media (hover: hover) {
+  .lg-cinema-tv-pill:hover,
 .lg-cinema-tv-ep-pill:hover {
   border-color: rgba(255, 255, 255, 0.55);
   background:
     linear-gradient(180deg, rgba(255, 255, 255, 0.26) 0%, rgba(255, 255, 255, 0.08) 100%),
     rgba(18, 26, 44, 0.72);
+}
 }
 
 .lg-cinema-tv-pill--active,
@@ -608,8 +613,8 @@
     box-shadow 0.22s ease,
     background 0.22s ease;
 }
-
-.lg-cinema-cast-pill:hover {
+@media (hover: hover) {
+  .lg-cinema-cast-pill:hover {
   transform: translateY(-2px) scale(1.02);
   border-color: rgba(255, 255, 255, 0.52);
   background:
@@ -619,6 +624,7 @@
     0 12px 26px rgba(0, 0, 0, 0.42),
     0 0 16px rgba(155, 225, 255, 0.24),
     inset 0 1.2px 1px rgba(255, 255, 255, 0.72);
+}
 }
 
 .lg-cinema-badge-dot {
@@ -639,16 +645,28 @@
     gap: 6px !important;
   }
   .nl-cinema-header .lg-cinema-pill-group button {
+    position: relative;
     padding-inline: 10px !important;
     height: 34px !important;
     min-height: 34px !important;
     min-width: unset !important;
   }
+  .nl-cinema-header .lg-cinema-pill-group button::after {
+    content: '';
+    position: absolute;
+    inset: -5px 0;
+  }
   .nl-cinema-header .lg-cinema-icon-pill {
+    position: relative;
     width: 36px !important;
     height: 36px !important;
     min-width: 36px !important;
     min-height: 36px !important;
+  }
+  .nl-cinema-header .lg-cinema-icon-pill::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
   }
   .nl-detail-wrap {
     padding: 8px !important;
@@ -832,11 +850,17 @@
     border-color 0.24s ease;
 }
 
-.lg-cinema-gallery-top-bar--playing:hover,
 .lg-cinema-gallery-top-bar--playing:focus-within {
   opacity: 1;
   background: rgba(8, 12, 22, 0.68) !important;
   border-color: rgba(255, 255, 255, 0.24) !important;
+}
+@media (hover: hover) {
+  .lg-cinema-gallery-top-bar--playing:hover {
+  opacity: 1;
+  background: rgba(8, 12, 22, 0.68) !important;
+  border-color: rgba(255, 255, 255, 0.24) !important;
+}
 }
 
 .lg-cinema-gallery-top-bar--playing .lg-cinema-action-pill,
@@ -845,11 +869,12 @@
   border-color: rgba(255, 255, 255, 0.18);
   box-shadow: none;
 }
-
-.lg-cinema-gallery-top-bar--playing .lg-cinema-action-pill:hover,
+@media (hover: hover) {
+  .lg-cinema-gallery-top-bar--playing .lg-cinema-action-pill:hover,
 .lg-cinema-gallery-top-bar--playing .lg-cinema-icon-pill:hover {
   background: rgba(255, 255, 255, 0.18);
   border-color: rgba(255, 255, 255, 0.42);
+}
 }
 
 /* External Liquid Glass Player Controls Bar (Below Video Stage & Floating in Fullscreen) */
@@ -892,10 +917,11 @@
   cursor: pointer;
   transition: height 0.16s ease, background 0.16s ease;
 }
-
-.lg-cinema-seek-slider:hover {
+@media (hover: hover) {
+  .lg-cinema-seek-slider:hover {
   height: 8px;
   background: rgba(255, 255, 255, 0.32);
+}
 }
 
 .lg-cinema-seek-slider::-webkit-slider-thumb {
@@ -910,9 +936,10 @@
   cursor: pointer;
   transition: transform 0.15s ease;
 }
-
-.lg-cinema-seek-slider::-webkit-slider-thumb:hover {
+@media (hover: hover) {
+  .lg-cinema-seek-slider::-webkit-slider-thumb:hover {
   transform: scale(1.2);
+}
 }
 
 .lg-cinema-seek-slider::-moz-range-thumb {

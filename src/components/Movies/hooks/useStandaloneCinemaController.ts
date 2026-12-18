@@ -1,7 +1,7 @@
 import { useState, useRef, useMemo, useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import type HlsType from "hls.js";
-import { useAuth } from "../../../context/AuthContext";
+import { useAuthSession } from "../../../context/AuthContext";
 import { useMovieItems } from "../../../features/account/useMovieItems";
 import { useDeviceType } from "../../../hooks/useDeviceType";
 import { useFocusTrap } from "../../../hooks/useFocusTrap";
@@ -62,7 +62,7 @@ export function useStandaloneCinemaController({
   const isTouch = isMobile || isTablet;
   const currentLang = normLang(i18n.resolvedLanguage || i18n.language);
   const tmdbKey = import.meta.env.VITE_TMDB_API_KEY || PUBLIC_TMDB_KEY;
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const {
     has,
     toggle,

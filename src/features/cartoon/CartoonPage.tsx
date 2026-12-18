@@ -35,7 +35,7 @@ import {
   adaptCartoonToCinemaItem,
   getCartoonNumericId,
 } from './adapters/cartoonToCinemaAdapter';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
@@ -105,7 +105,7 @@ const CARTOON_BRAND_TILES: ReadonlyArray<{
 ];
 
 export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);

@@ -52,7 +52,12 @@ import { SOCIAL_ICON_URLS } from '../../config/socialIcons';
 import { getThemedImage, ASSETS } from '../../constants/assets';
 import { audioManager } from '../../audio/audioManager';
 import { FloatingControls } from '../layout/FloatingControls';
-import { useAppContext } from '../../context/AppContext';
+import {
+  useAppActions,
+  useAppNavigation,
+  useAppThemeLang,
+  useAppUi,
+} from '../../context/AppContext';
 import { isAutomatedEnv } from '../../utils/env';
 import { MobileQAOverlay } from '../dev/MobileQAOverlay';
 import SearchOverlay from '../../features/search/SearchOverlay';
@@ -89,18 +94,14 @@ export function MainHomeScreen() {
   const { isMobile, isTablet } = useDeviceType();
   useKeyboardDetection();
   useNavigationAudioRecovery();
+  const { loaded } = useAppNavigation();
+  const { activeSong, currentPage, ambientColor, audioIntent } = useAppUi();
+  const { theme, setTheme } = useAppThemeLang();
   const {
-    loaded,
     setLoaded,
-    activeSong,
     setActiveSong,
-    currentPage,
-    ambientColor,
     setAmbientColor,
-    audioIntent,
     setAudioIntent,
-    theme,
-    setTheme,
     openGames,
     openMovies,
     openTv,
@@ -108,7 +109,7 @@ export function MainHomeScreen() {
     openXp,
     openMusic,
     openAccounts,
-  } = useAppContext();
+  } = useAppActions();
 
   const navigateSection = useNavigateSection();
   const tubeOpen = useTubeStore((s) => s.open);
@@ -228,7 +229,7 @@ export function MainHomeScreen() {
       {!loaded &&
         (LAUNCHER_ENABLED ? (
           <Suspense fallback={null}>
-            <DesktopWheelHomeScreen variant="desktop" />
+            <DesktopWheelHomeScreen variant={isMobile ? 'mobile' : 'desktop'} />
           </Suspense>
         ) : (
           <LoadingScreen

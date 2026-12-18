@@ -1,8 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { UserRound } from 'lucide-react';
-import { supabase } from '../../config/supabase';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthActions, useAuthSession } from '../../context/AuthContext';
 import { useBubbleAvoidance } from '../../system/useBubbleAvoidance';
 
 function useActivePage(): string {
@@ -21,7 +20,8 @@ function useActivePage(): string {
 interface Props { variant?: 'auto' | 'hero' | 'gate' | 'welcome'; }
 
 export function ProfileOrb({ variant = 'auto' }: Props) {
-  const { user, openAuthModal, openProfile } = useAuth();
+  const { user } = useAuthSession();
+  const { openAuthModal, openProfile } = useAuthActions();
   const activePage = useActivePage();
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [name, setName] = useState<string>('');
@@ -32,12 +32,22 @@ export function ProfileOrb({ variant = 'auto' }: Props) {
   useEffect(() => {
     if (!user) { setAvatarUrl(null); setName(''); return; }
     let alive = true;
-    supabase.from('profiles').select('display_name, avatar_url').eq('id', user.id).single()
-      .then(({ data }) => {
+    void (async () => {
+      try {
+        const { supabase } = await import('../../config/supabase');
+        if (!alive) return;
+        const { data } = await supabase
+          .from('profiles')
+          .select('display_name, avatar_url')
+          .eq('id', user.id)
+          .single();
         if (!alive || !data) return;
         setAvatarUrl((data as { avatar_url: string | null }).avatar_url);
         setName((data as { display_name: string | null }).display_name ?? '');
-      });
+      } catch {
+        /* ignore profile fetch error */
+      }
+    })();
     return () => { alive = false; };
   }, [user]);
 

@@ -14,8 +14,8 @@ import {
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
@@ -51,8 +51,8 @@ export interface AiVideoPageProps {
 }
 
 export function AiVideoPage({ onClose }: AiVideoPageProps) {
-  const { openVideoLab } = useAppContext();
-  const auth = useAuthOptional();
+  const { openVideoLab } = useAppActions();
+  const auth = useAuthSessionOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
   const modelsState = useAiVideoModels(isAdminUser);

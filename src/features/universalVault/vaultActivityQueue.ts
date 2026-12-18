@@ -60,7 +60,21 @@ let queue: VaultActivityEvent[] = [];
 let flushTimer: ReturnType<typeof setTimeout> | null = null;
 let lastDedupMap = new Map<string, number>();
 let listenersAttached = false;
-let flushingInFlight = false;
+let inFlightFlushCount = 0;
+type RecordVaultItemFn = typeof import('./universalVaultClient').recordUniversalVaultItem;
+let cachedRecordFn: RecordVaultItemFn | null = null;
+let preloadPromise: Promise<RecordVaultItemFn> | null = null;
+
+function ensureVaultRecordFn(): Promise<RecordVaultItemFn> {
+  if (cachedRecordFn) return Promise.resolve(cachedRecordFn);
+  if (!preloadPromise) {
+    preloadPromise = import('./universalVaultClient').then((mod) => {
+      cachedRecordFn = mod.recordUniversalVaultItem;
+      return mod.recordUniversalVaultItem;
+    });
+  }
+  return preloadPromise;
+}
 
 function getOrCreateSessionId(): string {
   try {
@@ -157,61 +171,81 @@ export async function flushVaultActivityQueue(
 ): Promise<number> {
   clearScheduledFlush();
   if (queue.length === 0) return 0;
-  if (flushingInFlight && !options.keepalive) return 0;
+  if (inFlightFlushCount > 0 && !options.keepalive) return 0;
 
   const batch = queue.splice(0, queue.length);
   const chunks = buildCompactBatchChunks(batch);
   const dateKey = getDateKey(batch[0]?.ts || Date.now());
   const sessionId = getOrCreateSessionId();
   const recordId = `act_${dateKey}_${sessionId}`;
+  const formattedDate = `${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)}`;
 
-  flushingInFlight = true;
+  const dispatchChunk = (
+    recordUniversalVaultItem: RecordVaultItemFn,
+    chunk: VaultActivityEvent[],
+  ) => {
+    const domains = Array.from(new Set(chunk.map((e) => e.domain)));
+    const latest = chunk[chunk.length - 1];
+    const primaryTool = latest?.tool || 'navigation';
+
+    return recordUniversalVaultItem({
+      user: activeUserOverride,
+      id: recordId,
+      category: 'activity',
+      tool: primaryTool,
+      adminOnly: true,
+      title: `سجل النشاط اليومي · ${formattedDate}`,
+      summary: `${chunk.length} حدث · آخر نشاط: ${latest?.title || latest?.action || ''}`.slice(0, 400),
+      keepalive: Boolean(options.keepalive),
+      fileName: `${recordId}.json`,
+      mimeType: 'application/json',
+      fileJson: {
+        recordId,
+        dateKey: formattedDate,
+        sessionId,
+        domains,
+        events: chunk,
+        updatedAt: Date.now(),
+      },
+      payload: {
+        recordId,
+        dateKey: formattedDate,
+        sessionId,
+        eventCount: chunk.length,
+        domains,
+        lastEvent: latest,
+      },
+    });
+  };
+
+  inFlightFlushCount += 1;
   let flushedCount = 0;
 
   try {
-    const { recordUniversalVaultItem } = await import('./universalVaultClient');
-    for (const chunk of chunks) {
-      const domains = Array.from(new Set(chunk.map((e) => e.domain)));
-      const latest = chunk[chunk.length - 1];
-      const primaryTool = latest?.tool || 'navigation';
-      const formattedDate = `${dateKey.slice(0, 4)}-${dateKey.slice(4, 6)}-${dateKey.slice(6, 8)}`;
-
-      const res = await recordUniversalVaultItem({
-        user: activeUserOverride,
-        id: recordId,
-        category: 'activity',
-        tool: primaryTool,
-        adminOnly: true,
-        title: `سجل النشاط اليومي · ${formattedDate}`,
-        summary: `${chunk.length} حدث · آخر نشاط: ${latest?.title || latest?.action || ''}`.slice(0, 400),
-        keepalive: Boolean(options.keepalive),
-        fileName: `${recordId}.json`,
-        mimeType: 'application/json',
-        fileJson: {
-          recordId,
-          dateKey: formattedDate,
-          sessionId,
-          domains,
-          events: chunk,
-          updatedAt: Date.now(),
-        },
-        payload: {
-          recordId,
-          dateKey: formattedDate,
-          sessionId,
-          eventCount: chunk.length,
-          domains,
-          lastEvent: latest,
-        },
-      });
-      if (res) {
-        flushedCount += chunk.length;
+    const recordUniversalVaultItem = cachedRecordFn ?? (await ensureVaultRecordFn());
+    if (options.keepalive) {
+      // Fire all chunks synchronously before the pagehide/visibilitychange turn ends
+      const results = await Promise.all(
+        chunks.map((chunk) =>
+          dispatchChunk(recordUniversalVaultItem, chunk).then((res) => (res ? chunk.length : 0)),
+        ),
+      );
+      for (const count of results) flushedCount += count;
+    } else {
+      for (const chunk of chunks) {
+        const res = await dispatchChunk(recordUniversalVaultItem, chunk);
+        if (res) {
+          flushedCount += chunk.length;
+        }
       }
     }
   } catch {
     // Silent zero-leakage guard: never disrupt user UI
   } finally {
-    flushingInFlight = false;
+    inFlightFlushCount = Math.max(0, inFlightFlushCount - 1);
+    if (!options.keepalive && queue.length > 0 && inFlightFlushCount === 0) {
+      scheduleFlush();
+    }
   }
 
   return flushedCount;
@@ -243,6 +277,7 @@ export function trackVaultActivity(input: TrackVaultActivityInput): void {
   }
 
   attachGlobalLifecycleListeners();
+  void ensureVaultRecordFn().catch(() => {});
 
   const ev: VaultActivityEvent = {
     ts: now,
@@ -271,5 +306,5 @@ export function resetVaultActivityQueueForTests(): void {
   queue = [];
   lastDedupMap = new Map();
   activeUserOverride = null;
-  flushingInFlight = false;
+  inFlightFlushCount = 0;
 }

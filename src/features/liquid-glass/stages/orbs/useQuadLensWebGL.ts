@@ -37,8 +37,8 @@ interface UseQuadLensWebGLParams {
   audiobooksGlassBoxRef: React.RefObject<HTMLDivElement | null>;
 }
 
-function measureBox(
-  box: HTMLDivElement | null,
+function measureBoxFromRect(
+  rect: DOMRect | null,
   active: boolean,
   canvasRect: DOMRect,
   dpr: number,
@@ -46,13 +46,12 @@ function measureBox(
   isWindowMode: boolean,
   baseWindowCorner: number,
 ) {
-  if (!box || !active) return curr;
-  const r = box.getBoundingClientRect();
-  if (r.width <= 4 || r.height <= 4) return curr;
-  const x = (r.left - canvasRect.left + r.width * 0.5) * dpr;
-  const y = (r.top - canvasRect.top + r.height * 0.5) * dpr;
-  const hw = Math.max(r.width * 0.5 * dpr, 20);
-  const hh = Math.max(r.height * 0.5 * dpr, 20);
+  if (!rect || !active) return curr;
+  if (rect.width <= 4 || rect.height <= 4) return curr;
+  const x = (rect.left - canvasRect.left + rect.width * 0.5) * dpr;
+  const y = (rect.top - canvasRect.top + rect.height * 0.5) * dpr;
+  const hw = Math.max(rect.width * 0.5 * dpr, 20);
+  const hh = Math.max(rect.height * 0.5 * dpr, 20);
   const corner = isWindowMode
     ? Math.min(baseWindowCorner, Math.min(hw, hh) - 1)
     : Math.min(hw, hh);
@@ -117,9 +116,15 @@ export function useQuadLensWebGL({
     targetLightY: 0,
   });
 
+  const loopControlRef = useRef<{ sync: () => void; remeasure: () => void } | null>(null);
+
   useEffect(() => {
     renderStateRef.current.mode = mode;
     renderStateRef.current.isMobile = isMobileView;
+    if (mode === 'orbs') {
+      loopControlRef.current?.remeasure();
+    }
+    loopControlRef.current?.sync();
   }, [mode, isMobileView]);
 
   const handlePointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
@@ -184,8 +189,44 @@ export function useQuadLensWebGL({
       gl.uniform1f(uAlpha, g.alpha);
     };
 
-    const renderFrame = (now: number) => {
+    const cachedRects: {
+      canvas: DOMRect | null;
+      a: DOMRect | null;
+      b: DOMRect | null;
+      c: DOMRect | null;
+      d: DOMRect | null;
+    } = {
+      canvas: null,
+      a: null,
+      b: null,
+      c: null,
+      d: null,
+    };
+
+    const remeasure = () => {
       if (disposed) return;
+      cachedRects.canvas = canvas.getBoundingClientRect();
+      cachedRects.a = glassBoxRef.current?.getBoundingClientRect() ?? null;
+      cachedRects.b = sunGlassBoxRef.current?.getBoundingClientRect() ?? null;
+      cachedRects.c = booksGlassBoxRef.current?.getBoundingClientRect() ?? null;
+      cachedRects.d = audiobooksGlassBoxRef.current?.getBoundingClientRect() ?? null;
+    };
+
+    const stopLoop = () => {
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
+
+    const renderFrame = (now: number) => {
+      rafId = 0;
+      if (disposed) return;
+
+      const st = renderStateRef.current;
+      if (st.mode !== 'orbs' || document.hidden || isTimeFrozen()) {
+        return;
+      }
 
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       const cssW = Math.max(canvas.clientWidth, 1);
@@ -197,22 +238,25 @@ export function useQuadLensWebGL({
         canvas.height = Math.round(cssH * dpr);
         gl.viewport(0, 0, canvas.width, canvas.height);
         lastSizeKey = sizeKey;
+        remeasure();
       }
 
-      const st = renderStateRef.current;
-      if (st.mode !== 'orbs') {
+      if (!cachedRects.canvas || cachedRects.canvas.width <= 0) {
+        remeasure();
+      }
+      const canvasRect = cachedRects.canvas;
+      if (!canvasRect) {
         rafId = requestAnimationFrame(renderFrame);
         return;
       }
 
-      const canvasRect = canvas.getBoundingClientRect();
       const baseWindowCorner =
         (st.isMobile ? GLASS_CONFIG.cornerRadiusMobile : GLASS_CONFIG.cornerRadiusDesktop) * dpr;
 
       const isOrbs = true;
 
-      const mA = measureBox(
-        glassBoxRef.current,
+      const mA = measureBoxFromRect(
+        cachedRects.a,
         isOrbs,
         canvasRect,
         dpr,
@@ -220,8 +264,8 @@ export function useQuadLensWebGL({
         false,
         baseWindowCorner,
       );
-      const mB = measureBox(
-        sunGlassBoxRef.current,
+      const mB = measureBoxFromRect(
+        cachedRects.b,
         isOrbs,
         canvasRect,
         dpr,
@@ -229,8 +273,8 @@ export function useQuadLensWebGL({
         false,
         baseWindowCorner,
       );
-      const mC = measureBox(
-        booksGlassBoxRef.current,
+      const mC = measureBoxFromRect(
+        cachedRects.c,
         isOrbs,
         canvasRect,
         dpr,
@@ -238,8 +282,8 @@ export function useQuadLensWebGL({
         false,
         baseWindowCorner,
       );
-      const mD = measureBox(
-        audiobooksGlassBoxRef.current,
+      const mD = measureBoxFromRect(
+        cachedRects.d,
         isOrbs,
         canvasRect,
         dpr,
@@ -289,7 +333,7 @@ export function useQuadLensWebGL({
       gl.bindTexture(gl.TEXTURE_2D, texture);
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 
-      if (isTimeFrozen()) {
+      if (isTimeFrozen() || document.hidden || renderStateRef.current.mode !== 'orbs') {
         rafId = 0;
         return;
       }
@@ -297,26 +341,63 @@ export function useQuadLensWebGL({
       rafId = requestAnimationFrame(renderFrame);
     };
 
-    if (!isTimeFrozen()) {
-      rafId = requestAnimationFrame(renderFrame);
-    }
-
-    const unsubFreeze = subscribeTimeFreeze((snap) => {
+    const syncLoop = () => {
       if (disposed) return;
-      if (snap.frozen) {
-        if (rafId) {
-          cancelAnimationFrame(rafId);
-          rafId = 0;
-        }
+      const shouldRun =
+        renderStateRef.current.mode === 'orbs' && !document.hidden && !isTimeFrozen();
+      if (!shouldRun) {
+        stopLoop();
       } else if (!rafId) {
+        remeasure();
         rafId = requestAnimationFrame(renderFrame);
       }
+    };
+
+    loopControlRef.current = { sync: syncLoop, remeasure };
+
+    const ro =
+      typeof ResizeObserver !== 'undefined'
+        ? new ResizeObserver(() => {
+            remeasure();
+          })
+        : null;
+    if (ro) {
+      ro.observe(canvas);
+      if (glassBoxRef.current) ro.observe(glassBoxRef.current);
+      if (sunGlassBoxRef.current) ro.observe(sunGlassBoxRef.current);
+      if (booksGlassBoxRef.current) ro.observe(booksGlassBoxRef.current);
+      if (audiobooksGlassBoxRef.current) ro.observe(audiobooksGlassBoxRef.current);
+    }
+
+    const onScrollOrResize = () => {
+      if (renderStateRef.current.mode === 'orbs') {
+        remeasure();
+      }
+    };
+    const onVisibilityChange = () => {
+      syncLoop();
+    };
+
+    window.addEventListener('resize', onScrollOrResize, { passive: true });
+    window.addEventListener('scroll', onScrollOrResize, { passive: true });
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    remeasure();
+    syncLoop();
+
+    const unsubFreeze = subscribeTimeFreeze(() => {
+      syncLoop();
     });
 
     return () => {
       disposed = true;
+      loopControlRef.current = null;
       unsubFreeze();
-      if (rafId) cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener('resize', onScrollOrResize);
+      window.removeEventListener('scroll', onScrollOrResize);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopLoop();
       delete (canvas as HTMLCanvasElement & { __lgCtx?: unknown }).__lgCtx;
       gl.deleteTexture(texture);
       gl.deleteBuffer(vbo);

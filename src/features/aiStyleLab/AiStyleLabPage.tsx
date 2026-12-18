@@ -3,8 +3,8 @@ import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { setPendingAiVideoHandoff } from '../aiVideo/services/aiVideoHandoffStore';
@@ -30,8 +30,8 @@ export interface AiStyleLabPageProps {
 const AGENT_SWITCH_TAB_EVENT = 'nl:agent-switch-tab';
 
 export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
-  const { openAiVideo, openAiImages } = useAppContext();
-  const auth = useAuthOptional();
+  const { openAiVideo, openAiImages } = useAppActions();
+  const auth = useAuthSessionOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
 
   const modelsState = useStyleLabModels('face_swap');

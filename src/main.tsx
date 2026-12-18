@@ -5,7 +5,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import App from './App.tsx';
-import { LazyMotion } from 'framer-motion';
+import { LazyMotion, MotionConfig } from 'framer-motion';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import './index.css';
@@ -15,7 +15,7 @@ import { initSentry } from './utils/sentry';
 import i18n, { applyDirection } from './i18n';
 import { restoreSpaRedirectFromQuery } from './utils/nlRouter';
 
-const loadMotionFeatures = () => import('framer-motion').then((m) => m.domMax);
+const loadMotionFeatures = () => import('./utils/motionFeatures').then((m) => m.default);
 
 // Isolate errors thrown solely by injected browser extensions (e.g. extensions attempting
 // to overwrite a read-only window.fetch inside sandboxed preview iframes).
@@ -37,6 +37,18 @@ if (typeof window !== 'undefined') {
     },
     true,
   );
+
+  window.addEventListener('vite:preloadError', (event) => {
+    try {
+      const key = 'nl_vite_preload_reload';
+      if (window.sessionStorage.getItem(key) === '1') return;
+      window.sessionStorage.setItem(key, '1');
+      event.preventDefault();
+      window.location.reload();
+    } catch {
+      /* ignore restricted storage */
+    }
+  });
 }
 
 // Restore clean SPA path from GitHub Pages 404.html redirect (?__p=...) synchronously before React mounts
@@ -44,7 +56,9 @@ restoreSpaRedirectFromQuery();
 
 // Restore deep-link page (e.g. /music-battle) if OAuth redirected to root `/`
 try {
-  const pendingAuthReturn = window.sessionStorage.getItem('nl_auth_return_path');
+  const pendingAuthReturn =
+    window.sessionStorage.getItem('nl_post_auth_redirect') ||
+    window.sessionStorage.getItem('nl_auth_return_path');
   const currentPath = window.location.pathname.replace(/\/+$/, '') || '/';
   if (
     pendingAuthReturn &&
@@ -60,8 +74,33 @@ try {
       authHash.includes('access_token=') ||
       authHash.includes('refresh_token=');
     if (hasAuthCallback) {
-      const targetBase = pendingAuthReturn.split('?')[0] || '/music-battle';
-      window.history.replaceState(null, '', `${targetBase}${authSearch}${authHash}`);
+      const oauthKeys = new Set([
+        'code',
+        'state',
+        'error',
+        'error_code',
+        'error_description',
+        'access_token',
+        'refresh_token',
+        'expires_in',
+        'token_type',
+      ]);
+      const savedUrl = new URL(pendingAuthReturn, window.location.origin);
+      const mergedParams = new URLSearchParams(authSearch);
+      savedUrl.searchParams.forEach((value, key) => {
+        if (!oauthKeys.has(key.toLowerCase()) && !mergedParams.has(key)) {
+          mergedParams.append(key, value);
+        }
+      });
+      const targetBase = savedUrl.pathname || '/music-battle';
+      const mergedQs = mergedParams.toString();
+      const targetHash = authHash || savedUrl.hash || '';
+      window.history.replaceState(
+        null,
+        '',
+        `${targetBase}${mergedQs ? `?${mergedQs}` : ''}${targetHash}`,
+      );
+      window.sessionStorage.removeItem('nl_post_auth_redirect');
       window.sessionStorage.removeItem('nl_auth_return_path');
     }
   }
@@ -101,9 +140,11 @@ createRoot(rootElement).render(
         {/* domMax مطلوب وليس اختيارياً: domAnimation لا يحمل محرك التخطيط،
         والمشروع يستعمل layoutId في 7 مواضع (SongCard، Lens، MeBit، Movies، AeroGallery).
         قبل أي رجوع إلى domAnimation: grep -rn 'layoutId' src وتأكد أن الناتج صفر. */}
-        <LazyMotion features={loadMotionFeatures} strict>
-          <App />
-        </LazyMotion>
+        <MotionConfig reducedMotion="user">
+          <LazyMotion features={loadMotionFeatures} strict>
+            <App />
+          </LazyMotion>
+        </MotionConfig>
       </AuthProvider>
     </SectionErrorBoundary>
   </StrictMode>,

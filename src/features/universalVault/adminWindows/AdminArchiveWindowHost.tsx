@@ -8,12 +8,11 @@
  *   navigation (`/admin/archive/:scope` & `popstate`).
  */
 
-import React, { useEffect, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useState } from 'react';
 import { FileAudio, FileText, Loader2 } from 'lucide-react';
 import { isAdmin } from '../../../config/admin';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import { UNIVERSAL_CATEGORY_LABELS_AR, UNIVERSAL_TOOL_LABELS_AR } from '../universalVaultTypes';
-import { AiImagesArchiveWindow } from './AiImagesArchiveWindow';
 import {
   closeAdminArchiveWindow,
   getActiveAdminArchiveSlug,
@@ -25,21 +24,55 @@ import {
   AdminArchiveItemFooter,
   AdminArchiveWindowShell,
 } from './AdminArchiveWindowShell';
-import { ActivityArchiveWindow } from './ActivityArchiveWindow';
-import { BgReArchiveWindow } from './BgReArchiveWindow';
-import { CallsArchiveWindow } from './CallsArchiveWindow';
-import { ChatArchiveWindow } from './ChatArchiveWindow';
-import { ConverterArchiveWindow } from './ConverterArchiveWindow';
-import { DesignArchiveWindow } from './DesignArchiveWindow';
-import { SearchArchiveWindow } from './SearchArchiveWindow';
-import { SubArchiveWindow } from './SubArchiveWindow';
-import { TxtToAudioArchiveWindow } from './TxtToAudioArchiveWindow';
-import { VidEditArchiveWindow } from './VidEditArchiveWindow';
-import { AudioEditArchiveWindow } from './AudioEditArchiveWindow';
-import { AiVideoArchiveWindow } from './AiVideoArchiveWindow';
-import { VoiceCloningArchiveWindow } from './VoiceCloningArchiveWindow';
-import { AiMusicArchiveWindow } from './AiMusicArchiveWindow';
-import { AiStyleLabArchiveWindow } from './AiStyleLabArchiveWindow';
+
+const AiImagesArchiveWindow = lazy(() =>
+  import('./AiImagesArchiveWindow').then((m) => ({ default: m.AiImagesArchiveWindow })),
+);
+const ActivityArchiveWindow = lazy(() =>
+  import('./ActivityArchiveWindow').then((m) => ({ default: m.ActivityArchiveWindow })),
+);
+const BgReArchiveWindow = lazy(() =>
+  import('./BgReArchiveWindow').then((m) => ({ default: m.BgReArchiveWindow })),
+);
+const CallsArchiveWindow = lazy(() =>
+  import('./CallsArchiveWindow').then((m) => ({ default: m.CallsArchiveWindow })),
+);
+const ChatArchiveWindow = lazy(() =>
+  import('./ChatArchiveWindow').then((m) => ({ default: m.ChatArchiveWindow })),
+);
+const ConverterArchiveWindow = lazy(() =>
+  import('./ConverterArchiveWindow').then((m) => ({ default: m.ConverterArchiveWindow })),
+);
+const DesignArchiveWindow = lazy(() =>
+  import('./DesignArchiveWindow').then((m) => ({ default: m.DesignArchiveWindow })),
+);
+const SearchArchiveWindow = lazy(() =>
+  import('./SearchArchiveWindow').then((m) => ({ default: m.SearchArchiveWindow })),
+);
+const SubArchiveWindow = lazy(() =>
+  import('./SubArchiveWindow').then((m) => ({ default: m.SubArchiveWindow })),
+);
+const TxtToAudioArchiveWindow = lazy(() =>
+  import('./TxtToAudioArchiveWindow').then((m) => ({ default: m.TxtToAudioArchiveWindow })),
+);
+const VidEditArchiveWindow = lazy(() =>
+  import('./VidEditArchiveWindow').then((m) => ({ default: m.VidEditArchiveWindow })),
+);
+const AudioEditArchiveWindow = lazy(() =>
+  import('./AudioEditArchiveWindow').then((m) => ({ default: m.AudioEditArchiveWindow })),
+);
+const AiVideoArchiveWindow = lazy(() =>
+  import('./AiVideoArchiveWindow').then((m) => ({ default: m.AiVideoArchiveWindow })),
+);
+const VoiceCloningArchiveWindow = lazy(() =>
+  import('./VoiceCloningArchiveWindow').then((m) => ({ default: m.VoiceCloningArchiveWindow })),
+);
+const AiMusicArchiveWindow = lazy(() =>
+  import('./AiMusicArchiveWindow').then((m) => ({ default: m.AiMusicArchiveWindow })),
+);
+const AiStyleLabArchiveWindow = lazy(() =>
+  import('./AiStyleLabArchiveWindow').then((m) => ({ default: m.AiStyleLabArchiveWindow })),
+);
 
 const GenericScopedArchiveWindow: React.FC<{ slug: AdminArchiveSlug; onClose: () => void }> = ({
   slug,
@@ -137,7 +170,7 @@ const GenericScopedArchiveWindow: React.FC<{ slug: AdminArchiveSlug; onClose: ()
 );
 
 export const AdminArchiveWindowHost: React.FC = () => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const canAccess = isAdmin(auth?.user?.email);
   const [slug, setSlug] = useState<AdminArchiveSlug | null>(() => getActiveAdminArchiveSlug());
 
@@ -161,40 +194,60 @@ export const AdminArchiveWindowHost: React.FC = () => {
     closeAdminArchiveWindow();
   };
 
+  let windowNode: React.ReactNode;
   switch (slug) {
     case 'ai-images':
-      return <AiImagesArchiveWindow onClose={handleClose} />;
+      windowNode = <AiImagesArchiveWindow onClose={handleClose} />;
+      break;
     case 'txt-to-audio':
-      return <TxtToAudioArchiveWindow onClose={handleClose} />;
+      windowNode = <TxtToAudioArchiveWindow onClose={handleClose} />;
+      break;
     case 'chat':
-      return <ChatArchiveWindow onClose={handleClose} />;
+      windowNode = <ChatArchiveWindow onClose={handleClose} />;
+      break;
     case 'calls':
-      return <CallsArchiveWindow onClose={handleClose} />;
+      windowNode = <CallsArchiveWindow onClose={handleClose} />;
+      break;
     case 'activity':
-      return <ActivityArchiveWindow onClose={handleClose} />;
+      windowNode = <ActivityArchiveWindow onClose={handleClose} />;
+      break;
     case 'bg-re':
-      return <BgReArchiveWindow onClose={handleClose} />;
+      windowNode = <BgReArchiveWindow onClose={handleClose} />;
+      break;
     case 'sub':
-      return <SubArchiveWindow onClose={handleClose} />;
+      windowNode = <SubArchiveWindow onClose={handleClose} />;
+      break;
     case 'converter':
-      return <ConverterArchiveWindow onClose={handleClose} />;
+      windowNode = <ConverterArchiveWindow onClose={handleClose} />;
+      break;
     case 'vid-edit':
-      return <VidEditArchiveWindow onClose={handleClose} />;
+      windowNode = <VidEditArchiveWindow onClose={handleClose} />;
+      break;
     case 'audio-edit':
-      return <AudioEditArchiveWindow onClose={handleClose} />;
+      windowNode = <AudioEditArchiveWindow onClose={handleClose} />;
+      break;
     case 'design':
-      return <DesignArchiveWindow onClose={handleClose} />;
+      windowNode = <DesignArchiveWindow onClose={handleClose} />;
+      break;
     case 'search':
-      return <SearchArchiveWindow onClose={handleClose} />;
+      windowNode = <SearchArchiveWindow onClose={handleClose} />;
+      break;
     case 'ai-video':
-      return <AiVideoArchiveWindow onClose={handleClose} />;
+      windowNode = <AiVideoArchiveWindow onClose={handleClose} />;
+      break;
     case 'voice-cloning':
-      return <VoiceCloningArchiveWindow onClose={handleClose} />;
+      windowNode = <VoiceCloningArchiveWindow onClose={handleClose} />;
+      break;
     case 'ai-music':
-      return <AiMusicArchiveWindow onClose={handleClose} />;
+      windowNode = <AiMusicArchiveWindow onClose={handleClose} />;
+      break;
     case 'ai-style-lab':
-      return <AiStyleLabArchiveWindow onClose={handleClose} />;
+      windowNode = <AiStyleLabArchiveWindow onClose={handleClose} />;
+      break;
     default:
-      return <GenericScopedArchiveWindow slug={slug} onClose={handleClose} />;
+      windowNode = <GenericScopedArchiveWindow slug={slug} onClose={handleClose} />;
+      break;
   }
+
+  return <Suspense fallback={null}>{windowNode}</Suspense>;
 };

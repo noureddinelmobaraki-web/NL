@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, m, useReducedMotion } from 'framer-motion';
 import {
   Eye,
   EyeSlash,
@@ -237,7 +237,7 @@ const RackFocusStep = React.forwardRef<HTMLDivElement, RackFocusStepProps>(
     }, [isMobile, prefersReducedMotion]);
 
     return (
-      <motion.div
+      <m.div
         ref={setRefs}
         key={stepKey}
         initial={motionSpec.initial}
@@ -260,7 +260,7 @@ const RackFocusStep = React.forwardRef<HTMLDivElement, RackFocusStepProps>(
         className="gm-setup-step-body"
       >
         {children}
-      </motion.div>
+      </m.div>
     );
   },
 );
@@ -562,7 +562,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
         <div className="gm-glass-hub">
           <AnimatePresence mode="wait">
             {lobbyStep === 'mode' ? (
-              <motion.div
+              <m.div
                 key="lobby-step-mode"
                 initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 12, scale: 0.98 }}
                 animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
@@ -603,9 +603,9 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                     </button>
                   ))}
                 </div>
-              </motion.div>
+              </m.div>
             ) : (
-              <motion.div
+              <m.div
                 key="lobby-step-frameless-setup"
                 initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
                 animate={prefersReducedMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
@@ -1021,7 +1021,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                     ) : null}
                   </AnimatePresence>
                 </div>
-              </motion.div>
+              </m.div>
             )}
           </AnimatePresence>
         </div>

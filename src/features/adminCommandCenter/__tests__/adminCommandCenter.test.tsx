@@ -24,7 +24,12 @@ import type { UniversalVaultRecord } from '../../universalVault/universalVaultTy
 
 const mockUseAuthOptional = vi.fn();
 vi.mock('../../../context/AuthContext', () => ({
+  useAuth: () => mockUseAuthOptional(),
   useAuthOptional: () => mockUseAuthOptional(),
+  useAuthSession: () => mockUseAuthOptional(),
+  useAuthSessionOptional: () => mockUseAuthOptional(),
+  useAuthActions: () => mockUseAuthOptional(),
+  useAuthActionsOptional: () => mockUseAuthOptional(),
 }));
 
 const mockFetchAdminVaultJson = vi.fn();

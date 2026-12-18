@@ -177,8 +177,10 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
-.mobile-gallery-root:hover .gallery-nav-arrow,
 .gallery-nav-arrow:focus-visible { opacity: 1; }
+@media (hover: hover) {
+  .mobile-gallery-root:hover .gallery-nav-arrow { opacity: 1; }
+}
 @media (hover: none) { .gallery-nav-arrow { opacity: 0.8; } }
 .gallery-nav-arrow:active { transform: translateY(-50%) scale(0.9); background: rgba(255, 255, 255, 0.22); }
 .gallery-nav-prev { left: 12px; }
@@ -250,10 +252,15 @@
   transform: scale(0.85);
   transition: opacity 350ms ease, transform 350ms ease;
 }
-.me-bit-cta:hover .me-bit-cta-glint,
 .me-bit-cta[data-centered="true"] .me-bit-cta-glint {
   opacity: 0.95;
   transform: scale(1);
+}
+@media (hover: hover) {
+  .me-bit-cta:hover .me-bit-cta-glint {
+  opacity: 0.95;
+  transform: scale(1);
+}
 }
 /* عند توسّط الشاشة: إضاءة + ظلال أقوى */
 .me-bit-cta[data-centered="true"] {

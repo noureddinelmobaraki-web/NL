@@ -14,7 +14,7 @@ import {
   fetchMangaDexChapters,
   searchMangaDexCatalog,
 } from '../../liquid-glass/services/mangadexClient';
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type {
   MangaAnimeAdaptation,
   MangaChapter,

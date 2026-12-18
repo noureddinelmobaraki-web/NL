@@ -1,5 +1,5 @@
 import { useEffect, useState, useCallback, type FormEvent } from 'react'
-import { useAuth, type OAuthProvider } from '../../context/AuthContext'
+import { useAuthActions, type OAuthProvider } from '../../context/AuthContext'
 
 export type AuthTab = 'signin' | 'signup'
 
@@ -16,7 +16,7 @@ export function useAuthForm() {
     verifyEmailOtp,
     signInWithOAuth,
     resetPassword,
-  } = useAuth()
+  } = useAuthActions()
 
   const [tab, setTab] = useState<AuthTab>('signin')
   const [displayName, setDisplayName] = useState('')

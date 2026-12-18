@@ -38,6 +38,7 @@ import {
 } from '../cinema/progress/progressStore';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { useVirtualizedShelves } from '../../hooks/useVirtualizedShelves';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 
 import { ANIME_TABS } from './constants/animeTabs';
@@ -48,7 +49,7 @@ import {
   useAnimeCinemaBridge,
 } from './hooks';
 import { createAnimeOrthogonalShelves } from './catalog/animeShelvesConfig';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
@@ -87,6 +88,10 @@ export interface AnimePageProps {
 }
 
 export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.editorialSerif.id, GOOGLE_FONT_PRESETS.editorialSerif.href);
+  }, []);
+
   const {
     activeTab,
     setActiveTab,
@@ -97,7 +102,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
     debouncedQuery,
   } = useAnimeBrowseState();
 
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);
   const lastRecordedSearchRef = useRef('');
@@ -619,7 +624,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
           }}
         >
           {ANIME_TABS.map((tab) => {
-            const active = activeTab === tab.id;
+            const active = !showWatchlist && activeTab === tab.id;
             const shortLabel =
               tab.id === 'trending'
                 ? 'Trending'
@@ -637,6 +642,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 data-compact-touch="true"
                 data-active={active ? 'true' : 'false'}
                 onClick={() => {
+                  setShowWatchlist(false);
                   setActiveTab(tab.id);
                   if (searchQuery) setSearchQuery('');
                 }}

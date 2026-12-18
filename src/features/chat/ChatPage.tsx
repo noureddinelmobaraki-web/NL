@@ -30,8 +30,8 @@ import {
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
 import { isAdmin } from '../../config/admin';
-import { useAppContext } from '../../context/AppContext';
-import { useAuthOptional } from '../../context/AuthContext';
+import { useAppActions } from '../../context/AppContext';
+import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
@@ -155,8 +155,8 @@ function StarterIcon({ iconKey }: { iconKey: ChatStarterCard['iconKey'] }) {
 }
 
 export function ChatPage({ onClose }: ChatPageProps) {
-  const { openBgRe } = useAppContext();
-  const auth = useAuthOptional();
+  const { openBgRe } = useAppActions();
+  const auth = useAuthSessionOptional();
   const cloudUserId = auth?.user?.id ?? null;
   const effectiveVaultUserId = cloudUserId || getOrCreateGuestVaultId();
   const vaultIdentity = useMemo(() => resolveVaultCallerIdentity(auth?.user), [auth?.user]);
@@ -1041,7 +1041,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
       dimmerOpacity={0}
       layoutMode="app"
       studioTone="chat"
-      className="fixed inset-0 h-full w-full overflow-hidden text-[#111111]"
+      className="w-full overflow-hidden text-[#111111]"
       contentClassName="relative flex h-full w-full min-h-0 overflow-hidden"
     >
       <div

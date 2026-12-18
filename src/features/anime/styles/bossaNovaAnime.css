@@ -72,11 +72,12 @@
   letter-spacing: 0.02em;
   transition: color 180ms ease, background-color 180ms ease, border-color 180ms ease;
 }
-
-[data-nl-skin="bossa-nova-lounge"] .bn-nav-tab:hover {
+@media (hover: hover) {
+  [data-nl-skin="bossa-nova-lounge"] .bn-nav-tab:hover {
   color: var(--bn-cream);
   background-color: rgba(46, 107, 138, 0.22);
   border-color: rgba(212, 165, 116, 0.28);
+}
 }
 
 [data-nl-skin="bossa-nova-lounge"] .bn-nav-tab[data-active="true"] {
@@ -155,10 +156,11 @@
   color: var(--bn-cream);
   transition: border-color 180ms ease, background-color 180ms ease;
 }
-
-[data-nl-skin="bossa-nova-lounge"] .bn-library-btn:hover {
+@media (hover: hover) {
+  [data-nl-skin="bossa-nova-lounge"] .bn-library-btn:hover {
   border-color: var(--bn-brass);
   background-color: rgba(46, 107, 138, 0.32);
+}
 }
 
 [data-nl-skin="bossa-nova-lounge"] .bn-library-btn[aria-pressed="true"] {
@@ -221,12 +223,13 @@
   border: 1px solid rgba(255, 248, 231, 0.55);
   box-shadow: 0 10px 24px rgba(60, 36, 21, 0.34);
 }
-
-[data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-white"]:hover,
+@media (hover: hover) {
+  [data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-white"]:hover,
 [data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="from-amber"]:hover,
 [data-nl-skin="bossa-nova-lounge"] .bn-hero-stage button[class*="bg-amber"]:hover {
   background: #e1b586;
   color: var(--bn-bg-cafe);
+}
 }
 
 /* ── 3. Shelves, Continue Watching & Poster Cards ───────────────────────── */
@@ -259,12 +262,13 @@
   box-shadow: 0 10px 26px rgba(20, 29, 41, 0.42);
   transition: border-color 200ms ease, box-shadow 220ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
-
-[data-nl-skin="bossa-nova-lounge"] .nl-cinema-row [class*="rounded-2xl"]:hover,
+@media (hover: hover) {
+  [data-nl-skin="bossa-nova-lounge"] .nl-cinema-row [class*="rounded-2xl"]:hover,
 [data-nl-skin="bossa-nova-lounge"] .bn-catalog-grid [class*="rounded-2xl"]:hover {
   border-color: rgba(212, 165, 116, 0.78);
   box-shadow: 0 16px 34px rgba(60, 36, 21, 0.42);
   transform: translateY(-4px);
+}
 }
 
 /* Continue Watching brass progress track & fill */

@@ -87,15 +87,20 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
 
   const startInputRef = useRef<HTMLInputElement | null>(null);
   const maskInputRef = useRef<HTMLInputElement | null>(null);
+  const previewUrlsRef = useRef<{ start: string | null; mask: string | null }>({
+    start: null,
+    mask: null,
+  });
 
   const lab = useCreativeLab();
 
   useEffect(() => {
     return () => {
-      if (startPreview) URL.revokeObjectURL(startPreview);
-      if (maskPreview) URL.revokeObjectURL(maskPreview);
+      if (previewUrlsRef.current.start) URL.revokeObjectURL(previewUrlsRef.current.start);
+      if (previewUrlsRef.current.mask) URL.revokeObjectURL(previewUrlsRef.current.mask);
+      previewUrlsRef.current = { start: null, mask: null };
     };
-  }, [maskPreview, startPreview]);
+  }, []);
 
   const categoryModels = useMemo(() => {
     const raw = CREATIVE_LAB_MODELS.filter((m) => m.category === activeCategory);
@@ -117,25 +122,35 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
   };
 
   const handleUploadStart = (file: File | null) => {
-    if (startPreview) URL.revokeObjectURL(startPreview);
+    if (previewUrlsRef.current.start) {
+      URL.revokeObjectURL(previewUrlsRef.current.start);
+      previewUrlsRef.current.start = null;
+    }
     if (!file) {
       setStartFile(null);
       setStartPreview(null);
       return;
     }
+    const nextUrl = URL.createObjectURL(file);
+    previewUrlsRef.current.start = nextUrl;
     setStartFile(file);
-    setStartPreview(URL.createObjectURL(file));
+    setStartPreview(nextUrl);
   };
 
   const handleUploadMask = (file: File | null) => {
-    if (maskPreview) URL.revokeObjectURL(maskPreview);
+    if (previewUrlsRef.current.mask) {
+      URL.revokeObjectURL(previewUrlsRef.current.mask);
+      previewUrlsRef.current.mask = null;
+    }
     if (!file) {
       setMaskFile(null);
       setMaskPreview(null);
       return;
     }
+    const nextUrl = URL.createObjectURL(file);
+    previewUrlsRef.current.mask = nextUrl;
     setMaskFile(file);
-    setMaskPreview(URL.createObjectURL(file));
+    setMaskPreview(nextUrl);
   };
 
   const handleRun = () => {

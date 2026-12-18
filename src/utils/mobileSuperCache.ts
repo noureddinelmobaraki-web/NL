@@ -51,9 +51,7 @@ const DATA_MANIFEST_FILES = [
   'songs.json',
   'videos.json',
   'games.json',
-  'search-index.json',
   'youtube.json',
-  'nl-music-fv.json',
   'lqip-manifest.json',
 ];
 
@@ -397,95 +395,102 @@ export function startMobileHomeSongsPrecache(
   }
 
   activePrecachePromise = (async () => {
-    notifyServiceWorkerEnabled(reg);
-
-    // Ask OS to protect persistent mobile caches from silent eviction
     try {
-      await navigator.storage?.persist?.();
-    } catch {
-      // Best effort
-    }
+      notifyServiceWorkerEnabled(reg);
 
-    const baseUrl = getBaseUrl();
-    const apiCache = await caches.open(CACHE_MOBILE_API);
-    const songs = await precacheLocalDataManifests(apiCache, baseUrl);
-    const totalCount = songs.length;
+      if (!isNetworkAllowedForPrecache()) return null;
+      if (!(await waitForPlaybackIdle())) return null;
+      if (!(await hasStorageHeadroom())) return null;
 
-    if (totalCount === 0) {
-      return getMobileCacheStatus();
-    }
-
-    const songsCache = await caches.open(CACHE_MOBILE_SONGS);
-    let cachedCount = 0;
-
-    // Count already-cached songs up front so progress reflects true state immediately
-    const alreadyCachedFlags = await Promise.all(
-      songs.map((song) => isSongAlreadyCached(song, songsCache)),
-    );
-    cachedCount = alreadyCachedFlags.filter(Boolean).length;
-
-    const status: MobileCacheStatus = {
-      cachedCount,
-      totalCount,
-      inProgress: cachedCount < totalCount,
-      lastRunAt: Date.now(),
-    };
-    persistAndEmitStatus(status);
-
-    if (cachedCount >= totalCount) {
-      // Ensure any missing lyrics for cached songs are topped up quietly
-      for (const song of songs) {
-        if (!isNetworkAllowedForPrecache()) break;
-        await cacheSongLyrics(song, songsCache, baseUrl);
+      // Ask OS to protect persistent mobile caches from silent eviction
+      try {
+        await navigator.storage?.persist?.();
+      } catch {
+        // Best effort
       }
-      const doneStatus: MobileCacheStatus = {
-        cachedCount: totalCount,
-        totalCount,
-        inProgress: false,
-        lastRunAt: Date.now(),
-      };
-      persistAndEmitStatus(doneStatus);
-      return doneStatus;
-    }
 
-    try {
-      for (let i = 0; i < songs.length; i++) {
-        if (!isNetworkAllowedForPrecache()) break;
-        if (!(await hasStorageHeadroom())) break;
+      const baseUrl = getBaseUrl();
+      const apiCache = await caches.open(CACHE_MOBILE_API);
+      const songs = await precacheLocalDataManifests(apiCache, baseUrl);
+      const totalCount = songs.length;
 
-        if (alreadyCachedFlags[i]) {
-          await cacheSongLyrics(songs[i], songsCache, baseUrl);
-          continue;
-        }
-
-        const outcome = await cacheSingleSong(songs[i], songsCache, baseUrl);
-        if (outcome === 'aborted') {
-          break;
-        }
-        if (outcome === 'cached') {
-          cachedCount += 1;
-          persistAndEmitStatus({
-            cachedCount,
-            totalCount,
-            inProgress: cachedCount < totalCount,
-            lastRunAt: Date.now(),
-          });
-        }
-
-        await sleep(BATCH_YIELD_MS);
+      if (totalCount === 0) {
+        return getMobileCacheStatus();
       }
-    } finally {
-      const finalStatus: MobileCacheStatus = {
+
+      const songsCache = await caches.open(CACHE_MOBILE_SONGS);
+      let cachedCount = 0;
+
+      // Count already-cached songs up front so progress reflects true state immediately
+      const alreadyCachedFlags = await Promise.all(
+        songs.map((song) => isSongAlreadyCached(song, songsCache)),
+      );
+      cachedCount = alreadyCachedFlags.filter(Boolean).length;
+
+      const status: MobileCacheStatus = {
         cachedCount,
         totalCount,
-        inProgress: false,
+        inProgress: cachedCount < totalCount,
         lastRunAt: Date.now(),
       };
-      persistAndEmitStatus(finalStatus);
+      persistAndEmitStatus(status);
+
+      if (cachedCount >= totalCount) {
+        // Ensure any missing lyrics for cached songs are topped up quietly
+        for (const song of songs) {
+          if (!isNetworkAllowedForPrecache()) break;
+          await cacheSongLyrics(song, songsCache, baseUrl);
+        }
+        const doneStatus: MobileCacheStatus = {
+          cachedCount: totalCount,
+          totalCount,
+          inProgress: false,
+          lastRunAt: Date.now(),
+        };
+        persistAndEmitStatus(doneStatus);
+        return doneStatus;
+      }
+
+      try {
+        for (let i = 0; i < songs.length; i++) {
+          if (!isNetworkAllowedForPrecache()) break;
+          if (!(await hasStorageHeadroom())) break;
+
+          if (alreadyCachedFlags[i]) {
+            await cacheSongLyrics(songs[i], songsCache, baseUrl);
+            continue;
+          }
+
+          const outcome = await cacheSingleSong(songs[i], songsCache, baseUrl);
+          if (outcome === 'aborted') {
+            break;
+          }
+          if (outcome === 'cached') {
+            cachedCount += 1;
+            persistAndEmitStatus({
+              cachedCount,
+              totalCount,
+              inProgress: cachedCount < totalCount,
+              lastRunAt: Date.now(),
+            });
+          }
+
+          await sleep(BATCH_YIELD_MS);
+        }
+      } finally {
+        const finalStatus: MobileCacheStatus = {
+          cachedCount,
+          totalCount,
+          inProgress: false,
+          lastRunAt: Date.now(),
+        };
+        persistAndEmitStatus(finalStatus);
+      }
+
+      return getMobileCacheStatus();
+    } finally {
       activePrecachePromise = null;
     }
-
-    return getMobileCacheStatus();
   })();
 
   return activePrecachePromise;

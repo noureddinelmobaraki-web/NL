@@ -1,8 +1,6 @@
 import { useCallback, useState } from 'react';
-import {
-  WORKER_STUDIO_BASE,
-  transcribeAudioFileInChunks,
-} from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
+import { transcribeAudioFileInChunks } from '../../sub/audioChunker';
 
 export function useReferenceAudioTranscribe(
   onTranscriptReady: (transcript: string) => void,

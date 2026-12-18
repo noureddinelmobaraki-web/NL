@@ -19,7 +19,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { m, AnimatePresence } from 'framer-motion';
-import { useAuth } from '../../context/AuthContext';
+import { useAuthOverlay } from '../../context/AuthContext';
 
 interface Corner { x: number; y: number; }
 interface TetherGeom { ox: number; oy: number; cx: number; cy: number; w: number; h: number; corners: Corner[]; }
@@ -167,7 +167,7 @@ function TetherSvg({ geom }: { geom: TetherGeom }) {
 }
 
 export function ProfileTethers() {
-  const { isProfileOpen, isAuthModalOpen } = useAuth();
+  const { isProfileOpen, isAuthModalOpen } = useAuthOverlay();
   const open = isProfileOpen || isAuthModalOpen;
   const [geom, setGeom] = useState<TetherGeom | null>(null);
   const [container, setContainer] = useState<HTMLElement | null>(null);
@@ -192,31 +192,71 @@ export function ProfileTethers() {
       setContainer((prev) => (prev === boxRef.current ? prev : boxRef.current));
     };
 
+    let rafId = 0;
+
+    const geomChanged = (prev: TetherGeom | null, next: TetherGeom): boolean => {
+      if (!prev) return true;
+      if (
+        Math.abs(prev.ox - next.ox) >= 0.5 ||
+        Math.abs(prev.oy - next.oy) >= 0.5 ||
+        Math.abs(prev.cx - next.cx) >= 0.5 ||
+        Math.abs(prev.cy - next.cy) >= 0.5 ||
+        Math.abs(prev.w - next.w) >= 0.5 ||
+        Math.abs(prev.h - next.h) >= 0.5
+      ) {
+        return true;
+      }
+      if (prev.corners.length !== next.corners.length) return true;
+      for (let i = 0; i < next.corners.length; i++) {
+        if (
+          Math.abs(prev.corners[i].x - next.corners[i].x) >= 0.5 ||
+          Math.abs(prev.corners[i].y - next.corners[i].y) >= 0.5
+        ) {
+          return true;
+        }
+      }
+      return false;
+    };
+
     const update = () => {
       ensureBox();
       const g = readGeom();
-      if (g && alive) setGeom(g);
+      if (g && alive) {
+        setGeom((prev) => (geomChanged(prev, g) ? g : prev));
+      }
+    };
+
+    const scheduleUpdate = () => {
+      if (!alive || rafId) return;
+      rafId = window.requestAnimationFrame(() => {
+        rafId = 0;
+        if (alive) update();
+      });
     };
 
     update();
     const measurementTimers = [0, 80, 180, 320, 520, 800].map((delay) =>
       window.setTimeout(() => {
-        if (alive) update();
+        if (alive) scheduleUpdate();
       }, delay),
     );
-    window.addEventListener('resize', update);
-    window.addEventListener('scroll', update, true);
+    window.addEventListener('resize', scheduleUpdate, { passive: true });
+    window.addEventListener('scroll', scheduleUpdate, { capture: true, passive: true });
     let ro: ResizeObserver | null = null;
     const win = document.querySelector(WIN_SELECTORS);
     if (win && typeof ResizeObserver !== 'undefined') {
-      ro = new ResizeObserver(update);
+      ro = new ResizeObserver(scheduleUpdate);
       ro.observe(win);
     }
     return () => {
       alive = false;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       measurementTimers.forEach((timer) => window.clearTimeout(timer));
-      window.removeEventListener('resize', update);
-      window.removeEventListener('scroll', update, true);
+      window.removeEventListener('resize', scheduleUpdate);
+      window.removeEventListener('scroll', scheduleUpdate, { capture: true });
       ro?.disconnect();
     };
   }, [open]);

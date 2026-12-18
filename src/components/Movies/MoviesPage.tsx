@@ -18,13 +18,13 @@ import {
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { m } from "framer-motion";
-import { useAppContext } from "../../context/AppContext";
+import { useAppActions } from "../../context/AppContext";
 import {
   consumePendingDeepLink,
   subscribeDeepLink,
 } from "../../context/profileDeepLinkBus";
 import { useMovieItems } from "../../features/account/useMovieItems";
-import { useAuth } from "../../context/AuthContext";
+import { useAuthSession } from "../../context/AuthContext";
 import { useDeviceType } from "../../hooks/useDeviceType";
 import { useMoviesMusic } from "./useMoviesMusic";
 import { useDocumentMeta } from "../../hooks/useDocumentMeta";
@@ -118,13 +118,13 @@ export function MoviesPage({
 
   const { t } = useTranslation();
   const { isMobile, isTablet } = useDeviceType();
-  const { setMovieActive, registerMovieBack } = useAppContext();
+  const { setMovieActive, registerMovieBack } = useAppActions();
   const isTouch = isMobile || isTablet;
   const currentLang: string = "en";
   const tmdbKey = import.meta.env.VITE_TMDB_API_KEY || PUBLIC_TMDB_KEY;
   const omdbKey = import.meta.env.VITE_OMDB_API_KEY || PUBLIC_OMDB_KEY;
 
-  const { user } = useAuth();
+  const { user } = useAuthSession();
   const { has, toggle, items: movieItems } = useMovieItems();
 
   const movieShelfDefs = useMemo(

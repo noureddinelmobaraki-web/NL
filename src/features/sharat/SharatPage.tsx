@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Search, X } from 'lucide-react';
-import { useAppContext } from '../../context/AppContext';
+import { useAppActions } from '../../context/AppContext';
 import { useViewportSize } from '../../hooks/useViewportSize';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
@@ -20,7 +20,7 @@ import { resolveFullSharatArchiveCatalog } from './services/sharatArchiveResolve
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 
 export const SharatPage: React.FC = () => {
-  const { navigateTo } = useAppContext();
+  const { navigateTo } = useAppActions();
   const { width: viewportWidth, height: viewportHeight } = useViewportSize();
   const [catalogTracks, setCatalogTracks] = useState<SharatTrack[]>(
     SHARAT_VERIFIED_CATALOG,

@@ -137,15 +137,6 @@ button, a, [role="button"], input, select, textarea, label {
   }
 }
 
-/* احترام تفضيل تقليل الحركة على مستوى الموقع */
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.001ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.001ms !important;
-    scroll-behavior: auto !important;
-  }
-}
 
 .nl-skeleton-card {
   background-image: linear-gradient(

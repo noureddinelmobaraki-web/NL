@@ -10,7 +10,7 @@
  * Never persists user text or main synthesized audio on any server.
  */
 
-import { WORKER_STUDIO_BASE } from '../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import {
   applyAutoInlineBreathTags,
   chunkTtsScript,

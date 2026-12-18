@@ -9,7 +9,7 @@
  * - Enriches clicked aircraft with ADSBDB details + Planespotters real aircraft photo
  */
 
-import { WORKER_STUDIO_BASE } from '../../sub/audioChunker';
+import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import type { EarthAircraftEnrichment, EarthFlightRecord } from '../types/earth.types';
 import { isSafeHttpUrl } from '../services/earthApiService';
 

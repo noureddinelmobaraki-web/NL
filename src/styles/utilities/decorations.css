@@ -76,9 +76,10 @@ body.low-perf::before {
   width: max-content;
   animation: me-bit-scroll 30s linear infinite;
 }
-
-.me-bit-track:hover {
+@media (hover: hover) {
+  .me-bit-track:hover {
   animation-play-state: paused;
+}
 }
 
 #me-bit-gallery.expanded-manga-grid .me-bit-track {
@@ -108,8 +109,10 @@ body.low-perf::before {
   opacity: 0;
   transition: opacity 0.3s ease;
 }
-.music-mood-trigger:hover::before {
+@media (hover: hover) {
+  .music-mood-trigger:hover::before {
   opacity: 1;
+}
 }
 .music-mood-trigger:active {
   transform: scale(0.96);
@@ -148,11 +151,12 @@ body.low-perf::before {
   opacity: 1;
   visibility: visible;
 }
-
-.scroll-to-top:hover {
+@media (hover: hover) {
+  .scroll-to-top:hover {
   transform: scale(1.1);
   background: var(--bg-page);
   border-color: var(--border-strong);
+}
 }
 
 @media (max-width: 767px) {

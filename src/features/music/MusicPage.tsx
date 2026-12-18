@@ -22,6 +22,11 @@ export default function MusicPage() {
   const hasCurrent = useMusicStore((s) => Boolean(s.currentId));
   const currentId = useMusicStore((s) => s.currentId);
   const allTracks = useMusicStore((s) => s.tracks);
+  const hydrateTracks = useMusicStore((s) => s.hydrateTracks);
+
+  useEffect(() => {
+    void hydrateTracks();
+  }, [hydrateTracks]);
 
   const [isMobile, setIsMobile] = useState(false);
   const [nowPlayingOpen, setNowPlayingOpen] = useState(false);

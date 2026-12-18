@@ -11,9 +11,9 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, m } from 'framer-motion';
 import { Compass, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
-import { useAuthOptional } from '../../../context/AuthContext';
+import { useAuthSessionOptional } from '../../../context/AuthContext';
 import {
   computeNextPrayer,
   fetchPrayerPrefsFromVault,
@@ -39,7 +39,7 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
   open,
   onClose,
 }) => {
-  const auth = useAuthOptional();
+  const auth = useAuthSessionOptional();
   const authUser = auth?.user ?? null;
 
   const [prefs, setPrefs] = useState<QuranPrayerPrefs>(() => loadPrayerPrefs());
@@ -201,14 +201,14 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
   return (
     <AnimatePresence>
       {open ? (
-        <motion.div
+        <m.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           onClick={onClose}
           className="fixed inset-0 z-50 flex justify-start bg-black/70 backdrop-blur-sm"
         >
-          <motion.aside
+          <m.aside
             dir="rtl"
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
@@ -458,8 +458,8 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
                 )}
               </div>
             </div>
-          </motion.aside>
-        </motion.div>
+          </m.aside>
+        </m.div>
       ) : null}
     </AnimatePresence>
   );

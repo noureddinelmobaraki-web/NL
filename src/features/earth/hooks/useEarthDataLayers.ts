@@ -313,7 +313,7 @@ export function useEarthDataLayers(): EarthLayerDataBundle {
     void ensureCatalogAndPropagate();
 
     const tickId = window.setInterval(() => {
-      if (isTimeFrozen()) return;
+      if (isTimeFrozen() || (typeof document !== 'undefined' && document.hidden)) return;
       if (compiledSatsRef.current.length > 0) {
         const pts = propagateSatellites(compiledSatsRef.current, new Date());
         setSatellites(pts);

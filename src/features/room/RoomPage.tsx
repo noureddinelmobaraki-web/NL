@@ -26,6 +26,11 @@ import type {
   RoomSongMeta,
   RoomYouTubeMeta,
 } from './types/roomTypes';
+import '@fontsource/patrick-hand/400.css';
+import '@fontsource/comic-neue/400.css';
+import '@fontsource/comic-neue/700.css';
+import '@fontsource/share-tech-mono/400.css';
+import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import './styles/room-wall.css';
 import './styles/room-artifacts.css';
 import './styles/room-frames-expanded.css';
@@ -161,6 +166,12 @@ function useRoomSongSelection(audioPlayer: RoomAudioPlayerState) {
 }
 
 export default function RoomPage({ onClose }: RoomPageProps) {
+  useEffect(() => {
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.editorialSerif.id, GOOGLE_FONT_PRESETS.editorialSerif.href);
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.vt323.id, GOOGLE_FONT_PRESETS.vt323.href);
+    ensureGoogleFonts(GOOGLE_FONT_PRESETS.scheherazade.id, GOOGLE_FONT_PRESETS.scheherazade.href);
+  }, []);
+
   const {
     items,
     isSubmitting,

@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { supabase }              from '../../config/supabase';
-import { useAuth }               from '../../context/AuthContext';
+import { useAuthSession }               from '../../context/AuthContext';
 
 export type DeleteAccountStatus =
   | 'idle'
@@ -9,7 +9,7 @@ export type DeleteAccountStatus =
   | 'error';
 
 export function useDeleteAccount() {
-  const { user }                    = useAuth();
+  const { user }                    = useAuthSession();
   const [status, setStatus]         = useState<DeleteAccountStatus>('idle');
   const [errorMsg, setErrorMsg]     = useState<string | null>(null);
 

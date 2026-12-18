@@ -23,7 +23,7 @@ import {
   ListPlus,
 } from "lucide-react";
 import { m, AnimatePresence } from "framer-motion";
-import { useAuthOptional } from "../../../context/AuthContext";
+import { useAuthActionsOptional } from "../../../context/AuthContext";
 import { useBackToClose } from "../../../hooks/useBackToClose";
 import { MediaReviewsSection } from "../../../features/cinema/community/MediaReviewsSection";
 import { QuickLogSheet } from "../../../features/cinema/community/QuickLogSheet";
@@ -99,7 +99,7 @@ export function CinemaDetailModal({
   handleSelectActor,
   playerStageProps,
 }: CinemaDetailModalProps) {
-  const auth = useAuthOptional();
+  const auth = useAuthActionsOptional();
   const [quickLogOpen, setQuickLogOpen] = useState(false);
   const isStandardCinemaItem = Boolean(
     detailedItem && detailedItem.id > 0 && (!detailedItem.hub || detailedItem.hub === "movies"),
@@ -188,7 +188,7 @@ export function CinemaDetailModal({
               {!isWatchingInGallery && (
                 <div className="p-5 sm:p-7 flex flex-col gap-5 overflow-y-auto">
                   <div className="flex flex-col gap-3 pb-4 border-b border-white/12">
-                    <div className="flex items-center justify-between gap-3">
+                    <div className="min-h-[4rem] sm:min-h-[5rem] flex items-center justify-between gap-3">
                       {activeClearLogo ? (
                         <img
                           src={activeClearLogo}
@@ -742,6 +742,10 @@ export function CinemaDetailModal({
                               {actor.profilePath ? (
                                 <img
                                   src={actor.profilePath.startsWith("http") ? actor.profilePath : `${TMDB_IMAGE_BASE}/w185${actor.profilePath}`}
+                                  width={44}
+                                  height={44}
+                                  loading="lazy"
+                                  decoding="async"
                                   className="w-full h-full object-cover select-none pointer-events-none"
                                   alt={actor.name}
                                 />
@@ -789,6 +793,7 @@ export function CinemaDetailModal({
                               src={getPosterSrc_static(sim.posterPath, sim.trailerKey, sim.backdropPath)}
                               alt={sim.title}
                               loading="lazy"
+                              decoding="async"
                               className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                             />
                             <span className="nl-poster__sheen" />

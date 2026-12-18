@@ -52,8 +52,10 @@
   transition: transform 150ms;
 }
 
-.seek-bar:hover::-webkit-slider-thumb {
-  transform: scale(1.3);
+@media (hover: hover) {
+  .seek-bar:hover::-webkit-slider-thumb {
+    transform: scale(1.3);
+  }
 }
 
 .fade-enter {
@@ -85,8 +87,10 @@
   border-radius: 10px;
 }
 
-.custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+@media (hover: hover) {
+  .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+    background: rgba(255, 255, 255, 0.3);
+  }
 }
 
 .glass-morphism {
@@ -225,5 +229,11 @@
 
   /* NowPlayingBar فوق MobileNavBar */
   .now-playing-bar { bottom: 60px !important; }
+}
+
+@supports (height: 100dvh) {
+  .min-h-screen {
+    min-height: 100dvh;
+  }
 }
 }
