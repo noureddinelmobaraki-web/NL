@@ -67,8 +67,7 @@ export async function fetchFanartMeta(params: {
     return existing;
   }
 
-  let task!: Promise<FanartMetaResult>;
-  task = (async (): Promise<FanartMetaResult> => {
+  const task: Promise<FanartMetaResult> = Promise.resolve().then(async (): Promise<FanartMetaResult> => {
     try {
       const url = new URL(`${WORKER_STUDIO_BASE}/meta/fanart`);
       url.searchParams.set('type', type);
@@ -105,7 +104,7 @@ export async function fetchFanartMeta(params: {
       }
       return EMPTY_FANART;
     }
-  })();
+  });
 
   fanartSessionCache.set(cacheKey, task);
   if (fanartSessionCache.size > MAX_FANART_CACHE_SIZE) {
