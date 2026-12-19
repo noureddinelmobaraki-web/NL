@@ -170,7 +170,10 @@ export function startCallQuotaGuard(): () => void {
   const onMediaPlayCapture = (ev: Event) => {
     const target = ev.target;
     if (!(target instanceof HTMLMediaElement)) return;
+    if (target.muted || target.volume === 0 || target.id === 'bg-audio') return;
     if (target.closest('[data-nl-call-media="true"]')) return;
+    if (target.closest('[data-nl-call-sfx="true"]')) return;
+    if (target.closest('[data-nl-call-preview="true"]')) return;
     const store = useCallSessionStore.getState();
     if (store.viewMode === 'floating' && isCallPhaseActive(store.phase)) {
       triggerGracefulMediaEnd();

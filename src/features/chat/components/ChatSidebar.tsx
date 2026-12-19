@@ -115,6 +115,7 @@ export function ChatSidebar({
           />
           <input
             type="search"
+            data-nl-input="chat-search"
             dir="auto"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}

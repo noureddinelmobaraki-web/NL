@@ -49,6 +49,10 @@ import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
 import '../liquid-glass/stages/books/books.css';
 import './styles/minimalRetroMagazines.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface MagazinesPageProps {
   onClose: () => void;
@@ -263,6 +267,117 @@ export const MagazinesPage: React.FC<MagazinesPageProps> = ({ onClose }) => {
     catalog.magazines,
     catalog.sortOrder,
   ]);
+
+  const magazinesRef = useRef({
+    catalog,
+    bookmarks,
+    selectedMagazine,
+    displayedMagazines,
+    openMagazineReader,
+    closeMagazineReader,
+  });
+  magazinesRef.current = {
+    catalog,
+    bookmarks,
+    selectedMagazine,
+    displayedMagazines,
+    openMagazineReader,
+    closeMagazineReader,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('magazines', () => {
+      const s = magazinesRef.current;
+      return {
+        category: s.catalog.category,
+        language: s.catalog.language,
+        format: s.catalog.extFilter,
+        sort: s.catalog.sortOrder,
+        query: s.catalog.query,
+        savedOnly: s.bookmarks.showSavedOnly,
+        count: s.displayedMagazines.length,
+        hasOpenIssue: Boolean(s.selectedMagazine),
+        openIssueTitle: s.selectedMagazine?.title ?? null,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('magazines', (command, params = {}) => {
+      const s = magazinesRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Magazines state read.',
+            data: {
+              category: s.catalog.category,
+              language: s.catalog.language,
+              format: s.catalog.extFilter,
+              sort: s.catalog.sortOrder,
+              query: s.catalog.query,
+              count: s.displayedMagazines.length,
+              openIssueTitle: s.selectedMagazine?.title ?? null,
+            },
+          };
+        case 'filter': {
+          if (params.reset === true) {
+            s.bookmarks.setShowSavedOnly(false);
+            s.catalog.setQuery('');
+            s.catalog.setCategory('featured');
+            s.catalog.setLanguage('all');
+            s.catalog.setExtFilter('all');
+            return { ok: true, message: 'Reset magazines filters.' };
+          }
+          if (typeof params.category === 'string') {
+            s.bookmarks.setShowSavedOnly(false);
+            s.catalog.setCategory(params.category);
+            s.catalog.setPage(1);
+          }
+          if (typeof params.language === 'string') {
+            s.catalog.setLanguage(params.language);
+            s.catalog.setPage(1);
+          }
+          if (typeof params.format === 'string') {
+            s.catalog.setExtFilter(params.format);
+            s.catalog.setPage(1);
+          }
+          if (typeof params.sort === 'string') {
+            s.catalog.setSortOrder(params.sort as any);
+          }
+          if (typeof params.query === 'string') {
+            s.catalog.setQuery(params.query);
+            s.catalog.setPage(1);
+          }
+          if (typeof params.savedOnly === 'boolean') {
+            s.bookmarks.setShowSavedOnly(params.savedOnly);
+          }
+          return { ok: true, message: 'Applied magazines filters.' };
+        }
+        case 'load_more':
+          s.catalog.handleLoadMore();
+          return { ok: true, message: 'Loading more magazines.' };
+        case 'open_issue': {
+          const itemId = typeof params.itemId === 'string' ? params.itemId : '';
+          const query = typeof params.query === 'string' ? params.query.trim().toLowerCase() : '';
+          const found = s.displayedMagazines.find(
+            (m) => (itemId && m.id === itemId) || (query && m.title.toLowerCase().includes(query)),
+          );
+          if (!found) return { ok: false, message: 'Magazine issue not found in current list.' };
+          void s.openMagazineReader(found);
+          return { ok: true, message: `Opened magazine issue: ${found.title}.`, data: { id: found.id, title: found.title } };
+        }
+        case 'close':
+          s.closeMagazineReader();
+          return { ok: true, message: 'Closed magazine reader.' };
+        default:
+          return { ok: false, message: `Unknown magazines command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const handleStageEmptySpaceClick = useCallback(
     (e: React.MouseEvent<HTMLDivElement>) => {

@@ -29,6 +29,10 @@ import { PoemToggle } from './components/PoemToggle';
 import { isAutomatedEnv } from '../../utils/env';
 import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import './portrait.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 type VideoPhase = 'idle' | 'resting' | 'orbiting';
 
@@ -232,6 +236,75 @@ export default function PortraitPage() {
       void audio.playAmbience();
     }
   }, [poem.finished, poemOn, audio]);
+
+  const portraitRef = useRef({
+    phase,
+    poemOn,
+    openVideo,
+    closeVideo,
+    startOrbit,
+    togglePoem,
+    audio,
+    closePortrait,
+  });
+  portraitRef.current = {
+    phase,
+    poemOn,
+    openVideo,
+    closeVideo,
+    startOrbit,
+    togglePoem,
+    audio,
+    closePortrait,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('portrait', () => {
+      const s = portraitRef.current;
+      return {
+        phase: s.phase,
+        poemOn: s.poemOn,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('portrait', (command, params = {}) => {
+      const s = portraitRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Portrait state read.',
+            data: { phase: s.phase, poemOn: s.poemOn },
+          };
+        case 'open_lamp':
+          s.openVideo();
+          return { ok: true, message: 'Opened portrait lamp video.' };
+        case 'start_orbit':
+          s.startOrbit();
+          return { ok: true, message: 'Started portrait orbit.' };
+        case 'close_video':
+          s.closeVideo();
+          return { ok: true, message: 'Closed portrait video.' };
+        case 'set_poem':
+          s.togglePoem(Boolean(params.enabled));
+          return { ok: true, message: `Portrait poem set to ${Boolean(params.enabled)}.` };
+        case 'set_ambience':
+          if (params.playing === false) s.audio.stopAmbience();
+          else void s.audio.playAmbience();
+          return { ok: true, message: `Portrait ambience playing=${params.playing !== false}.` };
+        case 'close':
+          s.closePortrait();
+          return { ok: true, message: 'Closed portrait.' };
+        default:
+          return { ok: false, message: `Unknown portrait command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   /**
    * Clicking the subject closes the video and restores his size.

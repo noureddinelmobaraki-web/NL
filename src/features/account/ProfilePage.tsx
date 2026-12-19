@@ -47,6 +47,10 @@ import {
 } from './components/WelcomeDisplayNameModal';
 import { acquireProfileFullscreenLock } from './utils/fullscreenLayerLock';
 import { openAdminCommandCenter } from '../admin/adminCommandCenterBus';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 import '../../styles/components/profile-page.css';
 
 const ProfileUniversalShowcase = lazy(() =>
@@ -193,6 +197,218 @@ export default function ProfilePage() {
     });
     return () => window.cancelAnimationFrame(frameId);
   }, [loading, user]);
+
+  const profileRef = useRef({
+    user,
+    loading,
+    admin,
+    displayName,
+    bio,
+    locked,
+    saving,
+    unreadCount,
+    inboxOpen,
+    pickerOpen,
+    publicViewOpen,
+    songPickerOpen,
+    musicStoreFavoritesCount,
+    musicStorePlaylistsCount,
+    movieFavoritesCount,
+    setInboxOpen,
+    setPickerOpen,
+    setPublicViewOpen,
+    setSongPickerOpen,
+    setDisplayName,
+    setBio,
+    closeProfile,
+  });
+  profileRef.current = {
+    user,
+    loading,
+    admin,
+    displayName,
+    bio,
+    locked,
+    saving,
+    unreadCount,
+    inboxOpen,
+    pickerOpen,
+    publicViewOpen,
+    songPickerOpen,
+    musicStoreFavoritesCount,
+    musicStorePlaylistsCount,
+    movieFavoritesCount,
+    setInboxOpen,
+    setPickerOpen,
+    setPublicViewOpen,
+    setSongPickerOpen,
+    setDisplayName,
+    setBio,
+    closeProfile,
+  };
+
+  useEffect(() => {
+    const readState = (scope?: string): Record<string, unknown> => {
+      const s = profileRef.current;
+      const base: Record<string, unknown> = {
+        signedIn: Boolean(s.user),
+        loading: s.loading,
+        activePanel: s.publicViewOpen
+          ? 'public_preview'
+          : s.inboxOpen
+            ? 'inbox'
+            : s.pickerOpen
+              ? 'featured_picker'
+              : s.songPickerOpen
+                ? 'song_picker'
+                : 'overview',
+      };
+      if (!s.user) return base;
+      const wantAll = !scope || scope === 'all';
+      if (wantAll || scope === 'stats') {
+        base.displayName = s.displayName;
+        base.hasBio = Boolean(s.bio.trim());
+        base.nameLocked = s.locked;
+        base.favoriteSongs = s.musicStoreFavoritesCount;
+        base.playlists = s.musicStorePlaylistsCount;
+        base.favoriteMovies = s.movieFavoritesCount;
+      }
+      if (wantAll || scope === 'inbox') {
+        base.unreadCount = s.unreadCount;
+      }
+      return base;
+    };
+
+    const handler = (command: string, params?: Record<string, unknown>) => {
+      const s = profileRef.current;
+      const cmd = command.trim().toLowerCase();
+
+      if (cmd === 'read_state') {
+        return {
+          ok: true,
+          message: 'Profile state loaded.',
+          data: readState(typeof params?.scope === 'string' ? params.scope : undefined),
+        };
+      }
+
+      if (
+        cmd === 'delete_account' ||
+        cmd === 'sign_out' ||
+        cmd === 'logout' ||
+        cmd === 'admin_panel' ||
+        cmd === 'open_admin'
+      ) {
+        return {
+          ok: false,
+          message: 'This account action is blocked during voice sessions.',
+        };
+      }
+
+      if (!s.user) {
+        return { ok: false, message: 'No signed-in profile is currently open.' };
+      }
+
+      if (cmd === 'open_panel') {
+        const panel = typeof params?.panel === 'string' ? params.panel.trim().toLowerCase() : 'close';
+        if (panel === 'close') {
+          s.setPublicViewOpen(false);
+          s.setInboxOpen(false);
+          s.setPickerOpen(false);
+          s.setSongPickerOpen(false);
+          return { ok: true, message: 'Closed profile panel.' };
+        }
+        if (panel === 'public_preview') {
+          s.setInboxOpen(false);
+          s.setPickerOpen(false);
+          s.setSongPickerOpen(false);
+          s.setPublicViewOpen(true);
+          return { ok: true, message: 'Opened public profile preview.' };
+        }
+        if (panel === 'inbox') {
+          s.setPublicViewOpen(false);
+          s.setPickerOpen(false);
+          s.setSongPickerOpen(false);
+          s.setInboxOpen(true);
+          return { ok: true, message: 'Opened suggestion box.' };
+        }
+        if (panel === 'featured_picker') {
+          s.setPublicViewOpen(false);
+          s.setInboxOpen(false);
+          s.setSongPickerOpen(false);
+          s.setPickerOpen(true);
+          return { ok: true, message: 'Opened featured showcase picker.' };
+        }
+        return { ok: false, message: `Unsupported profile panel: ${panel}` };
+      }
+
+      if (cmd === 'share_profile') {
+        const shareUrl =
+          typeof window !== 'undefined'
+            ? `${window.location.origin}/NL/accounts/${encodeURIComponent(s.user.id)}`
+            : '';
+        if (shareUrl && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(shareUrl).catch(() => {});
+        }
+        return {
+          ok: true,
+          message: 'Profile link is ready to share.',
+          data: { url: shareUrl },
+        };
+      }
+
+      if (cmd === 'update_profile') {
+        if (params?.confirmed !== true) {
+          return {
+            ok: false,
+            message: 'Please confirm before updating your profile details.',
+            data: { requiresConfirmation: true },
+          };
+        }
+        if (typeof params?.displayName === 'string' && !s.locked) {
+          s.setDisplayName(params.displayName.slice(0, 48));
+        }
+        if (typeof params?.bio === 'string') {
+          s.setBio(params.bio.slice(0, BIO_MAX));
+        }
+        return { ok: true, message: 'Updated profile draft. Tap Save to apply changes.' };
+      }
+
+      if (
+        cmd === 'update_featured' ||
+        cmd === 'manage_list' ||
+        cmd === 'remove_diary_entry'
+      ) {
+        if (params?.confirmed !== true) {
+          return {
+            ok: false,
+            message: 'Please confirm before modifying your saved library or showcase.',
+            data: { requiresConfirmation: true },
+          };
+        }
+        if (cmd === 'update_featured') {
+          s.setPickerOpen(true);
+          return { ok: true, message: 'Opened featured showcase picker.' };
+        }
+        return { ok: false, message: 'Manage lists and diary entries directly inside My Library.' };
+      }
+
+      if (cmd === 'set_tab' || cmd === 'set_subfilter' || cmd === 'open_item') {
+        return {
+          ok: false,
+          message: 'This showcase section is managed directly inside the library view.',
+        };
+      }
+
+      return { ok: false, message: `Unsupported profile command: ${command}` };
+    };
+
+    const unregisterHandler = registerPageCommandHandler('profile', handler);
+    const unregisterReader = registerPageStateReader('profile', readState);
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   if (!user) return null;
 

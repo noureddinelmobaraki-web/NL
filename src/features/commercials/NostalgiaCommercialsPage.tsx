@@ -33,6 +33,10 @@ import {
   type CommercialPlayableClip,
 } from './services/commercialsArchiveService';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 
 export interface NostalgiaCommercialsPageProps {
   onClose?: () => void;
@@ -89,6 +93,77 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
   }, [searchQuery]);
 
   const activeClip = playlistQueue[activeClipIndex] || null;
+
+  const commRef = useRef({
+    searchQuery,
+    activeCategoryId,
+    activeClip,
+    playlistQueue,
+    activeClipIndex,
+    setSearchQuery,
+    setActiveCategoryId,
+    setActiveClipIndex,
+    setPlaylistQueue,
+    setResolvedClip,
+  });
+  commRef.current = {
+    searchQuery,
+    activeCategoryId,
+    activeClip,
+    playlistQueue,
+    activeClipIndex,
+    setSearchQuery,
+    setActiveCategoryId,
+    setActiveClipIndex,
+    setPlaylistQueue,
+    setResolvedClip,
+  };
+
+  useEffect(() => {
+    const readCommState = () => ({
+      searchQuery: commRef.current.searchQuery,
+      activeCategoryId: commRef.current.activeCategoryId,
+      activeClip: commRef.current.activeClip?.title ?? null,
+      queueLength: commRef.current.playlistQueue.length,
+    });
+    const unregHandler = registerPageCommandHandler('commercials', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const c = commRef.current;
+      if (cmd === 'read_state') return { ok: true, message: 'Read Commercials state.', data: readCommState() };
+      if (cmd === 'search') {
+        const q = String(params.query ?? params.text ?? '').trim();
+        c.setSearchQuery(q);
+        return { ok: true, message: q ? `Searching commercials for "${q}".` : 'Cleared commercials search.' };
+      }
+      if (cmd === 'set_category') {
+        const cat = String(params.category || params.id || params.query || 'all').trim();
+        if (cat === 'all' || COMMERCIALS_SHELVES_CONFIG.some((s) => s.id === cat)) {
+          c.setActiveCategoryId(cat);
+          return { ok: true, message: `Switched commercials category to ${cat}.`, data: { category: cat } };
+        }
+        return { ok: false, message: `Unknown commercials category "${cat}".` };
+      }
+      if (cmd === 'next' && c.playlistQueue.length > 0) {
+        c.setActiveClipIndex((c.activeClipIndex + 1) % c.playlistQueue.length);
+        return { ok: true, message: 'Next commercial.' };
+      }
+      if (cmd === 'prev' && c.playlistQueue.length > 0) {
+        c.setActiveClipIndex((c.activeClipIndex - 1 + c.playlistQueue.length) % c.playlistQueue.length);
+        return { ok: true, message: 'Previous commercial.' };
+      }
+      if (cmd === 'close') {
+        c.setPlaylistQueue([]);
+        c.setResolvedClip(null);
+        return { ok: true, message: 'Closed commercials player.' };
+      }
+      return { ok: false, message: `Unsupported commercials command "${cmd}".` };
+    });
+    const unregReader = registerPageStateReader('commercials', readCommState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeClip) return;

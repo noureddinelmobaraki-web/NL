@@ -63,6 +63,10 @@ import {
   type AudioMeterSnapshot,
   type ThinkingLevelOption,
 } from './callTypes';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export { CALL_SETTINGS_STORAGE_KEY, loadSavedCallSettings };
 
@@ -254,6 +258,166 @@ export function CallPage({ onClose }: CallPageProps) {
       flushOutputAudio();
     }
   }, [flushOutputAudio, isCallActive, phase, startCall]);
+
+  const callControlRef = useRef({
+    phase,
+    isCallActive,
+    muted,
+    videoMode,
+    facingMode,
+    settings,
+    settingsOpen,
+    activeMedia,
+    toggleMute,
+    toggleVideo,
+    flipCamera,
+    minimizeToFloating,
+    applySettingChange,
+    onClose,
+  });
+  callControlRef.current = {
+    phase,
+    isCallActive,
+    muted,
+    videoMode,
+    facingMode,
+    settings,
+    settingsOpen,
+    activeMedia,
+    toggleMute,
+    toggleVideo,
+    flipCamera,
+    minimizeToFloating,
+    applySettingChange,
+    onClose,
+  };
+
+  useEffect(() => {
+    const readState = (): Record<string, unknown> => {
+      const s = callControlRef.current;
+      return {
+        phase: s.phase,
+        active: s.isCallActive,
+        muted: s.muted,
+        videoMode: s.videoMode,
+        facingMode: s.facingMode,
+        settingsOpen: s.settingsOpen,
+        hasActiveMedia: s.activeMedia !== null,
+        preferences: {
+          showCaptions: Boolean(s.settings.showCaptions),
+          smartAudioIsolation: s.settings.smartAudioIsolation !== false,
+          webSearch: Boolean(s.settings.googleSearch),
+          voiceName: s.settings.voiceName,
+        },
+      };
+    };
+
+    const handler = async (command: string, params?: Record<string, unknown>) => {
+      const s = callControlRef.current;
+      const cmd = command.trim().toLowerCase();
+
+      if (cmd === 'read_state') {
+        return {
+          ok: true,
+          message: 'Call state loaded.',
+          data: readState(),
+        };
+      }
+
+      if (
+        cmd === 'admin_persona_drawer' ||
+        cmd === 'admin_memory_drawer' ||
+        cmd === 'call_start_loop' ||
+        cmd === 'start_call'
+      ) {
+        return {
+          ok: false,
+          message: 'This control is not available from voice commands.',
+        };
+      }
+
+      if (cmd === 'toggle_mute') {
+        s.toggleMute();
+        return {
+          ok: true,
+          message: s.muted ? 'Microphone unmuted.' : 'Microphone muted.',
+          data: { muted: !s.muted },
+        };
+      }
+
+      if (cmd === 'toggle_camera') {
+        await s.toggleVideo();
+        return {
+          ok: true,
+          message: s.videoMode === 'camera' ? 'Camera turned off.' : 'Camera turned on.',
+        };
+      }
+
+      if (cmd === 'flip_camera') {
+        if (s.videoMode !== 'camera') {
+          return { ok: false, message: 'Camera is not active.' };
+        }
+        await s.flipCamera();
+        return { ok: true, message: 'Camera view flipped.' };
+      }
+
+      if (cmd === 'minimize') {
+        if (s.isCallActive) {
+          s.minimizeToFloating();
+        }
+        s.onClose();
+        return { ok: true, message: 'Call minimized to floating bubble.' };
+      }
+
+      if (cmd === 'set_preference') {
+        const key = typeof params?.key === 'string' ? params.key.trim() : '';
+        const value = params?.value;
+        if (key === 'showCaptions' && typeof value === 'boolean') {
+          s.applySettingChange((prev) => ({ ...prev, showCaptions: value }), false);
+          return { ok: true, message: value ? 'Live captions enabled.' : 'Live captions hidden.' };
+        }
+        if (key === 'smartAudioIsolation' && typeof value === 'boolean') {
+          s.applySettingChange((prev) => ({ ...prev, smartAudioIsolation: value }), false);
+          return {
+            ok: true,
+            message: value ? 'Audio isolation enabled.' : 'Audio isolation disabled.',
+          };
+        }
+        if (key === 'googleSearch' && typeof value === 'boolean') {
+          s.applySettingChange((prev) => ({ ...prev, googleSearch: value }), true);
+          return { ok: true, message: value ? 'Web search enabled.' : 'Web search disabled.' };
+        }
+        if (key === 'voiceName' && typeof value === 'string') {
+          const validVoice = CALL_VOICE_OPTIONS.find(
+            (v) => v.id.toLowerCase() === value.trim().toLowerCase(),
+          );
+          if (!validVoice) {
+            return { ok: false, message: `Unknown voice option: ${value}` };
+          }
+          s.applySettingChange((prev) => ({ ...prev, voiceName: validVoice.id }), true);
+          return { ok: true, message: `Voice changed to ${validVoice.label}.` };
+        }
+        return { ok: false, message: `Unsupported call preference: ${key}` };
+      }
+
+      if (cmd === 'end_call') {
+        return {
+          ok: false,
+          message: 'Use the call end control with explicit confirmation to hang up.',
+          data: { requiresConfirmation: true },
+        };
+      }
+
+      return { ok: false, message: `Unsupported call command: ${command}` };
+    };
+
+    const unregisterHandler = registerPageCommandHandler('call', handler);
+    const unregisterReader = registerPageStateReader('call', readState);
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const statusWhisper =
     phase === 'error'
@@ -623,7 +787,7 @@ export function CallPage({ onClose }: CallPageProps) {
               </button>
 
               {isAdminUser && (
-                <>
+                <div data-nl-agent-ignore="true" className="contents">
                   <button
                     type="button"
                     role="switch"
@@ -837,7 +1001,7 @@ export function CallPage({ onClose }: CallPageProps) {
                       </div>
                     )}
                   </div>
-                </>
+                </div>
               )}
 
               {canScreenShare && (
@@ -918,6 +1082,7 @@ export function CallPage({ onClose }: CallPageProps) {
           {/* Mic Mute Toggle */}
           <button
             type="button"
+            data-nl-action="call.toggle-mute"
             onClick={toggleMute}
             aria-label={muted ? 'إلغاء كتم الميكروفون' : 'كتم الميكروفون'}
             aria-pressed={muted}

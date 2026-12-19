@@ -11,6 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, MicOff, PhoneCall, Send, Sparkles, X } from 'lucide-react';
 import { useAppActions } from '../../../context/AppContext';
+import { isCallPhaseActive, useCallSessionStore } from '../../call/callSessionStore';
 import { sendEarthAiCommand } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 import type { EarthAiCommandPayload } from '../types/earth.types';
@@ -170,6 +171,11 @@ export const EarthVoiceCommandOrb: React.FC = () => {
   const toggleVoiceCapture = useCallback(() => {
     if (listening) {
       stopListening();
+      return;
+    }
+    if (isCallPhaseActive(useCallSessionStore.getState().phase)) {
+      setPanelOpen(true);
+      showToast('المكالمة الصوتية نشطة حالياً — يمكنك التحدث مباشرة أو كتابة الأمر.', true);
       return;
     }
     const Ctor = getSpeechRecognitionCtor();

@@ -99,6 +99,10 @@ import { SubKaraokeSettingsAccordion } from './components/SubKaraokeSettingsAcco
 import { SubDownloadsPanel } from './components/SubDownloadsPanel';
 import { SubTimingInspector } from './components/SubTimingInspector';
 import './styles/subSynthwaveStudio.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 const EditorialStudioRoot = React.lazy(
   () => import('../editorialStudio/EditorialStudioRoot'),
@@ -817,6 +821,126 @@ export function SubPage({ onClose }: SubPageProps) {
     audioDuration,
     language,
   ]);
+
+  const subRef = useRef({
+    activeWorkspaceTab,
+    mode,
+    language,
+    tier,
+    bypassCompression,
+    isolateVocals,
+    audioFile,
+    isRunning,
+    result,
+    lyrics,
+    handleSwitchTab,
+    handleSendToEditorialStudio,
+    handleRunAlignment,
+    handleRunLyricsAssist,
+  });
+  subRef.current = {
+    activeWorkspaceTab,
+    mode,
+    language,
+    tier,
+    bypassCompression,
+    isolateVocals,
+    audioFile,
+    isRunning,
+    result,
+    lyrics,
+    handleSwitchTab,
+    handleSendToEditorialStudio,
+    handleRunAlignment,
+    handleRunLyricsAssist,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('sub', () => {
+      const s = subRef.current;
+      return {
+        workspace: s.activeWorkspaceTab,
+        inputMode: s.mode,
+        language: s.language,
+        engine: s.tier,
+        bypassCompression: s.bypassCompression,
+        isolateVocals: s.isolateVocals,
+        hasAudioFile: Boolean(s.audioFile),
+        isRunning: s.isRunning,
+        hasResult: Boolean(s.result),
+        linesCount: s.result?.lines.length ?? 0,
+        lyricsLength: s.lyrics.length,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('sub', (command, params = {}) => {
+      const s = subRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Subtitles Studio state read.',
+            data: {
+              workspace: s.activeWorkspaceTab,
+              inputMode: s.mode,
+              language: s.language,
+              engine: s.tier,
+              hasAudioFile: Boolean(s.audioFile),
+              isRunning: s.isRunning,
+              hasResult: Boolean(s.result),
+            },
+          };
+        case 'set_workspace': {
+          const tab = params.tab === 'editorial' ? 'editorial' : params.tab === 'align' ? 'align' : null;
+          if (!tab) return { ok: false, message: 'tab must be align or editorial.' };
+          if (tab === 'editorial' && s.result) s.handleSendToEditorialStudio();
+          else s.handleSwitchTab(tab);
+          return { ok: true, message: `Switched Subtitles Studio workspace to ${tab}.` };
+        }
+        case 'align_configure': {
+          if (params.inputMode === 'align' || params.inputMode === 'transcribe') {
+            setMode(params.inputMode);
+          }
+          if (params.language === 'auto' || params.language === 'ar' || params.language === 'en' || params.language === 'fr') {
+            setLanguage(params.language);
+          }
+          if (params.engine === 'fast' || params.engine === 'accurate' || params.engine === 'alt') {
+            setTier(params.engine);
+          }
+          if (typeof params.isolateVocals === 'boolean') setIsolateVocals(params.isolateVocals);
+          if (typeof params.bypassCompression === 'boolean') setBypassCompression(params.bypassCompression);
+          return { ok: true, message: 'Subtitles alignment settings updated.' };
+        }
+        case 'align_ai_assist': {
+          const action = String(params.action || '');
+          if (action === 'diacritize' || action === 'translate_lyrics') {
+            void s.handleRunLyricsAssist(action);
+            return { ok: true, message: `Running lyrics assist: ${action}.` };
+          }
+          if (action === 'undo' && lyricsUndoSnapshot !== null) {
+            setLyrics(lyricsUndoSnapshot);
+            setLyricsUndoSnapshot(null);
+            return { ok: true, message: 'Undid last lyrics edit.' };
+          }
+          return { ok: false, message: `Unsupported align_ai_assist action: ${action}` };
+        }
+        case 'start': {
+          if (!s.audioFile) {
+            return { ok: false, message: 'Please upload an audio file first.' };
+          }
+          void s.handleRunAlignment();
+          return { ok: true, message: 'Subtitles alignment started.' };
+        }
+        default:
+          return { ok: false, message: `Unknown sub command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, [lyricsUndoSnapshot]);
 
   const engineStatusLabel = statusLoading
     ? 'جاري فحص المحرك...'

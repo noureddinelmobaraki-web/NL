@@ -41,10 +41,10 @@ import {
   type DispatchAgentEventDetail,
 } from './types';
 import {
-  createPageCommandId,
-  enqueuePageCommand,
-  type AgentCommandPage,
-} from './pageCommandBus';
+  executePageCommand,
+  getPageCapabilities,
+  readPageState,
+} from './pageCapabilityRegistry';
 
 const VALID_ACTIONS = new Set<string>([
   'navigate',
@@ -61,7 +61,107 @@ const VALID_ACTIONS = new Set<string>([
   'fill_input',
   'cinema_play',
   'page_command',
+  'get_page_capabilities',
+  'read_state',
+  'execute_command',
 ]);
+
+const EARTH_IN_PAGE_MEDIA_KINDS = ['radio_live', 'country_tv', 'live_news', 'webcams'] as const;
+
+const SPECIAL_COMMAND_TARGETS = new Set<string>(['global_audio', 'craft_suite', 'my_songs', 'drawings_feed']);
+
+function isUnsafeNavigationLink(el: HTMLElement | undefined): boolean {
+  if (!el || !(el instanceof HTMLAnchorElement)) return false;
+  const rawHref = (el.getAttribute('href') || '').trim();
+  if (!rawHref) return false;
+  if (/^\s*(?:javascript|data|vbscript):/i.test(rawHref)) return true;
+  if (/^https?:\/\//i.test(rawHref) && typeof window !== 'undefined' && window.location?.origin) {
+    try {
+      const targetUrl = new URL(rawHref, window.location.origin);
+      if (targetUrl.origin !== window.location.origin) {
+        return true;
+      }
+    } catch {
+      return true;
+    }
+  }
+  return false;
+}
+
+function attachCapabilitiesMeta(
+  canonicalId: string,
+  pageId: string,
+): {
+  currentPage?: PageId;
+  pageCapabilities?: ReturnType<typeof getPageCapabilities> extends infer T ? Exclude<T, null> : never;
+  inPageMediaKinds?: typeof EARTH_IN_PAGE_MEDIA_KINDS;
+} {
+  const caps = getPageCapabilities(canonicalId) ?? getPageCapabilities(pageId);
+  const meta: {
+    currentPage?: PageId;
+    pageCapabilities?: NonNullable<ReturnType<typeof getPageCapabilities>>;
+    inPageMediaKinds?: typeof EARTH_IN_PAGE_MEDIA_KINDS;
+  } = {};
+  if (pageId !== 'welcome' && pageId !== 'profile') {
+    meta.currentPage = pageId as PageId;
+  }
+  if (caps) {
+    meta.pageCapabilities = caps;
+  }
+  if (pageId === 'earth') {
+    meta.inPageMediaKinds = EARTH_IN_PAGE_MEDIA_KINDS;
+  }
+  return meta;
+}
+
+function parseCommandParams(rawArgs: ControlNlSiteArgs): Record<string, unknown> {
+  let parsedPayload: Record<string, unknown> = {};
+  if (typeof rawArgs.payload === 'string' && rawArgs.payload.trim()) {
+    try {
+      const parsed = JSON.parse(rawArgs.payload);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        parsedPayload = parsed as Record<string, unknown>;
+      }
+    } catch {
+      // Ignore malformed optional payload JSON; fallback to structured fields
+    }
+  }
+
+  const params: Record<string, unknown> = {
+    ...parsedPayload,
+    ...(rawArgs.params && typeof rawArgs.params === 'object' ? rawArgs.params : {}),
+  };
+  if (typeof rawArgs.query === 'string' && rawArgs.query.trim()) {
+    params.query = rawArgs.query.trim();
+  }
+  if (typeof rawArgs.text === 'string' && rawArgs.text.trim()) {
+    params.text = rawArgs.text.trim();
+  }
+  if (typeof rawArgs.tab === 'string' && rawArgs.tab.trim()) {
+    params.tab = rawArgs.tab.trim();
+  }
+  if (typeof rawArgs.serverNumber === 'number' && Number.isFinite(rawArgs.serverNumber)) {
+    params.serverNumber = Math.max(1, Math.round(rawArgs.serverNumber));
+  }
+  if (typeof rawArgs.surah === 'string' && rawArgs.surah.trim()) {
+    params.surah = rawArgs.surah.trim();
+  } else if (typeof rawArgs.surah === 'number' && Number.isFinite(rawArgs.surah)) {
+    params.surah = rawArgs.surah;
+  }
+  if (typeof rawArgs.ayah === 'number' && Number.isFinite(rawArgs.ayah)) {
+    params.ayah = Math.max(1, Math.round(rawArgs.ayah));
+  }
+  if (typeof rawArgs.reciter === 'string' && rawArgs.reciter.trim()) {
+    params.reciter = rawArgs.reciter.trim();
+  }
+  if (typeof rawArgs.aspectRatio === 'string' && rawArgs.aspectRatio.trim()) {
+    params.aspectRatio = rawArgs.aspectRatio.trim();
+  }
+  if (typeof rawArgs.autoSubmit === 'boolean') {
+    params.autoSubmit = rawArgs.autoSubmit;
+  }
+  return params;
+}
 
 const SCREEN_PREVIEW_SETTLE_MS = 180;
 
@@ -164,7 +264,16 @@ export class AgentActionDispatcher {
     }
   }
 
-  public async dispatch(rawArgs: ControlNlSiteArgs): Promise<AgentExecutionResult> {
+  public async dispatch(rawArgs: ControlNlSiteArgs, signal?: AbortSignal): Promise<AgentExecutionResult> {
+    if (signal?.aborted) {
+      return {
+        ok: false,
+        action: rawArgs?.action || 'navigate',
+        message: 'Action aborted.',
+        errorCode: 'ABORTED',
+      };
+    }
+
     const action = rawArgs?.action;
     if (!action || !VALID_ACTIONS.has(action)) {
       return {
@@ -178,7 +287,8 @@ export class AgentActionDispatcher {
     if (
       isForbiddenTarget(rawArgs.target) ||
       isForbiddenTarget(rawArgs.tab) ||
-      isForbiddenTarget(rawArgs.macro)
+      isForbiddenTarget(rawArgs.macro) ||
+      isForbiddenTarget(rawArgs.command)
     ) {
       return {
         ok: false,
@@ -238,6 +348,7 @@ export class AgentActionDispatcher {
             resolvedTarget: 'welcome',
             message: 'Navigated to Welcome screen.',
             screenPreview,
+            ...attachCapabilitiesMeta('welcome', 'welcome'),
           };
         }
 
@@ -252,6 +363,28 @@ export class AgentActionDispatcher {
             resolvedTarget: 'profile',
             message: 'Opened user profile.',
             screenPreview,
+            ...attachCapabilitiesMeta('profile', 'profile'),
+          };
+        }
+
+        const candidateLiquidGlassMode =
+          entry.page === 'liquidGlass'
+            ? ((rawArgs.tab ? resolveTabForPage('liquidGlass', rawArgs.tab) : null) ||
+                entry.liquidGlassMode ||
+                'orbs')
+            : undefined;
+
+        if (
+          this.runtime.isPageHiddenByAdmin?.(
+            entry.page,
+            candidateLiquidGlassMode ? { liquidGlassMode: candidateLiquidGlassMode } : undefined,
+          )
+        ) {
+          return {
+            ok: false,
+            action,
+            message: `Page "${entry.canonicalId}" is currently unavailable.`,
+            errorCode: 'FORBIDDEN_TARGET',
           };
         }
 
@@ -259,10 +392,7 @@ export class AgentActionDispatcher {
         this.runtime.closeGlobalSearch();
 
         if (entry.page === 'liquidGlass') {
-          const resolvedSub =
-            (rawArgs.tab ? resolveTabForPage('liquidGlass', rawArgs.tab) : null) ||
-            entry.liquidGlassMode ||
-            'orbs';
+          const resolvedSub = candidateLiquidGlassMode || 'orbs';
           this.runtime.openLiquidGlass(
             resolvedSub as 'orbs' | 'books' | 'audiobooks' | 'sun' | 'video',
           );
@@ -275,6 +405,7 @@ export class AgentActionDispatcher {
             resolvedTab: resolvedSub,
             message: `Opened Liquid Glass (${resolvedSub}).`,
             screenPreview,
+            ...attachCapabilitiesMeta(entry.canonicalId, 'liquidGlass'),
           };
         }
 
@@ -292,6 +423,7 @@ export class AgentActionDispatcher {
             resolvedTab: resolvedSub,
             message: `Opened Art Museum (${resolvedSub}).`,
             screenPreview,
+            ...attachCapabilitiesMeta('art', 'art'),
           };
         }
 
@@ -323,6 +455,7 @@ export class AgentActionDispatcher {
           resolvedTab: cinemaTab,
           message: `Navigated to ${entry.canonicalId}.`,
           screenPreview,
+          ...attachCapabilitiesMeta(entry.canonicalId, entry.page),
         };
       }
 
@@ -547,7 +680,7 @@ export class AgentActionDispatcher {
           index: rawArgs.index,
         });
 
-        if (result.blocked) {
+        if (result.blocked || isUnsafeNavigationLink(result.element)) {
           return {
             ok: false,
             action,
@@ -714,113 +847,159 @@ export class AgentActionDispatcher {
         };
       }
 
-      case 'page_command': {
-        const rawTarget = (rawArgs.target || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
-        let commandPage: AgentCommandPage | null = null;
-        if (rawTarget === 'cinema' || rawTarget === 'movies' || rawTarget === 'series') {
-          commandPage = 'cinema';
-        } else if (rawTarget === 'ai_images' || rawTarget === 'aiimages' || rawTarget === 'images') {
-          commandPage = 'ai_images';
-        } else if (rawTarget === 'quran') {
-          commandPage = 'quran';
-        } else if (
-          rawTarget === 'vocal_remover' ||
-          rawTarget === 'vocalremover' ||
-          rawTarget === 'stem_lab' ||
-          rawTarget === 'audio_enhance'
-        ) {
-          commandPage = 'vocal_remover';
-        }
+      case 'get_page_capabilities': {
+        const rawTarget = (rawArgs.target || '').trim();
+        const normalizedTarget = rawTarget.toLowerCase().replace(/[\s-]+/g, '_');
+        const resolvedEntry = rawTarget ? resolveCanonicalPageTarget(rawTarget) : null;
+        const lookupKey =
+          SPECIAL_COMMAND_TARGETS.has(normalizedTarget)
+            ? normalizedTarget
+            : resolvedEntry?.canonicalId || resolvedEntry?.page || rawTarget || this.runtime.getCurrentPage();
+        const manifest =
+          getPageCapabilities(lookupKey) ??
+          (resolvedEntry ? getPageCapabilities(resolvedEntry.page) : null);
 
-        if (!commandPage) {
+        if (!manifest) {
           return {
             ok: false,
             action,
-            message: `page_command is supported for cinema, ai_images, quran, and vocal_remover (got "${rawArgs.target || ''}").`,
-            errorCode: 'FORBIDDEN_TARGET',
+            resolvedTarget: lookupKey,
+            message: `No capability manifest registered for "${lookupKey}".`,
+            errorCode: 'CAPABILITY_NOT_FOUND',
           };
         }
 
+        return {
+          ok: true,
+          action,
+          resolvedTarget: manifest.page,
+          currentPage: this.runtime.getCurrentPage(),
+          pageCapabilities: manifest,
+          message: `Loaded capabilities for "${manifest.page}".`,
+          ...(manifest.page === 'earth' ? { inPageMediaKinds: EARTH_IN_PAGE_MEDIA_KINDS } : {}),
+        };
+      }
+
+      case 'read_state': {
+        const rawTarget = (rawArgs.target || '').trim();
+        const normalizedTarget = rawTarget.toLowerCase().replace(/[\s-]+/g, '_');
+        const resolvedEntry = rawTarget ? resolveCanonicalPageTarget(rawTarget) : null;
+        const lookupKey =
+          SPECIAL_COMMAND_TARGETS.has(normalizedTarget)
+            ? normalizedTarget
+            : resolvedEntry?.canonicalId || resolvedEntry?.page || rawTarget || this.runtime.getCurrentPage();
+        const scope =
+          (rawArgs.params && typeof rawArgs.params.scope === 'string'
+            ? rawArgs.params.scope
+            : undefined) ||
+          (typeof rawArgs.query === 'string' && rawArgs.query.trim() ? rawArgs.query.trim() : undefined);
+
+        const stateRes = await readPageState(lookupKey, scope);
+        if (!stateRes.ok) {
+          return {
+            ok: false,
+            action,
+            resolvedTarget: lookupKey,
+            message: stateRes.message,
+            errorCode: stateRes.errorCode ?? 'CAPABILITY_NOT_FOUND',
+          };
+        }
+
+        return {
+          ok: true,
+          action,
+          resolvedTarget: lookupKey,
+          currentPage: this.runtime.getCurrentPage(),
+          state: stateRes.state,
+          message: stateRes.message,
+        };
+      }
+
+      case 'page_command':
+      case 'execute_command': {
+        const rawTarget = (rawArgs.target || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
         const command = (rawArgs.command || '').trim();
         if (!command) {
           return {
             ok: false,
             action,
-            message: 'Missing command name for page_command.',
+            message: `Missing command name for ${action}.`,
             errorCode: 'INVALID_ACTION',
           };
         }
 
-        let parsedPayload: Record<string, unknown> = {};
-        if (typeof rawArgs.payload === 'string' && rawArgs.payload.trim()) {
-          try {
-            const parsed = JSON.parse(rawArgs.payload);
-            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-              parsedPayload = parsed as Record<string, unknown>;
+        const isSpecialTarget = SPECIAL_COMMAND_TARGETS.has(rawTarget);
+        const entry = isSpecialTarget
+          ? null
+          : resolveCanonicalPageTarget(rawArgs.target || this.runtime.getCurrentPage());
+
+        if (!isSpecialTarget && !entry) {
+          return {
+            ok: false,
+            action,
+            message: `Unsupported or forbidden command target "${rawArgs.target || ''}".`,
+            errorCode: 'FORBIDDEN_TARGET',
+          };
+        }
+
+        const params = parseCommandParams(rawArgs);
+        let commandPageKey = isSpecialTarget ? rawTarget : entry!.canonicalId;
+        if (entry?.page === 'cinema') commandPageKey = 'cinema';
+        if (entry?.page === 'liquidGlass') commandPageKey = 'liquid_glass';
+
+        if (entry && entry.page !== 'welcome' && entry.page !== 'profile') {
+          const liquidMode =
+            entry.page === 'liquidGlass'
+              ? ((rawArgs.tab ? resolveTabForPage('liquidGlass', rawArgs.tab) : null) ||
+                  entry.liquidGlassMode ||
+                  'orbs')
+              : undefined;
+
+          if (
+            this.runtime.isPageHiddenByAdmin?.(
+              entry.page,
+              liquidMode ? { liquidGlassMode: liquidMode } : undefined,
+            )
+          ) {
+            return {
+              ok: false,
+              action,
+              message: `Page "${entry.canonicalId}" is currently unavailable.`,
+              errorCode: 'FORBIDDEN_TARGET',
+            };
+          }
+
+          if (this.runtime.getCurrentPage() !== entry.page) {
+            this.ensureCallFloatsBeforeLeavingCallPage(entry.page);
+            this.runtime.closeGlobalSearch();
+            if (entry.page === 'cinema') {
+              const cinemaTab = rawTarget === 'series' ? 'series' : entry.cinemaTab || 'movies';
+              this.runtime.navigateTo('cinema', cinemaTab);
+            } else if (entry.page === 'liquidGlass') {
+              this.runtime.openLiquidGlass(
+                (liquidMode || 'orbs') as 'orbs' | 'books' | 'audiobooks' | 'sun' | 'video',
+              );
+            } else if (entry.page === 'art') {
+              this.runtime.openArt(entry.artTab || 'photos');
+            } else {
+              this.runtime.navigateTo(entry.page);
             }
-          } catch {
-            // Ignore malformed optional payload JSON; fallback to structured fields
           }
+        } else if (entry?.page === 'profile' && this.runtime.getCurrentPage() !== 'home') {
+          this.ensureCallFloatsBeforeLeavingCallPage('profile');
+          this.runtime.openProfile();
+        } else if (entry?.page === 'welcome') {
+          this.ensureCallFloatsBeforeLeavingCallPage('welcome');
+          this.runtime.returnToWelcome();
         }
 
-        const params: Record<string, unknown> = {
-          ...parsedPayload,
-          ...(rawArgs.params && typeof rawArgs.params === 'object' ? rawArgs.params : {}),
-        };
-        if (typeof rawArgs.query === 'string' && rawArgs.query.trim()) {
-          params.query = rawArgs.query.trim();
-        }
-        if (typeof rawArgs.text === 'string' && rawArgs.text.trim()) {
-          params.text = rawArgs.text.trim();
-        }
-        if (typeof rawArgs.serverNumber === 'number' && Number.isFinite(rawArgs.serverNumber)) {
-          params.serverNumber = Math.max(1, Math.round(rawArgs.serverNumber));
-        }
-        if (typeof rawArgs.surah === 'string' && rawArgs.surah.trim()) {
-          params.surah = rawArgs.surah.trim();
-        }
-        if (typeof rawArgs.ayah === 'number' && Number.isFinite(rawArgs.ayah)) {
-          params.ayah = Math.max(1, Math.round(rawArgs.ayah));
-        }
-        if (typeof rawArgs.reciter === 'string' && rawArgs.reciter.trim()) {
-          params.reciter = rawArgs.reciter.trim();
-        }
-        if (typeof rawArgs.aspectRatio === 'string' && rawArgs.aspectRatio.trim()) {
-          params.aspectRatio = rawArgs.aspectRatio.trim();
-        }
-        if (typeof rawArgs.autoSubmit === 'boolean') {
-          params.autoSubmit = rawArgs.autoSubmit;
-        }
+        const ack = await executePageCommand(commandPageKey, command, params, { signal });
 
-        const runtimePageId: PageId =
-          commandPage === 'cinema'
-            ? 'cinema'
-            : commandPage === 'ai_images'
-              ? 'aiImages'
-              : commandPage === 'vocal_remover'
-                ? 'vocalRemover'
-                : 'quran';
-
-        if (this.runtime.getCurrentPage() !== runtimePageId) {
-          this.ensureCallFloatsBeforeLeavingCallPage(runtimePageId);
-          this.runtime.closeGlobalSearch();
-          if (runtimePageId === 'cinema') {
-            const cinemaTab = rawTarget === 'series' ? 'series' : 'movies';
-            this.runtime.navigateTo('cinema', cinemaTab);
-          } else {
-            this.runtime.navigateTo(runtimePageId);
-          }
-        }
-
-        const ack = await enqueuePageCommand({
-          id: createPageCommandId(commandPage, command),
-          page: commandPage,
-          command,
-          params,
-          createdAt: Date.now(),
-        });
-
-        if (commandPage === 'cinema' && command === 'play_movie' && ack.ok) {
+        if (
+          ack.ok &&
+          ((commandPageKey === 'cinema' && (command === 'play_movie' || command === 'play')) ||
+            (commandPageKey === 'global_audio' && command === 'toggle_play'))
+        ) {
           this.runtime.onAgentInitiatedPlayback?.();
         }
 
@@ -828,9 +1007,10 @@ export class AgentActionDispatcher {
         return {
           ok: ack.ok,
           action,
-          resolvedTarget: commandPage,
+          resolvedTarget: commandPageKey,
           message: ack.message,
           ...(ack.data ? { data: ack.data } : {}),
+          ...(ack.errorCode ? { errorCode: ack.errorCode } : {}),
           screenPreview,
         };
       }
@@ -839,8 +1019,19 @@ export class AgentActionDispatcher {
         const macroId = rawArgs.macro || rawArgs.target || '';
         return runAgentMacro(
           macroId,
-          { query: rawArgs.query, target: rawArgs.target },
-          (step) => this.dispatch(step),
+          {
+            query: rawArgs.query,
+            target: rawArgs.target,
+            command: rawArgs.command,
+            params: rawArgs.params,
+            payload: rawArgs.payload,
+            surah: rawArgs.surah,
+            ayah: rawArgs.ayah,
+            reciter: rawArgs.reciter,
+            aspectRatio: rawArgs.aspectRatio,
+            autoSubmit: rawArgs.autoSubmit,
+          },
+          (step) => this.dispatch(step, signal),
         );
       }
 

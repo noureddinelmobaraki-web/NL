@@ -25,9 +25,12 @@ import { SurahMatrixModal } from './components/SurahMatrixModal';
 import { TafsirBookStandaloneView } from './components/TafsirBookStandaloneView';
 import { QURAN_SURAH_META, getSurahForPage } from './constants/quranSurahMeta';
 import {
-  AGENT_PAGE_COMMAND_EVENT,
   ackPageCommand,
-  consumePendingPageCommands,
+  awaitPageCommandAck,
+  createPageCommandId,
+  registerPageCommandHandler,
+  registerPageStateReader,
+  type AgentPageCommandAck,
   type AgentPageCommandDetail,
 } from '../agentControl';
 import { useQuranAudioEngine } from './hooks/useQuranAudioEngine';
@@ -505,19 +508,45 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
 
   const handleQuranPageCommandRef = useRef(handleQuranPageCommand);
   handleQuranPageCommandRef.current = handleQuranPageCommand;
+  const quranStateRef = useRef({
+    viewMode,
+    currentPage: mushaf.currentPage,
+    reciterId: mushaf.selectedReciterId,
+    isPlaying: audio.isPlaying,
+    standaloneTafsirBook,
+  });
+  quranStateRef.current = {
+    viewMode,
+    currentPage: mushaf.currentPage,
+    reciterId: mushaf.selectedReciterId,
+    isPlaying: audio.isPlaying,
+    standaloneTafsirBook,
+  };
 
   useEffect(() => {
-    const pending = consumePendingPageCommands('quran');
-    for (const item of pending) {
-      handleQuranPageCommandRef.current(item);
-    }
-    const onPageCommand = (ev: Event) => {
-      const detail = (ev as CustomEvent<AgentPageCommandDetail>).detail;
-      if (!detail || detail.page !== 'quran') return;
-      handleQuranPageCommandRef.current(detail);
+    const unregHandler = registerPageCommandHandler(
+      'quran',
+      (command, params = {}, ctx): Promise<AgentPageCommandAck> => {
+        if ((command || '').trim().toLowerCase() === 'read_state') {
+          return Promise.resolve({ ok: true, message: 'Read Quran state.', data: quranStateRef.current });
+        }
+        const id = ctx?.id || createPageCommandId('quran', command);
+        const ackPromise = awaitPageCommandAck(id, 4500);
+        handleQuranPageCommandRef.current({
+          id,
+          page: 'quran',
+          command,
+          params,
+          createdAt: Date.now(),
+        });
+        return ackPromise;
+      },
+    );
+    const unregReader = registerPageStateReader('quran', () => quranStateRef.current);
+    return () => {
+      unregHandler();
+      unregReader();
     };
-    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
-    return () => window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
   }, []);
 
   const handleRepeatAyah = useCallback(

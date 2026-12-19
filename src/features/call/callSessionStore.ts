@@ -27,7 +27,9 @@ import { resetCallSfxSession, stopActiveSfx } from './sfxPlayer';
 import { restoreAllDuckedSiteMedia } from './callAudioIsolation';
 import {
   extractEnduringCallMemories,
+  formatMemoryForSystemPrompt,
   loadElohimMemoryFast,
+  readCachedElohimMemory,
 } from './callMemoryClient';
 
 export type CallViewMode = 'full' | 'floating';
@@ -113,13 +115,13 @@ let activeVideoStream: MediaStream | null = null;
 let sessionEpoch = 0;
 let videoRequestEpoch = 0;
 let registeredSiteControlHandler:
-  | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
+  | ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> | unknown)
   | null = null;
 let registeredPresentMediaHandler:
-  | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
+  | ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> | unknown)
   | null = null;
 let registeredPlaySfxHandler:
-  | ((args: Record<string, unknown>) => Promise<unknown> | unknown)
+  | ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> | unknown)
   | null = null;
 let restoreNavigateHandler: (() => void) | null = null;
 let actionHudAutoClearTimer: ReturnType<typeof setTimeout> | null = null;
@@ -159,10 +161,16 @@ export async function resumeActiveCallAudioContexts(): Promise<void> {
 }
 
 export function registerCallSiteControlBridge(
-  controlHandler: ((args: Record<string, unknown>) => Promise<unknown> | unknown) | null,
+  controlHandler:
+    | ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> | unknown)
+    | null,
   onRestoreToCallPage: (() => void) | null,
-  presentMediaHandler?: ((args: Record<string, unknown>) => Promise<unknown> | unknown) | null,
-  playSfxHandler?: ((args: Record<string, unknown>) => Promise<unknown> | unknown) | null,
+  presentMediaHandler?:
+    | ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> | unknown)
+    | null,
+  playSfxHandler?:
+    | ((args: Record<string, unknown>, signal?: AbortSignal) => Promise<unknown> | unknown)
+    | null,
 ): void {
   registeredSiteControlHandler = controlHandler;
   restoreNavigateHandler = onRestoreToCallPage;
@@ -271,32 +279,32 @@ function createBoundClient(
       if (epoch !== sessionEpoch) return;
       useCallSessionStore.getState().touchActivity();
     },
-    onSiteControlCall: async (args) => {
+    onSiteControlCall: async (args, signal) => {
       if (epoch !== sessionEpoch) {
         return { ok: false, message: 'Call session superseded.' };
       }
       if (!registeredSiteControlHandler) {
         return { ok: false, message: 'Site control bridge not ready.' };
       }
-      return registeredSiteControlHandler(args);
+      return registeredSiteControlHandler(args, signal);
     },
-    onPresentMediaCall: async (args) => {
+    onPresentMediaCall: async (args, signal) => {
       if (epoch !== sessionEpoch) {
         return { ok: false, message: 'Call session superseded.' };
       }
       if (!registeredPresentMediaHandler) {
         return { ok: false, message: 'Media presenter bridge not ready.' };
       }
-      return registeredPresentMediaHandler(args);
+      return registeredPresentMediaHandler(args, signal);
     },
-    onPlaySfxCall: async (args) => {
+    onPlaySfxCall: async (args, signal) => {
       if (epoch !== sessionEpoch) {
         return { ok: false, skippedReason: 'session_superseded' };
       }
       if (!registeredPlaySfxHandler) {
         return { ok: false, skippedReason: 'sfx_bridge_not_ready' };
       }
-      return registeredPlaySfxHandler(args);
+      return registeredPlaySfxHandler(args, signal);
     },
     },
     memoryContext,
@@ -449,14 +457,11 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
     let memoryContext = '';
     try {
-      memoryContext = await loadElohimMemoryFast();
+      memoryContext = formatMemoryForSystemPrompt(readCachedElohimMemory().entries);
     } catch {
       memoryContext = '';
     }
-
-    if (myEpoch !== sessionEpoch) {
-      return;
-    }
+    void loadElohimMemoryFast().catch(() => {});
 
     beginCallArchiveSession({
       voice: latest.settings.voiceName,

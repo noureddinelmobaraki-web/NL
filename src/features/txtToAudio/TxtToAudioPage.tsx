@@ -86,6 +86,10 @@ import {
   AGENT_SWITCH_TAB_EVENT,
   type DispatchAgentEventDetail,
 } from '../agentControl/types';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface TxtToAudioPageProps {
   onClose: () => void;
@@ -635,6 +639,144 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     });
     openSub();
   };
+
+  const ttsRef = useRef({
+    mode,
+    model,
+    voice,
+    customVoiceId,
+    stylePrompt,
+    script,
+    autoInsertTags,
+    speakers,
+    turns,
+    isGenerating,
+    outputAudioUrl,
+    handleGenerate,
+    handleSelectEngineModel,
+    handleSelectVoiceWithEngineSync,
+    handleRunTextAssist,
+    handleUndoTextAssist,
+    handleSendToSub,
+  });
+  ttsRef.current = {
+    mode,
+    model,
+    voice,
+    customVoiceId,
+    stylePrompt,
+    script,
+    autoInsertTags,
+    speakers,
+    turns,
+    isGenerating,
+    outputAudioUrl,
+    handleGenerate,
+    handleSelectEngineModel,
+    handleSelectVoiceWithEngineSync,
+    handleRunTextAssist,
+    handleUndoTextAssist,
+    handleSendToSub,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('txt_to_audio', () => {
+      const s = ttsRef.current;
+      return {
+        mode: s.mode,
+        model: s.model,
+        voice: s.customVoiceId.trim() || s.voice,
+        scriptLength: s.script.length,
+        hasStylePrompt: Boolean(s.stylePrompt.trim()),
+        autoInsertTags: s.autoInsertTags,
+        speakersCount: s.speakers.length,
+        turnsCount: s.turns.length,
+        isGenerating: s.isGenerating,
+        hasOutput: Boolean(s.outputAudioUrl),
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('txt_to_audio', (command, params = {}) => {
+      const s = ttsRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Text-to-Audio state read.',
+            data: {
+              mode: s.mode,
+              model: s.model,
+              voice: s.customVoiceId.trim() || s.voice,
+              scriptLength: s.script.length,
+              isGenerating: s.isGenerating,
+              hasOutput: Boolean(s.outputAudioUrl),
+            },
+          };
+        case 'set_mode': {
+          const next = params.mode === 'multi' ? 'multi' : params.mode === 'single' ? 'single' : null;
+          if (!next) return { ok: false, message: 'mode must be single or multi.' };
+          setMode(next);
+          return { ok: true, message: `TTS mode set to ${next}.` };
+        }
+        case 'configure': {
+          if (
+            params.model === 'gemini-3.8-flash-tts' ||
+            params.model === 'gemini-3.8-flash-lite-tts' ||
+            params.model === 'deepgram-flux-v2'
+          ) {
+            s.handleSelectEngineModel(params.model);
+          }
+          if (typeof params.script === 'string') setScript(params.script);
+          if (typeof params.stylePrompt === 'string') setStylePrompt(params.stylePrompt);
+          if (typeof params.autoInsertTags === 'boolean') setAutoInsertTags(params.autoInsertTags);
+          return { ok: true, message: 'TTS settings updated.' };
+        }
+        case 'select_voice': {
+          const voiceId = String(params.voiceId || '').trim();
+          if (!voiceId) return { ok: false, message: 'voiceId is required.' };
+          s.handleSelectVoiceWithEngineSync(voiceId);
+          return { ok: true, message: `Selected voice ${voiceId}.` };
+        }
+        case 'ai_assist': {
+          const action = String(params.action || '');
+          if (action === 'undo') {
+            s.handleUndoTextAssist();
+            return { ok: true, message: 'Undid last text assist.' };
+          }
+          if (action === 'diacritize' || action === 'auto_tags' || action === 'invent_style') {
+            void s.handleRunTextAssist(action);
+            return { ok: true, message: `Running TTS text assist: ${action}.` };
+          }
+          return { ok: false, message: `Unsupported ai_assist action: ${action}` };
+        }
+        case 'start': {
+          if (params.confirmed !== true) {
+            return {
+              ok: false,
+              message: 'Please confirm before generating speech audio.',
+              data: { confirmRequired: true },
+            };
+          }
+          void s.handleGenerate();
+          return { ok: true, message: 'Speech synthesis started.' };
+        }
+        case 'player': {
+          if (params.action === 'handoff_sub') {
+            s.handleSendToSub();
+            return { ok: true, message: 'Sent audio to Subtitles Studio.' };
+          }
+          return { ok: false, message: `Unsupported player action: ${String(params.action)}` };
+        }
+        default:
+          return { ok: false, message: `Unknown txt_to_audio command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const estimatedChunks = useMemo(() => {
     if (mode === 'multi') return 1;

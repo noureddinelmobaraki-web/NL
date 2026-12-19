@@ -53,9 +53,18 @@ export interface LiveClientCallbacks {
   onGroundingLinks?: (links: GroundingLink[]) => void;
   onError?: (message: string) => void;
   onDiagnostic?: (diagnostic: LiveConnectionDiagnostic | null) => void;
-  onSiteControlCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
-  onPresentMediaCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
-  onPlaySfxCall?: (args: Record<string, unknown>) => Promise<unknown> | unknown;
+  onSiteControlCall?: (
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ) => Promise<unknown> | unknown;
+  onPresentMediaCall?: (
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ) => Promise<unknown> | unknown;
+  onPlaySfxCall?: (
+    args: Record<string, unknown>,
+    signal?: AbortSignal,
+  ) => Promise<unknown> | unknown;
   onActivity?: (kind: 'user' | 'assistant' | 'tool') => void;
 }
 
@@ -104,6 +113,7 @@ interface LiveServerMessagePayload {
 
 export const DIRECT_SETUP_TIMEOUT_MS = 4500;
 export const RELAY_SETUP_TIMEOUT_MS = 14000;
+export const ASYNC_TOOL_TIMEOUT_MS = 6000;
 
 export const LIVE_QUOTA_ERROR_AR =
   'تم استنفاد حصة مكالمات Gemini Live الحالية لجميع المفاتيح. يرجى المحاولة لاحقاً أو ربط مشروع بمفاتيح مستقلة.';
@@ -310,6 +320,65 @@ export class GeminiLiveCallClient {
   private lastActivityEmitAt = 0;
   private memoryContext = '';
   private micGateOpenUntilMs = 0;
+  private activeToolAbort: AbortController | null = null;
+  private toolEpoch = 0;
+
+  private cancelInFlightTools(): void {
+    this.toolEpoch += 1;
+    if (this.activeToolAbort) {
+      try {
+        this.activeToolAbort.abort();
+      } catch {
+        // Ignore double-abort
+      }
+      this.activeToolAbort = null;
+    }
+  }
+
+  private raceToolWithTimeout<T>(
+    factory: (signal: AbortSignal) => Promise<T> | T,
+    timeoutMs: number,
+    signal: AbortSignal,
+  ): Promise<T> {
+    if (signal.aborted) {
+      return Promise.reject(new Error('TOOL_ABORTED'));
+    }
+    return new Promise<T>((resolve, reject) => {
+      let settled = false;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        window.clearTimeout(timer);
+        reject(new Error('TOOL_ABORTED'));
+      };
+      const timer = window.setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        signal.removeEventListener('abort', onAbort);
+        reject(new Error('TOOL_TIMEOUT'));
+      }, timeoutMs);
+      signal.addEventListener('abort', onAbort, { once: true });
+
+      Promise.resolve()
+        .then(() => factory(signal))
+        .then(
+          (val) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            signal.removeEventListener('abort', onAbort);
+            resolve(val);
+          },
+          (err) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            signal.removeEventListener('abort', onAbort);
+            reject(err);
+          },
+        );
+    });
+  }
 
   constructor(settings: CallSettings, callbacks: LiveClientCallbacks = {}, memoryContext = '') {
     this.settings = { ...settings };
@@ -984,6 +1053,7 @@ export class GeminiLiveCallClient {
         if (!content) return;
 
         if (content.interrupted) {
+          this.cancelInFlightTools();
           this.flushOutputAudio();
           stopActiveSfx();
           this.flushArchiveTurnBuffers(false, true);
@@ -1134,8 +1204,15 @@ export class GeminiLiveCallClient {
     ws: WebSocket,
     fnCalls: Array<{ id?: string; name?: string; args?: Record<string, unknown> }>,
   ): Promise<void> {
+    this.cancelInFlightTools();
+    const epoch = this.toolEpoch;
+    const abortController = new AbortController();
+    this.activeToolAbort = abortController;
+    const { signal } = abortController;
+
     const responses = await Promise.all(
       fnCalls.map(async (fc) => {
+        if (signal.aborted || epoch !== this.toolEpoch) return null;
         if (fc?.name === 'get_nl_site_info') {
           const sectionArg =
             typeof fc.args?.section === 'string' ? fc.args.section : 'overview_and_tips';
@@ -1253,8 +1330,13 @@ export class GeminiLiveCallClient {
         if (fc?.name === 'control_nl_site') {
           try {
             const result = this.callbacks.onSiteControlCall
-              ? await this.callbacks.onSiteControlCall(fc.args ?? {})
+              ? await this.raceToolWithTimeout(
+                  (toolSignal) => this.callbacks.onSiteControlCall!(fc.args ?? {}, toolSignal),
+                  ASYNC_TOOL_TIMEOUT_MS,
+                  signal,
+                )
               : { ok: false, message: 'Site control bridge unavailable.' };
+            if (signal.aborted || epoch !== this.toolEpoch) return null;
             const summary =
               result && typeof result === 'object' && 'message' in result
                 ? String((result as Record<string, unknown>).message || '')
@@ -1269,13 +1351,20 @@ export class GeminiLiveCallClient {
               },
             };
           } catch (err) {
+            if (signal.aborted || epoch !== this.toolEpoch) return null;
+            const isTimeout = err instanceof Error && err.message === 'TOOL_TIMEOUT';
             return {
               id: fc.id,
               name: fc.name,
               response: {
                 result: {
                   ok: false,
-                  message: err instanceof Error ? err.message : 'Control dispatch failed.',
+                  errorCode: isTimeout ? 'TIMEOUT' : 'EXECUTION_FAILED',
+                  message: isTimeout
+                    ? 'Site control action timed out.'
+                    : err instanceof Error
+                      ? err.message
+                      : 'Control dispatch failed.',
                 },
                 scheduling: 'WHEN_IDLE' as const,
               },
@@ -1285,8 +1374,13 @@ export class GeminiLiveCallClient {
         if (fc?.name === 'present_nl_content') {
           try {
             const result = this.callbacks.onPresentMediaCall
-              ? await this.callbacks.onPresentMediaCall(fc.args ?? {})
+              ? await this.raceToolWithTimeout(
+                  (toolSignal) => this.callbacks.onPresentMediaCall!(fc.args ?? {}, toolSignal),
+                  ASYNC_TOOL_TIMEOUT_MS,
+                  signal,
+                )
               : { ok: false, message: 'Media presenter bridge unavailable.' };
+            if (signal.aborted || epoch !== this.toolEpoch) return null;
             const summary =
               result && typeof result === 'object' && 'presented' in result
                 ? `presented=${String((result as Record<string, unknown>).presented)}`
@@ -1301,13 +1395,19 @@ export class GeminiLiveCallClient {
               },
             };
           } catch (err) {
+            if (signal.aborted || epoch !== this.toolEpoch) return null;
+            const isTimeout = err instanceof Error && err.message === 'TOOL_TIMEOUT';
             return {
               id: fc.id,
               name: fc.name,
               response: {
                 result: {
                   ok: false,
-                  message: err instanceof Error ? err.message : 'Media presentation failed.',
+                  message: isTimeout
+                    ? 'Media presentation timed out.'
+                    : err instanceof Error
+                      ? err.message
+                      : 'Media presentation failed.',
                 },
                 scheduling: 'WHEN_IDLE' as const,
               },
@@ -1320,13 +1420,17 @@ export class GeminiLiveCallClient {
             if (this.activeOutputSources.size > 0 && typeof window !== 'undefined') {
               await new Promise((resolve) => window.setTimeout(resolve, 120));
             }
-            if (this.intentionalClose) return null;
+            if (this.intentionalClose || signal.aborted || epoch !== this.toolEpoch) return null;
             this.flushOutputAudio();
 
             const rawResult = this.callbacks.onPlaySfxCall
-              ? await this.callbacks.onPlaySfxCall(fc.args ?? {})
+              ? await this.raceToolWithTimeout(
+                  (toolSignal) => this.callbacks.onPlaySfxCall!(fc.args ?? {}, toolSignal),
+                  ASYNC_TOOL_TIMEOUT_MS,
+                  signal,
+                )
               : { ok: false, skippedReason: 'sfx_bridge_unavailable' };
-            if (this.intentionalClose) return null;
+            if (this.intentionalClose || signal.aborted || epoch !== this.toolEpoch) return null;
 
             const rec =
               rawResult && typeof rawResult === 'object'
@@ -1366,6 +1470,7 @@ export class GeminiLiveCallClient {
               },
             };
           } catch (err) {
+            if (signal.aborted || epoch !== this.toolEpoch) return null;
             return {
               id: fc.id,
               name: fc.name,
@@ -1385,8 +1490,18 @@ export class GeminiLiveCallClient {
       }),
     );
 
+    if (this.activeToolAbort === abortController) {
+      this.activeToolAbort = null;
+    }
+
     const functionResponses = responses.filter((r): r is NonNullable<typeof r> => r !== null);
-    if (functionResponses.length > 0 && ws.readyState === WebSocket.OPEN && !this.intentionalClose) {
+    if (
+      epoch === this.toolEpoch &&
+      !signal.aborted &&
+      functionResponses.length > 0 &&
+      ws.readyState === WebSocket.OPEN &&
+      !this.intentionalClose
+    ) {
       try {
         ws.send(JSON.stringify({ toolResponse: { functionResponses } }));
       } catch {
@@ -1541,6 +1656,7 @@ export class GeminiLiveCallClient {
     this.pending16kSamples = [];
     this.resumeHandle = null;
 
+    this.cancelInFlightTools();
     this.stopVideoCaptureLoop();
     this.flushOutputAudio();
     stopActiveSfx();

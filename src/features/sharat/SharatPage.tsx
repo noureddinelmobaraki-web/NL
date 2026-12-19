@@ -18,6 +18,10 @@ import { SHARAT_VERIFIED_CATALOG } from './catalog/sharatVerifiedCatalog';
 import { SharatAscendedWorkspace } from './components/SharatAscendedWorkspace';
 import { resolveFullSharatArchiveCatalog } from './services/sharatArchiveResolver';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 
 export const SharatPage: React.FC = () => {
   const { navigateTo } = useAppActions();
@@ -101,6 +105,65 @@ export const SharatPage: React.FC = () => {
     },
     [activeTrack, filteredTracks],
   );
+
+  const sharatRef = useRef({
+    searchQuery,
+    activeTrack,
+    filteredTracks,
+    setSearchQuery,
+    setActiveTrack,
+    handleStepTrack,
+  });
+  sharatRef.current = {
+    searchQuery,
+    activeTrack,
+    filteredTracks,
+    setSearchQuery,
+    setActiveTrack,
+    handleStepTrack,
+  };
+
+  useEffect(() => {
+    const readSharatState = () => ({
+      searchQuery: sharatRef.current.searchQuery,
+      tracksCount: sharatRef.current.filteredTracks.length,
+      activeTrack: sharatRef.current.activeTrack
+        ? {
+            id: sharatRef.current.activeTrack.id,
+            seriesAr: sharatRef.current.activeTrack.seriesAr,
+            titleAr: sharatRef.current.activeTrack.titleAr,
+          }
+        : null,
+    });
+    const unregHandler = registerPageCommandHandler('sharat', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const s = sharatRef.current;
+      if (cmd === 'read_state') return { ok: true, message: 'Read Sharat state.', data: readSharatState() };
+      if (cmd === 'search') {
+        const q = String(params.query ?? params.text ?? '').trim();
+        s.setSearchQuery(q);
+        return { ok: true, message: q ? `Searching Sharat for "${q}".` : 'Cleared Sharat search.' };
+      }
+      if (cmd === 'select' || cmd === 'play') {
+        const q = String(params.query || params.title || params.id || '').trim().toLowerCase();
+        const hit = s.filteredTracks.find(
+          (t) => t.id === q || t.seriesAr.toLowerCase().includes(q) || t.titleAr.toLowerCase().includes(q) || t.originalTitle.toLowerCase().includes(q),
+        );
+        if (!hit) return { ok: false, message: `No Sharat track matching "${q}".` };
+        s.setActiveTrack(hit);
+        return { ok: true, message: `Playing ${hit.seriesAr} — ${hit.titleAr}.`, data: { id: hit.id } };
+      }
+      if (cmd === 'next') { s.handleStepTrack(1); return { ok: true, message: 'Next Sharat track.' }; }
+      if (cmd === 'prev') { s.handleStepTrack(-1); return { ok: true, message: 'Previous Sharat track.' }; }
+      if (cmd === 'close') { s.setActiveTrack(null); return { ok: true, message: 'Closed Sharat player.' }; }
+      return { ok: false, message: `Unsupported sharat command "${cmd}".` };
+    });
+    const unregReader = registerPageStateReader('sharat', readSharatState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useEffect(() => {
     if (!activeTrack) return;

@@ -42,6 +42,10 @@ import {
   type DispatchAgentEventDetail,
 } from '../agentControl/types';
 import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
+import {
   PoetryApiError,
   fetchEras,
   fetchMeters,
@@ -498,6 +502,145 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
       };
     });
   }, [savedLibraryItems]);
+
+  const poetryRef = useRef({
+    activeTab,
+    searchInput,
+    selectedEraId,
+    selectedMeterId,
+    selectedPoetId,
+    activePoemId,
+    poets,
+    poems,
+    searchPoets,
+    searchPoems,
+    savedPoems,
+    eras,
+    meters,
+  });
+  poetryRef.current = {
+    activeTab,
+    searchInput,
+    selectedEraId,
+    selectedMeterId,
+    selectedPoetId,
+    activePoemId,
+    poets,
+    poems,
+    searchPoets,
+    searchPoems,
+    savedPoems,
+    eras,
+    meters,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('poetry', () => {
+      const s = poetryRef.current;
+      return {
+        tab: s.activeTab,
+        query: s.searchInput,
+        eraId: s.selectedEraId || null,
+        meterId: s.selectedMeterId || null,
+        selectedPoetId: s.selectedPoetId,
+        activePoemId: s.activePoemId,
+        poetsCount: s.poets.length,
+        poemsCount: s.poems.length,
+        savedCount: s.savedPoems.length,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('poetry', (command, params = {}) => {
+      const s = poetryRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Poetry state read.',
+            data: {
+              tab: s.activeTab,
+              query: s.searchInput,
+              eraId: s.selectedEraId || null,
+              meterId: s.selectedMeterId || null,
+              selectedPoetId: s.selectedPoetId,
+              activePoemId: s.activePoemId,
+            },
+          };
+        case 'switch_tab': {
+          const tab = String(params.tab || '');
+          if (tab !== 'poets' && tab !== 'poems' && tab !== 'quotes' && tab !== 'saved') {
+            return { ok: false, message: `Unsupported poetry tab: ${tab}` };
+          }
+          setSearchInput('');
+          setActiveTab(tab);
+          return { ok: true, message: `Switched poetry tab to ${tab}.`, data: { tab } };
+        }
+        case 'filter': {
+          if (params.clear === true) {
+            setSelectedEraId('');
+            setSelectedMeterId('');
+            setSearchInput('');
+            return { ok: true, message: 'Cleared poetry filters.' };
+          }
+          if (typeof params.eraId === 'string') setSelectedEraId(params.eraId);
+          if (typeof params.meterId === 'string') setSelectedMeterId(params.meterId);
+          if (typeof params.country === 'string' && params.country.trim()) {
+            const match = s.eras.find((e) => e.name.includes(String(params.country)));
+            if (match) setSelectedEraId(match.id);
+          }
+          if (typeof params.query === 'string') setSearchInput(params.query);
+          return { ok: true, message: 'Updated poetry filters.' };
+        }
+        case 'open_poet': {
+          const id = typeof params.poetId === 'string' ? params.poetId.trim() : '';
+          const q = typeof params.query === 'string' ? params.query.trim().toLowerCase() : '';
+          if (id) {
+            setSelectedPoetId(id);
+            return { ok: true, message: `Opened poet ${id}.` };
+          }
+          const found = [...s.searchPoets, ...s.poets].find((p) =>
+            q && p.name.toLowerCase().includes(q),
+          );
+          if (!found) {
+            if (q) setSearchInput(String(params.query));
+            return { ok: Boolean(q), message: q ? `Searching poets for "${params.query}".` : 'Poet not found.' };
+          }
+          setSelectedPoetPreview(found);
+          setSelectedPoetId(found.id);
+          return { ok: true, message: `Opened poet: ${found.name}.` };
+        }
+        case 'open_poem': {
+          const id = typeof params.poemId === 'string' ? params.poemId.trim() : '';
+          const q = typeof params.query === 'string' ? params.query.trim().toLowerCase() : '';
+          if (id) {
+            setActivePoemId(id);
+            return { ok: true, message: `Opened poem ${id}.` };
+          }
+          const found = [...s.searchPoems, ...s.poems, ...s.savedPoems].find((p) =>
+            q && (p.title.toLowerCase().includes(q) || (p.poetName || '').toLowerCase().includes(q)),
+          );
+          if (!found) {
+            if (q) setSearchInput(String(params.query));
+            return { ok: Boolean(q), message: q ? `Searching poems for "${params.query}".` : 'Poem not found.' };
+          }
+          setActivePoemPreview(found);
+          setActivePoemId(found.id);
+          return { ok: true, message: `Opened poem: ${found.title}.` };
+        }
+        case 'close':
+          if (s.activePoemId) setActivePoemId(null);
+          else if (s.selectedPoetId) setSelectedPoetId(null);
+          return { ok: true, message: 'Closed poetry detail/reader.' };
+        default:
+          return { ok: false, message: `Unknown poetry command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const isPoemSaved = useCallback(
     (poemId: string) => hasInLibrary('poetry', poemId),

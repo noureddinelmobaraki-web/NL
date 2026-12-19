@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, Star, Users } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
@@ -13,6 +13,10 @@ import { useAccountsDirectory, type DirectoryRow } from './useAccountsDirectory'
 import { PublicProfilePanel } from './PublicProfilePanel';
 import { AccountsBackgroundVideo } from './AccountsBackgroundVideo';
 import { isUuid, resolveProfileIdentifier } from './profileCache';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 import '../../styles/components/accounts.css';
 import '../../styles/components/profile-mobile-fit.css';
 import './accounts-aero.css';
@@ -161,6 +165,137 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
     const clean = slug.trim();
     if (!clean) return;
     setOpenIdentifier((prev) => (prev && isUuid(prev) ? clean : prev));
+  }, []);
+
+  const accountsRef = useRef({
+    rows,
+    loading,
+    error,
+    search,
+    openIdentifier,
+    resolvedId,
+    setSearch,
+    setOpenIdentifier,
+    setResolvedId,
+    closeProfile,
+  });
+  accountsRef.current = {
+    rows,
+    loading,
+    error,
+    search,
+    openIdentifier,
+    resolvedId,
+    setSearch,
+    setOpenIdentifier,
+    setResolvedId,
+    closeProfile,
+  };
+
+  useEffect(() => {
+    const readState = (): Record<string, unknown> => {
+      const s = accountsRef.current;
+      return {
+        loading: s.loading,
+        error: s.error || null,
+        search: s.search,
+        totalMatches: s.rows.length,
+        openProfileIdentifier: s.openIdentifier,
+        previewProfiles: s.rows.slice(0, 12).map((r) => ({
+          id: r.id,
+          slug: r.username_slug || null,
+          displayName: r.display_name || 'User',
+          role: r.role || null,
+          stars: r.star_count,
+        })),
+      };
+    };
+
+    const handler = (command: string, params?: Record<string, unknown>) => {
+      const s = accountsRef.current;
+      const cmd = command.trim().toLowerCase();
+
+      if (cmd === 'read_state') {
+        return {
+          ok: true,
+          message: 'Accounts directory state loaded.',
+          data: readState(),
+        };
+      }
+
+      if (cmd === 'search_accounts') {
+        const query = typeof params?.query === 'string' ? params.query.trim() : '';
+        s.setSearch(query);
+        return {
+          ok: true,
+          message: query ? `Searching accounts for "${query}".` : 'Showing all accounts.',
+        };
+      }
+
+      if (cmd === 'clear_search') {
+        s.setSearch('');
+        return { ok: true, message: 'Cleared account search.' };
+      }
+
+      if (cmd === 'open_public_profile') {
+        const raw = typeof params?.identifier === 'string' ? params.identifier.trim() : '';
+        if (!raw) {
+          return { ok: false, message: 'Missing account name or identifier.' };
+        }
+        const lower = raw.toLowerCase();
+        const match = s.rows.find(
+          (r) =>
+            r.id === raw ||
+            (typeof r.username_slug === 'string' && r.username_slug.toLowerCase() === lower) ||
+            (typeof r.display_name === 'string' && r.display_name.toLowerCase() === lower) ||
+            (typeof r.display_name === 'string' && r.display_name.toLowerCase().includes(lower)),
+        );
+        if (match) {
+          const slugOrId = match.username_slug?.trim() || match.id;
+          s.setOpenIdentifier(slugOrId);
+          s.setResolvedId(match.id);
+          return {
+            ok: true,
+            message: `Opened public profile for ${match.display_name || 'User'}.`,
+            data: { id: match.id, slug: match.username_slug || null },
+          };
+        }
+        s.setOpenIdentifier(raw);
+        if (isUuid(raw)) {
+          s.setResolvedId(raw);
+        }
+        return { ok: true, message: `Opening public profile "${raw}".` };
+      }
+
+      if (cmd === 'close_public_profile') {
+        s.closeProfile();
+        return { ok: true, message: 'Closed public profile.' };
+      }
+
+      if (cmd === 'share_profile') {
+        const id = s.openIdentifier;
+        if (!id) {
+          return { ok: false, message: 'No public profile is currently open.' };
+        }
+        const url =
+          typeof window !== 'undefined'
+            ? `${window.location.origin}/NL/accounts/${encodeURIComponent(id)}`
+            : '';
+        if (url && typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+          void navigator.clipboard.writeText(url).catch(() => {});
+        }
+        return { ok: true, message: 'Public profile link copied.', data: { url } };
+      }
+
+      return { ok: false, message: `Unsupported accounts command: ${command}` };
+    };
+
+    const unregisterHandler = registerPageCommandHandler('accounts', handler);
+    const unregisterReader = registerPageStateReader('accounts', readState);
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
   }, []);
 
   return createPortal(

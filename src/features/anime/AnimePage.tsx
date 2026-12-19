@@ -58,6 +58,10 @@ import {
   BossaAcousticDivider,
   CopacabanaSunEmblem,
 } from './components/bossa/BossaNovaMotifs';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 import './styles/bossaNovaAnime.css';
 
 const BOSSA_WOOD_TRIM_URL =
@@ -106,6 +110,62 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
   const [searchFocused, setSearchFocused] = useState(false);
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);
   const lastRecordedSearchRef = useRef('');
+
+  const animeRef = useRef({
+    activeTab,
+    audioMode,
+    searchQuery,
+    setActiveTab,
+    setAudioMode,
+    setSearchQuery,
+  });
+  animeRef.current = {
+    activeTab,
+    audioMode,
+    searchQuery,
+    setActiveTab,
+    setAudioMode,
+    setSearchQuery,
+  };
+
+  useEffect(() => {
+    const readAnimeState = () => ({
+      activeTab: animeRef.current.activeTab,
+      audioMode: animeRef.current.audioMode,
+      searchQuery: animeRef.current.searchQuery,
+    });
+    const unregHandler = registerPageCommandHandler('anime', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const a = animeRef.current;
+      if (cmd === 'read_state') return { ok: true, message: 'Read Anime state.', data: readAnimeState() };
+      if (cmd === 'set_tab') {
+        const tab = String(params.tab || params.query || '').toLowerCase();
+        if (ANIME_TABS.some((t) => t.id === tab)) {
+          a.setActiveTab(tab as typeof a.activeTab);
+          return { ok: true, message: `Switched Anime tab to ${tab}.`, data: { tab } };
+        }
+        return { ok: false, message: `Unknown Anime tab "${tab}".` };
+      }
+      if (cmd === 'set_audio_mode') {
+        const mode = String(params.mode || params.query || '').toLowerCase();
+        if (mode === 'sub' || mode === 'dub') {
+          a.setAudioMode(mode);
+          return { ok: true, message: `Switched Anime audio mode to ${mode}.`, data: { mode } };
+        }
+      }
+      if (cmd === 'search') {
+        const q = params.clear === true ? '' : String(params.query ?? params.text ?? '').trim();
+        a.setSearchQuery(q);
+        return { ok: true, message: q ? `Searching Anime for "${q}".` : 'Cleared Anime search.', data: { query: q } };
+      }
+      return { ok: false, message: `Unsupported anime command "${cmd}".` };
+    });
+    const unregReader = registerPageStateReader('anime', readAnimeState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useEffect(() => {
     const clean = debouncedQuery.trim();
@@ -320,6 +380,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                   }
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
+                data-nl-input="anime-search"
                 placeholder="Search anime (One Piece, Attack on Titan)..."
                 className="bn-search-input w-full pl-9 pr-8 py-2"
               />

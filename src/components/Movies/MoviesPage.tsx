@@ -86,11 +86,14 @@ import {
   recordSearchQuerySilently,
 } from "../../features/universalVault/components/RecentSearchDropdown";
 import {
-  AGENT_PAGE_COMMAND_EVENT,
   AGENT_SWITCH_TAB_EVENT,
   CINEMA_AGENT_COMMAND_EVENT,
   ackPageCommand,
-  consumePendingPageCommands,
+  awaitPageCommandAck,
+  createPageCommandId,
+  registerPageCommandHandler,
+  registerPageStateReader,
+  type AgentPageCommandAck,
   type AgentPageCommandDetail,
   type CinemaAgentCommandDetail,
   type DispatchAgentEventDetail,
@@ -1176,19 +1179,48 @@ export function MoviesPage({
     return () => window.removeEventListener(CINEMA_AGENT_COMMAND_EVENT, onCinemaAgentCommand);
   }, [executeCinemaAgentCommand]);
 
+  const cinemaStateRef = useRef({
+    activeTab,
+    searchQuery,
+    resultsCount: searchResults.length,
+    selectedGenreId,
+    hasDetail: Boolean(detailedItem),
+    selectedTitle: detailedItem?.title || null,
+    isPlaying: Boolean(isWatchingInGallery),
+  });
+  cinemaStateRef.current = {
+    activeTab,
+    searchQuery,
+    resultsCount: searchResults.length,
+    selectedGenreId,
+    hasDetail: Boolean(detailedItem),
+    selectedTitle: detailedItem?.title || null,
+    isPlaying: Boolean(isWatchingInGallery),
+  };
+
   useEffect(() => {
-    const pendingList = consumePendingPageCommands("cinema");
-    for (const item of pendingList) {
-      handleCinemaPageCommandRef.current(item);
-    }
-    const onPageCommand = (ev: Event) => {
-      const detail = (ev as CustomEvent<AgentPageCommandDetail>).detail;
-      if (!detail || detail.page !== "cinema") return;
-      handleCinemaPageCommandRef.current(detail);
-    };
-    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+    const unregHandler = registerPageCommandHandler(
+      "cinema",
+      (command, params = {}, ctx): Promise<AgentPageCommandAck> => {
+        if ((command || "").trim().toLowerCase() === "read_state") {
+          return Promise.resolve({ ok: true, message: "Read Cinema state.", data: cinemaStateRef.current });
+        }
+        const id = ctx?.id || createPageCommandId("cinema", command);
+        const ackPromise = awaitPageCommandAck(id, 4800);
+        handleCinemaPageCommandRef.current({
+          id,
+          page: "cinema",
+          command,
+          params,
+          createdAt: Date.now(),
+        });
+        return ackPromise;
+      },
+    );
+    const unregReader = registerPageStateReader("cinema", () => cinemaStateRef.current);
     return () => {
-      window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
+      unregHandler();
+      unregReader();
       if (pendingSearchListAckRef.current?.timerId !== null && pendingSearchListAckRef.current?.timerId !== undefined) {
         window.clearTimeout(pendingSearchListAckRef.current.timerId);
         pendingSearchListAckRef.current = null;

@@ -4,7 +4,7 @@
  */
 
 import { m } from 'framer-motion';
-import { useState, Suspense, lazy } from 'react';
+import { useEffect, useRef, useState, Suspense, lazy } from 'react';
 import '../../styles/aero-theme.css';
 import '../../styles/aero-redesign.css';
 import '../../styles/components/manga.css';
@@ -64,6 +64,10 @@ import SearchOverlay from '../../features/search/SearchOverlay';
 import { useNavigationAudioRecovery } from '../../hooks/useNavigationAudioRecovery';
 import { useNavigateSection } from '../../hooks/useNavigateSection';
 import { usePlaybackHotkeys } from '../../hooks/usePlaybackHotkeys';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../../features/agentControl/pageCapabilityRegistry';
 
 const MySongs = lazyWithRetry(
   () => import('../MySongs/MySongsPage').then((m) => ({ default: m.MySongs })),
@@ -162,6 +166,78 @@ export function MainHomeScreen() {
 
   usePlaybackHotkeys(toggleAudio, activeSong);
   const { scrollToSection } = useAppBootEffects(isMobile);
+
+  const homeRef = useRef({
+    loaded,
+    isPlaying,
+    activeSong,
+    toggleAudio,
+    scrollToSection,
+    openLens,
+    handleGalleryOpen,
+  });
+  homeRef.current = {
+    loaded,
+    isPlaying,
+    activeSong,
+    toggleAudio,
+    scrollToSection,
+    openLens,
+    handleGalleryOpen,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('home', () => {
+      const s = homeRef.current;
+      return {
+        loaded: s.loaded,
+        bgMusicPlaying: s.isPlaying,
+        activeSongTitle: s.activeSong?.title ?? null,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('home', (command, params = {}) => {
+      const s = homeRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Home screen state read.',
+            data: {
+              loaded: s.loaded,
+              bgMusicPlaying: s.isPlaying,
+              activeSongTitle: s.activeSong?.title ?? null,
+            },
+          };
+        case 'scroll_station': {
+          const station = String(params.station || '').trim();
+          if (!station) return { ok: false, message: 'station is required.' };
+          s.scrollToSection(station);
+          return { ok: true, message: `Scrolled to ${station} section.` };
+        }
+        case 'scroll_top':
+          window.scrollTo({ top: 0, behavior: 'smooth' });
+          return { ok: true, message: 'Scrolled to top of home screen.' };
+        case 'set_bg_music': {
+          const want = Boolean(params.playing);
+          if (want !== s.isPlaying) s.toggleAudio();
+          return { ok: true, message: `Background music playing=${want}.` };
+        }
+        case 'open_gallery_tab': {
+          if (params.tab === 'lens') s.openLens();
+          else s.handleGalleryOpen();
+          return { ok: true, message: `Opened gallery tab: ${String(params.tab || 'mebit')}.` };
+        }
+        default:
+          return { ok: false, message: `Unknown home command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const streamingItems: LatticeItem[] = STREAMING_PLATFORMS.map((p) => ({
     id: p.id,

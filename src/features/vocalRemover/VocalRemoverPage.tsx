@@ -36,11 +36,10 @@ import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import {
-  AGENT_PAGE_COMMAND_EVENT,
-  ackPageCommand,
-  consumePendingPageCommands,
-  type AgentPageCommandDetail,
-} from '../agentControl/pageCommandBus';
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
+import type { AgentPageCommandAck } from '../agentControl/pageCommandBus';
 import { AGENT_SWITCH_TAB_EVENT, type DispatchAgentEventDetail } from '../agentControl/types';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
 import {
@@ -890,62 +889,58 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
     ],
   );
 
+  const vrStateRef = useRef({ activeTab, selectedMode, isProcessing, hasFile: Boolean(audioFile), progress });
+  vrStateRef.current = { activeTab, selectedMode, isProcessing, hasFile: Boolean(audioFile), progress };
+
   // Listen to Agent Control tab switching and deep page commands
   useEffect(() => {
-    const executeCommand = (detail: AgentPageCommandDetail) => {
-      if (detail.page !== 'vocal_remover') return;
-      if (detail.command === 'switch_tab') {
-        const tab = String(detail.params?.tab || '').toLowerCase();
-        if (tab === 'separate' || tab === 'speech' || tab === 'master') {
-          handleSelectTab(tab);
-          ackPageCommand(detail.id, { ok: true, message: `Switched vocal remover tab to ${tab}.` });
-          return;
+    const unregHandler = registerPageCommandHandler(
+      'vocal_remover',
+      (command, params = {}): AgentPageCommandAck => {
+        if (command === 'read_state') {
+          return { ok: true, message: 'Read Vocal Remover state.', data: vrStateRef.current };
         }
-      }
-      if (detail.command === 'set_mode') {
-        const requestedMode = String(detail.params?.mode || '').trim();
-        if (requestedMode === 'vocals_inst_mel') {
-          setActiveTab('separate');
-          setSelectedMode('vocals_inst');
-          setVocalsVariant('mel:4');
-          ackPageCommand(detail.id, { ok: true, message: 'Selected smooth vocal separation profile.' });
-          return;
-        }
-        const matched = MODE_PRESETS.find((p) => p.id === requestedMode);
-        if (matched) {
-          setActiveTab(matched.tab);
-          if (matched.tab !== 'separate') {
-            setOutputFormat((prev) => (prev === 'flac' ? 'wav' : prev));
+        if (command === 'switch_tab') {
+          const tab = String(params.tab || '').toLowerCase();
+          if (tab === 'separate' || tab === 'speech' || tab === 'master') {
+            handleSelectTab(tab);
+            return { ok: true, message: `Switched vocal remover tab to ${tab}.` };
           }
-          setSelectedMode(matched.id);
-          ackPageCommand(detail.id, { ok: true, message: `Selected vocal remover mode ${matched.id}.` });
-          return;
         }
-      }
-      if (detail.command === 'start') {
-        if (!audioFile) {
-          ackPageCommand(detail.id, { ok: false, message: 'No audio file uploaded yet.' });
-          return;
+        if (command === 'set_mode') {
+          const requestedMode = String(params.mode || '').trim();
+          if (requestedMode === 'vocals_inst_mel') {
+            setActiveTab('separate');
+            setSelectedMode('vocals_inst');
+            setVocalsVariant('mel:4');
+            return { ok: true, message: 'Selected smooth vocal separation profile.' };
+          }
+          const matched = MODE_PRESETS.find((p) => p.id === requestedMode);
+          if (matched) {
+            setActiveTab(matched.tab);
+            if (matched.tab !== 'separate') {
+              setOutputFormat((prev) => (prev === 'flac' ? 'wav' : prev));
+            }
+            setSelectedMode(matched.id);
+            return { ok: true, message: `Selected vocal remover mode ${matched.id}.` };
+          }
         }
-        void handleStartProcessing(false);
-        ackPageCommand(detail.id, { ok: true, message: 'Started audio processing.' });
-        return;
-      }
-      if (detail.command === 'cancel') {
-        handleCancel();
-        ackPageCommand(detail.id, { ok: true, message: 'Cancelled processing.' });
-        return;
-      }
-      ackPageCommand(detail.id, { ok: false, message: `Unsupported command ${detail.command}.` });
-    };
+        if (command === 'start') {
+          if (!audioFile) {
+            return { ok: false, message: 'No audio file uploaded yet.' };
+          }
+          void handleStartProcessing(false);
+          return { ok: true, message: 'Started audio processing.' };
+        }
+        if (command === 'cancel') {
+          handleCancel();
+          return { ok: true, message: 'Cancelled processing.' };
+        }
+        return { ok: false, message: `Unsupported command ${command}.` };
+      },
+    );
 
-    const pending = consumePendingPageCommands('vocal_remover');
-    pending.forEach(executeCommand);
-
-    const onCommand = (e: Event) => {
-      const detail = (e as CustomEvent<AgentPageCommandDetail>).detail;
-      if (detail) executeCommand(detail);
-    };
+    const unregReader = registerPageStateReader('vocal_remover', () => vrStateRef.current);
 
     const onSwitchTab = (e: Event) => {
       const detail = (e as CustomEvent<DispatchAgentEventDetail>).detail;
@@ -955,10 +950,10 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
       }
     };
 
-    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onCommand);
     window.addEventListener(AGENT_SWITCH_TAB_EVENT, onSwitchTab);
     return () => {
-      window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onCommand);
+      unregHandler();
+      unregReader();
       window.removeEventListener(AGENT_SWITCH_TAB_EVENT, onSwitchTab);
     };
   }, [audioFile, handleCancel, handleSelectTab, handleStartProcessing]);
@@ -1690,7 +1685,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                     <>
                       <button
                         type="button"
-                        data-agent-control="vocal-remover.start"
+                        data-nl-action="vocal-remover.start"
                         className="vr-btn vr-btn-primary w-full py-2.5 text-base"
                         disabled={!audioFile}
                         onClick={() => void handleStartProcessing(false)}
@@ -1714,7 +1709,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                   ) : (
                     <button
                       type="button"
-                      data-agent-control="vocal-remover.cancel"
+                      data-nl-action="vocal-remover.cancel"
                       className="vr-btn vr-btn-danger w-full py-2.5 text-base"
                       onClick={handleCancel}
                     >

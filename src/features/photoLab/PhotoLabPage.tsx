@@ -7,7 +7,7 @@
  * Architecture: Minimalism & Swiss Style (1950s Basel / Zurich Grid)
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Columns2,
   Info,
@@ -36,6 +36,10 @@ import { PhotoLabCanvasStage } from './components/PhotoLabCanvasStage';
 import { PhotoLabAiDock } from './components/PhotoLabAiDock';
 import { PhotoLabInfoModal } from './components/PhotoLabInfoModal';
 import './styles/photoLabSwiss.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface PhotoLabPageProps {
   onClose?: () => void;
@@ -177,6 +181,106 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
 
   const showCanvasDesktop = workspaceMode === 'split' || workspaceMode === 'canvas';
   const showAiDesktop = workspaceMode === 'split' || workspaceMode === 'ai';
+
+  const photoLabRef = useRef({
+    locale,
+    workspaceMode,
+    mobilePane,
+    engineStatus,
+    activeAsset,
+    latestResult,
+    history,
+    infoOpen,
+    runProbe,
+  });
+  photoLabRef.current = {
+    locale,
+    workspaceMode,
+    mobilePane,
+    engineStatus,
+    activeAsset,
+    latestResult,
+    history,
+    infoOpen,
+    runProbe,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('photo_lab', () => {
+      const s = photoLabRef.current;
+      return {
+        locale: s.locale,
+        workspaceMode: s.workspaceMode,
+        mobilePane: s.mobilePane,
+        engineStatus: s.engineStatus,
+        hasActiveAsset: Boolean(s.activeAsset),
+        hasLatestResult: Boolean(s.latestResult),
+        historyCount: s.history.length,
+        infoOpen: s.infoOpen,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('photo_lab', (command, params = {}) => {
+      const s = photoLabRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'PhotoLab state read.',
+            data: {
+              locale: s.locale,
+              workspaceMode: s.workspaceMode,
+              mobilePane: s.mobilePane,
+              engineStatus: s.engineStatus,
+              hasActiveAsset: Boolean(s.activeAsset),
+              hasLatestResult: Boolean(s.latestResult),
+              historyCount: s.history.length,
+            },
+          };
+        case 'set_layout':
+        case 'set_mode': {
+          const mode = params.mode as PhotoLabWorkspaceMode | undefined;
+          if (mode === 'split' || mode === 'canvas' || mode === 'ai') {
+            setWorkspaceMode(mode);
+          }
+          if (params.locale === 'en' || params.locale === 'ar') {
+            setLocale(params.locale);
+          }
+          if (params.mobilePane === 'ai' || params.mobilePane === 'canvas') {
+            setMobilePane(params.mobilePane);
+          }
+          return { ok: true, message: 'PhotoLab layout updated.' };
+        }
+        case 'set_locale': {
+          const next = params.locale === 'ar' ? 'ar' : params.locale === 'en' ? 'en' : null;
+          if (!next) return { ok: false, message: 'locale must be en or ar.' };
+          setLocale(next);
+          return { ok: true, message: `PhotoLab locale set to ${next}.`, data: { locale: next } };
+        }
+        case 'set_mobile_pane': {
+          const pane = params.pane === 'canvas' ? 'canvas' : params.pane === 'ai' ? 'ai' : null;
+          if (!pane) return { ok: false, message: 'pane must be ai or canvas.' };
+          setMobilePane(pane);
+          return { ok: true, message: `Mobile pane switched to ${pane}.`, data: { pane } };
+        }
+        case 'retry_probe': {
+          s.runProbe();
+          return { ok: true, message: 'Retrying PhotoCraft engine probe.' };
+        }
+        case 'toggle_info': {
+          setInfoOpen(typeof params.open === 'boolean' ? params.open : !s.infoOpen);
+          return { ok: true, message: 'Toggled PhotoLab info modal.' };
+        }
+        default:
+          return { ok: false, message: `Unknown or unbridged photo_lab command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   return (
     <StudioGlassShell

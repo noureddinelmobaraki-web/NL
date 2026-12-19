@@ -12,14 +12,39 @@ import type {
 } from './types';
 import { findVisibleElement, waitForCondition } from './inputEngine';
 
+export interface AgentMacroVars {
+  query?: string;
+  target?: string;
+  command?: string;
+  params?: Record<string, unknown>;
+  payload?: string;
+  surah?: string | number;
+  ayah?: number;
+  reciter?: string;
+  aspectRatio?: string;
+  autoSubmit?: boolean;
+}
+
 function interpolateTemplate(
   raw: string | undefined,
-  vars: { query?: string; target?: string },
+  vars: AgentMacroVars,
 ): string | undefined {
   if (raw === undefined) return undefined;
   return raw
     .replace(/\{\{\s*query\s*\}\}/g, vars.query ?? '')
     .replace(/\{\{\s*target\s*\}\}/g, vars.target ?? '');
+}
+
+function interpolateParamsRecord(
+  rawParams: Record<string, unknown> | undefined,
+  vars: AgentMacroVars,
+): Record<string, unknown> | undefined {
+  if (!rawParams) return undefined;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(rawParams)) {
+    out[k] = typeof v === 'string' ? interpolateTemplate(v, vars) : v;
+  }
+  return out;
 }
 
 const macroRegistry = new Map<string, AgentMacroDefinition>();
@@ -124,7 +149,7 @@ export function listAgentMacros(): AgentMacroDefinition[] {
 
 export async function runAgentMacro(
   macroId: string,
-  vars: { query?: string; target?: string },
+  vars: AgentMacroVars,
   executeStep: (step: ControlNlSiteArgs) => Promise<AgentExecutionResult>,
 ): Promise<AgentExecutionResult> {
   const key = macroId.trim().toLowerCase();
@@ -150,6 +175,22 @@ export async function runAgentMacro(
       );
     }
 
+    const interpolatedStepParams = interpolateParamsRecord(rawStep.params, vars);
+    const mergedParams =
+      vars.params || interpolatedStepParams
+        ? {
+            ...(vars.params ?? {}),
+            ...(interpolatedStepParams ?? {}),
+          }
+        : undefined;
+
+    const resolvedSurah =
+      rawStep.surah !== undefined
+        ? typeof rawStep.surah === 'string'
+          ? interpolateTemplate(rawStep.surah, vars)
+          : rawStep.surah
+        : vars.surah;
+
     const stepArgs: ControlNlSiteArgs = {
       action: rawStep.action,
       target: interpolateTemplate(rawStep.target, vars),
@@ -162,6 +203,14 @@ export async function runAgentMacro(
       elementId: rawStep.elementId,
       text: interpolateTemplate(rawStep.text, vars),
       index: rawStep.index,
+      command: interpolateTemplate(rawStep.command ?? vars.command, vars),
+      params: mergedParams,
+      payload: interpolateTemplate(rawStep.payload ?? vars.payload, vars),
+      surah: resolvedSurah,
+      ayah: rawStep.ayah ?? vars.ayah,
+      reciter: interpolateTemplate(rawStep.reciter ?? vars.reciter, vars),
+      aspectRatio: interpolateTemplate(rawStep.aspectRatio ?? vars.aspectRatio, vars),
+      autoSubmit: rawStep.autoSubmit ?? vars.autoSubmit,
     };
 
     const res = await executeStep(stepArgs);

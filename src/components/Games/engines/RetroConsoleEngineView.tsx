@@ -108,8 +108,11 @@ export function RetroConsoleEngineView({
           // ignore
         }
 
+        let localMuted = false;
         registerController({
-          mute: () => {
+          mute: (muted: boolean) => {
+            if (Boolean(muted) === localMuted) return;
+            localMuted = Boolean(muted);
             try {
               instance?.sendCommand('MUTE');
             } catch {

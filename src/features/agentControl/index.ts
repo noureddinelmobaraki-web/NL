@@ -13,3 +13,5 @@ export * from './dispatcher';
 export * from './domObserver';
 export * from './useAgentTabListener';
 export * from './pageCommandBus';
+export * from './pageCapabilityRegistry';
+export * from './pageManifests';

@@ -510,6 +510,7 @@ export function ChatComposer({
 
           <textarea
             ref={textareaRef}
+            data-nl-input="chat-prompt"
             dir="auto"
             rows={1}
             value={value}

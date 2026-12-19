@@ -4,9 +4,15 @@
  * all audio restrictions across iOS Safari and Android WebView.
  */
 
+import { audioManager } from '../../audio/audioManager';
+
 const SLICE_NOTES = [293.66, 329.63, 392.0, 440.0, 493.88, 523.25, 587.33, 659.25] as const;
 
 let sharedAudioCtx: AudioContext | null = null;
+
+function getSfxGainScale(): number {
+  return audioManager.hasActiveSuppressor('call_session_active') ? 0.2 : 1;
+}
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -30,11 +36,12 @@ function getAudioContext(): AudioContext | null {
 }
 
 export function playWheelNote(sliceIdx: number, enabled: boolean): void {
-  if (!enabled) return;
+  if (!enabled || audioManager.isMuted()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const scale = getSfxGainScale();
 
     // Layer 1: crisp triangle click transient (190Hz -> 55Hz over 25ms)
     const clickOsc = ctx.createOscillator();
@@ -42,7 +49,7 @@ export function playWheelNote(sliceIdx: number, enabled: boolean): void {
     clickOsc.type = 'triangle';
     clickOsc.frequency.setValueAtTime(190, now);
     clickOsc.frequency.exponentialRampToValueAtTime(55, now + 0.025);
-    clickGain.gain.setValueAtTime(0.085, now);
+    clickGain.gain.setValueAtTime(0.085 * scale, now);
     clickGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.025);
     clickOsc.connect(clickGain);
     clickGain.connect(ctx.destination);
@@ -56,7 +63,7 @@ export function playWheelNote(sliceIdx: number, enabled: boolean): void {
     const toneGain = ctx.createGain();
     toneOsc.type = 'sine';
     toneOsc.frequency.setValueAtTime(noteFreq, now);
-    toneGain.gain.setValueAtTime(0.055, now);
+    toneGain.gain.setValueAtTime(0.055 * scale, now);
     toneGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.115);
     toneOsc.connect(toneGain);
     toneGain.connect(ctx.destination);
@@ -68,11 +75,12 @@ export function playWheelNote(sliceIdx: number, enabled: boolean): void {
 }
 
 export function playExpandSound(opening: boolean, enabled: boolean): void {
-  if (!enabled) return;
+  if (!enabled || audioManager.isMuted()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const scale = getSfxGainScale();
 
     const osc = ctx.createOscillator();
     const gain = ctx.createGain();
@@ -81,7 +89,7 @@ export function playExpandSound(opening: boolean, enabled: boolean): void {
     osc.frequency.exponentialRampToValueAtTime(opening ? 520 : 280, now + 0.11);
 
     gain.gain.setValueAtTime(0.001, now);
-    gain.gain.linearRampToValueAtTime(0.045, now + 0.018);
+    gain.gain.linearRampToValueAtTime(0.045 * scale, now + 0.018);
     gain.gain.exponentialRampToValueAtTime(0.0008, now + 0.11);
 
     osc.connect(gain);
@@ -94,11 +102,12 @@ export function playExpandSound(opening: boolean, enabled: boolean): void {
 }
 
 export function playLaunchChord(enabled: boolean): void {
-  if (!enabled) return;
+  if (!enabled || audioManager.isMuted()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const scale = getSfxGainScale();
     const triad = [440, 554.37, 659.25] as const;
 
     triad.forEach((freq, index) => {
@@ -109,7 +118,7 @@ export function playLaunchChord(enabled: boolean): void {
       osc.frequency.setValueAtTime(freq, start);
 
       gain.gain.setValueAtTime(0.001, start);
-      gain.gain.linearRampToValueAtTime(0.036, start + 0.02);
+      gain.gain.linearRampToValueAtTime(0.036 * scale, start + 0.02);
       gain.gain.exponentialRampToValueAtTime(0.0008, start + 0.22);
 
       osc.connect(gain);
@@ -126,11 +135,12 @@ export function playLaunchChord(enabled: boolean): void {
  * Subtle GTA / Red Dead style low-pass slow-mo whoosh for Time-Freeze engage/release.
  */
 export function playTimeFreezeWhoosh(freezing: boolean, enabled: boolean): void {
-  if (!enabled) return;
+  if (!enabled || audioManager.isMuted()) return;
   try {
     const ctx = getAudioContext();
     if (!ctx) return;
     const now = ctx.currentTime;
+    const scale = getSfxGainScale();
     const duration = freezing ? 0.21 : 0.16;
 
     const osc = ctx.createOscillator();
@@ -160,7 +170,7 @@ export function playTimeFreezeWhoosh(freezing: boolean, enabled: boolean): void 
     }
 
     gain.gain.setValueAtTime(0.0008, now);
-    gain.gain.linearRampToValueAtTime(freezing ? 0.042 : 0.032, now + 0.03);
+    gain.gain.linearRampToValueAtTime((freezing ? 0.042 : 0.032) * scale, now + 0.03);
     gain.gain.exponentialRampToValueAtTime(0.0006, now + duration);
 
     osc.connect(filter);

@@ -678,17 +678,266 @@ describe('NL Agent Control Engine', () => {
       expect(cinemaRes.resolvedTarget).toBe('cinema');
       expect(runtime.onAgentInitiatedPlayback).not.toHaveBeenCalled();
 
-      const rejectedRes = await dispatcher.dispatch({
+      const musicBattleRes = await dispatcher.dispatch({
         action: 'page_command',
         target: 'music_battle',
         command: 'start_battle',
       });
-      expect(rejectedRes.ok).toBe(false);
-      expect(rejectedRes.errorCode).toBe('FORBIDDEN_TARGET');
-      expect(received).toHaveLength(3);
+      expect(musicBattleRes.ok).toBe(true);
+      expect(musicBattleRes.resolvedTarget).toBe('music_battle');
+
+      const adminRejected = await dispatcher.dispatch({
+        action: 'page_command',
+        target: 'admin',
+        command: 'ban_user',
+      });
+      expect(adminRejected.ok).toBe(false);
+      expect(adminRejected.errorCode).toBe('FORBIDDEN_TARGET');
+
+      const themeRejected = await dispatcher.dispatch({
+        action: 'page_command',
+        target: 'music',
+        command: 'set_theme',
+      });
+      expect(themeRejected.ok).toBe(false);
+      expect(themeRejected.errorCode).toBe('FORBIDDEN_TARGET');
+      expect(received).toHaveLength(4);
     } finally {
       window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCmd);
       resetPageCommandBus();
     }
+  });
+
+  it('provides synchronous t=0 static manifests and drains queued pageCommandBus commands on mount', async () => {
+    const {
+      executePageCommand,
+      getPageCapabilities,
+      hasLivePageHandler,
+      readPageState,
+      registerPageCommandHandler,
+      registerPageStateReader,
+      resetPageCapabilityRegistry,
+      resetPageCommandBus,
+    } = await import('../index');
+    const { CRAFT_SUITE_APPS } = await import('../../craftSuite/craftSuiteRegistry');
+
+    resetPageCapabilityRegistry();
+    resetPageCommandBus();
+    try {
+      // Static manifests are available synchronously at t=0 before any page mounts
+      expect(getPageCapabilities('earth')?.commands.length).toBeGreaterThan(5);
+      expect(getPageCapabilities('movies')?.page).toBe('cinema');
+      expect(getPageCapabilities('room')?.page).toBe('room');
+      expect(getPageCapabilities('photoLab')?.page).toBe('photo_lab');
+      expect(getPageCapabilities('musicBattle')?.page).toBe('music_battle');
+      expect(getPageCapabilities('global_audio')?.page).toBe('global_audio');
+      expect(getPageCapabilities('craft_suite')?.page).toBe('craft_suite');
+
+      for (const app of CRAFT_SUITE_APPS) {
+        expect(getPageCapabilities(app.pageId)).not.toBeNull();
+        expect(getPageCapabilities(app.slug.replace(/-/g, '_'))).not.toBeNull();
+      }
+
+      // Queue command BEFORE handler mounts (lazy chunk load scenario)
+      const pendingPromise = executePageCommand('earth', 'fly_to', { query: 'Casablanca' }, { ackTimeoutMs: 2000 });
+      expect(hasLivePageHandler('earth')).toBe(false);
+
+      const unregister = registerPageCommandHandler('earth', (cmd, params) => ({
+        ok: true,
+        message: `Executed ${cmd}`,
+        data: { cmd, params },
+      }));
+
+      const drainedResult = await pendingPromise;
+      expect(drainedResult.ok).toBe(true);
+      expect(drainedResult.data?.cmd).toBe('fly_to');
+      expect((drainedResult.data?.params as Record<string, unknown>)?.query).toBe('Casablanca');
+
+      // Direct execution against mounted live handler
+      const liveResult = await executePageCommand('earth', 'set_sensor', { mode: 'flir' });
+      expect(liveResult.ok).toBe(true);
+      expect(liveResult.data?.cmd).toBe('set_sensor');
+
+      // State reader lifecycle
+      const missingState = await readPageState('earth');
+      expect(missingState.ok).toBe(false);
+      expect(missingState.errorCode).toBe('CAPABILITY_NOT_FOUND');
+
+      const unregisterReader = registerPageStateReader('earth', (scope) => ({
+        engine: 'maplibre',
+        scope: scope ?? 'all',
+      }));
+      const liveState = await readPageState('earth', 'viewport');
+      expect(liveState.ok).toBe(true);
+      expect(liveState.state).toEqual({ engine: 'maplibre', scope: 'viewport' });
+
+      unregister();
+      unregisterReader();
+      expect(hasLivePageHandler('earth')).toBe(false);
+    } finally {
+      resetPageCapabilityRegistry();
+      resetPageCommandBus();
+    }
+  });
+
+  it('enforces identity-checked cleanup under React 18 StrictMode double-mount and supports AbortSignal cancellation', async () => {
+    const {
+      consumePendingPageCommands,
+      createPageCommandId,
+      enqueuePageCommand,
+      executePageCommand,
+      readPageState,
+      registerPageCommandHandler,
+      registerPageStateReader,
+      resetPageCapabilityRegistry,
+      resetPageCommandBus,
+    } = await import('../index');
+
+    resetPageCapabilityRegistry();
+    resetPageCommandBus();
+    try {
+      // StrictMode double-mount: mount A -> mount B -> unmount A must NOT wipe B
+      const handlerA = vi.fn(() => ({ ok: true, message: 'from A' }));
+      const handlerB = vi.fn(() => ({ ok: true, message: 'from B' }));
+      const cleanupA = registerPageCommandHandler('videoLab', handlerA);
+      const cleanupB = registerPageCommandHandler('videoLab', handlerB);
+      cleanupA();
+
+      const res = await executePageCommand('videoLab', 'reload_engine');
+      expect(res.ok).toBe(true);
+      expect(res.message).toBe('from B');
+      expect(handlerA).not.toHaveBeenCalled();
+      expect(handlerB).toHaveBeenCalledTimes(1);
+
+      const readerA = vi.fn(() => ({ instance: 'A' }));
+      const readerB = vi.fn(() => ({ instance: 'B' }));
+      const cleanupReaderA = registerPageStateReader('videoLab', readerA);
+      const cleanupReaderB = registerPageStateReader('videoLab', readerB);
+      cleanupReaderA();
+
+      const stateRes = await readPageState('videoLab');
+      expect(stateRes.ok).toBe(true);
+      expect(stateRes.state).toEqual({ instance: 'B' });
+      expect(readerA).not.toHaveBeenCalled();
+
+      cleanupB();
+      cleanupReaderB();
+
+      // AbortSignal cancels queued pageCommandBus entry cleanly and removes it from pendingQueue
+      const ac = new AbortController();
+      const cmdId = createPageCommandId('music_battle', 'vote');
+      const abortedPromise = enqueuePageCommand(
+        {
+          id: cmdId,
+          page: 'music_battle',
+          command: 'vote',
+          params: { side: 'A' },
+          createdAt: Date.now(),
+        },
+        5000,
+        ac.signal,
+      );
+      ac.abort();
+      const abortedAck = await abortedPromise;
+      expect(abortedAck).toEqual({ ok: false, message: 'aborted' });
+      expect(consumePendingPageCommands('music_battle')).toHaveLength(0);
+    } finally {
+      resetPageCapabilityRegistry();
+      resetPageCommandBus();
+    }
+  });
+
+  it('forwards command, merged params, payload, and flat fields cleanly in runAgentMacro', async () => {
+    const { runAgentMacro } = await import('../macroRegistry');
+
+    registerAgentMacro({
+      id: 'test_batch1_macro_forwarding',
+      description: 'Verifies full payload forwarding',
+      steps: [
+        {
+          action: 'execute_command',
+          target: 'quran',
+          command: 'open_surah',
+          params: { topic: '{{query}}', stepFlag: true },
+          payload: '{"raw":"{{query}}"}',
+          surah: 'الكهف',
+          ayah: 10,
+          reciter: 'ar.alafasy',
+          aspectRatio: '16:9',
+          autoSubmit: true,
+        },
+      ],
+    });
+
+    const capturedSteps: Array<Record<string, unknown>> = [];
+    const res = await runAgentMacro(
+      'test_batch1_macro_forwarding',
+      {
+        query: 'Al-Kahf',
+        params: { callFlag: 'kept', stepFlag: false },
+      },
+      async (step) => {
+        capturedSteps.push(step as unknown as Record<string, unknown>);
+        return { ok: true, action: step.action, message: 'ok' };
+      },
+    );
+
+    expect(res.ok).toBe(true);
+    expect(capturedSteps).toHaveLength(1);
+    expect(capturedSteps[0]).toMatchObject({
+      action: 'execute_command',
+      target: 'quran',
+      command: 'open_surah',
+      params: { callFlag: 'kept', stepFlag: true, topic: 'Al-Kahf' },
+      payload: '{"raw":"Al-Kahf"}',
+      surah: 'الكهف',
+      ayah: 10,
+      reciter: 'ar.alafasy',
+      aspectRatio: '16:9',
+      autoSubmit: true,
+    });
+  });
+
+  it('resolves room, photoLab, musicBattle, retro_world, nl_tv, accounts directory, and avoids theme/key false positives', () => {
+    expect(resolveCanonicalPageTarget('room')?.page).toBe('room');
+    expect(resolveCanonicalPageTarget('الغرفة')?.page).toBe('room');
+    expect(resolveCanonicalPageTarget('eternal_wall')?.page).toBe('room');
+
+    expect(resolveCanonicalPageTarget('photo_lab')?.page).toBe('photoLab');
+    expect(resolveCanonicalPageTarget('photoLab')?.page).toBe('photoLab');
+    expect(resolveCanonicalPageTarget('photocraft')?.page).toBe('photoLab');
+
+    expect(resolveCanonicalPageTarget('music_battle')?.page).toBe('musicBattle');
+    expect(resolveCanonicalPageTarget('musicBattle')?.page).toBe('musicBattle');
+    expect(resolveCanonicalPageTarget('معركة_الموسيقى')?.page).toBe('musicBattle');
+    expect(resolveTabForPage('musicBattle', 'bracket')).toBe('path');
+    expect(resolveTabForPage('musicBattle', 'standings')).toBe('standings');
+
+    expect(resolveCanonicalPageTarget('retro_world')?.page).toBe('retro');
+    expect(resolveCanonicalPageTarget('nl_tv')?.page).toBe('tv');
+
+    // Accounts directory aliases should resolve without hijacking owner contact/social links
+    expect(resolveCanonicalPageTarget('accounts')?.page).toBe('accounts');
+    expect(resolveCanonicalPageTarget('users')?.page).toBe('accounts');
+    expect(resolveCanonicalPageTarget('members')?.page).toBe('accounts');
+    expect(resolveCanonicalPageTarget('المستخدمين')?.page).toBe('accounts');
+    expect(resolveCanonicalPageTarget('contact')).toBeNull();
+    expect(resolveCanonicalPageTarget('social')).toBeNull();
+
+    // Forbidden keyword safety: block real theme/key mutations without blocking benign targets
+    expect(isForbiddenTarget('set_theme')).toBe(true);
+    expect(isForbiddenTarget('setTheme')).toBe(true);
+    expect(isForbiddenTarget('change_theme')).toBe(true);
+    expect(isForbiddenTarget('ui.setTheme')).toBe(true);
+    expect(isForbiddenTarget('api_key')).toBe(true);
+    expect(isForbiddenTarget('my_api_key')).toBe(true);
+    expect(isForbiddenTarget('secret_key')).toBe(true);
+    expect(isForbiddenTarget('access_key')).toBe(true);
+
+    expect(isForbiddenTarget('theme_song')).toBe(false);
+    expect(isForbiddenTarget('themeSong')).toBe(false);
+    expect(isForbiddenTarget('hotkey')).toBe(false);
+    expect(isForbiddenTarget('musical_key')).toBe(false);
+    expect(isForbiddenTarget('piano_key')).toBe(false);
   });
 });

@@ -185,6 +185,13 @@ class AudioManager {
     this.registry.forEach((e) => { try { e.element.muted = muted; } catch { /* ignore */ } });
     if (typeof document !== 'undefined') {
       document.querySelectorAll('audio, video').forEach((el) => {
+        if (
+          el.getAttribute('data-nl-call-sfx') === 'true' ||
+          el.getAttribute('data-nl-call-media') === 'true' ||
+          el.getAttribute('data-nl-call-preview') === 'true'
+        ) {
+          return;
+        }
         try { (el as HTMLMediaElement).muted = muted; } catch { /* ignore */ }
       });
     }
@@ -207,6 +214,23 @@ class AudioManager {
 
   getCurrentActive(): AudioSource | null {
     return this.active;
+  }
+
+  getRegisteredElements(): HTMLAudioElement[] {
+    const out: HTMLAudioElement[] = [];
+    this.registry.forEach((entry) => {
+      out.push(entry.element);
+    });
+    return out;
+  }
+
+  getActiveElement(): HTMLAudioElement | null {
+    if (!this.active) return null;
+    return this.registry.get(this.active)?.element ?? null;
+  }
+
+  notifyExternalActive(): void {
+    this.activeSubscribers.forEach((cb) => { try { cb(); } catch { /* ignore */ } });
   }
 
   unregister(source: AudioSource): void {

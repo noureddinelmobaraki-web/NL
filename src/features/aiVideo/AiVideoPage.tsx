@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -45,6 +45,10 @@ import type {
   AiVideoModelId,
   VaultVideoRecord,
 } from './types/aiVideo.types';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface AiVideoPageProps {
   onClose: () => void;
@@ -469,6 +473,175 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
 
   const completedJobs = queueState.jobs.filter((j) => j.status === 'completed' && j.videoUrl);
   const currentWindowOrderedIds = modelsState.visibleModels.map((m) => m.id);
+
+  const aiVideoRef = useRef({
+    modelsState,
+    mediaInputs,
+    queueState,
+    prompt,
+    negativePrompt,
+    handleGenerate,
+  });
+  aiVideoRef.current = {
+    modelsState,
+    mediaInputs,
+    queueState,
+    prompt,
+    negativePrompt,
+    handleGenerate,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('ai_video', () => {
+      const s = aiVideoRef.current;
+      return {
+        tab: s.modelsState.activeTab,
+        windowKey: s.modelsState.activeWindowKey,
+        selectedModelId: s.modelsState.selectedModelId,
+        mode: s.modelsState.selectedMode,
+        aspectRatio: s.modelsState.aspectRatio,
+        durationSec: s.modelsState.durationSec,
+        steps: s.modelsState.steps,
+        syncAudio: s.modelsState.syncAudio,
+        prompt: s.prompt,
+        hasFirstFrame: Boolean(s.mediaInputs.firstFrameFile),
+        hasLastFrame: Boolean(s.mediaInputs.lastFrameFile),
+        hasSourceVideo: Boolean(s.mediaInputs.sourceVideoFile),
+        hasDrivingVideo: Boolean(s.mediaInputs.drivingVideoFile),
+        hasSourceAudio: Boolean(s.mediaInputs.sourceAudioFile),
+        jobsCount: s.queueState.jobs.length,
+        activeJobId: s.queueState.activeJob?.id ?? null,
+        activeJobStatus: s.queueState.activeJob?.status ?? null,
+        jobs: s.queueState.jobs.slice(0, 8).map((j) => ({
+          id: j.id,
+          modelId: j.modelId,
+          status: j.status,
+          hasVideo: Boolean(j.videoUrl),
+        })),
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('ai_video', (command, params = {}) => {
+      const s = aiVideoRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'AI Video Studio state read.',
+            data: {
+              tab: s.modelsState.activeTab,
+              selectedModelId: s.modelsState.selectedModelId,
+              mode: s.modelsState.selectedMode,
+              aspectRatio: s.modelsState.aspectRatio,
+              durationSec: s.modelsState.durationSec,
+              jobsCount: s.queueState.jobs.length,
+            },
+          };
+        case 'set_tab': {
+          const tab = String(params.tab || '').trim();
+          const allowed = [
+            'generate',
+            'upscale_vfi',
+            'matting_erase',
+            'relight_foley',
+            'avatar_dub_swap',
+            'gallery',
+            'explore',
+          ];
+          if (!allowed.includes(tab)) {
+            return { ok: false, message: `Unsupported tab: ${tab}` };
+          }
+          s.modelsState.setActiveTab(tab as any);
+          return { ok: true, message: `Switched AI Video tab to ${tab}.`, data: { tab } };
+        }
+        case 'select_model': {
+          const modelId = String(params.modelId || params.id || '').trim();
+          if (!modelId) return { ok: false, message: 'modelId is required.' };
+          s.modelsState.handleSelectModel(modelId as AiVideoModelId);
+          return { ok: true, message: `Selected model ${modelId}.`, data: { modelId } };
+        }
+        case 'configure': {
+          if (typeof params.modelId === 'string' && params.modelId.trim()) {
+            s.modelsState.handleSelectModel(params.modelId.trim() as AiVideoModelId);
+          }
+          if (typeof params.mode === 'string' && params.mode.trim()) {
+            s.modelsState.setSelectedMode(params.mode.trim() as any);
+          }
+          if (
+            params.aspectRatio === '16:9' ||
+            params.aspectRatio === '9:16' ||
+            params.aspectRatio === '1:1'
+          ) {
+            s.modelsState.setAspectRatio(params.aspectRatio);
+          }
+          if (typeof params.durationSec === 'number' && Number.isFinite(params.durationSec)) {
+            s.modelsState.setDurationSec(params.durationSec);
+          }
+          if (typeof params.steps === 'number' && Number.isFinite(params.steps)) {
+            s.modelsState.setSteps(params.steps);
+          }
+          if (typeof params.syncAudio === 'boolean') {
+            s.modelsState.setSyncAudio(params.syncAudio);
+          }
+          if (typeof params.cameraPreset === 'string') {
+            s.modelsState.setCameraLoraPreset(params.cameraPreset as any);
+          }
+          if (params.upscaleFactor === 2 || params.upscaleFactor === 4 || params.upscaleFactor === 8) {
+            s.modelsState.setUpscaleFactor(params.upscaleFactor);
+          }
+          if (params.targetFps === 24 || params.targetFps === 60 || params.targetFps === 120) {
+            s.modelsState.setTargetFps(params.targetFps);
+          }
+          if (typeof params.relightLook === 'string') {
+            s.modelsState.setRelightLook(params.relightLook as any);
+          }
+          return { ok: true, message: 'AI Video settings updated.' };
+        }
+        case 'set_prompt': {
+          if (typeof params.prompt === 'string') setPrompt(params.prompt);
+          if (typeof params.negativePrompt === 'string') setNegativePrompt(params.negativePrompt);
+          return { ok: true, message: 'AI Video prompt updated.' };
+        }
+        case 'generate': {
+          const confirmed = params.confirmed === true || params.autoSubmit === true;
+          if (!confirmed) {
+            return {
+              ok: false,
+              message: 'Please confirm before starting AI video generation.',
+              data: { confirmRequired: true },
+            };
+          }
+          s.handleGenerate();
+          return { ok: true, message: 'AI video generation started.' };
+        }
+        case 'job_action': {
+          const action = String(params.action || '');
+          const jobId = typeof params.jobId === 'string' && params.jobId ? params.jobId : s.queueState.activeJob?.id;
+          if (!jobId) return { ok: false, message: 'No job selected.' };
+          if (action === 'select') {
+            s.queueState.setActiveJobId(jobId);
+            return { ok: true, message: `Selected job ${jobId}.` };
+          }
+          if (action === 'cancel') {
+            s.queueState.cancelJob(jobId);
+            return { ok: true, message: `Cancelled job ${jobId}.` };
+          }
+          if (action === 'remove') {
+            s.queueState.removeJob(jobId);
+            return { ok: true, message: `Removed job ${jobId}.` };
+          }
+          return { ok: false, message: `Unsupported job_action: ${action}` };
+        }
+        default:
+          return { ok: false, message: `Unknown ai_video command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   return (
     <StudioGlassShell

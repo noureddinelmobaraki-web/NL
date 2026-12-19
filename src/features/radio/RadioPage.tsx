@@ -33,6 +33,10 @@ import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { useUserLibrary } from '../account/useUserLibrary';
 import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 import { RadioLiveDeck } from './components/RadioLiveDeck';
 import { useRadioPlayer } from './hooks/useRadioPlayer';
 import {
@@ -435,6 +439,115 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
     },
     [stations, combinedFavorites, playStation, user],
   );
+
+  const radioRef = useRef({
+    stations,
+    currentStation,
+    isPlaying,
+    activeCategory,
+    countryFilter,
+    searchQuery,
+    handlePlayStation,
+    setActiveCategory,
+    setCountryFilter,
+    setSearchQuery,
+    togglePlay,
+    next,
+    prev,
+    setSleepTimer,
+    sleepTimerMinutes,
+  });
+  radioRef.current = {
+    stations,
+    currentStation,
+    isPlaying,
+    activeCategory,
+    countryFilter,
+    searchQuery,
+    handlePlayStation,
+    setActiveCategory,
+    setCountryFilter,
+    setSearchQuery,
+    togglePlay,
+    next,
+    prev,
+    setSleepTimer,
+    sleepTimerMinutes,
+  };
+
+  useEffect(() => {
+    const readRadioState = () => ({
+      activeCategory: radioRef.current.activeCategory,
+      countryFilter: radioRef.current.countryFilter,
+      searchQuery: radioRef.current.searchQuery,
+      isPlaying: radioRef.current.isPlaying,
+      sleepTimerMinutes: radioRef.current.sleepTimerMinutes,
+      currentStation: radioRef.current.currentStation
+        ? {
+            id: radioRef.current.currentStation.stationuuid,
+            name: radioRef.current.currentStation.name,
+            country: radioRef.current.currentStation.country,
+          }
+        : null,
+      stationsCount: radioRef.current.stations.length,
+    });
+
+    const unregHandler = registerPageCommandHandler('radio', async (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const r = radioRef.current;
+
+      if (cmd === 'read_state') return { ok: true, message: 'Read Radio state.', data: readRadioState() };
+      if (cmd === 'toggle_play') { r.togglePlay(); return { ok: true, message: 'Toggled radio playback.', data: readRadioState() }; }
+      if (cmd === 'next') { r.next(); return { ok: true, message: 'Switched to next radio station.', data: readRadioState() }; }
+      if (cmd === 'prev') { r.prev(); return { ok: true, message: 'Switched to previous radio station.', data: readRadioState() }; }
+      if (cmd === 'set_category') {
+        const cat = String(params.category || params.tab || params.query || '').trim().toLowerCase() as RadioCategoryId;
+        if (RADIO_CATEGORIES.some((c) => c.id === cat) || cat === 'favorites') {
+          r.setActiveCategory(cat);
+          return { ok: true, message: `Switched radio category to ${cat}.`, data: { category: cat } };
+        }
+        return { ok: false, message: `Unknown radio category "${cat}".` };
+      }
+      if (cmd === 'search') {
+        const q = String(params.query ?? params.text ?? '').trim();
+        r.setSearchQuery(q);
+        return { ok: true, message: q ? `Searching radio stations for "${q}".` : 'Cleared radio search.', data: { query: q } };
+      }
+      if (cmd === 'set_country') {
+        const code = String(params.countryCode || params.country || params.query || '').trim().toUpperCase();
+        r.setCountryFilter(code);
+        return { ok: true, message: code ? `Filtered radio to ${code}.` : 'Cleared country filter.', data: { countryCode: code } };
+      }
+      if (cmd === 'play_station') {
+        const q = String(params.query || params.name || params.id || '').trim().toLowerCase();
+        const found = r.stations.find((s) => s.stationuuid === q || s.name.toLowerCase().includes(q));
+        if (!found) return { ok: false, message: `No loaded station matching "${q}".` };
+        r.handlePlayStation(found);
+        return { ok: true, message: `Playing ${found.name}.`, data: { id: found.stationuuid, name: found.name } };
+      }
+      if (cmd === 'roulette') {
+        const st = await fetchRandomWorkingStation();
+        if (!st) return { ok: false, message: 'Could not find a random station right now.' };
+        r.handlePlayStation(st);
+        return { ok: true, message: `Tuned into random station ${st.name}.`, data: { id: st.stationuuid, name: st.name } };
+      }
+      if (cmd === 'set_sleep_timer') {
+        const mins = Number(params.minutes ?? params.value ?? 0) as SleepTimerMinutes;
+        if (mins === 0 || mins === 15 || mins === 30 || mins === 60) {
+          r.setSleepTimer(mins);
+          return { ok: true, message: mins === 0 ? 'Turned off sleep timer.' : `Set radio sleep timer to ${mins} minutes.` };
+        }
+        return { ok: false, message: 'Sleep timer must be 0, 15, 30, or 60 minutes.' };
+      }
+      return { ok: false, message: `Unsupported radio command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader('radio', readRadioState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useEffect(() => {
     if (deepLinkHydratedRef.current) return;

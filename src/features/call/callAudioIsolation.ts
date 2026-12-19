@@ -13,6 +13,7 @@
  *     * `fullListenMode === true` or call inactive           -> restore exact original volume
  */
 
+import { audioManager } from '../../audio/audioManager';
 import { isOrbAudioCurrentlyPlaying } from './callOrbAudioController';
 import type { CallPhase } from './callTypes';
 
@@ -52,14 +53,21 @@ function isMediaElementActivelyPlaying(el: HTMLMediaElement): boolean {
 }
 
 function collectCandidateMediaElements(): HTMLMediaElement[] {
-  if (typeof document === 'undefined') return [];
-  const nodes = document.querySelectorAll<HTMLMediaElement>('audio, video');
+  const seen = new Set<HTMLMediaElement>();
   const list: HTMLMediaElement[] = [];
-  for (let i = 0; i < nodes.length; i += 1) {
-    const el = nodes[i];
-    if (!isExcludedMediaElement(el)) {
-      list.push(el);
+  const pushIfValid = (el: HTMLMediaElement) => {
+    if (seen.has(el) || isExcludedMediaElement(el)) return;
+    seen.add(el);
+    list.push(el);
+  };
+  if (typeof document !== 'undefined') {
+    const nodes = document.querySelectorAll<HTMLMediaElement>('audio, video');
+    for (let i = 0; i < nodes.length; i += 1) {
+      pushIfValid(nodes[i]);
     }
+  }
+  for (const el of audioManager.getRegisteredElements()) {
+    pushIfValid(el);
   }
   return list;
 }
@@ -74,9 +82,7 @@ export function isAnySiteMediaPlaying(): boolean {
   const nodes = document.querySelectorAll<HTMLMediaElement>('audio, video');
   for (let i = 0; i < nodes.length; i += 1) {
     const el = nodes[i];
-    if (el.getAttribute('data-nl-call-sfx') === 'true') continue;
-    if (el.getAttribute('data-nl-call-preview') === 'true') continue;
-    if (el.muted && el.srcObject) continue;
+    if (isExcludedMediaElement(el)) continue;
     if (isMediaElementActivelyPlaying(el)) {
       return true;
     }
@@ -167,9 +173,9 @@ export function applySiteMediaDuckingStep(
     }
   }
 
-  // Restore any tracked element that is no longer connected to the DOM
+  // Restore any tracked element that is no longer actively playing (paused, ended, or detached)
   for (const el of Array.from(trackedElements)) {
-    if (!el.isConnected && !activeSet.has(el)) {
+    if (!activeSet.has(el)) {
       const orig = originalVolumes.get(el);
       if (typeof orig === 'number' && Number.isFinite(orig)) {
         try {

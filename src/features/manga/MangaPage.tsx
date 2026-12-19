@@ -64,6 +64,10 @@ import type {
   MangaWork,
 } from './types/manga.types';
 import './manga.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface MangaPageProps {
   onClose?: () => void;
@@ -486,6 +490,165 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
       </button>
     );
   };
+
+  const mangaRef = useRef({
+    activeView,
+    languageFilter,
+    genreFilter,
+    searchQuery,
+    selectedWork,
+    readerState,
+    shelves,
+    searchResults,
+    continueDrawerOpen,
+    openMangaDetailById,
+    handleQuickStartWork,
+    handleOpenAnimeAdaptation,
+    heroAnimeAdaptation,
+  });
+  mangaRef.current = {
+    activeView,
+    languageFilter,
+    genreFilter,
+    searchQuery,
+    selectedWork,
+    readerState,
+    shelves,
+    searchResults,
+    continueDrawerOpen,
+    openMangaDetailById,
+    handleQuickStartWork,
+    handleOpenAnimeAdaptation,
+    heroAnimeAdaptation,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('manga', () => {
+      const s = mangaRef.current;
+      return {
+        view: s.activeView,
+        language: s.languageFilter,
+        genre: s.genreFilter,
+        query: s.searchQuery,
+        hasDetail: Boolean(s.selectedWork),
+        selectedTitle: s.selectedWork?.arabicTitle || s.selectedWork?.title || null,
+        isReading: Boolean(s.readerState),
+        currentChapter: s.readerState?.chapter.chapter ?? null,
+        resultsCount: s.searchResults.length,
+        continueDrawerOpen: s.continueDrawerOpen,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('manga', (command, params = {}) => {
+      const s = mangaRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Manga state read.',
+            data: {
+              view: s.activeView,
+              language: s.languageFilter,
+              genre: s.genreFilter,
+              query: s.searchQuery,
+              selectedTitle: s.selectedWork?.arabicTitle || s.selectedWork?.title || null,
+              isReading: Boolean(s.readerState),
+              currentChapter: s.readerState?.chapter.chapter ?? null,
+            },
+          };
+        case 'set_view': {
+          const view = params.view === 'favorites' ? 'favorites' : params.view === 'catalog' ? 'catalog' : null;
+          if (!view) return { ok: false, message: 'view must be catalog or favorites.' };
+          setActiveView(view);
+          return { ok: true, message: `Switched manga view to ${view}.` };
+        }
+        case 'filter': {
+          if (params.clear === true) {
+            setLanguageFilter('all');
+            setGenreFilter('all');
+            setSearchQuery('');
+            return { ok: true, message: 'Cleared manga filters.' };
+          }
+          if (
+            params.language === 'all' ||
+            params.language === 'ar' ||
+            params.language === 'en' ||
+            params.language === 'fr'
+          ) {
+            setLanguageFilter(params.language);
+          }
+          if (typeof params.genre === 'string') setGenreFilter(params.genre);
+          if (typeof params.query === 'string') setSearchQuery(params.query);
+          return { ok: true, message: 'Updated manga filters.' };
+        }
+        case 'open_manga': {
+          const id = typeof params.mangaId === 'string' ? params.mangaId.trim() : '';
+          const query = typeof params.query === 'string' ? params.query.trim().toLowerCase() : '';
+          if (id) {
+            void s.openMangaDetailById(id);
+            return { ok: true, message: `Opening manga ${id}.` };
+          }
+          if (query) {
+            const pool = [
+              ...s.searchResults,
+              ...s.shelves.flatMap((sh) => sh.items),
+            ];
+            const found = pool.find(
+              (w) =>
+                w.title.toLowerCase().includes(query) ||
+                (w.arabicTitle || '').toLowerCase().includes(query),
+            );
+            if (!found) {
+              setSearchQuery(String(params.query || ''));
+              return { ok: true, message: `Searching manga for "${params.query}".` };
+            }
+            if (params.quickStart === true) {
+              void s.handleQuickStartWork(found);
+            } else {
+              setSelectedWork(found);
+            }
+            return { ok: true, message: `Opened manga: ${found.arabicTitle || found.title}.` };
+          }
+          return { ok: false, message: 'mangaId or query is required.' };
+        }
+        case 'chapter': {
+          const action = String(params.action || '');
+          const rs = s.readerState;
+          if (!rs) return { ok: false, message: 'No manga chapter reader is currently open.' };
+          const idx = rs.chapters.findIndex((c) => c.id === rs.chapter.id);
+          if (action === 'next' && idx >= 0 && idx < rs.chapters.length - 1) {
+            setReaderState({ ...rs, chapter: rs.chapters[idx + 1], initialPageIndex: 0 });
+            return { ok: true, message: `Moved to chapter ${rs.chapters[idx + 1].chapter}.` };
+          }
+          if (action === 'prev' && idx > 0) {
+            setReaderState({ ...rs, chapter: rs.chapters[idx - 1], initialPageIndex: 0 });
+            return { ok: true, message: `Moved to chapter ${rs.chapters[idx - 1].chapter}.` };
+          }
+          return { ok: false, message: `Cannot execute chapter action: ${action}` };
+        }
+        case 'toggle_continue_drawer':
+          setContinueDrawerOpen(typeof params.open === 'boolean' ? params.open : !s.continueDrawerOpen);
+          return { ok: true, message: 'Toggled continue reading drawer.' };
+        case 'open_anime_adaptation': {
+          const ad = s.selectedWork?.animeAdaptation || s.heroAnimeAdaptation;
+          if (!ad?.anilistId) return { ok: false, message: 'No anime adaptation available.' };
+          s.handleOpenAnimeAdaptation(ad);
+          return { ok: true, message: `Opening anime adaptation: ${ad.title}.` };
+        }
+        case 'close':
+          if (s.readerState) setReaderState(null);
+          else if (s.selectedWork) setSelectedWork(null);
+          return { ok: true, message: 'Closed manga overlay.' };
+        default:
+          return { ok: false, message: `Unknown manga command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const pageNode = (
     <div

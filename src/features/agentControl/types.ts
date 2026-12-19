@@ -7,6 +7,7 @@
 
 import type { PageId } from '../../context/navigationController';
 import type { AgentWorkspaceSnapshot, CompactScreenPreview } from './domObserver';
+import type { CompactPageManifest } from './pageCapabilityRegistry';
 
 export type NlAgentActionType =
   | 'navigate'
@@ -22,7 +23,10 @@ export type NlAgentActionType =
   | 'click_element'
   | 'fill_input'
   | 'cinema_play'
-  | 'page_command';
+  | 'page_command'
+  | 'get_page_capabilities'
+  | 'read_state'
+  | 'execute_command';
 
 export type AgentScrollDirection = 'up' | 'down' | 'top' | 'bottom';
 
@@ -69,8 +73,12 @@ export interface AgentExecutionResult {
   action: NlAgentActionType;
   resolvedTarget?: string;
   resolvedTab?: string;
+  currentPage?: PageId;
+  inPageMediaKinds?: readonly ('radio_live' | 'country_tv' | 'live_news' | 'webcams')[];
   message: string;
   data?: Record<string, unknown>;
+  pageCapabilities?: CompactPageManifest;
+  state?: Record<string, unknown>;
   snapshot?: AgentWorkspaceSnapshot;
   screenPreview?: CompactScreenPreview;
   errorCode?:
@@ -82,6 +90,9 @@ export interface AgentExecutionResult {
     | 'ELEMENT_NOT_FOUND'
     | 'INPUT_NOT_FOUND'
     | 'MACRO_NOT_FOUND'
+    | 'TIMEOUT'
+    | 'ABORTED'
+    | 'CAPABILITY_NOT_FOUND'
     | 'EXECUTION_FAILED';
 }
 
@@ -99,6 +110,7 @@ export interface AgentRuntimeContext {
   openGlobalSearch: (query?: string) => void;
   closeGlobalSearch: () => void;
   onAgentInitiatedPlayback?: () => void;
+  isPageHiddenByAdmin?: (pageId: string, opts?: { liquidGlassMode?: string }) => boolean;
 }
 
 export interface AgentMacroStep {
@@ -116,6 +128,11 @@ export interface AgentMacroStep {
   command?: string;
   params?: Record<string, unknown>;
   payload?: string;
+  surah?: string | number;
+  ayah?: number;
+  reciter?: string;
+  aspectRatio?: string;
+  autoSubmit?: boolean;
   waitForSelector?: string;
   waitMs?: number;
 }

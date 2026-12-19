@@ -25,9 +25,11 @@ export const FORBIDDEN_TARGET_KEYWORDS = [
   'delete',
   'purge',
   'token',
-  'key',
-  'theme',
+  'api_key',
+  'secret_key',
+  'access_key',
   'set_theme',
+  'change_theme',
   'logout',
   'signout',
   'login',
@@ -52,7 +54,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     page: 'cinema',
     cinemaTab: 'movies',
     allowedTabs: ['movies', 'series'],
-    aliases: ['movies', 'cinema', 'film', 'films', 'الأفلام', 'أفلام', 'السينما'],
+    aliases: ['movies', 'movie', 'cinema', 'film', 'films', 'الأفلام', 'أفلام', 'السينما'],
   },
   {
     canonicalId: 'series',
@@ -94,7 +96,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
   {
     canonicalId: 'tv',
     page: 'tv',
-    aliases: ['tv', 'live-tv', 'livetv', 'channels', 'التلفاز', 'التلفزيون', 'القنوات'],
+    aliases: ['tv', 'nl_tv', 'live-tv', 'livetv', 'channels', 'التلفاز', 'التلفزيون', 'القنوات'],
   },
   {
     canonicalId: 'games',
@@ -178,7 +180,7 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
   {
     canonicalId: 'retro',
     page: 'retro',
-    aliases: ['retro', 'win98', '98', 'الريترو', 'ريترو'],
+    aliases: ['retro', 'retro_world', 'win98', '98', 'الريترو', 'ريترو'],
   },
   {
     canonicalId: 'xp',
@@ -191,9 +193,41 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     aliases: ['portrait', 'about', 'noureddin', 'who', 'من_أنا', 'عني', 'نورالدين'],
   },
   {
+    canonicalId: 'room',
+    page: 'room',
+    aliases: [
+      'room',
+      'eternal_wall',
+      'eternal-wall',
+      'memory_wall',
+      'wall',
+      'الغرفة',
+      'غرفة',
+      'الجدار',
+      'جدار_الذكريات',
+      'الحائط',
+    ],
+  },
+  {
+    canonicalId: 'music_battle',
+    page: 'musicBattle',
+    allowedTabs: ['arena', 'path', 'standings', 'dashboard'],
+    aliases: [
+      'music_battle',
+      'musicbattle',
+      'music-battle',
+      'battle',
+      'arena',
+      'معركة_الموسيقى',
+      'بطولة_الموسيقى',
+      'ساحة_الموسيقى',
+      'تحدي_الأغاني',
+    ],
+  },
+  {
     canonicalId: 'accounts',
     page: 'accounts',
-    aliases: ['accounts', 'social', 'links', 'contact', 'الحسابات', 'التواصل'],
+    aliases: ['accounts', 'users', 'members', 'الحسابات', 'المستخدمين'],
   },
   {
     canonicalId: 'profile',
@@ -228,20 +262,19 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
     page: 'converter',
     aliases: ['converter', 'convert', 'files', 'محول_الملفات', 'المحول'],
   },
-  ...CRAFT_SUITE_APPS.map((app): CanonicalPageEntry => ({
-    canonicalId: app.slug.replace(/-/g, '_'),
-    page: app.pageId,
-    aliases: Array.from(
-      new Set([
-        ...app.aliases,
-        app.slug,
-        app.slug.replace(/-/g, '_'),
-        app.craftSlug,
-        app.label,
-        app.labelAr,
-      ]),
-    ),
-  })),
+  {
+    canonicalId: 'photo_lab',
+    page: 'photoLab',
+    aliases: [
+      'photo_lab',
+      'photo-lab',
+      'photolab',
+      'photocraft',
+      'مختبر_الصور',
+      'محرر_الصور',
+      'فوتو_لاب',
+    ],
+  },
   {
     canonicalId: 'chat',
     page: 'chat',
@@ -358,6 +391,20 @@ export const ALLOWED_PAGE_ENTRIES: readonly CanonicalPageEntry[] = [
       'بروفا_ملابس',
     ],
   },
+  ...CRAFT_SUITE_APPS.map((app): CanonicalPageEntry => ({
+    canonicalId: app.slug.replace(/-/g, '_'),
+    page: app.pageId,
+    aliases: Array.from(
+      new Set([
+        ...app.aliases,
+        app.slug,
+        app.slug.replace(/-/g, '_'),
+        app.craftSlug,
+        app.label,
+        app.labelAr,
+      ]),
+    ),
+  })),
 ];
 
 const TAB_ALIASES: Record<string, Record<string, string>> = {
@@ -369,6 +416,7 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     'الأفلام': 'movies',
     series: 'series',
     shows: 'series',
+    tvshows: 'series',
     'مسلسلات': 'series',
     'المسلسلات': 'series',
   },
@@ -519,6 +567,35 @@ const TAB_ALIASES: Record<string, Record<string, string>> = {
     'الماسترينغ': 'master',
     'تحسين وترميم': 'master',
   },
+  musicBattle: {
+    arena: 'arena',
+    'الساحة': 'arena',
+    path: 'path',
+    bracket: 'path',
+    'المسار': 'path',
+    standings: 'standings',
+    'الترتيب': 'standings',
+    dashboard: 'dashboard',
+    'لوحتي': 'dashboard',
+  },
+  profile: {
+    overview: 'overview',
+    'نظرة عامة': 'overview',
+    diary: 'diary',
+    'يومياتي': 'diary',
+    lists: 'lists',
+    'قوائمي': 'lists',
+    cinema: 'cinema',
+    animation: 'animation',
+    art: 'art',
+    poetry: 'poetry',
+    reading: 'reading',
+    manga: 'manga',
+    audio: 'audio',
+    radio: 'radio',
+    arcade: 'arcade',
+    reviews: 'reviews',
+  },
 };
 
 function normalizeToken(raw: string): string {
@@ -536,7 +613,14 @@ export function isForbiddenTarget(raw: string | undefined): boolean {
   const normalized = normalizeToken(camelSplit);
   if (!normalized) return false;
   const segments = new Set(normalized.split(/[._:/]+/).filter(Boolean));
-  return FORBIDDEN_TARGET_KEYWORDS.some((kw) => normalized === kw || segments.has(kw));
+  return FORBIDDEN_TARGET_KEYWORDS.some((kw) => {
+    if (normalized === kw || segments.has(kw)) return true;
+    if (kw.includes('_')) {
+      const boundaryRe = new RegExp(`(?:^|[._:/])${kw}(?:$|[._:/])`);
+      return boundaryRe.test(normalized);
+    }
+    return false;
+  });
 }
 
 export function resolveCanonicalPageTarget(raw: string | undefined): CanonicalPageEntry | null {
@@ -582,9 +666,12 @@ export const CLICK_CONTROL_ALLOWLIST = new Set<string>([
   'sub.start-cloud-render',
   'sub.start-trial-render',
   'converter.start',
+  'videdit.open-export',
   'call.toggle-camera',
+  'call.toggle-mute',
   'call.end',
   'call.minimize',
+  'xp.exit',
   'ai-video.generate',
   'voice-cloning.generate',
   'vocal-remover.start',

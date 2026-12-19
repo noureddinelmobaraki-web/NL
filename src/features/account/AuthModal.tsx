@@ -35,6 +35,7 @@ export default function AuthModal() {
 
   return createPortal(
     <div
+      data-nl-agent-ignore="true"
       className="auth-overlay"
       role="dialog"
       aria-modal="true"

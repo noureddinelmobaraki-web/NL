@@ -11,6 +11,10 @@ import { MiniPlayer } from './components/MiniPlayer';
 import { NowPlayingOverlay } from './components/NowPlayingOverlay';
 import styles from './music.module.css';
 import { songSurfaceBus } from '../../audio/songSurfaceBus';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 
 export default function MusicPage() {
   useHotkeys();    // اختصارات لوحة المفاتيح
@@ -76,6 +80,78 @@ export default function MusicPage() {
     const interacted = ids.map((id) => byId.get(id)).filter(Boolean) as typeof allTracks;
     if (interacted.length) prefetchMany(interacted);
   }, [allTracks]);
+
+  useEffect(() => {
+    const readMusicState = () => {
+      const s = useMusicStore.getState();
+      const current = s.tracks.find((t) => t.id === s.currentId) ?? null;
+      return {
+        isPlaying: s.isPlaying,
+        currentTrack: current ? { id: current.id, title: current.title, artist: current.artist, genre: current.genre } : null,
+        totalTracks: s.tracks.length,
+        shuffle: s.shuffle,
+        repeat: s.repeat,
+        volume: Number(s.volume.toFixed(2)),
+        muted: s.muted,
+      };
+    };
+
+    const unregHandler = registerPageCommandHandler('music', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const s = useMusicStore.getState();
+      const acts = s.actions as unknown as Record<string, (...args: unknown[]) => unknown>;
+
+      if (cmd === 'read_state') return { ok: true, message: 'Read NL Music state.', data: readMusicState() };
+      if (cmd === 'toggle_play') { s.actions.togglePlay(); return { ok: true, message: 'Toggled music playback.', data: readMusicState() }; }
+      if (cmd === 'next') { s.actions.next(); return { ok: true, message: 'Skipped to next song.', data: readMusicState() }; }
+      if (cmd === 'prev') { s.actions.prev(); return { ok: true, message: 'Returned to previous song.', data: readMusicState() }; }
+      if (cmd === 'play_track') {
+        const q = String(params.query || params.title || params.id || '').trim().toLowerCase();
+        const found = s.tracks.find((t) => t.id === q || t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q));
+        if (!found) return { ok: false, message: `No song matching "${q}".` };
+        void s.actions.playTrack(found.id);
+        return { ok: true, message: `Playing "${found.title}" by ${found.artist}.`, data: { id: found.id, title: found.title, artist: found.artist } };
+      }
+      if (cmd === 'search') {
+        const q = String(params.query ?? params.text ?? '').trim();
+        acts.setQuery?.(q);
+        return { ok: true, message: q ? `Searching music for "${q}".` : 'Cleared music search.', data: { query: q } };
+      }
+      if (cmd === 'set_tab') {
+        const tab = String(params.tab || params.query || '').trim().toLowerCase();
+        if (typeof acts.setTab === 'function') {
+          acts.setTab(tab);
+          return { ok: true, message: `Switched music tab to ${tab}.`, data: { tab } };
+        }
+      }
+      if (cmd === 'toggle_shuffle') {
+        acts.toggleShuffle?.();
+        return { ok: true, message: 'Toggled shuffle.', data: { shuffle: useMusicStore.getState().shuffle } };
+      }
+      if (cmd === 'cycle_repeat') {
+        acts.cycleRepeat?.();
+        return { ok: true, message: 'Cycled repeat mode.', data: { repeat: useMusicStore.getState().repeat } };
+      }
+      if (cmd === 'set_volume') {
+        const v = Number(params.value ?? params.volume);
+        if (Number.isFinite(v)) {
+          acts.setVolume?.(Math.max(0, Math.min(1, v)));
+          return { ok: true, message: `Set music volume to ${Math.round(Math.max(0, Math.min(1, v)) * 100)}%.` };
+        }
+      }
+      if (cmd === 'toggle_mute') {
+        acts.toggleMute?.();
+        return { ok: true, message: 'Toggled music mute.', data: { muted: useMusicStore.getState().muted } };
+      }
+      return { ok: false, message: `Unsupported music command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader('music', readMusicState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   return (
     <div className={'nl-music-root h-[100dvh] w-full overflow-hidden ' + styles['nlp-root']}>

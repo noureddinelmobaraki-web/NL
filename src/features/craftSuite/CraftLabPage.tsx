@@ -8,7 +8,7 @@
  * corner utility pill (Reload, Renderer Mode, Back to Home).
  */
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -29,6 +29,10 @@ import {
   type CraftAppStatus,
   type CraftRendererMode,
 } from './services/craftSuiteService';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface CraftLabPageProps {
   appId: CraftSuitePageId;
@@ -84,6 +88,85 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
   const isRtl =
     typeof document !== 'undefined' &&
     document.documentElement.getAttribute('dir') === 'rtl';
+
+  const craftRef = useRef({
+    app,
+    status,
+    renderer,
+    handleReload,
+    runProbe,
+    onClose,
+  });
+  craftRef.current = {
+    app,
+    status,
+    renderer,
+    handleReload,
+    runProbe,
+    onClose,
+  };
+
+  useEffect(() => {
+    const slugKey = app.slug.replace(/-/g, '_');
+    const reader = () => {
+      const s = craftRef.current;
+      return {
+        slug: s.app.slug,
+        pageId: s.app.pageId,
+        label: s.app.label,
+        status: s.status,
+        renderer: s.renderer,
+      };
+    };
+
+    const handler = (command: string, params: Record<string, unknown> = {}) => {
+      const s = craftRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: `${s.app.label} lab state read.`,
+            data: {
+              slug: s.app.slug,
+              status: s.status,
+              renderer: s.renderer,
+            },
+          };
+        case 'reload_engine':
+          s.handleReload();
+          return { ok: true, message: `Reloaded ${s.app.label} engine.` };
+        case 'retry_probe':
+          s.runProbe();
+          return { ok: true, message: `Probing ${s.app.label} engine availability.` };
+        case 'set_renderer': {
+          const next = params.renderer;
+          if (next !== 'auto' && next !== 'webgl' && next !== 'cpu') {
+            return { ok: false, message: 'renderer must be auto, webgl, or cpu.' };
+          }
+          setRenderer(next);
+          setReloadNonce((n) => n + 1);
+          return { ok: true, message: `Switched ${s.app.label} renderer to ${next}.` };
+        }
+        case 'close_lab':
+          s.onClose?.();
+          return { ok: true, message: `Closed ${s.app.label} lab.` };
+        default:
+          return { ok: false, message: `Unknown or unbridged Craft Suite command: ${command}` };
+      }
+    };
+
+    const unregReader1 = registerPageStateReader(slugKey, reader);
+    const unregHandler1 = registerPageCommandHandler(slugKey, handler);
+    const unregReader2 = registerPageStateReader('craft_suite', reader);
+    const unregHandler2 = registerPageCommandHandler('craft_suite', handler);
+
+    return () => {
+      unregHandler1();
+      unregReader1();
+      unregHandler2();
+      unregReader2();
+    };
+  }, [app.slug]);
 
   return (
     <div
@@ -239,6 +322,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
       >
         <button
           type="button"
+          data-nl-action="craft.reload"
           onClick={handleReload}
           title="Reload Engine"
           aria-label={`Reload ${app.label} engine`}
@@ -249,6 +333,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
 
         <button
           type="button"
+          data-nl-action="craft.renderer"
           onClick={handleCycleRenderer}
           title={`Renderer: ${RENDERER_LABELS[renderer]} (click to switch Auto / WebGL2 / CPU)`}
           aria-label={`Switch renderer mode, current ${RENDERER_LABELS[renderer]}`}
@@ -261,6 +346,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
         {onClose && (
           <button
             type="button"
+            data-nl-action="craft.home"
             onClick={onClose}
             title="Back to Home"
             aria-label="Back to Home"

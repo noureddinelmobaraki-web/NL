@@ -111,6 +111,10 @@ import {
   AGENT_SWITCH_TAB_EVENT,
   type DispatchAgentEventDetail,
 } from '../agentControl/types';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface BgRePageProps {
   onClose: () => void;
@@ -618,6 +622,127 @@ export function BgRePage({ onClose }: BgRePageProps) {
       /* ignore clipboard permission limitations */
     }
   };
+
+  const bgReRef = useRef({
+    mode,
+    engine,
+    activeTab,
+    lang,
+    studioTheme,
+    sourceFile,
+    currentMask,
+    aspectPreset,
+    handleDownloadFinal,
+    handleCopyPngToClipboard,
+    handleToggleStudioTheme,
+  });
+  bgReRef.current = {
+    mode,
+    engine,
+    activeTab,
+    lang,
+    studioTheme,
+    sourceFile,
+    currentMask,
+    aspectPreset,
+    handleDownloadFinal,
+    handleCopyPngToClipboard,
+    handleToggleStudioTheme,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('bg_re', () => {
+      const s = bgReRef.current;
+      return {
+        mode: s.mode,
+        engine: s.engine,
+        tab: s.activeTab,
+        lang: s.lang,
+        studioLook: s.studioTheme,
+        hasSourceFile: Boolean(s.sourceFile),
+        hasMask: Boolean(s.currentMask),
+        aspectPreset: s.aspectPreset,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('bg_re', async (command, params = {}) => {
+      const s = bgReRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'BG RE state read.',
+            data: {
+              mode: s.mode,
+              engine: s.engine,
+              tab: s.activeTab,
+              hasSourceFile: Boolean(s.sourceFile),
+              hasMask: Boolean(s.currentMask),
+              aspectPreset: s.aspectPreset,
+            },
+          };
+        case 'set_mode': {
+          const next = params.mode === 'bulk' ? 'bulk' : params.mode === 'single' ? 'single' : null;
+          if (!next) return { ok: false, message: 'mode must be single or bulk.' };
+          setMode(next);
+          return { ok: true, message: `BG RE mode set to ${next}.` };
+        }
+        case 'set_tab': {
+          const tab = String(params.tab || '');
+          const allowed = ['background', 'text', 'effects', 'brush', 'adjust', 'export'];
+          if (!allowed.includes(tab)) return { ok: false, message: `Unsupported tab: ${tab}` };
+          setActiveTab(tab as StudioInspectorTab);
+          return { ok: true, message: `Switched BG RE tab to ${tab}.` };
+        }
+        case 'set_engine':
+        case 'select_engine': {
+          const eng = String(params.engine || '');
+          const allowed = ['smart_local', 'studio_local', 'cloud_ultra', 'bria_rmbg_2', 'birefnet_dynamic'];
+          if (!allowed.includes(eng)) return { ok: false, message: `Unsupported engine: ${eng}` };
+          setEngine(eng as BgEngineId);
+          return { ok: true, message: `BG RE engine set to ${eng}.` };
+        }
+        case 'set_studio_look': {
+          s.handleToggleStudioTheme();
+          return { ok: true, message: 'Toggled BG RE studio look.' };
+        }
+        case 'set_background': {
+          const kind = String(params.kind || '');
+          if (kind === 'transparent' || kind === 'solid' || kind === 'gradient' || kind === 'bokeh' || kind === 'image') {
+            setBackground((prev) => ({
+              ...prev,
+              kind: kind as BackgroundConfig['kind'],
+              ...(typeof params.value === 'string' ? { solidColor: params.value } : {}),
+            }));
+            return { ok: true, message: `Background set to ${kind}.` };
+          }
+          return { ok: false, message: `Unsupported background kind: ${kind}` };
+        }
+        case 'export_image': {
+          if (params.confirmed !== true) {
+            return {
+              ok: false,
+              message: 'Please confirm before exporting the image.',
+              data: { confirmRequired: true },
+            };
+          }
+          if (params.action === 'copy') {
+            await s.handleCopyPngToClipboard();
+            return { ok: true, message: 'Copied PNG to clipboard.' };
+          }
+          await s.handleDownloadFinal();
+          return { ok: true, message: 'Exported composed image.' };
+        }
+        default:
+          return { ok: false, message: `Unknown bg_re command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const handleEditBulkItemInSingleStudio = async (item: BulkQueueItem) => {
     setMode('single');

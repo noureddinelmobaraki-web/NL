@@ -40,6 +40,10 @@ import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
 } from '../universalVault/components/RecentSearchDropdown';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 
 export interface CartoonPageProps {
   onClose?: () => void;
@@ -111,6 +115,37 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
   const [searchRefreshKey, setSearchRefreshKey] = useState(0);
   const lastRecordedSearchRef = useRef('');
   const [showWatchlist, setShowWatchlist] = useState(false);
+
+  const cartoonRef = useRef({ searchQuery, showWatchlist, setSearchQuery, setShowWatchlist });
+  cartoonRef.current = { searchQuery, showWatchlist, setSearchQuery, setShowWatchlist };
+
+  useEffect(() => {
+    const readCartoonState = () => ({
+      searchQuery: cartoonRef.current.searchQuery,
+      showWatchlist: cartoonRef.current.showWatchlist,
+    });
+    const unregHandler = registerPageCommandHandler('cartoon', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const c = cartoonRef.current;
+      if (cmd === 'read_state') return { ok: true, message: 'Read Cartoon state.', data: readCartoonState() };
+      if (cmd === 'search') {
+        const q = params.clear === true ? '' : String(params.query ?? params.text ?? '').trim();
+        c.setSearchQuery(q);
+        return { ok: true, message: q ? `Searching Cartoon for "${q}".` : 'Cleared Cartoon search.', data: { query: q } };
+      }
+      if (cmd === 'library') {
+        const action = String(params.action || '').toLowerCase();
+        if (action === 'open_panel') { c.setShowWatchlist(true); return { ok: true, message: 'Opened Cartoon library.' }; }
+        if (action === 'close_panel') { c.setShowWatchlist(false); return { ok: true, message: 'Closed Cartoon library.' }; }
+      }
+      return { ok: false, message: `Unsupported cartoon command "${cmd}".` };
+    });
+    const unregReader = registerPageStateReader('cartoon', readCartoonState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useEffect(() => {
     const clean = searchQuery.trim();

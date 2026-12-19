@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useState } from 'react';
+import React, { Suspense, useEffect, useRef, useState } from 'react';
 import '@fontsource/space-grotesk/400.css';
 import '@fontsource/space-grotesk/500.css';
 import '@fontsource/space-grotesk/600.css';
@@ -18,6 +18,10 @@ import type {
   BattleChampionshipSession,
   BattleCompetitor,
 } from './types/battleTypes';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 import './styles/musicBattle.css';
 import './styles/goticoModernoSkin.css';
 
@@ -60,6 +64,93 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
   const arena = useMusicBattleArena(initialLeagueSlug);
   const profileLibrary = useBattleProfileLibrary();
   const [pinTarget, setPinTarget] = useState<PinModalTarget | null>(null);
+  const arenaRef = useRef(arena);
+  arenaRef.current = arena;
+
+  useEffect(() => {
+    const readBattleState = () => {
+      const a = arenaRef.current;
+      return {
+        activeView: a.activeView,
+        stageFlow: a.stageFlow,
+        countryCode: a.config.countryCode,
+        genreId: a.config.genreId,
+        eraPreset: a.config.eraPreset,
+        sfxMuted: a.sfxMuted,
+        hasMatchup: Boolean(a.currentMatchup),
+        sideA: a.currentMatchup?.competitorA?.title ?? null,
+        sideB: a.currentMatchup?.competitorB?.title ?? null,
+      };
+    };
+
+    const unregHandler = registerPageCommandHandler('music_battle', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const a = arenaRef.current;
+
+      if (cmd === 'read_state') return { ok: true, message: 'Read Music Battle state.', data: readBattleState() };
+      if (cmd === 'set_view') {
+        const view = String(params.view || params.tab || params.query || '').toLowerCase();
+        if (view === 'arena' || view === 'path' || view === 'standings' || view === 'dashboard') {
+          a.setActiveView(view as typeof a.activeView);
+          return { ok: true, message: `Switched Music Battle view to ${view}.`, data: { activeView: view } };
+        }
+        return { ok: false, message: `Unknown view "${view}".` };
+      }
+      if (cmd === 'update_filters') {
+        const patch: Partial<typeof a.config> = {};
+        if (typeof params.countryCode === 'string') patch.countryCode = params.countryCode.toUpperCase();
+        if (typeof params.genreId === 'string') patch.genreId = params.genreId;
+        if (typeof params.eraPreset === 'string') patch.eraPreset = params.eraPreset as typeof a.config.eraPreset;
+        a.updateConfig(patch);
+        return { ok: true, message: 'Updated Music Battle filters.', data: patch };
+      }
+      if (cmd === 'search') {
+        const q = String(params.query ?? params.text ?? '').trim();
+        a.submitSearch(q);
+        return { ok: true, message: q ? `Searched Music Battle for "${q}".` : 'Cleared battle search.' };
+      }
+      if (cmd === 'start_battle') {
+        a.enterArenaFromIntro();
+        return { ok: true, message: 'Entered the Music Battle arena.' };
+      }
+      if (cmd === 'play_side') {
+        const raw = String(params.side || params.query || 'A').trim().toUpperCase();
+        const side: 'A' | 'B' = raw === 'B' || raw === 'RIGHT' ? 'B' : 'A';
+        a.playSide(side);
+        return { ok: true, message: `Playing contender ${side}.` };
+      }
+      if (cmd === 'pause_audio') {
+        a.pauseAudio();
+        return { ok: true, message: 'Paused battle audio.' };
+      }
+      if (cmd === 'toggle_sfx') {
+        a.toggleSfxMuted();
+        return { ok: true, message: 'Toggled battle sound effects.' };
+      }
+      if (cmd === 'vote' || cmd === 'restart_championship') {
+        if (params.confirmed !== true) {
+          return { ok: false, message: `Confirm "${cmd}" with the caller first before executing.` };
+        }
+        if (cmd === 'restart_championship') {
+          a.restartChampionship();
+          return { ok: true, message: 'Restarted championship.' };
+        }
+        const raw = String(params.side || 'A').trim().toUpperCase();
+        const side: 'A' | 'B' = raw === 'B' || raw === 'RIGHT' ? 'B' : 'A';
+        const target = side === 'B' ? a.currentMatchup?.competitorB : a.currentMatchup?.competitorA;
+        if (!target) return { ok: false, message: 'No active matchup to vote on.' };
+        a.voteWinner(target.id, params.bypassGate === true ? { bypassGate: true } : undefined);
+        return { ok: true, message: `Voted for ${target.title}.` };
+      }
+      return { ok: false, message: `Unsupported music_battle command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader('music_battle', readBattleState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   const handleBroadenFilters = (): void => {
     arena.submitSearch('');

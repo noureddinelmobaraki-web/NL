@@ -48,6 +48,10 @@ import { SpiritConstellationStage } from './spiritCards/SpiritConstellationStage
 import { prefetchSpiritSlice } from './spiritCards/hooks/useSpiritSliceLoader';
 import './mobileWheelHome.css';
 import './worldSkinPreviews.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 const WHEEL_VIEW_HALF = 170;
 const WHEEL_VIEW_SIZE = WHEEL_VIEW_HALF * 2;
@@ -227,6 +231,114 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       pointerTrailRef.current = [];
     }
   }, [clearHoverIntentTimer, isOverlay, isOverlayOpen]);
+
+  const wheelRef = useRef({
+    slices,
+    safeActiveIdx,
+    activeSlice,
+    searchOpen,
+    allWorldsOpen,
+    isIntroPlaying,
+    toggleIntro,
+    openDestination,
+    app,
+  });
+  wheelRef.current = {
+    slices,
+    safeActiveIdx,
+    activeSlice,
+    searchOpen,
+    allWorldsOpen,
+    isIntroPlaying,
+    toggleIntro,
+    openDestination,
+    app,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('welcome', () => {
+      const s = wheelRef.current;
+      return {
+        activeSliceId: s.activeSlice?.id ?? null,
+        activeIndex: s.safeActiveIdx,
+        slices: s.slices.map((sl) => sl.id),
+        searchOpen: s.searchOpen,
+        allWorldsOpen: s.allWorldsOpen,
+        introPlaying: s.isIntroPlaying,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('welcome', (command, params = {}) => {
+      const s = wheelRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Welcome wheel state read.',
+            data: {
+              activeSliceId: s.activeSlice?.id ?? null,
+              searchOpen: s.searchOpen,
+              allWorldsOpen: s.allWorldsOpen,
+              introPlaying: s.isIntroPlaying,
+            },
+          };
+        case 'select_slice': {
+          const target = String(params.slice || '').trim().toLowerCase();
+          const idx = s.slices.findIndex(
+            (sl) => sl.id.toLowerCase() === target,
+          );
+          if (idx < 0) return { ok: false, message: `Slice not found: ${target}` };
+          setActiveIdx(idx);
+          setLockedSliceIdx(idx);
+          return { ok: true, message: `Selected wheel slice ${s.slices[idx].id}.` };
+        }
+        case 'open_sheet': {
+          const sheet = String(params.sheet || '');
+          if (sheet === 'all_worlds') {
+            setSearchOpen(false);
+            setAllWorldsOpen(true);
+            return { ok: true, message: 'Opened all worlds sheet.' };
+          }
+          if (sheet === 'search') {
+            setAllWorldsOpen(false);
+            setSearchOpen(true);
+            return { ok: true, message: 'Opened launcher search.' };
+          }
+          setAllWorldsOpen(false);
+          setSearchOpen(false);
+          return { ok: true, message: 'Closed launcher sheets.' };
+        }
+        case 'set_intro_music': {
+          const want = Boolean(params.playing);
+          if (want !== s.isIntroPlaying) s.toggleIntro();
+          return { ok: true, message: `Intro music playing=${want}.` };
+        }
+        case 'go_classic_home':
+          s.app.setLoaded(true);
+          return { ok: true, message: 'Entered classic home screen.' };
+        case 'launch_app': {
+          const pageId = String(params.pageId || '').trim().toLowerCase();
+          for (const sl of s.slices) {
+            const match = sl.items.find(
+              (it) => it.id.toLowerCase() === pageId || it.handler.toLowerCase() === pageId,
+            );
+            if (match) {
+              s.openDestination(match.handler);
+              return { ok: true, message: `Launched ${match.id}.` };
+            }
+          }
+          return { ok: false, message: `App not found on welcome wheel: ${pageId}` };
+        }
+        default:
+          return { ok: false, message: `Unknown welcome command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const warmHandlerOnce = useCallback((handler: OpenHandler) => {
     if (warmedHandlersRef.current.has(handler)) return;

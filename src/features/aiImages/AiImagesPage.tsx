@@ -65,11 +65,10 @@ import {
   setPendingEditorialCoverHandoff,
 } from '../sub/subHandoffStore';
 import {
-  AGENT_PAGE_COMMAND_EVENT,
-  ackPageCommand,
-  consumePendingPageCommands,
   emitAgentTaskCompleted,
-  type AgentPageCommandDetail,
+  registerPageCommandHandler,
+  registerPageStateReader,
+  type AgentPageCommandAck,
 } from '../agentControl';
 import {
   isCallPhaseActive,
@@ -1970,69 +1969,81 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
   };
   handleGenerateImageRef.current = handleGenerateImage;
 
+  const aiImagesStateRef = useRef({ activeTab, prompt, aspectId });
+  aiImagesStateRef.current = { activeTab, prompt, aspectId };
+
   useEffect(() => {
     const validAspects = new Set<AiImageAspectId>(['1:1', '16:9', '9:16', '4:3', '3:4']);
 
-    const handleAiImagesPageCommand = (detail: AgentPageCommandDetail) => {
-      if (!detail || detail.page !== 'ai_images') return;
-      const cmd = (detail.command || '').trim().toLowerCase();
-      const params = detail.params || {};
-      const rawPrompt =
-        typeof params.prompt === 'string'
-          ? params.prompt
-          : typeof params.query === 'string'
-            ? params.query
-            : typeof params.text === 'string'
-              ? params.text
+    const unregHandler = registerPageCommandHandler(
+      'ai_images',
+      (command, params = {}): AgentPageCommandAck => {
+        const cmd = (command || '').trim().toLowerCase();
+        if (cmd === 'read_state') {
+          return { ok: true, message: 'Read AI Images state.', data: aiImagesStateRef.current };
+        }
+        if (cmd === 'switch_tab') {
+          const nextTab = String(params.tab || params.query || '').trim().toLowerCase();
+          if (nextTab === 'create' || nextTab === 'edit' || nextTab === 'gallery' || nextTab === 'studio') {
+            setActiveTab(nextTab as typeof activeTab);
+            return { ok: true, message: `Switched AI Images tab to ${nextTab}.`, data: { activeTab: nextTab } };
+          }
+        }
+        const rawPrompt =
+          typeof params.prompt === 'string'
+            ? params.prompt
+            : typeof params.query === 'string'
+              ? params.query
+              : typeof params.text === 'string'
+                ? params.text
+                : '';
+        const cleanPrompt = rawPrompt.trim().slice(0, 1500);
+        const rawAspect =
+          typeof params.aspectRatio === 'string'
+            ? params.aspectRatio.trim()
+            : typeof params.aspectId === 'string'
+              ? params.aspectId.trim()
               : '';
-      const cleanPrompt = rawPrompt.trim().slice(0, 1500);
-      const rawAspect =
-        typeof params.aspectRatio === 'string'
-          ? params.aspectRatio.trim()
-          : typeof params.aspectId === 'string'
-            ? params.aspectId.trim()
-            : '';
-      const chosenAspect: AiImageAspectId | null = validAspects.has(rawAspect as AiImageAspectId)
-        ? (rawAspect as AiImageAspectId)
-        : null;
+        const chosenAspect: AiImageAspectId | null = validAspects.has(rawAspect as AiImageAspectId)
+          ? (rawAspect as AiImageAspectId)
+          : null;
 
-      if (cmd === 'set_prompt' || cmd === 'fill_and_generate') {
-        if (!cleanPrompt) {
-          ackPageCommand(detail.id, {
-            ok: false,
-            message: 'Missing prompt text for AI Images Studio.',
-          });
-          return;
-        }
+        if (cmd === 'set_prompt' || cmd === 'fill_and_generate') {
+          if (!cleanPrompt) {
+            return {
+              ok: false,
+              message: 'Missing prompt text for AI Images Studio.',
+            };
+          }
 
-        setActiveTab('create');
-        setPrompt(cleanPrompt);
-        if (chosenAspect) {
-          setAspectId(chosenAspect);
-        }
+          setActiveTab('create');
+          setPrompt(cleanPrompt);
+          if (chosenAspect) {
+            setAspectId(chosenAspect);
+          }
 
-        const shouldAutoGenerate =
-          cmd === 'fill_and_generate' &&
-          params.autoGenerate !== false &&
-          params.autoSubmit !== false;
+          const shouldAutoGenerate =
+            cmd === 'fill_and_generate' &&
+            params.autoGenerate !== false &&
+            params.autoSubmit !== false;
 
-        if (shouldAutoGenerate) {
-          agentTriggeredGenerationRef.current = true;
-          window.setTimeout(() => {
-            handleGenerateImageRef.current();
-          }, 60);
-          ackPageCommand(detail.id, {
-            ok: true,
-            message:
-              'Prompt inserted into AI Images Studio and image generation started in background. Wait for [LIVE_SITE_EVENT] before telling the caller the image is ready.',
-            data: {
-              prompt: cleanPrompt,
-              ...(chosenAspect ? { aspectRatio: chosenAspect } : {}),
-              generating: true,
-            },
-          });
-        } else {
-          ackPageCommand(detail.id, {
+          if (shouldAutoGenerate) {
+            agentTriggeredGenerationRef.current = true;
+            window.setTimeout(() => {
+              handleGenerateImageRef.current();
+            }, 60);
+            return {
+              ok: true,
+              message:
+                'Prompt inserted into AI Images Studio and image generation started in background. Wait for [LIVE_SITE_EVENT] before telling the caller the image is ready.',
+              data: {
+                prompt: cleanPrompt,
+                ...(chosenAspect ? { aspectRatio: chosenAspect } : {}),
+                generating: true,
+              },
+            };
+          }
+          return {
             ok: true,
             message: 'Prompt inserted into AI Images Studio.',
             data: {
@@ -2040,29 +2051,26 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
               ...(chosenAspect ? { aspectRatio: chosenAspect } : {}),
               generating: false,
             },
-          });
+          };
         }
-        return;
-      }
 
-      ackPageCommand(detail.id, {
-        ok: false,
-        message: `Unsupported ai_images command "${cmd}".`,
-      });
+        return {
+          ok: false,
+          message: `Unsupported ai_images command "${cmd}".`,
+        };
+      },
+    );
+
+    const unregReader = registerPageStateReader('ai_images', () => ({
+      activeTab: aiImagesStateRef.current.activeTab,
+      prompt: aiImagesStateRef.current.prompt,
+      aspectId: aiImagesStateRef.current.aspectId,
+    }));
+
+    return () => {
+      unregHandler();
+      unregReader();
     };
-
-    const pending = consumePendingPageCommands('ai_images');
-    for (const item of pending) {
-      handleAiImagesPageCommand(item);
-    }
-
-    const onPageCommand = (ev: Event) => {
-      const detail = (ev as CustomEvent<AgentPageCommandDetail>).detail;
-      if (!detail || detail.page !== 'ai_images') return;
-      handleAiImagesPageCommand(detail);
-    };
-    window.addEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
-    return () => window.removeEventListener(AGENT_PAGE_COMMAND_EVENT, onPageCommand);
   }, []);
 
   const handleRetryJob = useCallback(

@@ -8,7 +8,7 @@
  * .nl-games-main) while integrating the unified multi-engine catalog.
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Gamepad2, Radar, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -28,6 +28,10 @@ import { AddCustomPcGameModal } from './components/AddCustomPcGameModal';
 import { GamesRadarTab } from './components/GamesRadarTab';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 import './games.css';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../../features/agentControl/pageCapabilityRegistry';
 
 interface GamesPageProps {
   onClose: () => void;
@@ -84,6 +88,126 @@ export function GamesPage({ onClose }: GamesPageProps) {
       },
     });
   }, [selectedGame?.id, selectedGame?.title, selectedGame?.engine, selectedGame?.category]);
+
+  const gamesRef = useRef({
+    activeMode,
+    activeCategory,
+    activeFlashSubGenre,
+    searchQuery,
+    selectedGame,
+    selectedId,
+    filteredGames,
+    allCatalog,
+    setActiveCategory,
+    setActiveFlashSubGenre,
+    setSearchQuery,
+    handleSelectGame,
+    setSelectedId,
+    toggleFavorite,
+  });
+  gamesRef.current = {
+    activeMode,
+    activeCategory,
+    activeFlashSubGenre,
+    searchQuery,
+    selectedGame,
+    selectedId,
+    filteredGames,
+    allCatalog,
+    setActiveCategory,
+    setActiveFlashSubGenre,
+    setSearchQuery,
+    handleSelectGame,
+    setSelectedId,
+    toggleFavorite,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('games', () => {
+      const s = gamesRef.current;
+      return {
+        mode: s.activeMode,
+        category: s.activeCategory,
+        flashGenre: s.activeFlashSubGenre,
+        query: s.searchQuery,
+        selectedId: s.selectedId,
+        selectedTitle: s.selectedGame?.title ?? null,
+        selectedEngine: s.selectedGame?.engine ?? null,
+        resultsCount: s.filteredGames.length,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('games', (command, params = {}) => {
+      const s = gamesRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Games Center state read.',
+            data: {
+              mode: s.activeMode,
+              category: s.activeCategory,
+              flashGenre: s.activeFlashSubGenre,
+              query: s.searchQuery,
+              selectedTitle: s.selectedGame?.title ?? null,
+              resultsCount: s.filteredGames.length,
+            },
+          };
+        case 'set_mode': {
+          const mode = params.mode === 'radar' ? 'radar' : params.mode === 'play' ? 'play' : null;
+          if (!mode) return { ok: false, message: 'mode must be play or radar.' };
+          setActiveMode(mode);
+          return { ok: true, message: `Switched Games Center mode to ${mode}.` };
+        }
+        case 'set_category': {
+          const cat = String(params.category || 'all');
+          s.setActiveCategory(cat as any);
+          setActiveMode('play');
+          return { ok: true, message: `Filtered games category to ${cat}.` };
+        }
+        case 'set_flash_genre': {
+          const g = String(params.genre || 'All');
+          s.setActiveFlashSubGenre(g as any);
+          return { ok: true, message: `Filtered Flash genre to ${g}.` };
+        }
+        case 'search': {
+          s.setSearchQuery(String(params.query || ''));
+          setActiveMode('play');
+          return { ok: true, message: `Searched games for "${String(params.query || '')}".` };
+        }
+        case 'launch_game': {
+          const key = String(params.idOrTitle || params.query || '').trim().toLowerCase();
+          if (!key) return { ok: false, message: 'idOrTitle is required.' };
+          const found = s.allCatalog.find(
+            (g) => g.id.toLowerCase() === key || g.title.toLowerCase().includes(key),
+          );
+          if (!found) return { ok: false, message: `Game not found: ${key}` };
+          setActiveMode('play');
+          s.handleSelectGame(found.id);
+          return { ok: true, message: `Launched game: ${found.title}.` };
+        }
+        case 'stage_control': {
+          const action = String(params.action || '');
+          if (action === 'close') {
+            s.setSelectedId(null);
+            return { ok: true, message: 'Closed active game.' };
+          }
+          if (action === 'favorite' && s.selectedId) {
+            s.toggleFavorite(s.selectedId);
+            return { ok: true, message: 'Toggled game favorite.' };
+          }
+          return { ok: false, message: `Stage control ${action} requires active stage bridge.` };
+        }
+        default:
+          return { ok: false, message: `Unknown games command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const bgVideo = (
     <video

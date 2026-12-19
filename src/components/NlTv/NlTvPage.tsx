@@ -20,6 +20,10 @@ import {
 import { useUserLibrary } from "../../features/account/useUserLibrary";
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from "../../utils/nlRouter";
 import { trackVaultActivity } from "../../features/universalVault/vaultActivityQueue";
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from "../../features/agentControl";
 
 import { TvStatic } from "./TvStatic";
 import { TvPlayer } from "./TvPlayer";
@@ -122,11 +126,154 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
 
   const { handlePrevChannel, handleNextChannel } = useTvChannelZapping({
     selectedChannel,
-    channels: activeCategory !== "all" ? categoryChannels : channels,
+    channels:
+      broadcastMode === "stremio"
+        ? stremioChannels
+        : activeCategory !== "all"
+          ? categoryChannels
+          : channels,
     setSelectedChannel,
     setIsPlaying,
     setIsVideoError,
   });
+
+  const tvRef = useRef({
+    broadcastMode,
+    setBroadcastMode,
+    selectedCountry,
+    selectedChannel,
+    setSelectedChannel,
+    activeCategory,
+    setActiveCategory,
+    categories,
+    channels,
+    categoryChannels,
+    stremioChannels,
+    countries,
+    isPlaying,
+    isMuted,
+    volume,
+    setIsPlaying,
+    setIsMuted,
+    setVolume,
+    handleSelectCountry,
+    handleSelectChannel,
+    handlePrevChannel,
+    handleNextChannel,
+    searchGlobal,
+    radioStations,
+    activeStation,
+    playStation,
+    toggleRadioPlay,
+  });
+  tvRef.current = {
+    broadcastMode,
+    setBroadcastMode,
+    selectedCountry,
+    selectedChannel,
+    setSelectedChannel,
+    activeCategory,
+    setActiveCategory,
+    categories,
+    channels,
+    categoryChannels,
+    stremioChannels,
+    countries,
+    isPlaying,
+    isMuted,
+    volume,
+    setIsPlaying,
+    setIsMuted,
+    setVolume,
+    handleSelectCountry,
+    handleSelectChannel,
+    handlePrevChannel,
+    handleNextChannel,
+    searchGlobal,
+    radioStations,
+    activeStation,
+    playStation,
+    toggleRadioPlay,
+  };
+
+  useEffect(() => {
+    const readTvState = () => {
+      const s = tvRef.current;
+      return {
+        broadcastMode: s.broadcastMode,
+        country: s.selectedCountry?.code ?? null,
+        channel: s.selectedChannel?.name ?? null,
+        activeCategory: s.activeCategory,
+        isPlaying: s.isPlaying,
+        isMuted: s.isMuted,
+        volume: s.volume,
+        channelsCount:
+          s.broadcastMode === "stremio"
+            ? s.stremioChannels.length
+            : s.activeCategory !== "all"
+              ? s.categoryChannels.length
+              : s.channels.length,
+      };
+    };
+
+    const unregHandler = registerPageCommandHandler("tv", (command, params = {}) => {
+      const cmd = (command || "").trim().toLowerCase();
+      const s = tvRef.current;
+
+      if (cmd === "read_state") return { ok: true, message: "Read NL TV state.", data: readTvState() };
+      if (cmd === "set_mode") {
+        const mode = String(params.mode || params.query || "").toLowerCase();
+        if (mode === "iptv" || mode === "radio" || mode === "stremio") {
+          s.setBroadcastMode(mode as typeof s.broadcastMode);
+          return { ok: true, message: `Switched TV mode to ${mode}.`, data: { mode } };
+        }
+        return { ok: false, message: `Unknown broadcast mode "${mode}".` };
+      }
+      if (cmd === "select_country") {
+        const q = String(params.country || params.code || params.query || "").trim().toLowerCase();
+        const found = s.countries.find((c) => c.code.toLowerCase() === q || c.name.toLowerCase().includes(q));
+        if (!found) return { ok: false, message: `No country matching "${q}".` };
+        s.handleSelectCountry(found);
+        return { ok: true, message: `Opened ${found.name} TV channels.`, data: { code: found.code, name: found.name } };
+      }
+      if (cmd === "select_channel") {
+        const q = String(params.channel || params.query || "").trim().toLowerCase();
+        const pool =
+          s.broadcastMode === "stremio"
+            ? s.stremioChannels
+            : s.activeCategory !== "all"
+              ? s.categoryChannels
+              : s.channels;
+        const found = pool.find((ch) => ch.name.toLowerCase().includes(q));
+        if (!found) return { ok: false, message: `No channel matching "${q}" in current list.` };
+        s.handleSelectChannel(found);
+        return { ok: true, message: `Tuning to ${found.name}.`, data: { name: found.name } };
+      }
+      if (cmd === "next_channel") { s.handleNextChannel(); return { ok: true, message: "Next channel." }; }
+      if (cmd === "prev_channel") { s.handlePrevChannel(); return { ok: true, message: "Previous channel." }; }
+      if (cmd === "toggle_play") {
+        if (s.broadcastMode === "radio") s.toggleRadioPlay();
+        else s.setIsPlaying(!s.isPlaying);
+        return { ok: true, message: "Toggled playback." };
+      }
+      if (cmd === "toggle_mute") { s.setIsMuted(!s.isMuted); return { ok: true, message: "Toggled mute." }; }
+      if (cmd === "set_volume") {
+        const v = Number(params.value ?? params.volume);
+        if (Number.isFinite(v)) {
+          s.setVolume(Math.max(0, Math.min(1, v)));
+          return { ok: true, message: `Set TV volume to ${Math.round(Math.max(0, Math.min(1, v)) * 100)}%.` };
+        }
+      }
+      if (cmd === "close_channel") { s.setSelectedChannel(null); s.setIsPlaying(false); return { ok: true, message: "Closed live channel." }; }
+      return { ok: false, message: `Unsupported tv command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader("tv", readTvState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useTvKeyboardShortcuts({
     selectedChannel,

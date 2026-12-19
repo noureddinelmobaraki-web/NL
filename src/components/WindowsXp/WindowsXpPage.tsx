@@ -4,6 +4,10 @@ import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DesktopViewportProvider } from '../DesktopViewportProvider';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../../features/agentControl/pageCapabilityRegistry';
 
 interface WindowsXpPageProps {
   onClose: () => void;
@@ -51,11 +55,88 @@ export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
     return () => window.clearTimeout(timer);
   }, []);
 
+  const xpRef = useRef({ onClose });
+  xpRef.current = { onClose };
+
+  useEffect(() => {
+    const SAFE_APPS = new Set([
+      'notepad',
+      'paint',
+      'calculator',
+      'minesweeper',
+      'solitaire',
+      'ie',
+      'cmd',
+      'wmp',
+      'vlc',
+      'nl_spotify',
+      'nl_tv',
+      'movies',
+      'control_panel',
+      'task_manager',
+    ]);
+
+    const unregisterReader = registerPageStateReader('xp', () => ({
+      open: true,
+      iframeSrc: XP_SRC,
+    }));
+
+    const unregisterHandler = registerPageCommandHandler('xp', (command, params = {}) => {
+      switch (command) {
+        case 'read_state':
+          return { ok: true, message: 'Windows XP Simulator is open.', data: { open: true } };
+        case 'exit':
+          xpRef.current.onClose();
+          return { ok: true, message: 'Exited Windows XP Simulator.' };
+        case 'bridge_open_app': {
+          const app = String(params.app || '').toLowerCase().trim();
+          if (/danger|malware|virus|hydra|bonzi|memz/i.test(app) || !SAFE_APPS.has(app)) {
+            return {
+              ok: false,
+              message: `App "${app}" is blocked or unsupported in voice control.`,
+              data: { forbidden: true },
+            };
+          }
+          try {
+            iframeRef.current?.contentWindow?.postMessage(
+              { type: 'NL_XP_OPEN_APP', app },
+              '*',
+            );
+          } catch {
+            /* ignore */
+          }
+          return { ok: true, message: `Requested opening ${app} inside XP.` };
+        }
+        case 'bridge_window':
+        case 'bridge_wallpaper':
+        case 'bridge_audio': {
+          try {
+            iframeRef.current?.contentWindow?.postMessage(
+              { type: `NL_XP_${command.toUpperCase()}`, ...params },
+              '*',
+            );
+          } catch {
+            /* ignore */
+          }
+          return { ok: true, message: `Sent ${command} to XP bridge.` };
+        }
+        default:
+          return { ok: false, message: `Unknown xp command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
+
   return (
     <DesktopViewportProvider desktopWidth={1024}>
       <div className="xp-page-root">
         {/* زر الخروج العائم */}
         <button
+          data-nl-action="xp.exit"
           onClick={onClose}
           className="xp-exit-btn hover:scale-105 active:scale-95 transition-transform"
           aria-label={t('xp.exit')}

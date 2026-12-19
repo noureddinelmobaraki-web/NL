@@ -12,6 +12,10 @@ import { ensureAutoplay } from '../../audio/ensureAutoplay';
 import { useAppActions, useAppNavigation } from '../../context/AppContext';
 import { RetroViewportProvider } from '../RetroViewportProvider';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../../features/agentControl/pageCapabilityRegistry';
 
 interface RetroWorldPageProps {
   onClose?: () => void;
@@ -159,7 +163,51 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
     if (audioRef.current) {
       audioRef.current.muted = isAudioMuted;
     }
+    try {
+      iframeRef.current?.contentWindow?.postMessage(
+        { type: 'NL_RETRO_AUDIO', muted: isAudioMuted },
+        '*',
+      );
+    } catch {
+      /* cross-origin safe */
+    }
   }, [isAudioMuted]);
+
+  const retroRef = useRef({ isAudioMuted, onClose, closeRetro });
+  retroRef.current = { isAudioMuted, onClose, closeRetro };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('retro', () => ({
+      muted: retroRef.current.isAudioMuted,
+    }));
+
+    const unregisterHandler = registerPageCommandHandler('retro', (command, params = {}) => {
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Retro World state read.',
+            data: { muted: retroRef.current.isAudioMuted },
+          };
+        case 'set_audio': {
+          const muted = Boolean(params.muted);
+          setIsAudioMuted(muted);
+          return { ok: true, message: `Retro audio muted=${muted}.`, data: { muted } };
+        }
+        case 'close':
+          if (retroRef.current.onClose) retroRef.current.onClose();
+          else retroRef.current.closeRetro();
+          return { ok: true, message: 'Closed Retro World.' };
+        default:
+          return { ok: false, message: `Unknown retro command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   if (!isRetroOpen) return null;
 

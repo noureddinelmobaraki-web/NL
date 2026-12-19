@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -29,6 +29,10 @@ import {
   type BatchAiMusicJobRequest,
 } from './hooks/useAiMusicQueue';
 import type { AiMusicModelId, AiMusicSettings } from './types/aiMusic.types';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface AiMusicPageProps {
   onClose: () => void;
@@ -315,6 +319,159 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
   ).length;
   const currentWindowOrderedIds = modelsState.visibleModels.map((m) => m.id);
 
+  const aiMusicRef = useRef({
+    modelsState,
+    mediaInputs,
+    queueState,
+    settings,
+    handleGenerateMusic,
+  });
+  aiMusicRef.current = {
+    modelsState,
+    mediaInputs,
+    queueState,
+    settings,
+    handleGenerateMusic,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('ai_music', () => {
+      const s = aiMusicRef.current;
+      return {
+        window: s.modelsState.activeSubWindow,
+        selectedModelId: s.modelsState.selectedModelId,
+        stylePrompt: s.settings.stylePrompt,
+        lyricsLength: s.settings.lyrics.length,
+        dialect: s.settings.dialect,
+        durationSec: s.settings.durationSec,
+        bpm: s.settings.bpm,
+        musicalKey: s.settings.musicalKey,
+        hasSourceAudio: Boolean(s.mediaInputs.sourceAudio.file),
+        hasReferenceAudio: Boolean(s.mediaInputs.referenceAudio.file),
+        hasMelodyAudio: Boolean(s.mediaInputs.melodyAudio.file),
+        jobsCount: s.queueState.jobs.length,
+        activeJobId: s.queueState.activeJob?.id ?? null,
+        activeJobStatus: s.queueState.activeJob?.status ?? null,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('ai_music', (command, params = {}) => {
+      const s = aiMusicRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'AI Music Studio state read.',
+            data: {
+              window: s.modelsState.activeSubWindow,
+              selectedModelId: s.modelsState.selectedModelId,
+              durationSec: s.settings.durationSec,
+              bpm: s.settings.bpm,
+              jobsCount: s.queueState.jobs.length,
+            },
+          };
+        case 'set_window': {
+          const win = String(params.window || '').trim();
+          const allowed = ['song_gen', 'hum_live', 'singing_vc', 'midi_analysis', 'sfx_clean_stems'];
+          if (!allowed.includes(win)) {
+            return { ok: false, message: `Unsupported window: ${win}` };
+          }
+          s.modelsState.setActiveSubWindow(win as any);
+          return { ok: true, message: `Switched AI Music window to ${win}.`, data: { window: win } };
+        }
+        case 'set_prompt':
+        case 'set_lyrics': {
+          const patch: Partial<AiMusicSettings> = {};
+          if (typeof params.stylePrompt === 'string') patch.stylePrompt = params.stylePrompt;
+          if (typeof params.prompt === 'string') patch.stylePrompt = params.prompt;
+          if (typeof params.lyrics === 'string') patch.lyrics = params.lyrics;
+          updateSettings(patch);
+          return { ok: true, message: 'AI Music prompt/lyrics updated.' };
+        }
+        case 'set_style': {
+          const stylePrompt = String(params.stylePrompt || params.style || '');
+          updateSettings({ stylePrompt });
+          return { ok: true, message: 'AI Music style updated.' };
+        }
+        case 'set_duration': {
+          const durationSec = Number(params.durationSec ?? params.value);
+          if (!Number.isFinite(durationSec) || durationSec <= 0) {
+            return { ok: false, message: 'Invalid durationSec.' };
+          }
+          updateSettings({ durationSec: Math.round(durationSec) });
+          return { ok: true, message: `Duration set to ${Math.round(durationSec)}s.` };
+        }
+        case 'configure': {
+          if (typeof params.modelId === 'string' && params.modelId.trim()) {
+            s.modelsState.selectModel(params.modelId.trim() as AiMusicModelId);
+          }
+          const patch: Partial<AiMusicSettings> = {};
+          if (typeof params.stylePrompt === 'string') patch.stylePrompt = params.stylePrompt;
+          if (typeof params.lyrics === 'string') patch.lyrics = params.lyrics;
+          if (typeof params.dialect === 'string') patch.dialect = params.dialect as any;
+          if (typeof params.taskType === 'string') patch.taskType = params.taskType as any;
+          if (typeof params.durationSec === 'number' && Number.isFinite(params.durationSec)) {
+            patch.durationSec = Math.round(params.durationSec);
+          }
+          if (typeof params.bpm === 'number' && Number.isFinite(params.bpm)) {
+            patch.bpm = Math.max(60, Math.min(180, Math.round(params.bpm)));
+          }
+          if (typeof params.musicalKey === 'string') patch.musicalKey = params.musicalKey as any;
+          if (typeof params.timeSignature === 'string') patch.timeSignature = params.timeSignature as any;
+          if (typeof params.pitchShift === 'number') patch.pitchShift = Math.max(-12, Math.min(12, params.pitchShift));
+          if (typeof params.autoF0 === 'boolean') patch.autoF0 = params.autoF0;
+          if (typeof params.guidanceScale === 'number') patch.guidanceScale = Math.max(1, Math.min(15, params.guidanceScale));
+          if (typeof params.steps === 'number') patch.steps = Math.max(20, Math.min(150, Math.round(params.steps)));
+          updateSettings(patch);
+          return { ok: true, message: 'AI Music settings updated.' };
+        }
+        case 'apply_preset': {
+          const presetId = String(params.presetId || '').trim();
+          const preset = MUSIC_STYLE_PRESETS.find((p) => p.id === presetId);
+          if (!preset) return { ok: false, message: `Preset not found: ${presetId}` };
+          updateSettings({
+            stylePrompt: preset.stylePrompt,
+            bpm: preset.bpm,
+            musicalKey: preset.musicalKey,
+          });
+          return { ok: true, message: `Applied preset ${presetId}.` };
+        }
+        case 'start': {
+          if (params.confirmed !== true) {
+            return {
+              ok: false,
+              message: 'Please confirm before starting AI music generation.',
+              data: { confirmRequired: true },
+            };
+          }
+          s.handleGenerateMusic();
+          return { ok: true, message: 'AI Music generation started.' };
+        }
+        case 'job_action': {
+          const action = String(params.action || '');
+          const jobId = typeof params.jobId === 'string' && params.jobId ? params.jobId : s.queueState.activeJob?.id;
+          if (!jobId) return { ok: false, message: 'No job selected.' };
+          if (action === 'select') {
+            s.queueState.setActiveJobId(jobId);
+            return { ok: true, message: `Selected job ${jobId}.` };
+          }
+          if (action === 'remove') {
+            s.queueState.removeJob(jobId);
+            return { ok: true, message: `Removed job ${jobId}.` };
+          }
+          return { ok: false, message: `Unsupported job_action: ${action}` };
+        }
+        default:
+          return { ok: false, message: `Unknown ai_music command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
+
   return (
     <StudioGlassShell
       dir="rtl"
@@ -438,15 +595,23 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
               onUploadMelodyAudio={mediaInputs.updateMelodyAudio}
               isRecordingMic={micRecorder.isRecording}
               recordingElapsedSec={micRecorder.elapsedSec}
-              onStartRecordingReferenceMic={() =>
-                void micRecorder.startRecording()
-              }
+              onStartRecordingReferenceMic={() => {
+                if (audioManager.hasActiveSuppressor('call_session_active')) {
+                  queueState.setErrorBanner('لا يمكن تشغيل الميكروفون للتسجيل أثناء المكالمة الصوتية النشطة.');
+                  return;
+                }
+                void micRecorder.startRecording();
+              }}
               onStopRecordingReferenceMic={micRecorder.stopRecording}
               isRecordingMelodyMic={humMicRecorder.isRecording}
               melodyRecordingElapsedSec={humMicRecorder.elapsedSec}
-              onStartRecordingMelodyMic={() =>
-                void humMicRecorder.startRecording()
-              }
+              onStartRecordingMelodyMic={() => {
+                if (audioManager.hasActiveSuppressor('call_session_active')) {
+                  queueState.setErrorBanner('لا يمكن تشغيل الميكروفون للتسجيل أثناء المكالمة الصوتية النشطة.');
+                  return;
+                }
+                void humMicRecorder.startRecording();
+              }}
               onStopRecordingMelodyMic={humMicRecorder.stopRecording}
             />
           </div>

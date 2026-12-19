@@ -19,8 +19,27 @@ import { SensorModeBar } from './components/SensorModeBar';
 import { EntityTelemetryCard } from './components/EntityTelemetryCard';
 import { EarthHistoricalCompareModal } from './components/EarthHistoricalCompareModal';
 import { EarthCockpitHud } from './components/EarthCockpitHud';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
+import {
+  EARTH_ENTITY_KIND_TO_LAYER,
+  findEarthEntity,
+  listEarthEntitySummaries,
+  summarizeEarthEntity,
+  syncEarthDataBundle,
+} from './earthEntityBridge';
 import { useEarthStore } from './store/useEarthStore';
-import type { EarthEngine, EarthSensorMode } from './types/earth.types';
+import type { EarthEngine, EarthLayerId, EarthSensorMode } from './types/earth.types';
+
+const EARTH_BOOKMARKS: Record<string, { lat: number; lon: number; zoom: number; pitch: number; label: string }> = {
+  morocco: { lat: 31.7917, lon: -7.0926, zoom: 5.5, pitch: 28, label: 'Morocco' },
+  gibraltar: { lat: 35.98, lon: -5.55, zoom: 9.2, pitch: 48, label: 'Gibraltar Strait' },
+  'nyc-3d': { lat: 40.7128, lon: -74.006, zoom: 13.5, pitch: 60, label: 'New York City' },
+  'tokyo-3d': { lat: 35.6762, lon: 139.6503, zoom: 13, pitch: 58, label: 'Tokyo' },
+  iss: { lat: 0, lon: 0, zoom: 3.2, pitch: 25, label: 'ISS' },
+};
 
 export interface EarthPageProps {
   onClose?: () => void;
@@ -132,6 +151,242 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
   const setHistoricalCompareOpen = useEarthStore((s) => s.setHistoricalCompareOpen);
 
   const data = useEarthDataLayers();
+
+  // Sync live layer data bundle for agent entity discovery
+  useEffect(() => {
+    syncEarthDataBundle(data);
+    return () => {
+      syncEarthDataBundle(null);
+    };
+  }, [data]);
+
+  // Register unified NL Earth agent control handler + state reader
+  useEffect(() => {
+    const readEarthState = (scope = 'all') => {
+      const s = useEarthStore.getState();
+      const base = {
+        engine: s.engine,
+        sensorMode: s.sensorMode,
+        isDrawerOpen: s.isDrawerOpen,
+        isHistoricalCompareOpen: s.isHistoricalCompareOpen,
+        cameraLock: s.cameraLock,
+      };
+      if (scope === 'viewport') return { viewport: s.viewport };
+      if (scope === 'layers') {
+        return {
+          activeLayers: s.activeLayers,
+          layerCounts: s.layerCounts,
+          flightsMode: s.flightsMode,
+          satelliteGroup: s.satelliteGroup,
+        };
+      }
+      if (scope === 'selected_entity') {
+        return { selectedEntity: s.selectedEntity ? summarizeEarthEntity(s.selectedEntity) : null };
+      }
+      if (scope === 'space_weather') return { spaceWeather: s.spaceWeather, weatherRadar: s.weatherRadar };
+      if (scope === 'historical') return { isHistoricalCompareOpen: s.isHistoricalCompareOpen };
+      return {
+        ...base,
+        viewport: s.viewport,
+        activeLayers: Object.entries(s.activeLayers)
+          .filter(([, on]) => on)
+          .map(([id]) => id),
+        layerCounts: s.layerCounts,
+        flightsMode: s.flightsMode,
+        satelliteGroup: s.satelliteGroup,
+        selectedEntity: s.selectedEntity ? summarizeEarthEntity(s.selectedEntity) : null,
+        spaceWeather: s.spaceWeather,
+      };
+    };
+
+    const unregHandler = registerPageCommandHandler('earth', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const s = useEarthStore.getState();
+
+      if (cmd === 'read_state') {
+        const scope = typeof params.scope === 'string' ? params.scope : 'all';
+        return { ok: true, message: 'Read NL Earth state.', data: readEarthState(scope) };
+      }
+      if (cmd === 'set_engine') {
+        const eng = String(params.engine || params.query || '').toLowerCase();
+        if (eng !== 'maplibre' && eng !== 'cesium') {
+          return { ok: false, message: 'Invalid engine (expected maplibre or cesium).' };
+        }
+        if (eng === 'cesium' && typeof window !== 'undefined' && window.innerWidth < 768) {
+          return { ok: false, message: 'Cesium 3D is disabled on viewports narrower than 768px.' };
+        }
+        s.setEngine(eng);
+        return { ok: true, message: `Switched Earth engine to ${eng}.`, data: { engine: eng } };
+      }
+      if (cmd === 'set_sensor') {
+        const mode = String(params.mode || params.sensor || params.query || '').toLowerCase();
+        if (mode !== 'optical' && mode !== 'crt' && mode !== 'nvg' && mode !== 'flir') {
+          return { ok: false, message: 'Invalid sensor mode (optical|crt|nvg|flir).' };
+        }
+        s.setSensorMode(mode);
+        return { ok: true, message: `Switched sensor mode to ${mode}.`, data: { sensorMode: mode } };
+      }
+      if (cmd === 'fly_bookmark') {
+        const id = String(params.id || params.query || '').trim().toLowerCase();
+        if (id === 'iss') {
+          s.setLayerActive('satellites', true);
+          s.setSatelliteGroup('stations');
+          const iss = findEarthEntity({ kind: 'satellite', isIss: true });
+          if (iss && iss.kind === 'satellite') {
+            s.setSelectedEntity(iss);
+            s.setCameraLock({ mode: 'orbit', noradId: iss.data.noradId, label: iss.data.name });
+            s.flyTo({ lat: iss.data.lat, lon: iss.data.lon, zoom: 3.5, pitch: 28, bearing: 0 });
+            return { ok: true, message: 'Tracking the ISS in orbit.', data: summarizeEarthEntity(iss) as unknown as Record<string, unknown> };
+          }
+          return { ok: true, message: 'Enabled satellites layer to locate the ISS.' };
+        }
+        const bm = EARTH_BOOKMARKS[id];
+        if (!bm) {
+          return { ok: false, message: `Unknown bookmark "${id}".` };
+        }
+        s.flyTo({ lat: bm.lat, lon: bm.lon, zoom: bm.zoom, pitch: bm.pitch, bearing: 0 });
+        return { ok: true, message: `Flying to ${bm.label}.`, data: bm };
+      }
+      if (cmd === 'fly_to') {
+        const lat = Number(params.lat);
+        const lon = Number(params.lon);
+        if (Number.isFinite(lat) && Number.isFinite(lon)) {
+          const zoom = Number.isFinite(Number(params.zoom)) ? Number(params.zoom) : 9.5;
+          const pitch = Number.isFinite(Number(params.pitch)) ? Number(params.pitch) : zoom >= 10 ? 50 : 26;
+          const bearing = Number.isFinite(Number(params.bearing)) ? Number(params.bearing) : 0;
+          s.flyTo({ lat, lon, zoom, pitch, bearing });
+          return { ok: true, message: `Flying to (${lat.toFixed(2)}, ${lon.toFixed(2)}).`, data: { lat, lon, zoom } };
+        }
+        const q = String(params.query || '').trim().toLowerCase();
+        const bm = EARTH_BOOKMARKS[q];
+        if (bm) {
+          s.flyTo({ lat: bm.lat, lon: bm.lon, zoom: bm.zoom, pitch: bm.pitch, bearing: 0 });
+          return { ok: true, message: `Flying to ${bm.label}.`, data: bm };
+        }
+        return { ok: false, message: 'Provide valid lat/lon coordinates or a bookmark id.' };
+      }
+      if (cmd === 'camera_adjust') {
+        if (typeof params.zoomDelta === 'number') {
+          s.dispatchCameraAction(params.zoomDelta >= 0 ? 'zoomIn' : 'zoomOut');
+          return { ok: true, message: params.zoomDelta >= 0 ? 'Zoomed in.' : 'Zoomed out.' };
+        }
+        if (typeof params.pitch === 'number' || typeof params.bearing === 'number' || typeof params.zoomLevel === 'number') {
+          s.flyTo({
+            lat: s.viewport.lat,
+            lon: s.viewport.lon,
+            zoom: Number.isFinite(Number(params.zoomLevel)) ? Number(params.zoomLevel) : s.viewport.zoom,
+            pitch: Number.isFinite(Number(params.pitch)) ? Math.max(0, Math.min(85, Number(params.pitch))) : s.viewport.pitch ?? 20,
+            bearing: Number.isFinite(Number(params.bearing)) ? Number(params.bearing) : s.viewport.bearing ?? 0,
+          });
+          return { ok: true, message: 'Adjusted camera angle.' };
+        }
+        if (params.resetNorth) {
+          s.dispatchCameraAction('resetNorth');
+          return { ok: true, message: 'Reset camera heading north.' };
+        }
+        s.dispatchCameraAction('toggleTilt');
+        return { ok: true, message: 'Toggled camera tilt.' };
+      }
+      if (cmd === 'toggle_layers') {
+        const enable = Array.isArray(params.enable) ? params.enable : [];
+        const disable = Array.isArray(params.disable) ? params.disable : [];
+        for (const id of enable) {
+          if (typeof id === 'string') s.setLayerActive(id as EarthLayerId, true);
+        }
+        for (const id of disable) {
+          if (typeof id === 'string') s.setLayerActive(id as EarthLayerId, false);
+        }
+        if (params.flightsMode === 'all' || params.flightsMode === 'mil') {
+          s.setFlightsMode(params.flightsMode);
+        }
+        if (params.satelliteGroup === 'stations' || params.satelliteGroup === 'active') {
+          s.setSatelliteGroup(params.satelliteGroup);
+        }
+        if (typeof params.drawerOpen === 'boolean') {
+          s.setDrawerOpen(params.drawerOpen);
+        }
+        return { ok: true, message: 'Updated Earth layers.', data: readEarthState('layers') };
+      }
+      if (cmd === 'list_entities') {
+        const results = listEarthEntitySummaries({
+          kind: typeof params.kind === 'string' ? params.kind : undefined,
+          query: typeof params.query === 'string' ? params.query : undefined,
+          country: typeof params.country === 'string' ? params.country : undefined,
+          mil: typeof params.mil === 'boolean' ? params.mil : undefined,
+          isIss: typeof params.isIss === 'boolean' ? params.isIss : undefined,
+          minMag: typeof params.minMag === 'number' ? params.minMag : undefined,
+          limit: typeof params.limit === 'number' ? params.limit : 10,
+        });
+        return { ok: true, message: `Found ${results.length} Earth entities.`, data: { results } };
+      }
+      if (cmd === 'select_entity') {
+        const kindStr = typeof params.kind === 'string' ? params.kind : undefined;
+        if (params.enableLayer !== false && kindStr) {
+          const mappedLayer = EARTH_ENTITY_KIND_TO_LAYER[kindStr as keyof typeof EARTH_ENTITY_KIND_TO_LAYER];
+          if (mappedLayer) s.setLayerActive(mappedLayer, true);
+        }
+        const entity = findEarthEntity({
+          kind: kindStr,
+          id: typeof params.id === 'string' ? params.id : undefined,
+          query: typeof params.query === 'string' ? params.query : undefined,
+          country: typeof params.country === 'string' ? params.country : undefined,
+          mil: typeof params.mil === 'boolean' ? params.mil : undefined,
+          isIss: typeof params.isIss === 'boolean' ? params.isIss : undefined,
+        });
+        if (!entity) {
+          return { ok: false, message: 'No matching Earth entity found in active layers.' };
+        }
+        s.setSelectedEntity(entity);
+        const summary = summarizeEarthEntity(entity);
+        if (params.flyTo !== false) {
+          s.flyTo({ lat: summary.lat, lon: summary.lon, zoom: 7.5, pitch: 40, bearing: 0 });
+        }
+        if (params.cameraLock === 'cockpit' && entity.kind === 'flight') {
+          s.setCameraLock({ mode: 'cockpit', hex: entity.data.hex, label: entity.data.flight || entity.data.hex });
+        } else if (params.cameraLock === 'orbit' && entity.kind === 'satellite') {
+          s.setCameraLock({ mode: 'orbit', noradId: entity.data.noradId, label: entity.data.name });
+        }
+        return { ok: true, message: `Selected ${summary.label}.`, data: summary as unknown as Record<string, unknown> };
+      }
+      if (cmd === 'entity_action') {
+        const action = String(params.action || params.query || '').toLowerCase();
+        if (action === 'close') {
+          s.setSelectedEntity(null);
+          return { ok: true, message: 'Closed entity card.' };
+        }
+        if (action === 'unlock') {
+          s.clearCameraLock();
+          return { ok: true, message: 'Released camera lock.' };
+        }
+        if (action === 'cockpit_lock' && s.selectedEntity?.kind === 'flight') {
+          s.setCameraLock({ mode: 'cockpit', hex: s.selectedEntity.data.hex, label: s.selectedEntity.data.flight || s.selectedEntity.data.hex });
+          return { ok: true, message: 'Locked cockpit camera.' };
+        }
+        if (action === 'orbit_lock' && s.selectedEntity?.kind === 'satellite') {
+          s.setCameraLock({ mode: 'orbit', noradId: s.selectedEntity.data.noradId, label: s.selectedEntity.data.name });
+          return { ok: true, message: 'Locked orbit camera.' };
+        }
+        if (action === 'focus' && s.selectedEntity) {
+          const sum = summarizeEarthEntity(s.selectedEntity);
+          s.flyTo({ lat: sum.lat, lon: sum.lon, zoom: 8.5, pitch: 42, bearing: 0 });
+          return { ok: true, message: `Focused on ${sum.label}.` };
+        }
+        return { ok: false, message: `Entity action "${action}" not applicable.` };
+      }
+      if (cmd === 'historical_compare') {
+        const open = typeof params.open === 'boolean' ? params.open : !s.isHistoricalCompareOpen;
+        s.setHistoricalCompareOpen(open);
+        return { ok: true, message: open ? 'Opened historical satellite comparison.' : 'Closed historical comparison.', data: { open } };
+      }
+      return { ok: false, message: `Unsupported earth command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader('earth', readEarthState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   // Keyboard shortcuts: 1-4 sensor modes, Escape closes modal / releases lock / closes card or drawer
   useEffect(() => {

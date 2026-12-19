@@ -6,11 +6,26 @@
  * so voice/chat tool commands can type into lazy-loaded overlays safely.
  */
 
+import { isBlockedElementForAgent } from './domObserver';
+
 export function setReactControlledInputValue(
   el: HTMLInputElement | HTMLTextAreaElement,
   value: string,
   submit?: boolean,
 ): void {
+  if (el instanceof HTMLInputElement) {
+    const type = (el.type || 'text').toLowerCase();
+    if (type === 'password' || type === 'hidden' || type === 'file') {
+      return;
+    }
+  }
+  if (el.closest('[data-nl-agent-ignore="true"], [data-nl-admin-root="true"]')) {
+    return;
+  }
+  if (isBlockedElementForAgent(el)) {
+    return;
+  }
+
   el.focus();
 
   const proto =
@@ -85,7 +100,15 @@ function isUsableTextTarget(el: HTMLElement): el is HTMLInputElement | HTMLTextA
   if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) {
     return false;
   }
+  if (el instanceof HTMLInputElement) {
+    const type = (el.type || 'text').toLowerCase();
+    if (type === 'password' || type === 'hidden' || type === 'file') {
+      return false;
+    }
+  }
   if (el.disabled || el.readOnly) return false;
+  if (el.closest('[data-nl-agent-ignore="true"], [data-nl-admin-root="true"]')) return false;
+  if (isBlockedElementForAgent(el)) return false;
   return isElementRendered(el);
 }
 
@@ -101,6 +124,8 @@ const TARGET_INPUT_SELECTORS: Record<string, readonly string[]> = {
     '#ai-images-prompt-input',
   ],
   'tts-script': ['textarea[data-nl-input="tts-script"]'],
+  'chat-prompt': ['textarea[data-nl-input="chat-prompt"]'],
+  'chat-search': ['input[data-nl-input="chat-search"]'],
 };
 
 export function findPreferredInputTarget(targetHint?: string): HTMLInputElement | HTMLTextAreaElement | null {

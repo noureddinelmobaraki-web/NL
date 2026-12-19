@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { songSurfaceBus } from '../../audio/songSurfaceBus';
 import { ActiveSong } from '../../types';
 import { useButtonContext } from '../layout/ButtonOrchestrator';
@@ -8,6 +8,10 @@ import { useLrcHoverPreload } from './hooks/useLrcHoverPreload';
 import { useMediaSession } from '../../hooks/useMediaSession';
 import { MySongsList } from './MySongsList';
 import { useStructuredData } from '../../hooks/useStructuredData';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../../features/agentControl';
 import '../../styles/components/mySongs.css';
 
 export const MySongs = ({
@@ -94,6 +98,89 @@ export const MySongs = ({
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [lyricsOpen, setLyricsOpen]);
+
+  const mySongsRef = useRef({ state, playback });
+  mySongsRef.current = { state, playback };
+
+  useEffect(() => {
+    const readMySongsState = () => {
+      const { state: s, playback: p } = mySongsRef.current;
+      return {
+        totalTracks: s.songs.length,
+        activeId: s.activeId,
+        currentTitle: s.currentSong?.title ?? null,
+        isPlaying: p.isPlaying,
+        currentTime: Number(p.currentTime.toFixed(1)),
+        duration: Number(p.duration.toFixed(1)),
+        volume: Number(s.volume.toFixed(2)),
+        lyricsOpen: s.lyricsOpen,
+        karaokeMode: s.karaokeMode,
+        isShuffle: s.isShuffle,
+        repeatMode: s.repeatMode,
+      };
+    };
+
+    const unregHandler = registerPageCommandHandler('my_songs', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const { state: s, playback: p } = mySongsRef.current;
+
+      if (cmd === 'read_state') {
+        return { ok: true, message: 'Read My Songs state.', data: readMySongsState() };
+      }
+      if (cmd === 'play_original' || cmd === 'play_track') {
+        const rawId = params.id ?? params.trackId;
+        const q = String(params.query ?? params.title ?? '').trim().toLowerCase();
+        const found =
+          rawId !== undefined
+            ? s.songs.find((song) => String(song.id) === String(rawId))
+            : q
+              ? s.songs.find((song) => song.title.toLowerCase().includes(q))
+              : s.songs[0];
+        if (!found) {
+          return { ok: false, message: `No track matching "${q || String(rawId ?? '')}".` };
+        }
+        p.handlePlayToggle(found);
+        return { ok: true, message: `Playing ${found.title}.`, data: { id: found.id, title: found.title } };
+      }
+      if (cmd === 'toggle_play') {
+        p.handlePlayPause();
+        return { ok: true, message: 'Toggled My Songs playback.' };
+      }
+      if (cmd === 'next') {
+        p.handleNext();
+        return { ok: true, message: 'Skipped to next original song.' };
+      }
+      if (cmd === 'prev') {
+        p.handlePrev();
+        return { ok: true, message: 'Returned to previous original song.' };
+      }
+      if (cmd === 'toggle_lyrics') {
+        const nextOpen = typeof params.open === 'boolean' ? params.open : !s.lyricsOpen;
+        s.setLyricsOpen(nextOpen);
+        return { ok: true, message: nextOpen ? 'Opened song lyrics.' : 'Closed song lyrics.', data: { lyricsOpen: nextOpen } };
+      }
+      if (cmd === 'set_volume') {
+        const v = Number(params.value ?? params.volume);
+        if (!Number.isFinite(v)) return { ok: false, message: 'Invalid volume (expected 0..1).' };
+        const clamped = Math.max(0, Math.min(1, v));
+        s.setVolume(clamped);
+        return { ok: true, message: `Set volume to ${Math.round(clamped * 100)}%.`, data: { volume: clamped } };
+      }
+      if (cmd === 'seek') {
+        const sec = Number(params.seconds ?? params.value);
+        if (!Number.isFinite(sec) || sec < 0) return { ok: false, message: 'Invalid seek seconds.' };
+        p.handleSeek(sec);
+        return { ok: true, message: `Seeked to ${Math.round(sec)}s.` };
+      }
+      return { ok: false, message: `Unsupported my_songs command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader('my_songs', readMySongsState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   return (
     <section

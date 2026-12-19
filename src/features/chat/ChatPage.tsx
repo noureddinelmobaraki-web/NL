@@ -129,6 +129,10 @@ import { ChatSkillsModal } from './components/ChatSkillsModal';
 import { ImageLightboxModal } from './components/ImageLightboxModal';
 import { ModelPickerDropdown } from './components/ModelPickerDropdown';
 import { getStarterDisplayMeta } from './components/chatUiLabels';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface ChatPageProps {
   onClose: () => void;
@@ -931,6 +935,10 @@ export function ChatPage({ onClose }: ChatPageProps) {
 
   const handleToggleReadAloud = useCallback(
     async (message: ChatMessage) => {
+      if (audioManager.hasActiveSuppressor('call_session_active')) {
+        setStatusError('Read-aloud audio is paused during an active voice call.');
+        return;
+      }
       if (speakingMsgId === message.id && audioRef.current) {
         audioRef.current.pause();
         setSpeakingMsgId(null);
@@ -1034,6 +1042,177 @@ export function ChatPage({ onClose }: ChatPageProps) {
     a.click();
     document.body.removeChild(a);
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }, []);
+
+  const chatRef = useRef({
+    conversations,
+    activeId,
+    selectedModel,
+    thinkingMode,
+    imageModeEnabled,
+    aspectId,
+    imageTierId,
+    isStreaming,
+    composerValue,
+    skills,
+    skillsModalOpen,
+    memoryState,
+    memoryModalOpen,
+    sidebarDesktopOpen,
+    sidebarMobileOpen,
+    handleNewChat,
+    handleSelectConversation,
+    handleModelChange,
+    handleExportConversation,
+    sendMessage,
+  });
+  chatRef.current = {
+    conversations,
+    activeId,
+    selectedModel,
+    thinkingMode,
+    imageModeEnabled,
+    aspectId,
+    imageTierId,
+    isStreaming,
+    composerValue,
+    skills,
+    skillsModalOpen,
+    memoryState,
+    memoryModalOpen,
+    sidebarDesktopOpen,
+    sidebarMobileOpen,
+    handleNewChat,
+    handleSelectConversation,
+    handleModelChange,
+    handleExportConversation,
+    sendMessage,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('chat', () => {
+      const s = chatRef.current;
+      const activeConv = s.conversations.find((c) => c.id === s.activeId) ?? null;
+      return {
+        conversationsCount: s.conversations.length,
+        activeId: s.activeId,
+        activeTitle: activeConv?.title ?? null,
+        messagesCount: activeConv?.messages.length ?? 0,
+        selectedModel: s.selectedModel,
+        thinkingMode: s.thinkingMode,
+        imageModeEnabled: s.imageModeEnabled,
+        isStreaming: s.isStreaming,
+        composerLength: s.composerValue.length,
+        skillsModalOpen: s.skillsModalOpen,
+        memoryModalOpen: s.memoryModalOpen,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('chat', (command, params = {}) => {
+      const s = chatRef.current;
+      switch (command) {
+        case 'read_state': {
+          const activeConv = s.conversations.find((c) => c.id === s.activeId) ?? null;
+          return {
+            ok: true,
+            message: 'Chat state read.',
+            data: {
+              activeId: s.activeId,
+              activeTitle: activeConv?.title ?? null,
+              messagesCount: activeConv?.messages.length ?? 0,
+              selectedModel: s.selectedModel,
+              thinkingMode: s.thinkingMode,
+              imageModeEnabled: s.imageModeEnabled,
+              isStreaming: s.isStreaming,
+            },
+          };
+        }
+        case 'delete_conversation':
+        case 'clear_all':
+          return {
+            ok: false,
+            message: 'Deleting chat conversations is blocked during voice control.',
+            data: { forbidden: true },
+          };
+        case 'new_chat':
+          s.handleNewChat();
+          return { ok: true, message: 'Started a new chat conversation.' };
+        case 'select_conversation': {
+          const id = typeof params.id === 'string' ? params.id : '';
+          const q = typeof params.query === 'string' ? params.query.trim().toLowerCase() : '';
+          const found = s.conversations.find(
+            (c) => (id && c.id === id) || (q && c.title.toLowerCase().includes(q)),
+          );
+          if (!found) return { ok: false, message: 'Conversation not found.' };
+          s.handleSelectConversation(found.id);
+          return { ok: true, message: `Opened conversation: ${found.title}.` };
+        }
+        case 'search_conversations': {
+          const q = String(params.query || '').trim();
+          const input = document.querySelector<HTMLInputElement>('[data-nl-input="chat-search"]');
+          if (input) {
+            const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+            setter?.call(input, q);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+          }
+          setSidebarDesktopOpen(true);
+          return { ok: true, message: `Filtered conversations for "${q}".` };
+        }
+        case 'set_model': {
+          const modelId = normalizeChatModelId(String(params.modelId || ''));
+          s.handleModelChange(modelId);
+          return { ok: true, message: `Chat model set to ${modelId}.` };
+        }
+        case 'set_thinking': {
+          const m = params.mode;
+          if (m !== 'off' && m !== 'light' && m !== 'deep') {
+            return { ok: false, message: 'mode must be off, light, or deep.' };
+          }
+          setThinkingMode(m);
+          saveDefaultThinkingMode(m);
+          return { ok: true, message: `Thinking mode set to ${m}.` };
+        }
+        case 'set_image_mode': {
+          if (typeof params.enabled === 'boolean') setImageModeEnabled(params.enabled);
+          if (params.aspect === '1:1' || params.aspect === '16:9' || params.aspect === '9:16') {
+            setAspectId(params.aspect);
+          }
+          return { ok: true, message: 'Updated chat image mode.' };
+        }
+        case 'send_message': {
+          const text = String(params.text || '').trim();
+          if (!text) return { ok: false, message: 'Message text is required.' };
+          void s.sendMessage(text, typeof params.modelId === 'string' ? normalizeChatModelId(params.modelId) : s.selectedModel);
+          return { ok: true, message: 'Sent chat message.' };
+        }
+        case 'stop_streaming':
+          abortRef.current?.abort();
+          return { ok: true, message: 'Stopped chat streaming.' };
+        case 'export_markdown': {
+          const targetId = typeof params.id === 'string' && params.id ? params.id : s.activeId;
+          const target = s.conversations.find((c) => c.id === targetId);
+          if (!target) return { ok: false, message: 'No active conversation to export.' };
+          s.handleExportConversation(target);
+          return { ok: true, message: 'Exported conversation to Markdown.' };
+        }
+        case 'modal': {
+          const target = String(params.target || '');
+          const open = Boolean(params.open);
+          if (target === 'skills') setSkillsModalOpen(open);
+          else if (target === 'memory') setMemoryModalOpen(open);
+          else if (target === 'sidebar') setSidebarDesktopOpen(open);
+          else return { ok: false, message: `Unsupported modal target: ${target}` };
+          return { ok: true, message: `Set ${target} open=${open}.` };
+        }
+        default:
+          return { ok: false, message: `Unknown chat command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
   }, []);
 
   return (

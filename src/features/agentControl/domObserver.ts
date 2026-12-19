@@ -79,10 +79,16 @@ const INTERACTIVE_SELECTOR = [
   '[role="button"]',
   '[role="tab"]',
   '[role="menuitem"]',
+  '[role="switch"]',
+  '[role="slider"]',
+  '[role="checkbox"]',
+  '[role="radio"]',
+  '[role="combobox"]',
+  '[contenteditable="true"]',
   '[data-nl-action]',
   '[data-nl-card="movie"]',
   '[data-nl-card]',
-  'input:not([type="password"]):not([type="hidden"])',
+  'input:not([type="password"]):not([type="hidden"]):not([type="file"])',
   'textarea',
   'select',
   'article',
@@ -105,6 +111,29 @@ const SAFETY_BLOCKED_PHRASES = [
   'signout',
   'password',
   'passwd',
+  'admin',
+  'ban',
+  'purge',
+  'delete user',
+  'clear logs',
+  'log off',
+  'turn off computer',
+  'otp',
+  '2fa',
+  'billing',
+  'payment',
+  'delete chat',
+  'clear history',
+  'مركز القيادة',
+  'لوحة التحكم',
+  'حظر',
+  'حذف نهائي',
+  'مسح السجل',
+  'حذف المحادثة',
+  'مسح المحادثات',
+  'رمز التحقق',
+  'بطاقة',
+  'دفع',
 ] as const;
 
 const PLAYBACK_CONTROL_IDS = new Set<string>([
@@ -112,6 +141,7 @@ const PLAYBACK_CONTROL_IDS = new Set<string>([
   'anime.play-primary',
   'music.play-first',
   'poetry.play-recitation',
+  'quran.play-recitation',
 ]);
 
 const PLAYBACK_KEYWORDS = [
@@ -159,10 +189,20 @@ function isJsdomEnvironment(): boolean {
   return docRect.width === 0 && docRect.height === 0;
 }
 
+function isAdminContextActive(): boolean {
+  if (typeof window !== 'undefined' && window.location?.pathname?.startsWith('/admin')) {
+    return true;
+  }
+  if (typeof document !== 'undefined' && document.querySelector('[data-nl-admin-root="true"]')) {
+    return true;
+  }
+  return false;
+}
+
 function isIgnoredSubtree(el: Element): boolean {
   return Boolean(
     el.closest(
-      '[data-floating-call-bubble="true"], [data-nl-agent-ignore="true"], script, style, noscript, template',
+      '[data-floating-call-bubble="true"], [data-nl-agent-ignore="true"], [data-nl-admin-root="true"], script, style, noscript, template',
     ),
   );
 }
@@ -205,8 +245,21 @@ export function extractElementLabel(el: HTMLElement): string {
   const nlTitle = el.getAttribute('data-nl-title');
   if (nlTitle && nlTitle.trim()) return collapseSpaces(nlTitle);
 
+  const hint = el.getAttribute('data-agent-hint');
+  if (hint && hint.trim()) return collapseSpaces(hint);
+
   const aria = el.getAttribute('aria-label');
   if (aria && aria.trim()) return collapseSpaces(aria);
+
+  const labelledBy = el.getAttribute('aria-labelledby');
+  if (labelledBy && typeof document !== 'undefined') {
+    const refText = labelledBy
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent?.trim() || '')
+      .filter(Boolean)
+      .join(' ');
+    if (refText) return collapseSpaces(refText);
+  }
 
   const title = el.getAttribute('title');
   if (title && title.trim()) return collapseSpaces(title);
@@ -222,6 +275,16 @@ export function extractElementLabel(el: HTMLElement): string {
   ).trim();
   if (rawText) return collapseSpaces(rawText);
 
+  const describedBy = el.getAttribute('aria-describedby');
+  if (describedBy && typeof document !== 'undefined') {
+    const descText = describedBy
+      .split(/\s+/)
+      .map((id) => document.getElementById(id)?.textContent?.trim() || '')
+      .filter(Boolean)
+      .join(' ');
+    if (descText) return collapseSpaces(descText);
+  }
+
   const img = el.querySelector('img[alt]');
   const alt = img?.getAttribute('alt');
   if (alt && alt.trim()) return collapseSpaces(alt);
@@ -232,12 +295,32 @@ export function extractElementLabel(el: HTMLElement): string {
   return '';
 }
 
+function isSensitiveInputElement(el: HTMLElement): boolean {
+  if (el instanceof HTMLInputElement) {
+    const type = (el.type || 'text').toLowerCase();
+    if (type === 'password' || type === 'hidden' || type === 'file' || type === 'email' || type === 'tel') {
+      return true;
+    }
+  }
+  const ac = (el.getAttribute('autocomplete') || '').toLowerCase();
+  if (/(password|one-time-code|cc-|card|email|tel|otp)/.test(ac)) {
+    return true;
+  }
+  return false;
+}
+
 export function isBlockedElementForAgent(el: HTMLElement, labelOverride?: string): boolean {
+  if (isAdminContextActive()) return true;
   if (isIgnoredSubtree(el)) return true;
 
   if (el instanceof HTMLInputElement) {
     const type = (el.type || 'text').toLowerCase();
-    if (type === 'password' || type === 'hidden') return true;
+    if (type === 'password' || type === 'hidden' || type === 'file') return true;
+  }
+
+  if (el instanceof HTMLAnchorElement) {
+    const href = (el.getAttribute('href') || '').trim();
+    if (/^\s*(?:javascript|data|vbscript):/i.test(href)) return true;
   }
 
   const actionId = el.getAttribute('data-nl-action') || '';
@@ -248,6 +331,7 @@ export function isBlockedElementForAgent(el: HTMLElement, labelOverride?: string
     el.getAttribute('aria-label') || '',
     el.getAttribute('title') || '',
     el.getAttribute('name') || '',
+    el.getAttribute('autocomplete') || '',
     el.id || '',
     actionId,
     el instanceof HTMLAnchorElement ? el.getAttribute('href') || '' : '',
@@ -304,9 +388,11 @@ function resolveActiveWorkspaceRoot(): HTMLElement {
     throw new Error('DOM unavailable');
   }
 
-  const dialogs = Array.from(document.querySelectorAll<HTMLElement>('[role="dialog"]')).filter(
-    (d) => isElementVisibleForObserver(d),
-  );
+  const dialogs = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog[open]',
+    ),
+  ).filter((d) => isElementVisibleForObserver(d));
   if (dialogs.length > 0) {
     return dialogs[dialogs.length - 1];
   }
@@ -383,7 +469,7 @@ function isDirectInput(el: HTMLElement): el is HTMLInputElement | HTMLTextAreaEl
 export function readVisibleWorkspaceSnapshot(options?: {
   maxItems?: number;
 }): AgentWorkspaceSnapshot {
-  if (typeof document === 'undefined' || !document.body) {
+  if (typeof document === 'undefined' || !document.body || isAdminContextActive()) {
     return {
       pageTitle: '',
       headings: [],
@@ -499,7 +585,7 @@ export function readVisibleWorkspaceSnapshot(options?: {
           ? entry.el.placeholder || undefined
           : undefined;
       const inputHint = entry.el.getAttribute('data-nl-input') || undefined;
-      const val = (entry.el.value || '').trim();
+      const val = isSensitiveInputElement(entry.el) ? '' : (entry.el.value || '').trim();
       inputs.push({
         id,
         label: entry.label,
@@ -595,6 +681,13 @@ function escapeAttrValue(val: string): string {
 export function findAndClickElement(opts: ClickElementOptions): ClickElementResult {
   if (typeof document === 'undefined' || !document.body) {
     return { ok: false, reason: 'DOM unavailable.' };
+  }
+  if (isAdminContextActive()) {
+    return {
+      ok: false,
+      blocked: true,
+      reason: 'Admin area is strictly protected from voice agent interaction.',
+    };
   }
 
   // Mode 1: Exact elementId

@@ -22,6 +22,8 @@ import {
   type AgentTaskCompletedDetail,
   type ControlNlSiteArgs,
 } from '../agentControl';
+import { useSiteControlRuntime } from '../adminCommandCenter/hooks/useSiteControlRuntime';
+import { isPageBlockedByHiddenOrbs } from '../adminCommandCenter/utils/hiddenOrbRouteMap';
 import { setVaultActivityUser } from '../universalVault/vaultActivityQueue';
 import {
   appendCallArchivePageVisit,
@@ -114,6 +116,8 @@ function deriveArabicStepLabel(args: ControlNlSiteArgs): string {
   if (action === 'click_element' || action === 'click_control') return 'جاري تفعيل العنصر...';
   if (action === 'switch_tab') return 'التبديل بين التبويبات...';
   if (action === 'scroll') return 'تمرير الصفحة...';
+  if (action === 'execute_command') return 'تنفيذ أمر داخل الصفحة...';
+  if (action === 'get_page_capabilities' || action === 'read_state') return 'قراءة حالة الصفحة...';
   if (action === 'run_macro') return 'تنفيذ المهمة خطوة بخطوة...';
   if (action === 'inspect_screen') return 'قراءة محتوى الشاشة...';
   return 'جاري تنفيذ الأمر...';
@@ -177,6 +181,9 @@ export const CallEngineHost = memo(function CallEngineHost() {
   const auth = useAuthSessionOptional();
   const authActions = useAuthActionsOptional();
   const isAdminUser = isAdmin(auth?.user?.email);
+  const { hiddenSolarOrbs } = useSiteControlRuntime();
+  const hiddenSolarOrbsRef = useRef(hiddenSolarOrbs);
+  hiddenSolarOrbsRef.current = hiddenSolarOrbs;
 
   const phase = useCallSessionStore((s) => s.phase);
   const viewMode = useCallSessionStore((s) => s.viewMode);
@@ -378,6 +385,8 @@ export const CallEngineHost = memo(function CallEngineHost() {
       },
       closeGlobalSearch: () => closeGlobalSearch(),
       onAgentInitiatedPlayback: () => markAgentInitiatedPlayback(),
+      isPageHiddenByAdmin: (pageId, opts) =>
+        isPageBlockedByHiddenOrbs(pageId, hiddenSolarOrbsRef.current, opts),
     });
 
     const handlePresentMedia = async (rawArgs: Record<string, unknown>) => {
@@ -455,11 +464,15 @@ export const CallEngineHost = memo(function CallEngineHost() {
       };
     };
 
-    const handleSiteControl = async (rawArgs: Record<string, unknown>) => {
+    const handleSiteControl = async (rawArgs: Record<string, unknown>, signal?: AbortSignal) => {
       const typedArgs = rawArgs as unknown as ControlNlSiteArgs;
       const store = useCallSessionStore.getState();
       const stepId = `hud_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
-      const isSilentInspect = typedArgs.action === 'inspect_screen' || typedArgs.action === 'minimize_call';
+      const isSilentInspect =
+        typedArgs.action === 'inspect_screen' ||
+        typedArgs.action === 'minimize_call' ||
+        typedArgs.action === 'get_page_capabilities' ||
+        typedArgs.action === 'read_state';
 
       if (!isSilentInspect) {
         store.setActionHud({
@@ -471,7 +484,7 @@ export const CallEngineHost = memo(function CallEngineHost() {
         });
       }
 
-      const result = await dispatcher.dispatch(typedArgs);
+      const result = await dispatcher.dispatch(typedArgs, signal);
 
       if (!isSilentInspect) {
         const targetNorm = (typedArgs.target || '').trim().toLowerCase();

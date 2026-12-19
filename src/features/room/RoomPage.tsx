@@ -34,6 +34,11 @@ import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogle
 import './styles/room-wall.css';
 import './styles/room-artifacts.css';
 import './styles/room-frames-expanded.css';
+import { audioManager } from '../../audio/audioManager';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface RoomPageProps {
   onClose?: () => void;
@@ -258,6 +263,132 @@ export default function RoomPage({ onClose }: RoomPageProps) {
     },
     [],
   );
+
+  const roomRef = useRef({
+    lightsOn,
+    dockOpen,
+    creatingType,
+    catalogPickerOpen,
+    focusedItem,
+    items,
+    audioPlayer,
+    handleToggleLights,
+    handleSelectCreateType,
+    handleOpenCatalogPicker,
+    handleCloseEditor,
+    setIsSongPickerOpen,
+  });
+  roomRef.current = {
+    lightsOn,
+    dockOpen,
+    creatingType,
+    catalogPickerOpen,
+    focusedItem,
+    items,
+    audioPlayer,
+    handleToggleLights,
+    handleSelectCreateType,
+    handleOpenCatalogPicker,
+    handleCloseEditor,
+    setIsSongPickerOpen,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('room', () => {
+      const s = roomRef.current;
+      return {
+        lightsOn: s.lightsOn,
+        dockOpen: s.dockOpen,
+        creatingType: s.creatingType,
+        catalogPickerOpen: s.catalogPickerOpen,
+        focusedItemId: s.focusedItem?.id ?? null,
+        itemsCount: s.items.length,
+        playingItemId: s.audioPlayer.playingItemId,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('room', (command, params = {}) => {
+      const s = roomRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Room wall state read.',
+            data: {
+              lightsOn: s.lightsOn,
+              dockOpen: s.dockOpen,
+              creatingType: s.creatingType,
+              itemsCount: s.items.length,
+              focusedItemId: s.focusedItem?.id ?? null,
+              playingItemId: s.audioPlayer.playingItemId,
+            },
+          };
+        case 'admin_delete':
+        case 'admin_signature_edit':
+          return {
+            ok: false,
+            message: 'This room admin action is forbidden during voice control.',
+            data: { forbidden: true },
+          };
+        case 'set_lights': {
+          const want = typeof params.on === 'boolean' ? params.on : !s.lightsOn;
+          if (want !== s.lightsOn) s.handleToggleLights();
+          return { ok: true, message: `Room lights turned ${want ? 'on' : 'off'}.` };
+        }
+        case 'toggle_dock': {
+          const want = typeof params.open === 'boolean' ? params.open : !s.dockOpen;
+          setDockOpen(want);
+          return { ok: true, message: `Room dock ${want ? 'opened' : 'closed'}.` };
+        }
+        case 'open_creator': {
+          const type = String(params.type || '') as RoomItemType;
+          if (type === 'voice' && audioManager.hasActiveSuppressor('call_session_active')) {
+            return {
+              ok: false,
+              message: 'Voice recording is unavailable while a voice call is active.',
+            };
+          }
+          s.handleSelectCreateType(type);
+          return { ok: true, message: `Opened room creator for ${type}.` };
+        }
+        case 'catalog_picker': {
+          if (params.action === 'close') {
+            setCatalogPickerOpen(false);
+            return { ok: true, message: 'Closed catalog picker.' };
+          }
+          s.handleOpenCatalogPicker();
+          return { ok: true, message: 'Opened room catalog picker.' };
+        }
+        case 'open_song_picker':
+          s.setIsSongPickerOpen(true);
+          return { ok: true, message: 'Opened room song picker.' };
+        case 'focus_item': {
+          const id = String(params.itemId || '');
+          const found = s.items.find((it) => it.id === id);
+          if (!found) return { ok: false, message: 'Room item not found.' };
+          setFocusedItem(found);
+          return { ok: true, message: `Focused room item ${id}.` };
+        }
+        case 'audio_control': {
+          if (params.action === 'stop') s.audioPlayer.stopPlayback();
+          return { ok: true, message: 'Updated room audio.' };
+        }
+        case 'close_overlay':
+          if (s.focusedItem) setFocusedItem(null);
+          else if (s.catalogPickerOpen) setCatalogPickerOpen(false);
+          else if (s.creatingType) s.handleCloseEditor();
+          else setDockOpen(false);
+          return { ok: true, message: 'Closed room overlay.' };
+        default:
+          return { ok: false, message: `Unknown room command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const handleCommitDraft = useCallback(
     (draft: RoomDraftPayload, files: File[]) => {

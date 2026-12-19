@@ -4,7 +4,7 @@
  */
 
 import { NL_CALL_VOICE_ADDON, NL_PERSONA_CORE } from '../../config/nlPersona';
-import { VALID_SITE_SECTION_IDS, buildSiteMapSummary } from '../../config/nlSiteKnowledge';
+import { VALID_SITE_SECTION_IDS } from '../../config/nlSiteKnowledge';
 import { CALL_SFX_IDS } from './sfxCatalog';
 
 export type CallModelId = 'gemini-4-live' | 'gemini-3.8-live' | 'gemini-3.8-live-extended-thinking';
@@ -167,7 +167,8 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
       functionDeclarations: [
         {
           name: 'get_nl_site_info',
-          description: `Retrieve exact NL website routes, features, Elohim tastes, NL story/contact from the local index, OR run a live web search by setting section="web_search" with webQuery. Sections: ${buildSiteMapSummary()} | web_search: Live web lookup for current news, release dates, or external facts.`,
+          description:
+            'Look up NL site info/routes/tastes from the local index, or set section="web_search" with webQuery for live web facts.',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
@@ -175,12 +176,11 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
               section: {
                 type: 'STRING',
                 enum: [...VALID_SITE_SECTION_IDS, 'web_search'],
-                description:
-                  'Exact section ID from the NL knowledge index, or "web_search" for live external web search.',
+                description: 'Section ID or "web_search".',
               },
               webQuery: {
                 type: 'STRING',
-                description: 'Concise search query required ONLY when section is "web_search".',
+                description: 'Query required only for web_search.',
               },
             },
             required: ['section'],
@@ -189,7 +189,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'control_nl_site',
           description:
-            'Full hands-free NL workspace controller: navigate to full pages when explicitly requested, switch tabs, inspect visible elements (`inspect_screen`), click any visible card/button/tab (`click_element`), fill text inputs (`fill_input`), search, scroll, activate allowlisted controls (`click_control`), run direct Cinema commands (`cinema_play`), run structured deep page commands (`page_command` for target="cinema" [search_and_list, open_movie, play_movie, play_trailer, select_server, close_detail], target="ai_images" [fill_and_generate, set_prompt], target="quran" [open_surah, play_recitation, pause_recitation, stop_recitation, select_reciter, open_tafsir], and target="vocal_remover" [switch_tab, set_mode, start, cancel]), minimize call, or run a macro (`open_and_play_movie`, `search_movies`, `search_anime_and_scroll`, `prepare_ai_image_prompt`).',
+            'Hands-free NL controller with Progressive Disclosure. `navigate` returns `pageCapabilities` for the destination. Use `get_page_capabilities` or `read_state` silently before `execute_command` (or `page_command`). Supports `inspect_screen`, `click_element`, `fill_input`, `cinema_play`, `type_and_search`, `scroll`, `switch_tab`, `click_control`, `minimize_call`, `run_macro`.',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
@@ -211,81 +211,84 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                   'fill_input',
                   'cinema_play',
                   'page_command',
+                  'get_page_capabilities',
+                  'read_state',
+                  'execute_command',
                 ],
-                description: 'Site UI action to perform immediately without disconnecting the voice call.',
+                description: 'Action to execute without ending the call.',
               },
               target: {
                 type: 'STRING',
-                description:
-                  'Page ID (movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, earth, books, audiobooks, albums, videos, art, magazines, poetry, retro, xp, portrait, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, vid_edit, audio_edit, design, chat, ai_video, voice_cloning, vocal_remover, ai_music, ai_style_lab, quran, home, welcome), page_command target ("cinema" | "ai_images" | "quran" | "vocal_remover"), input hint, allowlisted control ID, or cinema_play command.',
+                description: 'Canonical page ID (e.g. earth, cinema, anime, music, radio, music_battle, room, photo_lab, quran, ai_images, global_audio, craft_suite), control ID, input hint, or cinema_play command.',
               },
               command: {
                 type: 'STRING',
-                description:
-                  'Deep command name when action is "page_command": cinema (search_and_list, open_movie, play_movie, play_trailer, select_server, close_detail), ai_images (fill_and_generate, set_prompt), quran (open_surah, play_recitation, pause_recitation, stop_recitation, select_reciter, open_tafsir), vocal_remover (switch_tab, set_mode, start, cancel).',
+                description: 'Command name from pageCapabilities for execute_command / page_command.',
+              },
+              params: {
+                type: 'OBJECT',
+                description: 'Structured command parameter object.',
               },
               payload: {
                 type: 'STRING',
-                description:
-                  'Optional JSON-encoded parameter object for page_command (e.g. {"book":"ibn_kathir","autoPlay":true}).',
+                description: 'Optional JSON-encoded parameter object for page_command.',
               },
               tab: {
                 type: 'STRING',
-                description:
-                  'Sub-tab ID for multi-tab sections (e.g. movies/series, poets/poems/quotes/saved, create/edit/vision/model3d, single/multi, background/brush/export; ai_video: generate/upscale_vfi/matting_erase/relight_foley/avatar_dub_swap; ai_music: song_gen/hum_live/singing_vc/midi_analysis/sfx_clean_stems; ai_style_lab: face_swap/fashion_tryon/hair_age_makeup/expressions/character_sheets; quran: shelf/mushaf/tafsir_book; vocal_remover: separate/speech/master).',
+                description: 'Sub-tab or mode ID for multi-tab pages.',
               },
               query: {
                 type: 'STRING',
-                description: 'Movie/item title, enhanced English image prompt, or search query for open_search, type_and_search, fill_input, cinema_play, page_command, or run_macro.',
+                description: 'Search query, title, prompt, or read_state scope.',
               },
               surah: {
                 type: 'STRING',
-                description: 'Surah number (1-114) or Arabic/English Surah name for quran page_command (e.g. "الكهف", "18", "Al-Kahf").',
+                description: 'Surah number or name for Quran commands.',
               },
               ayah: {
                 type: 'NUMBER',
-                description: 'Optional 1-based Ayah number for quran page_command.',
+                description: '1-based Ayah number.',
               },
               reciter: {
                 type: 'STRING',
-                description: 'Reciter Arabic or English name for quran select_reciter command.',
+                description: 'Reciter name.',
               },
               aspectRatio: {
                 type: 'STRING',
-                description: 'Optional aspect ratio for ai_images page_command ("1:1", "16:9", "9:16", "4:3", "3:4").',
+                description: 'Aspect ratio (e.g. 1:1, 16:9, 9:16).',
               },
               autoSubmit: {
                 type: 'BOOLEAN',
-                description: 'For ai_images fill_and_generate (default true) or quran open_surah autoPlay.',
+                description: 'Auto-submit or auto-play flag.',
               },
               serverNumber: {
                 type: 'NUMBER',
-                description: '1-based Cinema server number (defaults to Server 7 for play_movie when omitted).',
+                description: '1-based Cinema server number (defaults to 7 for play_movie).',
               },
               elementId: {
                 type: 'STRING',
-                description: 'Exact visible element ID returned by inspect_screen or screenPreview (e.g. "el_1", "el_4") for click_element or fill_input.',
+                description: 'Element ID from inspect_screen/screenPreview.',
               },
               text: {
                 type: 'STRING',
-                description: 'Visible Arabic or English button/card label to match for click_element, or prompt/text value for fill_input / page_command.',
+                description: 'Visible label for click_element or value for fill_input.',
               },
               index: {
                 type: 'NUMBER',
-                description: '1-based item/card index on screen (e.g. 1 for first movie/anime/song card) for click_element.',
+                description: '1-based item index for click_element.',
               },
               direction: {
                 type: 'STRING',
                 enum: ['up', 'down', 'top', 'bottom'],
-                description: 'Scroll direction for scroll action.',
+                description: 'Scroll direction.',
               },
               amountPx: {
                 type: 'NUMBER',
-                description: 'Optional scroll distance in pixels (120..2000).',
+                description: 'Scroll distance (120..2000).',
               },
               submit: {
                 type: 'BOOLEAN',
-                description: 'Whether to submit/press Enter after typing.',
+                description: 'Submit after typing.',
               },
               macro: {
                 type: 'STRING',
@@ -295,7 +298,7 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                   'search_anime_and_scroll',
                   'prepare_ai_image_prompt',
                 ],
-                description: 'Named multi-step macro ID when action is run_macro.',
+                description: 'Named macro ID.',
               },
             },
             required: ['action'],

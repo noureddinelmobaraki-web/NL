@@ -40,6 +40,10 @@ import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
 } from '../universalVault/components/RecentSearchDropdown';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl';
 
 export interface NoirCinemaPageProps {
   onClose?: () => void;
@@ -61,6 +65,40 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
   const resolvedStreamsRef = useRef<Record<string, NoirResolvedStream[]>>({});
   const dynamicFilmsByNumIdRef = useRef<Map<number, NoirFilmItem>>(new Map());
   const hoverTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const noirRef = useRef({ activeCategory, searchQuery, setActiveCategory, setSearchQuery });
+  noirRef.current = { activeCategory, searchQuery, setActiveCategory, setSearchQuery };
+
+  useEffect(() => {
+    const readNoirState = () => ({
+      activeCategory: noirRef.current.activeCategory,
+      searchQuery: noirRef.current.searchQuery,
+    });
+    const unregHandler = registerPageCommandHandler('noir', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const n = noirRef.current;
+      if (cmd === 'read_state') return { ok: true, message: 'Read Noir Cinema state.', data: readNoirState() };
+      if (cmd === 'search') {
+        const q = params.clear === true ? '' : String(params.query ?? params.text ?? '').trim();
+        n.setSearchQuery(q);
+        return { ok: true, message: q ? `Searching Noir Cinema for "${q}".` : 'Cleared Noir search.', data: { query: q } };
+      }
+      if (cmd === 'filter_category') {
+        const cat = String(params.category || params.tab || params.query || 'all').toLowerCase() as NoirCategoryId;
+        if (cat === 'all' || NOIR_CATEGORIES.some((c) => c.id === cat)) {
+          n.setActiveCategory(cat);
+          return { ok: true, message: `Filtered Noir Cinema to ${cat}.`, data: { category: cat } };
+        }
+        return { ok: false, message: `Unknown Noir category "${cat}".` };
+      }
+      return { ok: false, message: `Unsupported noir command "${cmd}".` };
+    });
+    const unregReader = registerPageStateReader('noir', readNoirState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
+  }, []);
 
   useEffect(() => {
     const clean = searchQuery.trim();

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -22,6 +22,10 @@ import { useStyleLabMediaInputs } from './hooks/useStyleLabMediaInputs';
 import { useStyleLabModels } from './hooks/useStyleLabModels';
 import { useStyleLabQueue, type BatchStyleLabJobRequest } from './hooks/useStyleLabQueue';
 import type { StyleLabJob, StyleLabModelId, StyleLabWindowId } from './types/aiStyleLab.types';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface AiStyleLabPageProps {
   onClose: () => void;
@@ -307,6 +311,136 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
 
   const currentWindowOrderedIds = modelsState.visibleModels.map((m) => m.id);
   const activeWindowMeta = modelsState.windowTabs.find((w) => w.id === modelsState.activeWindow);
+
+  const styleLabRef = useRef({
+    modelsState,
+    mediaInputs,
+    queueState,
+    prompt,
+    negativePrompt,
+    handleSubmit,
+  });
+  styleLabRef.current = {
+    modelsState,
+    mediaInputs,
+    queueState,
+    prompt,
+    negativePrompt,
+    handleSubmit,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('ai_style_lab', () => {
+      const s = styleLabRef.current;
+      return {
+        window: s.modelsState.activeWindow,
+        selectedModelId: s.modelsState.selectedModelId,
+        garmentCategory: s.modelsState.garmentCategory,
+        ageShift: s.modelsState.ageShift,
+        smileRatio: s.modelsState.smileRatio,
+        eyeOpenRatio: s.modelsState.eyeOpenRatio,
+        prompt: s.prompt,
+        hasPrimaryImage: Boolean(s.mediaInputs.primaryImageFile),
+        hasSecondaryImage: Boolean(s.mediaInputs.secondaryImageFile),
+        hasDrivingVideo: Boolean(s.mediaInputs.drivingVideoFile),
+        jobsCount: s.queueState.jobs.length,
+        activeJobId: s.queueState.activeJob?.id ?? null,
+        activeJobStatus: s.queueState.activeJob?.status ?? null,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('ai_style_lab', (command, params = {}) => {
+      const s = styleLabRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'AI Style Lab state read.',
+            data: {
+              window: s.modelsState.activeWindow,
+              selectedModelId: s.modelsState.selectedModelId,
+              hasPrimaryImage: Boolean(s.mediaInputs.primaryImageFile),
+              jobsCount: s.queueState.jobs.length,
+            },
+          };
+        case 'set_window':
+        case 'select_window':
+        case 'set_tab': {
+          const win = String(params.window || params.tab || '').trim();
+          const allowed: StyleLabWindowId[] = [
+            'face_swap',
+            'fashion_tryon',
+            'hair_age_makeup',
+            'expressions',
+            'character_sheets',
+          ];
+          if (!allowed.includes(win as StyleLabWindowId)) {
+            return { ok: false, message: `Unsupported window: ${win}` };
+          }
+          s.modelsState.setActiveWindow(win as StyleLabWindowId);
+          return { ok: true, message: `Switched Style Lab window to ${win}.`, data: { window: win } };
+        }
+        case 'set_prompt': {
+          if (typeof params.prompt === 'string') setPrompt(params.prompt);
+          if (typeof params.negativePrompt === 'string') setNegativePrompt(params.negativePrompt);
+          return { ok: true, message: 'Style Lab prompt updated.' };
+        }
+        case 'configure': {
+          if (typeof params.modelId === 'string' && params.modelId.trim()) {
+            s.modelsState.handleSelectModel(params.modelId.trim() as StyleLabModelId);
+          }
+          if (
+            params.garmentCategory === 'upper_body' ||
+            params.garmentCategory === 'lower_body' ||
+            params.garmentCategory === 'dresses'
+          ) {
+            s.modelsState.setGarmentCategory(params.garmentCategory);
+          }
+          if (typeof params.ageShift === 'number' && Number.isFinite(params.ageShift)) {
+            s.modelsState.setAgeShift(Math.max(-40, Math.min(40, params.ageShift)));
+          }
+          if (typeof params.smileRatio === 'number' && Number.isFinite(params.smileRatio)) {
+            s.modelsState.setSmileRatio(Math.max(-0.5, Math.min(1, params.smileRatio)));
+          }
+          if (typeof params.eyeOpenRatio === 'number' && Number.isFinite(params.eyeOpenRatio)) {
+            s.modelsState.setEyeOpenRatio(Math.max(-0.5, Math.min(0.8, params.eyeOpenRatio)));
+          }
+          if (typeof params.hairPrompt === 'string') {
+            s.modelsState.setHairStylePrompt(params.hairPrompt);
+          }
+          if (typeof params.makeupPrompt === 'string') {
+            s.modelsState.setMakeupPrompt(params.makeupPrompt);
+          }
+          if (typeof params.steps === 'number' && Number.isFinite(params.steps)) {
+            s.modelsState.setSteps(Math.max(8, Math.min(40, Math.round(params.steps))));
+          }
+          if (params.seed !== undefined) {
+            s.modelsState.setSeedInput(params.seed === null ? '' : String(params.seed));
+          }
+          return { ok: true, message: 'Style Lab settings updated.' };
+        }
+        case 'generate': {
+          const confirmed = params.confirmed === true || params.autoSubmit === true;
+          if (!confirmed) {
+            return {
+              ok: false,
+              message: 'Please confirm before starting Style Lab generation.',
+              data: { confirmRequired: true },
+            };
+          }
+          s.handleSubmit();
+          return { ok: true, message: 'Style Lab generation started.' };
+        }
+        default:
+          return { ok: false, message: `Unknown ai_style_lab command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   return (
     <StudioGlassShell

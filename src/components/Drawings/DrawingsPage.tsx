@@ -1,6 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { audioManager } from '../../audio/audioManager';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../../features/agentControl';
 import { VideoData } from './types';
 import { DrawingsWindow } from './DrawingsWindow';
 import { DrawingsFullscreen } from './DrawingsFullscreen';
@@ -125,6 +129,133 @@ export const DrawingsPage = ({ onSongPlay }: { onSongPlay: () => void }) => {
   const openGallery = useCallback((index = 0) => {
     setActiveIndex(index);
     setIsOpen(true);
+  }, []);
+
+  const drawingsRef = useRef({
+    videos,
+    isOpen,
+    activeIndex,
+    isMuted,
+    error,
+    openGallery,
+    nextVideo,
+    prevVideo,
+    toggleMute,
+    playVideo,
+  });
+  drawingsRef.current = {
+    videos,
+    isOpen,
+    activeIndex,
+    isMuted,
+    error,
+    openGallery,
+    nextVideo,
+    prevVideo,
+    toggleMute,
+    playVideo,
+  };
+
+  useEffect(() => {
+    const readDrawingsState = () => {
+      const s = drawingsRef.current;
+      const activeVideo = s.videos[s.activeIndex] ?? null;
+      return {
+        isOpen: s.isOpen,
+        totalVideos: s.videos.length,
+        activeIndex: s.activeIndex,
+        activeVideoId: activeVideo?.id ?? null,
+        isMuted: s.isMuted,
+        hasError: s.error,
+      };
+    };
+
+    const unregHandler = registerPageCommandHandler('drawings_feed', (command, params = {}) => {
+      const cmd = (command || '').trim().toLowerCase();
+      const s = drawingsRef.current;
+
+      if (cmd === 'read_state') {
+        return { ok: true, message: 'Read Drawings feed state.', data: readDrawingsState() };
+      }
+      if (cmd === 'open') {
+        if (s.videos.length === 0) {
+          return { ok: false, message: 'No drawing videos loaded yet.' };
+        }
+        const rawIdx = Number(params.index ?? 0);
+        const clamped = Number.isFinite(rawIdx)
+          ? Math.max(0, Math.min(s.videos.length - 1, Math.trunc(rawIdx)))
+          : 0;
+        s.openGallery(clamped);
+        return { ok: true, message: `Opened drawings gallery at video ${clamped + 1}.`, data: { activeIndex: clamped } };
+      }
+      if (cmd === 'close') {
+        setIsOpen(false);
+        return { ok: true, message: 'Closed drawings gallery.' };
+      }
+      if (cmd === 'navigate_slide') {
+        const action = String(params.action || '').trim().toLowerCase();
+        if (action === 'next') {
+          s.nextVideo();
+          return { ok: true, message: 'Moved to next drawing video.' };
+        }
+        if (action === 'prev') {
+          s.prevVideo();
+          return { ok: true, message: 'Moved to previous drawing video.' };
+        }
+        if (action === 'go_to') {
+          const rawIdx = Number(params.index);
+          if (!Number.isFinite(rawIdx) || s.videos.length === 0) {
+            return { ok: false, message: 'Invalid slide index.' };
+          }
+          const clamped = Math.max(0, Math.min(s.videos.length - 1, Math.trunc(rawIdx)));
+          setActiveIndex(clamped);
+          return { ok: true, message: `Moved to drawing video ${clamped + 1}.`, data: { activeIndex: clamped } };
+        }
+        return { ok: false, message: `Unsupported navigate_slide action "${action}".` };
+      }
+      if (cmd === 'playback') {
+        const action = String(params.action || '').trim().toLowerCase();
+        const activeEl = videoRefs.current[s.activeIndex];
+        if (action === 'retry_load') {
+          setRetryCount((c) => c + 1);
+          return { ok: true, message: 'Retrying drawings feed load.' };
+        }
+        if (action === 'toggle_mute') {
+          s.toggleMute();
+          return { ok: true, message: 'Toggled drawings mute state.' };
+        }
+        if (action === 'set_muted') {
+          const muted = Boolean(params.muted);
+          setIsMuted(muted);
+          if (activeEl) {
+            if (!muted) {
+              audioManager.register('video', activeEl, 1.0);
+              void audioManager.play('video');
+            } else {
+              audioManager.pause('video');
+            }
+          }
+          return { ok: true, message: `Set drawings muted=${muted}.`, data: { isMuted: muted } };
+        }
+        if (action === 'play') {
+          s.playVideo(s.activeIndex);
+          return { ok: true, message: 'Playing active drawing video.' };
+        }
+        if (action === 'pause') {
+          if (activeEl) activeEl.pause();
+          audioManager.pause('video');
+          return { ok: true, message: 'Paused active drawing video.' };
+        }
+        return { ok: false, message: `Unsupported playback action "${action}".` };
+      }
+      return { ok: false, message: `Unsupported drawings_feed command "${cmd}".` };
+    });
+
+    const unregReader = registerPageStateReader('drawings_feed', readDrawingsState);
+    return () => {
+      unregHandler();
+      unregReader();
+    };
   }, []);
 
   if (error) {

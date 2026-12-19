@@ -69,6 +69,7 @@ export function TvControls({
         <div className="flex items-center gap-3">
           <button
             onClick={onPrevChannel}
+            aria-label={t("nltv.prevChannel") || "Previous Channel"}
             title={t("nltv.prevChannel") || "Previous Channel"}
             className="p-2 text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-90 transition cursor-pointer"
           >
@@ -77,6 +78,7 @@ export function TvControls({
 
           <button
             onClick={onTogglePlay}
+            aria-label={isPlaying ? t("nav.pause") || "Pause" : t("movies.play") || "Play"}
             className="p-3 bg-red-600 text-white hover:bg-red-500 rounded-full shadow-lg active:scale-95 hover:shadow-red-900/40 hover:shadow-xl transition cursor-pointer flex items-center justify-center w-11 h-11"
             title={isPlaying ? t("nav.pause") : t("movies.play")}
           >
@@ -85,6 +87,7 @@ export function TvControls({
 
           <button
             onClick={onNextChannel}
+            aria-label={t("nltv.nextChannel") || "Next Channel"}
             title={t("nltv.nextChannel") || "Next Channel"}
             className="p-2 text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-90 transition cursor-pointer"
           >
@@ -99,12 +102,14 @@ export function TvControls({
           <div className="flex items-center gap-2">
             <button
               onClick={onToggleMute}
+              aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"}
               className="p-1.5 text-zinc-400 hover:text-white rounded-lg active:scale-95 transition cursor-pointer"
             >
               {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
             <input
               type="range"
+              aria-label="Volume"
               min="0"
               max="1"
               step="0.05"
@@ -153,6 +158,7 @@ export function TvControls({
           {/* Fullscreen Button */}
           <button
             onClick={onToggleFullscreen}
+            aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
             className="p-2 text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-95 transition cursor-pointer"
             title="Fullscreen"
           >

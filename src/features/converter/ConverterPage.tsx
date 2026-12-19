@@ -132,6 +132,10 @@ import {
   resolveCustomFfmpegPlan,
   runConverterAgentCommand,
 } from './converterAgentBridge';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface ConverterPageProps {
   onClose: () => void;
@@ -1004,6 +1008,133 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       executeConverterAgentAction,
     ]
   );
+
+  const converterRef = useRef({
+    queue,
+    isConverting,
+    activeTool,
+    showAdvancedControls,
+    processingMode,
+    imageOptions,
+    audioOptions,
+    videoOptions,
+    subtitleDataOptions,
+    handleAgentCommand,
+    executeConverterAgentAction,
+    handleDownloadAll,
+    runQueueConversion,
+  });
+  converterRef.current = {
+    queue,
+    isConverting,
+    activeTool,
+    showAdvancedControls,
+    processingMode,
+    imageOptions,
+    audioOptions,
+    videoOptions,
+    subtitleDataOptions,
+    handleAgentCommand,
+    executeConverterAgentAction,
+    handleDownloadAll,
+    runQueueConversion,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('converter', () => {
+      const s = converterRef.current;
+      return {
+        queueCount: s.queue.length,
+        isConverting: s.isConverting,
+        activeToolId: s.activeTool?.id ?? null,
+        advancedOpen: s.showAdvancedControls,
+        processingMode: s.processingMode,
+        imageTarget: s.imageOptions.target,
+        audioTarget: s.audioOptions.target,
+        videoTarget: s.videoOptions.target,
+        dataTarget: s.subtitleDataOptions.target,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('converter', async (command, params = {}) => {
+      const s = converterRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Converter state read.',
+            data: {
+              queueCount: s.queue.length,
+              isConverting: s.isConverting,
+              activeToolId: s.activeTool?.id ?? null,
+              advancedOpen: s.showAdvancedControls,
+            },
+          };
+        case 'delegate_bridge': {
+          const action = (params.payload || params) as ConverterAgentAction;
+          if (action && typeof action === 'object' && 'kind' in action) {
+            await s.executeConverterAgentAction(action, String(params.prompt || ''));
+            return { ok: true, message: 'Executed converter bridge action.' };
+          }
+          const promptText = String(params.command || params.prompt || '').trim();
+          if (!promptText) return { ok: false, message: 'command or payload is required.' };
+          await s.handleAgentCommand(promptText);
+          return { ok: true, message: 'Delegated converter command.' };
+        }
+        case 'configure_media': {
+          const fmt = typeof params.targetFormat === 'string' ? params.targetFormat.toLowerCase() : '';
+          if (fmt) {
+            if (IMAGE_TARGET_SET.has(fmt)) setImageOptions((prev) => ({ ...prev, target: fmt as ImageTargetFormat }));
+            if (AUDIO_TARGET_SET.has(fmt)) setAudioOptions((prev) => ({ ...prev, target: fmt as AudioTargetFormat }));
+            if (VIDEO_TARGET_SET.has(fmt)) setVideoOptions((prev) => ({ ...prev, target: fmt as VideoTargetFormat }));
+            if (DATA_TARGET_SET.has(fmt)) setSubtitleDataOptions((prev) => ({ ...prev, target: fmt as SubtitleDataTargetFormat }));
+          }
+          if (typeof params.mute === 'boolean') setVideoOptions((prev) => ({ ...prev, muteAudio: params.mute as boolean }));
+          return { ok: true, message: 'Converter media options updated.' };
+        }
+        case 'queue_action': {
+          const action = String(params.action || '');
+          if (action === 'clear') {
+            setQueue([]);
+            return { ok: true, message: 'Cleared converter queue.' };
+          }
+          if (action === 'stop') {
+            abortActiveFfmpegRun();
+            return { ok: true, message: 'Requested converter stop.' };
+          }
+          if (action === 'download_all_zip') {
+            await s.handleDownloadAll();
+            return { ok: true, message: 'Downloading converted files archive.' };
+          }
+          if (action === 'start') {
+            if (params.confirmed !== true) {
+              return {
+                ok: false,
+                message: 'Please confirm before starting batch conversion.',
+                data: { confirmRequired: true },
+              };
+            }
+            if (s.isConverting) {
+              return { ok: false, message: 'Converter queue is already running.' };
+            }
+            if (s.queue.length === 0) {
+              return { ok: false, message: 'No queued files ready to convert.' };
+            }
+            void s.runQueueConversion();
+            return { ok: true, message: 'Started converter queue.' };
+          }
+          return { ok: false, message: `Unsupported queue_action: ${action}` };
+        }
+        default:
+          return { ok: false, message: `Unknown converter command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   const allQueueImages = queue.length >= 2 && queue.every((q) => q.category === 'image');
   const matchingQueueTool = useMemo(() => {

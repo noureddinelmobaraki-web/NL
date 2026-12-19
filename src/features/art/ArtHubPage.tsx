@@ -31,6 +31,10 @@ import {
   type PendingDeepLinkTarget,
 } from '../../context/profileDeepLinkBus';
 import { useAgentTabListener } from '../agentControl/useAgentTabListener';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import '../liquid-glass/stages/orbs/portal.css';
 import '../liquid-glass/shared/glass.css';
@@ -66,6 +70,97 @@ export const ArtHubPage: React.FC<ArtHubPageProps> = ({
     catalog.setShowSavedOnly(false);
     catalog.setGenre(tab === 'photos' ? 'all' : 'paintings');
   });
+
+  const artRef = useRef({ catalog });
+  artRef.current = { catalog };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('art', () => {
+      const c = artRef.current.catalog;
+      return {
+        genre: c.genre,
+        museum: c.museumFilter,
+        era: c.eraFilter,
+        sort: c.sortOrder,
+        query: c.query,
+        savedOnly: c.showSavedOnly,
+        count: c.artworks.length,
+        hasOpenArtwork: Boolean(c.selectedArtwork),
+        selectedTitle: c.selectedArtwork?.title ?? null,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('art', (command, params = {}) => {
+      const c = artRef.current.catalog;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Art Gallery state read.',
+            data: {
+              genre: c.genre,
+              museum: c.museumFilter,
+              era: c.eraFilter,
+              sort: c.sortOrder,
+              query: c.query,
+              count: c.artworks.length,
+              selectedTitle: c.selectedArtwork?.title ?? null,
+            },
+          };
+        case 'filter': {
+          if (params.reset === true) {
+            c.setShowSavedOnly(false);
+            c.setQuery('');
+            c.setGenre('all');
+            c.setMuseumFilter('all');
+            c.setEraFilter('all');
+            return { ok: true, message: 'Reset art gallery filters.' };
+          }
+          if (typeof params.genre === 'string') {
+            c.setShowSavedOnly(false);
+            c.setGenre(params.genre);
+          }
+          if (typeof params.museum === 'string') c.setMuseumFilter(params.museum);
+          if (typeof params.era === 'string') c.setEraFilter(params.era);
+          if (typeof params.sort === 'string') c.setSortOrder(params.sort as any);
+          if (typeof params.query === 'string') c.setQuery(params.query);
+          if (typeof params.savedOnly === 'boolean') c.setShowSavedOnly(params.savedOnly);
+          return { ok: true, message: 'Applied art gallery filters.' };
+        }
+        case 'load_more':
+          c.loadMore();
+          return { ok: true, message: 'Loading more artworks.' };
+        case 'artwork': {
+          const action = String(params.action || '');
+          if (action === 'close') {
+            c.setSelectedArtwork(null);
+            return { ok: true, message: 'Closed artwork viewer.' };
+          }
+          if (action === 'open') {
+            const key = String(params.idOrTitle || '').trim().toLowerCase();
+            const found = c.artworks.find(
+              (a) => a.id.toLowerCase() === key || (key && a.title.toLowerCase().includes(key)),
+            );
+            if (!found) return { ok: false, message: 'Artwork not found in current gallery view.' };
+            c.setSelectedArtwork(found);
+            return { ok: true, message: `Opened artwork: ${found.title}.` };
+          }
+          if (action === 'toggle_save' && c.selectedArtwork) {
+            c.toggleBookmark(c.selectedArtwork);
+            return { ok: true, message: 'Toggled artwork bookmark.' };
+          }
+          return { ok: false, message: `Unsupported artwork action: ${action}` };
+        }
+        default:
+          return { ok: false, message: `Unknown art command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
 
   // Consume profile deep-link targets immediately (reconstruct piece from metadata if not in current museum page)
   useEffect(() => {

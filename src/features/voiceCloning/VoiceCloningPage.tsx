@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2 } from 'lucide-react';
 import { audioManager } from '../../audio/audioManager';
 import { introAudioController } from '../../audio/introAudioController';
@@ -39,6 +39,10 @@ import type {
   VoiceCloningModelId,
   VoiceCloningTierGroup,
 } from './types/voiceCloning.types';
+import {
+  registerPageCommandHandler,
+  registerPageStateReader,
+} from '../agentControl/pageCapabilityRegistry';
 
 export interface VoiceCloningPageProps {
   onClose: () => void;
@@ -434,6 +438,150 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
     return `توليد متوازي لـ ${selectedModelIds.length} موديلات`;
   }, [fanOutAllRoutes, isAdminUser, multiSelectMode, plannedBatchJobsCount, selectedModelIds.length]);
 
+  const voiceCloneRef = useRef({
+    selectedModelId,
+    tierFilter,
+    profilesState,
+    refAudio,
+    queueState,
+    script,
+    language,
+    speed,
+    exaggeration,
+    cfgWeight,
+    temperature,
+    instructPrompt,
+    handleSelectSavedProfile,
+    handleCloneAndSynthesize,
+  });
+  voiceCloneRef.current = {
+    selectedModelId,
+    tierFilter,
+    profilesState,
+    refAudio,
+    queueState,
+    script,
+    language,
+    speed,
+    exaggeration,
+    cfgWeight,
+    temperature,
+    instructPrompt,
+    handleSelectSavedProfile,
+    handleCloneAndSynthesize,
+  };
+
+  useEffect(() => {
+    const unregisterReader = registerPageStateReader('voice_cloning', () => {
+      const s = voiceCloneRef.current;
+      return {
+        modelId: s.selectedModelId,
+        tierFilter: s.tierFilter,
+        activeProfileId: s.profilesState.activeProfileId,
+        savedProfilesCount: s.profilesState.profiles.length,
+        hasRefAudio: Boolean(s.refAudio.referenceBlob),
+        refDurationSec: s.refAudio.durationSec,
+        language: s.language,
+        speed: s.speed,
+        exaggeration: s.exaggeration,
+        cfgWeight: s.cfgWeight,
+        temperature: s.temperature,
+        scriptLength: s.script.length,
+        jobsCount: s.queueState.jobs.length,
+        activeJobId: s.queueState.activeJob?.id ?? null,
+      };
+    });
+
+    const unregisterHandler = registerPageCommandHandler('voice_cloning', (command, params = {}) => {
+      const s = voiceCloneRef.current;
+      switch (command) {
+        case 'read_state':
+          return {
+            ok: true,
+            message: 'Voice Cloning Studio state read.',
+            data: {
+              modelId: s.selectedModelId,
+              tierFilter: s.tierFilter,
+              hasRefAudio: Boolean(s.refAudio.referenceBlob),
+              activeProfileId: s.profilesState.activeProfileId,
+              language: s.language,
+              jobsCount: s.queueState.jobs.length,
+            },
+          };
+        case 'select_model': {
+          if (typeof params.modelId === 'string' && params.modelId.trim()) {
+            setSelectedModelId(params.modelId.trim() as VoiceCloningModelId);
+          }
+          if (
+            params.tierFilter === 'all' ||
+            params.tierFilter === 'arabic_darija' ||
+            params.tierFilter === 'fast_global'
+          ) {
+            setTierFilter(params.tierFilter);
+          }
+          return { ok: true, message: 'Voice Cloning model updated.' };
+        }
+        case 'voice_profile': {
+          const action = String(params.action || '');
+          if (action === 'select') {
+            const targetId = String(params.profileId || '');
+            const targetName = String(params.name || '').trim().toLowerCase();
+            const found = s.profilesState.profiles.find(
+              (p) => p.id === targetId || (targetName && p.name.toLowerCase().includes(targetName)),
+            );
+            if (!found) return { ok: false, message: 'Voice profile not found.' };
+            s.handleSelectSavedProfile(found);
+            return { ok: true, message: `Selected voice profile ${found.name}.` };
+          }
+          if (action === 'save') {
+            setShowSaveProfileModal(true);
+            return { ok: true, message: 'Opened save voice profile dialog.' };
+          }
+          return { ok: false, message: `Unsupported voice_profile action: ${action}` };
+        }
+        case 'configure': {
+          if (typeof params.script === 'string') setScript(params.script);
+          if (typeof params.language === 'string') setLanguage(params.language);
+          if (typeof params.speed === 'number' && Number.isFinite(params.speed)) {
+            setSpeed(Math.max(0.6, Math.min(1.5, params.speed)));
+          }
+          if (typeof params.exaggeration === 'number' && Number.isFinite(params.exaggeration)) {
+            setExaggeration(Math.max(0.1, Math.min(1.2, params.exaggeration)));
+          }
+          if (typeof params.cfgWeight === 'number' && Number.isFinite(params.cfgWeight)) {
+            setCfgWeight(Math.max(0.2, Math.min(1.0, params.cfgWeight)));
+          }
+          if (typeof params.temperature === 'number' && Number.isFinite(params.temperature)) {
+            setTemperature(Math.max(0.2, Math.min(1.2, params.temperature)));
+          }
+          if (typeof params.instructPrompt === 'string') setInstructPrompt(params.instructPrompt);
+          if (params.emotions && typeof params.emotions === 'object') {
+            setEmotionVectors((prev) => ({ ...prev, ...(params.emotions as Partial<EmotionVectorValues>) }));
+          }
+          return { ok: true, message: 'Voice Cloning settings updated.' };
+        }
+        case 'start': {
+          if (params.confirmed !== true || params.consent !== true) {
+            return {
+              ok: false,
+              message: 'Explicit user consent and confirmation are required before voice cloning.',
+              data: { confirmRequired: true, consentRequired: true },
+            };
+          }
+          s.handleCloneAndSynthesize();
+          return { ok: true, message: 'Voice cloning synthesis started.' };
+        }
+        default:
+          return { ok: false, message: `Unknown voice_cloning command: ${command}` };
+      }
+    });
+
+    return () => {
+      unregisterHandler();
+      unregisterReader();
+    };
+  }, []);
+
   return (
     <StudioGlassShell
       dir="rtl"
@@ -566,7 +714,13 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               isRecording={recorder.isRecording}
               recordingElapsedSec={recorder.elapsedSec}
               micError={recorder.micError}
-              onStartRecording={() => void recorder.startRecording()}
+              onStartRecording={() => {
+                if (audioManager.hasActiveSuppressor('call_session_active')) {
+                  queueState.setErrorBanner('لا يمكن تشغيل الميكروفون للتسجيل أثناء المكالمة الصوتية النشطة.');
+                  return;
+                }
+                void recorder.startRecording();
+              }}
               onStopRecording={recorder.stopRecording}
               onUploadFile={handleUploadReferenceFile}
               onClearReference={() => refAudio.setReferenceSample(null)}

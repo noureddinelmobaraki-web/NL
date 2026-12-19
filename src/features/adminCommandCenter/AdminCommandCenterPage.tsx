@@ -80,7 +80,11 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
 
   return (
     <StudioGlassShell studioTone="admin" layoutMode="scroll" dir="rtl">
-      <div className="mx-auto max-w-[1600px] p-3 sm:p-5 lg:p-6 min-h-dvh">
+      <div
+        data-nl-admin-root="true"
+        data-nl-agent-ignore="true"
+        className="mx-auto max-w-[1600px] p-3 sm:p-5 lg:p-6 min-h-dvh"
+      >
         <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-4 lg:gap-5">
           <AdminSidebarNav
             activeSection={cc.activeSection}

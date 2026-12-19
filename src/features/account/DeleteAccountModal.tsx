@@ -35,6 +35,7 @@ export function DeleteAccountModal({ onClose, onDeleted }: DeleteAccountModalPro
 
   return (
     <div
+      data-nl-agent-ignore="true"
       role="dialog"
       aria-modal="true"
       aria-label="Delete account confirmation"
