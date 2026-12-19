@@ -1,36 +1,43 @@
 {
   "channelId": "UCbsSmEzYZvL24C2S75Rq4Og",
   "channelHandle": "@nourdin_el_mobaraki",
-  "updatedAt": "2026-12-19T17:03:43.634Z",
-  "count": 132,
+  "updatedAt": "2026-12-19T21:17:11.933Z",
+  "count": 133,
   "videos": [
+    {
+      "id": "Pl6flOI0XTE",
+      "title": "Nordine  GB - Alter Ego",
+      "publishedAt": "2026-12-19T17:15:07Z",
+      "duration": 417,
+      "viewCount": 14
+    },
     {
       "id": "2Cb0cWAObmo",
       "title": "Nordine  GB - M1911",
       "publishedAt": "2026-12-18T16:00:07Z",
       "duration": 298,
-      "viewCount": 46
+      "viewCount": 52
     },
     {
       "id": "DufbYqHpJP8",
       "title": "Apologize for my weird mix",
       "publishedAt": "2026-12-13T13:00:04Z",
       "duration": 550,
-      "viewCount": 38
+      "viewCount": 40
     },
     {
       "id": "E8IsD4joIcY",
       "title": "Nordine  GB - Scatter Brain",
       "publishedAt": "2026-12-13T01:17:59Z",
       "duration": 255,
-      "viewCount": 49
+      "viewCount": 50
     },
     {
       "id": "JttVnQPRM_E",
       "title": "Nordine  GB - Warner brothers",
       "publishedAt": "2026-12-12T11:00:12Z",
       "duration": 307,
-      "viewCount": 42
+      "viewCount": 43
     },
     {
       "id": "0llIMet7IN0",
@@ -38,7 +45,7 @@
       "publishedAt": "2026-12-11T16:15:30Z",
       "thumbnail": "https://i.ytimg.com/vi/0llIMet7IN0/hqdefault.jpg",
       "duration": 357,
-      "viewCount": 395
+      "viewCount": 400
     },
     {
       "id": "sq5lktDad3Y",
@@ -75,7 +82,7 @@
       "title": "Nordine  GB - L’Morphiniya 20",
       "publishedAt": "2026-11-29T12:00:16Z",
       "duration": 223,
-      "viewCount": 1317
+      "viewCount": 1318
     },
     {
       "id": "nPHwj-ENrBE",
@@ -105,7 +112,7 @@
       "title": "Nordine  GB - L’Morphiniya 33",
       "publishedAt": "2026-11-26T13:35:49Z",
       "duration": 307,
-      "viewCount": 405
+      "viewCount": 406
     },
     {
       "id": "RsoMJHHg_1k",
@@ -128,7 +135,7 @@
       "publishedAt": "2026-11-21T16:00:23Z",
       "thumbnail": "https://i.ytimg.com/vi/9qfPzpd3RaU/hqdefault.jpg",
       "duration": 352,
-      "viewCount": 150
+      "viewCount": 151
     },
     {
       "id": "cNFQd743QUw",
@@ -149,14 +156,14 @@
       "title": "Nordine  GB - L’Morphiniya 18",
       "publishedAt": "2026-11-14T14:30:15Z",
       "duration": 356,
-      "viewCount": 148
+      "viewCount": 149
     },
     {
       "id": "vLSuVXtcq-s",
       "title": "Nordine  GB - L’Morphiniya 35",
       "publishedAt": "2026-11-13T12:00:02Z",
       "duration": 376,
-      "viewCount": 708
+      "viewCount": 707
     },
     {
       "id": "uyh3nKi_3ZU",
@@ -213,7 +220,7 @@
       "title": "Nordine  GB -  Sommaire",
       "publishedAt": "2026-10-23T16:00:04Z",
       "duration": 365,
-      "viewCount": 563
+      "viewCount": 565
     },
     {
       "id": "OD8lM-cu4TA",
@@ -256,7 +263,7 @@
       "title": "Nordine  GB - Pyramid",
       "publishedAt": "2026-09-11T17:00:15Z",
       "duration": 254,
-      "viewCount": 574
+      "viewCount": 577
     },
     {
       "id": "9sbkfd12gI4",
@@ -347,7 +354,7 @@
       "title": "Nordine  GB - L’Morphiniya 29",
       "publishedAt": "2026-07-11T12:00:34Z",
       "duration": 322,
-      "viewCount": 619
+      "viewCount": 621
     },
     {
       "id": "BBhR8q7-EEw",
@@ -389,7 +396,7 @@
       "title": "Nordine  GB -  Bouh!",
       "publishedAt": "2026-06-26T17:30:00Z",
       "duration": 369,
-      "viewCount": 1650
+      "viewCount": 1653
     },
     {
       "id": "JM9ebmYAoUo",
@@ -562,7 +569,7 @@
       "title": "Nordine  GB -  Tri9 Tbawe9",
       "publishedAt": "2026-04-30T16:30:23Z",
       "duration": 219,
-      "viewCount": 6929
+      "viewCount": 6931
     },
     {
       "id": "XB9fSmREVyA",
@@ -922,7 +929,7 @@
       "publishedAt": "2025-02-10T11:00:00Z",
       "thumbnail": "https://i.ytimg.com/vi/-3NYnhtpkdg/hqdefault.jpg",
       "duration": 225,
-      "viewCount": 27056,
+      "viewCount": 27058,
       "likeCount": 372
     },
     {
