@@ -7,12 +7,12 @@
 
 import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useRef } from 'react';
 import { ArrowUpLeft, Send } from 'lucide-react';
+import './elohimSanctum.css';
 import { ElohimTopbar, ElohimVoiceControls } from './ElohimChromeControls';
 import { ElohimPortraitRig } from './ElohimPortraitRig';
 import { ELOHIM_GHOST_EXAMPLES, ELOHIM_QUICK_PROMPTS } from './elohimTypes';
 import { useElohimConciergeController } from './useElohimConciergeController';
 import { useElohimVisualViewport } from './useElohimVisualViewport';
-import './elohimSanctum.css';
 
 export interface ElohimConciergeScreenProps {
   onSkipToWheel: (alwaysSkip?: boolean) => void;
@@ -106,6 +106,9 @@ export function ElohimConciergeScreen({
         pose={ctrl.pose}
         stageState={ctrl.effectiveStageState}
         activeSpriteAnim={ctrl.activeSpriteAnim}
+        touchEyeOverride={ctrl.touchEyeOverride}
+        blushActive={ctrl.blushActive}
+        recoilEvent={ctrl.recoilEvent}
       />
 
       <section className="elohim-dialogue-mist">

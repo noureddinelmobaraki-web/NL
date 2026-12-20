@@ -7,7 +7,7 @@
  * tool calls, call phase cues, and future touch/tap gestures onto one typed channel.
  */
 
-import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useRef, useState } from 'react';
 import type { CallSfxId } from '../call/sfxCatalog';
 import {
   SFX_TO_ANIM_MAP,
@@ -15,7 +15,12 @@ import {
   type ElohimAnimPriority,
 } from './elohimAnimations';
 import type { ElohimStageUi } from './elohimSubmitFlow';
-import type { ElohimEyeLayer, ElohimFaceOverride, ElohimPoseLayer } from './elohimTypes';
+import type {
+  ElohimEyeLayer,
+  ElohimFaceOverride,
+  ElohimPoseLayer,
+  ElohimRecoilDir,
+} from './elohimTypes';
 
 export type ElohimReactionSource = 'sfx' | 'model' | 'call_phase' | 'touch';
 
@@ -24,10 +29,24 @@ export interface ElohimReactionEvent {
   face?: ElohimFaceOverride;
   pose?: ElohimPoseLayer;
   eyes?: ElohimEyeLayer;
+  preserveFacePose?: boolean;
+  blush?: boolean;
+  recoil?: ElohimRecoilDir;
   animId?: ElohimAnimId;
   animPriority?: ElohimAnimPriority;
   durationMs?: number;
   priority?: number;
+}
+
+export interface ElohimRecoilEvent {
+  dir: ElohimRecoilDir;
+  nonce: number;
+}
+
+export interface ElohimReactionChannels {
+  touchEyeOverride: ElohimEyeLayer;
+  blushActive: boolean;
+  recoilEvent: ElohimRecoilEvent;
 }
 
 type ReactionListener = (event: ElohimReactionEvent) => void;
@@ -95,16 +114,18 @@ export function useElohimReactionSubscription(
   setUi: Dispatch<SetStateAction<ElohimStageUi>>,
   onTriggerAnim?: (id: ElohimAnimId, priority?: ElohimAnimPriority) => void,
   onCancelAnim?: () => void,
-): void {
+): ElohimReactionChannels {
   const timerRef = useRef<number | null>(null);
+  const eyeTimerRef = useRef<number | null>(null);
+  const blushTimerRef = useRef<number | null>(null);
   const priorityRef = useRef(0);
+  const [touchEyeOverride, setTouchEyeOverride] = useState<ElohimEyeLayer>('none');
+  const [blushActive, setBlushActive] = useState(false);
+  const [recoilEvent, setRecoilEvent] = useState<ElohimRecoilEvent>({ dir: 'none', nonce: 0 });
 
   useEffect(() => {
-    const clearTimer = () => {
-      if (timerRef.current !== null) {
-        window.clearTimeout(timerRef.current);
-        timerRef.current = null;
-      }
+    const clearTimer = (ref: { current: number | null }) => {
+      if (ref.current !== null) { window.clearTimeout(ref.current); ref.current = null; }
     };
 
     const unsub = subscribeElohimReactions((ev) => {
@@ -113,13 +134,31 @@ export function useElohimReactionSubscription(
       const durationMs = ev.durationMs ?? 2400;
       const priority = ev.priority ?? 1;
 
-      if (ev.animId) {
-        onTriggerAnim?.(ev.animId, ev.animPriority ?? 'call_explicit');
+      if (ev.animId) onTriggerAnim?.(ev.animId, ev.animPriority ?? 'call_explicit');
+      if (ev.recoil && ev.recoil !== 'none') {
+        const dir = ev.recoil;
+        setRecoilEvent((prev) => ({ dir, nonce: prev.nonce + 1 }));
+      }
+      if (ev.blush) {
+        clearTimer(blushTimerRef);
+        setBlushActive(true);
+        blushTimerRef.current = window.setTimeout(() => { blushTimerRef.current = null; setBlushActive(false); }, Math.max(durationMs > 0 ? durationMs : 1600, 1600));
+      }
+
+      if (ev.preserveFacePose && ev.eyes) {
+        clearTimer(eyeTimerRef);
+        setTouchEyeOverride(ev.eyes);
+        if (ev.eyes !== 'none' && durationMs > 0) {
+          eyeTimerRef.current = window.setTimeout(() => { eyeTimerRef.current = null; setTouchEyeOverride('none'); }, durationMs);
+        }
+        return;
       }
 
       if (durationMs <= 0) {
-        clearTimer();
+        clearTimer(timerRef); clearTimer(eyeTimerRef); clearTimer(blushTimerRef);
         priorityRef.current = 0;
+        setTouchEyeOverride('none');
+        setBlushActive(false);
         if (!ev.animId) onCancelAnim?.();
         setUi((s) => ({ ...s, faceOverride: 'none', pose: 'none', eyes: 'none' }));
         return;
@@ -127,7 +166,7 @@ export function useElohimReactionSubscription(
 
       if (face === 'none' && pose === 'none' && (!ev.eyes || ev.eyes === 'none')) {
         if (!ev.animId) {
-          clearTimer();
+          clearTimer(timerRef);
           priorityRef.current = 0;
           setUi((s) => ({ ...s, faceOverride: 'none', pose: 'none', eyes: 'none' }));
         }
@@ -135,7 +174,7 @@ export function useElohimReactionSubscription(
       }
       if (timerRef.current !== null && priority < priorityRef.current) return;
 
-      clearTimer();
+      clearTimer(timerRef);
       priorityRef.current = priority;
       setUi((s) => ({ ...s, faceOverride: face, pose, ...(ev.eyes ? { eyes: ev.eyes } : {}) }));
       timerRef.current = window.setTimeout(() => {
@@ -145,10 +184,8 @@ export function useElohimReactionSubscription(
       }, durationMs);
     });
 
-    return () => {
-      unsub();
-      clearTimer();
-      priorityRef.current = 0;
-    };
+    return () => { unsub(); clearTimer(timerRef); clearTimer(eyeTimerRef); clearTimer(blushTimerRef); priorityRef.current = 0; };
   }, [setUi, onTriggerAnim, onCancelAnim]);
+
+  return { touchEyeOverride, blushActive, recoilEvent };
 }

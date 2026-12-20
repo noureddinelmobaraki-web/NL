@@ -35,6 +35,20 @@ export const EYES_BOX: SpriteLayerBox = {
   height: '15.625%',
 };
 
+export const EYE_LEFT_BOX: SpriteLayerBox = {
+  left: '31.061%',
+  top: '22.031%',
+  width: '17.424%',
+  height: '12.031%',
+};
+
+export const EYE_RIGHT_BOX: SpriteLayerBox = {
+  left: '50.568%',
+  top: '22.031%',
+  width: '17.424%',
+  height: '12.031%',
+};
+
 export const FACE_BOX: SpriteLayerBox = {
   left: '28.030%',
   top: '20.938%',
@@ -59,6 +73,8 @@ export const ELOHIM_SPRITE_LAYERS: readonly SpriteLayerSpec[] = [
   { id: 'eyes_thinking', file: 'eyes_thinking.webp', group: 'eyes', ...EYES_BOX },
   { id: 'eyes_half_blink', file: 'eyes_half_blink.webp', group: 'eyes', ...EYES_BOX },
   { id: 'eyes_closed', file: 'eyes_closed.webp', group: 'eyes', ...EYES_BOX },
+  { id: 'eye_screen_left_closed', file: 'eye_screen_left_closed-1.webp', group: 'eyes', ...EYE_LEFT_BOX },
+  { id: 'eye_screen_right_closed', file: 'eye_screen_right_closed-1.webp', group: 'eyes', ...EYE_RIGHT_BOX },
   { id: 'happy_eyes_smile', file: 'happy_eyes_smile.webp', group: 'face', ...FACE_BOX },
   { id: 'surprised_oh', file: 'surprised_oh.webp', group: 'face', ...FACE_BOX },
   { id: 'face_angry', file: 'face_angry.webp', group: 'face', ...FACE_BOX },
@@ -67,12 +83,22 @@ export const ELOHIM_SPRITE_LAYERS: readonly SpriteLayerSpec[] = [
   { id: 'face_smirk', file: 'face_smirk.webp', group: 'face', ...FACE_BOX },
   { id: 'face_wink', file: 'face_wink.webp', group: 'face', ...FACE_BOX },
   { id: 'face_tongue', file: 'face_tongue.webp', group: 'face', ...FACE_BOX },
+  { id: 'face_nose_scrunch', file: 'face_nose_scrunch.webp', group: 'face', ...FACE_BOX },
+  { id: 'face_cheek_left_poke', file: 'face_cheek_left_poke.webp', group: 'face', ...FACE_BOX },
+  { id: 'face_cheek_right_poke', file: 'face_cheek_right_poke.webp', group: 'face', ...FACE_BOX },
+  { id: 'face_mouth_tongue_v2', file: 'face_mouth_tongue_v2.webp', group: 'face', ...FACE_BOX },
   { id: 'pose_hand_head', file: 'pose_hand_head.webp', group: 'pose', ...POSE_BOX },
   { id: 'pose_head_tilt_left', file: 'pose_head_tilt_left.webp', group: 'pose', ...POSE_BOX },
   { id: 'pose_head_tilt_right', file: 'pose_head_tilt_right.webp', group: 'pose', ...POSE_BOX },
   { id: 'pose_head_turn_voice', file: 'pose_head_turn_voice.webp', group: 'pose', ...POSE_BOX },
   { id: 'pose_head_nod_down', file: 'pose_head_nod_down.webp', group: 'pose', ...POSE_BOX },
 ] as const;
+
+export const ELOHIM_HAIR_ASSETS = {
+  baseBald: 'base_bald-1.webp',
+  hairBlack: 'hair_black-1.webp',
+  hairWhite: 'hair_white-1.webp',
+} as const;
 
 export interface ResolvedElohimMood {
   face: ElohimFaceOverride;

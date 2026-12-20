@@ -67,7 +67,7 @@ export function useElohimConciergeController({
   const stopTypewriterAudio = useCallback(() => { synthRef.current?.stopImmediately(); }, []);
   const liveCall = useElohimLiveCallBridge({ onMountCallHost: onStartVoiceCall, onStopTypewriterAudio: stopTypewriterAudio });
   const { activeSpriteAnim, triggerAnim, cancelIdleOrUiAnim, cancelAnim } = useElohimSpriteAnim({ isSpeechProtectedRef });
-  useElohimReactionSubscription(setUi, triggerAnim, cancelAnim);
+  const { touchEyeOverride, blushActive, recoilEvent } = useElohimReactionSubscription(setUi, triggerAnim, cancelAnim);
 
   const { queuePostSpeechAnim, clearPostSpeechAnim, interruptForUserAction, flushPostSpeechAnim } =
     usePostSpeechAnimQueue(isSpeechProtectedRef, triggerAnim, cancelIdleOrUiAnim);
@@ -225,7 +225,8 @@ export function useElohimConciergeController({
   });
 
   return {
-    ...ui, activeSpriteAnim, effectiveMouth, effectiveVisibleText, speechWords, revealedWordCount, effectiveStageState,
+    ...ui, activeSpriteAnim, touchEyeOverride, blushActive, recoilEvent,
+    effectiveMouth, effectiveVisibleText, speechWords, revealedWordCount, effectiveStageState,
     isLiveCallActive: isLive, liveMuted: liveCall.liveMuted,
     visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip, setIsInputFocused, onInputFocus,
     unlockAudio: useCallback(() => synthRef.current?.unlock(), []),

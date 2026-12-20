@@ -17,7 +17,9 @@ export type ElohimEyeLayer =
   | 'eyes_look_side'
   | 'eyes_thinking'
   | 'eyes_half_blink'
-  | 'eyes_closed';
+  | 'eyes_closed'
+  | 'eye_screen_left_closed'
+  | 'eye_screen_right_closed';
 
 export type ElohimMouthLayer =
   | 'none'
@@ -35,7 +37,11 @@ export type ElohimFaceOverride =
   | 'face_skeptical'
   | 'face_smirk'
   | 'face_wink'
-  | 'face_tongue';
+  | 'face_tongue'
+  | 'face_nose_scrunch'
+  | 'face_cheek_left_poke'
+  | 'face_cheek_right_poke'
+  | 'face_mouth_tongue_v2';
 
 export type ElohimPoseLayer =
   | 'none'
@@ -44,6 +50,10 @@ export type ElohimPoseLayer =
   | 'pose_head_tilt_right'
   | 'pose_head_turn_voice'
   | 'pose_head_nod_down';
+
+export type ElohimHairMode = 'black' | 'white' | 'neon_gold' | 'crimson';
+export type ElohimHairPopPhase = 'seated' | 'launching' | 'bald_hold' | 'dropping';
+export type ElohimRecoilDir = 'none' | 'left' | 'right' | 'up' | 'down' | 'squint';
 
 export type ElohimSpotlightTarget = 'none' | 'input' | 'voice';
 
