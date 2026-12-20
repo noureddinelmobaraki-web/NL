@@ -108,7 +108,7 @@
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer { position: absolute; pointer-events: none; opacity: 0; transition: opacity 85ms linear; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-group="pose"] { z-index: 4; transition: opacity 150ms ease-out; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-active="true"] { opacity: 1; }
-  [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-base-img, [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-sprite-layer { opacity: 0; }
+  [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-base-img, [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-sprite-layer { opacity: 0; transition: none; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-anim { position: absolute; inset: 0; z-index: 5; pointer-events: none; background-repeat: no-repeat; will-change: background-position; }
   [data-nl-skin="elohim-sanctum"] .elohim-hit-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
   [data-nl-skin="elohim-sanctum"] .elohim-hit-zone { position: absolute; pointer-events: auto; cursor: pointer; background: transparent; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }

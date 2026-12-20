@@ -2,9 +2,9 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * State & orchestration hook for ElohimConciergeScreen: manages intro cues,
- * gapless voice loop synced to `isActivelyTyping`, in-place unified Live Call,
- * extensible SFX/model reaction bus, quick prompt chips, and hybrid AI flow.
+ * State & orchestration hook for ElohimConciergeScreen: manages Tier 1 intro cues,
+ * gapless voice loop synced to `isActivelyTyping`, speech-protected Tier 2 playback,
+ * post-speech `[[ANIM:...]]` flush, in-place unified Live Call, and hybrid AI flow.
  */
 
 import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
@@ -25,11 +25,10 @@ import {
   readAlwaysSkipPreference,
   type ElohimChatTurn,
 } from './elohimTypes';
-import type { ElohimAnimId } from './elohimAnimations';
 import { ElohimVoiceSynth } from './elohimVoiceSynth';
-import { useElohimAutonomousLife, useElohimIntroAnims } from './useElohimAutonomousLife';
+import { useElohimAutonomousLife } from './useElohimAutonomousLife';
 import { useElohimLiveCallBridge } from './useElohimLiveCallBridge';
-import { useElohimSpriteAnim } from './useElohimSpriteAnim';
+import { useElohimSpriteAnim, usePostSpeechAnimQueue } from './useElohimSpriteAnim';
 import { splitSpeechWords, useElohimTypewriter } from './useElohimTypewriter';
 
 export interface ElohimControllerParams {
@@ -52,10 +51,12 @@ export function useElohimConciergeController({
   const abortRef = useRef<AbortController | null>(null);
   const introTimerRef = useRef<number | null>(null);
   const historyRef = useRef<ElohimChatTurn[]>([]);
+  const isSpeechProtectedRef = useRef(false);
 
   const [ui, setUi] = useState<ElohimStageUi>(INITIAL_ELOHIM_UI);
   const [inputValue, setInputValue] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [hasFirstToken, setHasFirstToken] = useState(false);
   const [ghostIndex, setGhostIndex] = useState(0);
   const [soundMuted, setSoundMuted] = useState(false);
   const [alwaysSkip, setAlwaysSkip] = useState(() => readAlwaysSkipPreference());
@@ -65,15 +66,12 @@ export function useElohimConciergeController({
   }, []);
   const stopTypewriterAudio = useCallback(() => { synthRef.current?.stopImmediately(); }, []);
   const liveCall = useElohimLiveCallBridge({ onMountCallHost: onStartVoiceCall, onStopTypewriterAudio: stopTypewriterAudio });
-  const lastChatReactionAtRef = useRef(0);
-  const { activeSpriteAnim, triggerAnim, cancelAnim } = useElohimSpriteAnim();
-  const triggerChatReactionAnim = useCallback((id: ElohimAnimId) => {
-    const now = Date.now();
-    if (now - lastChatReactionAtRef.current < 4000) return;
-    lastChatReactionAtRef.current = now;
-    triggerAnim(id, 'reaction');
-  }, [triggerAnim]);
+  const { activeSpriteAnim, triggerAnim, cancelIdleOrUiAnim, cancelAnim } = useElohimSpriteAnim({ isSpeechProtectedRef });
   useElohimReactionSubscription(setUi, triggerAnim, cancelAnim);
+
+  const { queuePostSpeechAnim, clearPostSpeechAnim, interruptForUserAction, flushPostSpeechAnim } =
+    usePostSpeechAnimQueue(isSpeechProtectedRef, triggerAnim, cancelIdleOrUiAnim);
+  const handleFirstToken = useCallback(() => { setHasFirstToken(true); cancelIdleOrUiAnim(); }, [cancelIdleOrUiAnim]);
 
   useEffect(() => {
     document.documentElement.setAttribute('data-elohim-concierge', 'true');
@@ -89,45 +87,47 @@ export function useElohimConciergeController({
   }, [clearIntroTimer]);
 
   const settleIdle = useCallback(() => {
-    setUi((s) => ({
-      ...s, introActive: false, stageState: 'idle', eyes: 'none', faceOverride: 'none', pose: 'none', spotlight: 'none',
-    }));
+    setUi((s) => ({ ...s, introActive: false, stageState: 'idle', eyes: 'none', faceOverride: 'none', pose: 'none', spotlight: 'none' }));
   }, []);
 
-  const applyIntroCue = useCallback(
-    (nextIdx: number) => {
-      const cue = ELOHIM_INTRO_CUES[nextIdx];
-      if (!cue) return settleIdle();
-      setUi((s) => ({
-        ...s, introIndex: nextIdx, stageState: 'speaking', targetText: cue.text, lineKey: s.lineKey + 1,
-        eyes: cue.eyes, faceOverride: 'none', pose: cue.pose ?? 'none', spotlight: cue.spotlight, announcedText: cue.text,
-      }));
-    },
-    [settleIdle],
-  );
+  const applyIntroCue = useCallback((nextIdx: number) => {
+    const cue = ELOHIM_INTRO_CUES[nextIdx];
+    if (!cue) return settleIdle();
+    setUi((s) => ({
+      ...s, introIndex: nextIdx, stageState: 'speaking', targetText: cue.text, lineKey: s.lineKey + 1,
+      eyes: cue.eyes, faceOverride: 'none', pose: cue.pose ?? 'none', spotlight: cue.spotlight, announcedText: cue.text,
+    }));
+  }, [settleIdle]);
 
   const handleLineComplete = useCallback(() => {
-    if (!ui.introActive || liveCall.isLiveCallActive) return;
-    const cue = ELOHIM_INTRO_CUES[ui.introIndex];
-    if (cue?.endFace) setUi((s) => ({ ...s, pose: 'none', faceOverride: cue.endFace ?? 'none' }));
-    clearIntroTimer();
-    introTimerRef.current = window.setTimeout(() => {
-      if (ui.introIndex + 1 < ELOHIM_INTRO_CUES.length) applyIntroCue(ui.introIndex + 1);
-      else settleIdle();
-    }, cue?.holdMs ?? 1300);
-  }, [ui.introActive, ui.introIndex, liveCall.isLiveCallActive, clearIntroTimer, applyIntroCue, settleIdle]);
+    if (liveCall.isLiveCallActive) return;
+    if (ui.introActive) {
+      const cue = ELOHIM_INTRO_CUES[ui.introIndex];
+      if (cue?.endFace) setUi((s) => ({ ...s, pose: 'none', faceOverride: cue.endFace ?? 'none' }));
+      clearIntroTimer();
+      introTimerRef.current = window.setTimeout(() => {
+        if (ui.introIndex + 1 < ELOHIM_INTRO_CUES.length) applyIntroCue(ui.introIndex + 1);
+        else settleIdle();
+      }, cue?.holdMs ?? 1300);
+      return;
+    }
+    flushPostSpeechAnim(ui.isStreaming);
+  }, [ui.introActive, ui.introIndex, ui.isStreaming, liveCall.isLiveCallActive, clearIntroTimer, applyIntroCue, settleIdle, flushPostSpeechAnim]);
 
   const { words, revealedCount, visibleText, isTyping, isActivelyTyping, mouth, completeNow } = useElohimTypewriter({
     targetText: ui.targetText, lineKey: ui.lineKey, streaming: ui.isStreaming, onLineComplete: handleLineComplete,
   });
 
+  isSpeechProtectedRef.current = isActivelyTyping || ui.isStreaming || (liveCall.isLiveCallActive && liveCall.isLiveSpeaking);
+
   useEffect(() => {
-    if (isActivelyTyping && !liveCall.isLiveCallActive) synthRef.current?.startTalkingLoop();
+    if (isActivelyTyping && !liveCall.isLiveCallActive) { cancelIdleOrUiAnim(); synthRef.current?.startTalkingLoop(); }
     else synthRef.current?.stopTalkingLoop();
-  }, [isActivelyTyping, liveCall.isLiveCallActive]);
+  }, [isActivelyTyping, liveCall.isLiveCallActive, cancelIdleOrUiAnim]);
 
   const advanceDialogue = useCallback(() => {
     if (liveCall.isLiveCallActive) return;
+    interruptForUserAction();
     synthRef.current?.unlock();
     if (isTyping && !ui.isStreaming) return completeNow();
     if (ui.introActive) {
@@ -135,7 +135,7 @@ export function useElohimConciergeController({
       if (ui.introIndex + 1 < ELOHIM_INTRO_CUES.length) applyIntroCue(ui.introIndex + 1);
       else settleIdle();
     }
-  }, [liveCall.isLiveCallActive, isTyping, ui.isStreaming, ui.introActive, ui.introIndex, completeNow, clearIntroTimer, applyIntroCue, settleIdle]);
+  }, [liveCall.isLiveCallActive, interruptForUserAction, isTyping, ui.isStreaming, ui.introActive, ui.introIndex, completeNow, clearIntroTimer, applyIntroCue, settleIdle]);
 
   const toggleSound = useCallback(() => {
     setSoundMuted((prev) => {
@@ -147,43 +147,51 @@ export function useElohimConciergeController({
   }, []);
 
   const stopAndSkip = useCallback((persist: boolean) => {
+    interruptForUserAction();
     if (persist) setAlwaysSkip(true);
     abortRef.current?.abort();
     synthRef.current?.stopImmediately();
     onSkipToWheel(persist);
-  }, [onSkipToWheel]);
+  }, [interruptForUserAction, onSkipToWheel]);
 
   const toggleVoiceCall = useCallback(() => {
     if (liveCall.isLiveCallActive) return liveCall.endInPlaceCall();
+    interruptForUserAction();
     abortRef.current?.abort();
     clearIntroTimer();
     setUi((s) => ({ ...s, introActive: false, spotlight: 'none', statusWhisper: '', eyes: 'none', pose: 'none', faceOverride: 'none' }));
     liveCall.startInPlaceCall();
-  }, [liveCall, clearIntroTimer]);
+  }, [liveCall, interruptForUserAction, clearIntroTimer]);
+
+  const onInputFocus = useCallback(() => {
+    setIsInputFocused(true);
+    synthRef.current?.unlock();
+    interruptForUserAction();
+  }, [interruptForUserAction]);
 
   const updateInput = useCallback((value: string) => {
+    interruptForUserAction();
     if (ui.introActive) clearIntroTimer();
     setUi((s) => ({ ...s, introActive: false, spotlight: 'none', stageState: s.stageState === 'idle' && value.length > 0 ? 'listening' : s.stageState }));
     setInputValue(value);
-  }, [ui.introActive, clearIntroTimer]);
+  }, [interruptForUserAction, ui.introActive, clearIntroTimer]);
 
   const selectQuickPrompt = useCallback((text: string) => {
+    interruptForUserAction();
     synthRef.current?.unlock();
     clearIntroTimer();
     setUi((s) => ({ ...s, introActive: false, spotlight: 'none', pose: 'none', stageState: 'listening' }));
     setInputValue(text);
-  }, [clearIntroTimer]);
+  }, [interruptForUserAction, clearIntroTimer]);
 
   const submitPrompt = useCallback(async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const prompt = inputValue.trim();
     if (!prompt) return;
-    if (liveCall.isLiveCallActive) {
-      liveCall.sendLiveText(prompt);
-      setInputValue('');
-      return;
-    }
+    if (liveCall.isLiveCallActive) { liveCall.sendLiveText(prompt); setInputValue(''); return; }
     if (ui.isStreaming) return;
+    interruptForUserAction();
+    setHasFirstToken(false);
     synthRef.current?.unlock();
     clearIntroTimer();
     abortRef.current?.abort();
@@ -200,9 +208,9 @@ export function useElohimConciergeController({
         isPageHiddenByAdmin: (pageId, opts) => isPageBlockedByHiddenOrbs(pageId, siteControl.hiddenSolarOrbs, opts),
         onDismissForNavigation,
       },
-      hooks: createElohimSubmitHooks(setUi, settleIdle, triggerChatReactionAnim),
+      hooks: createElohimSubmitHooks(setUi, settleIdle, { queuePostSpeechAnim, clearPostSpeechAnim, onFirstToken: handleFirstToken }),
     });
-  }, [inputValue, liveCall, ui.isStreaming, clearIntroTimer, activePage, navigateTo, openLiquidGlass, openArt, setArtTab, authActions, returnToWelcome, siteControl.hiddenSolarOrbs, onDismissForNavigation, settleIdle, triggerChatReactionAnim]);
+  }, [inputValue, liveCall, ui.isStreaming, interruptForUserAction, clearIntroTimer, activePage, navigateTo, openLiquidGlass, openArt, setArtTab, authActions, returnToWelcome, siteControl.hiddenSolarOrbs, onDismissForNavigation, settleIdle, queuePostSpeechAnim, clearPostSpeechAnim, handleFirstToken]);
 
   const isLive = liveCall.isLiveCallActive;
   const effectiveMouth = isLive ? liveCall.liveMouth : mouth;
@@ -211,22 +219,20 @@ export function useElohimConciergeController({
   const revealedWordCount = isLive ? speechWords.length : revealedCount;
   const effectiveStageState = isLive ? (liveCall.isLiveSpeaking ? 'speaking' : liveCall.isLiveConnecting ? 'thinking' : 'listening') : ui.stageState;
 
-  useElohimIntroAnims(ui.introActive, ui.introIndex, isLive, triggerAnim);
-  const { onVoiceButtonHoverStart, onVoiceButtonHoverEnd } = useElohimAutonomousLife({
-    isThinking: effectiveStageState === 'thinking', isSpeaking: effectiveStageState === 'speaking' || isTyping,
-    isVoiceCallActive: isLive, isIntroRunning: ui.introActive, draftText: inputValue, triggerAnim,
+  useElohimAutonomousLife({
+    isThinking: effectiveStageState === 'thinking', hasFirstToken, isSpeaking: effectiveStageState === 'speaking' || isTyping,
+    isVoiceCallActive: isLive, isIntroRunning: ui.introActive, triggerAnim,
   });
 
   return {
     ...ui, activeSpriteAnim, effectiveMouth, effectiveVisibleText, speechWords, revealedWordCount, effectiveStageState,
     isLiveCallActive: isLive, liveMuted: liveCall.liveMuted,
-    visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip, setIsInputFocused,
+    visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip, setIsInputFocused, onInputFocus,
     unlockAudio: useCallback(() => synthRef.current?.unlock(), []),
     advanceDialogue, toggleSound,
     triggerAlwaysSkip: useCallback(() => stopAndSkip(true), [stopAndSkip]),
     skipNow: useCallback(() => stopAndSkip(false), [stopAndSkip]),
     toggleVoiceCall, toggleLiveMic: liveCall.toggleLiveMic,
-    onVoiceButtonHoverStart, onVoiceButtonHoverEnd,
     cycleGhost: useCallback(() => setGhostIndex((i) => (i + 1) % ELOHIM_GHOST_EXAMPLES.length), []),
     updateInput, selectQuickPrompt, submitPrompt,
   };

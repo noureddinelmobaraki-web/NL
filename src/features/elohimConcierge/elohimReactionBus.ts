@@ -85,7 +85,7 @@ export function emitReactionForSfx(id: CallSfxId): void {
     face: mapped.face ?? 'none',
     pose: mapped.pose ?? 'none',
     animId: SFX_TO_ANIM_MAP[id],
-    animPriority: 'reaction',
+    animPriority: 'sfx',
     durationMs: mapped.durationMs,
     priority: 2,
   });
@@ -114,7 +114,7 @@ export function useElohimReactionSubscription(
       const priority = ev.priority ?? 1;
 
       if (ev.animId) {
-        onTriggerAnim?.(ev.animId, ev.animPriority ?? 'reaction');
+        onTriggerAnim?.(ev.animId, ev.animPriority ?? 'call_explicit');
       }
 
       if (durationMs <= 0) {

@@ -3,8 +3,9 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Extracted UI state model and prompt-submission orchestrator for Elohim Concierge:
- * streams leak-proof hybrid AI replies, applies `<nl_mood>` poses/expressions,
- * and dispatches multi-action `<nl_action>` sequences via AgentActionDispatcher.
+ * streams leak-proof hybrid AI replies, applies Tier 1 `<nl_mood>` micro-patches,
+ * defers explicit `[[ANIM:<id>]]` tags until post-speech, cancels wait clips on
+ * first token, and dispatches `<nl_action>` sequences via AgentActionDispatcher.
  */
 
 import type { Dispatch, SetStateAction } from 'react';
@@ -16,7 +17,7 @@ import {
 } from './elohimActionRunner';
 import { streamElohimConciergeReply } from './elohimAiClient';
 import {
-  inferDeterministicReplyAnim,
+  inferDeterministicTier1Mood,
   parseElohimAnimTag,
   sanitizeStreamingAnimText,
 } from './elohimAnimDirector';
@@ -74,13 +75,21 @@ export interface ElohimSubmitHooks {
   setStatusWhisper: (s: string) => void;
   setAnnouncedText: (s: string) => void;
   settleIdle: () => void;
-  triggerReactionAnim?: (id: ElohimAnimId) => void;
+  queuePostSpeechAnim?: (id: ElohimAnimId) => void;
+  clearPostSpeechAnim?: () => void;
+  onFirstToken?: () => void;
+}
+
+export interface ElohimSubmitCallbacks {
+  queuePostSpeechAnim?: (id: ElohimAnimId) => void;
+  clearPostSpeechAnim?: () => void;
+  onFirstToken?: () => void;
 }
 
 export function createElohimSubmitHooks(
   setUi: Dispatch<SetStateAction<ElohimStageUi>>,
   settleIdle: () => void,
-  triggerReactionAnim?: (id: ElohimAnimId) => void,
+  callbacks: ElohimSubmitCallbacks = {},
 ): ElohimSubmitHooks {
   return {
     setStageState: (stageState) => setUi((s) => ({ ...s, stageState })),
@@ -93,7 +102,9 @@ export function createElohimSubmitHooks(
     setStatusWhisper: (statusWhisper) => setUi((s) => ({ ...s, statusWhisper })),
     setAnnouncedText: (announcedText) => setUi((s) => ({ ...s, announcedText })),
     settleIdle,
-    triggerReactionAnim,
+    queuePostSpeechAnim: callbacks.queuePostSpeechAnim,
+    clearPostSpeechAnim: callbacks.clearPostSpeechAnim,
+    onFirstToken: callbacks.onFirstToken,
   };
 }
 
@@ -117,7 +128,8 @@ export async function runElohimPromptFlow(params: {
 
   const collectedActions: ControlNlSiteArgs[] = [];
   let appliedMood: { face: ElohimFaceOverride; pose: ElohimPoseLayer } | null = null;
-  let reactionFired = false;
+  let animQueued = false;
+  let firstTokenEmitted = false;
 
   try {
     const result = await streamElohimConciergeReply({
@@ -127,11 +139,15 @@ export async function runElohimPromptFlow(params: {
       callbacks: {
         onTextDelta: (_delta, fullText) => {
           const sanitized = sanitizeStreamingAnimText(fullText);
-          if (sanitized.animId && !reactionFired) {
-            reactionFired = true;
-            hooks.triggerReactionAnim?.(sanitized.animId);
+          if (sanitized.animId && !animQueued) {
+            animQueued = true;
+            hooks.queuePostSpeechAnim?.(sanitized.animId);
           }
           if (sanitized.holdForTag || !sanitized.cleanText) return;
+          if (!firstTokenEmitted) {
+            firstTokenEmitted = true;
+            hooks.onFirstToken?.();
+          }
           hooks.setStageState('speaking');
           hooks.setEyes('none');
           if (!appliedMood) {
@@ -164,14 +180,25 @@ export async function runElohimPromptFlow(params: {
     const { cleanText, animId } = parseElohimAnimTag(result.text);
     const replyText =
       cleanText || (pendingActions.length > 0 ? getDarijaActionStatus() : 'شنو بغيتي ندير ليك دابا؟');
+    if (!firstTokenEmitted && replyText) {
+      firstTokenEmitted = true;
+      hooks.onFirstToken?.();
+    }
     hooks.setTargetText(replyText);
     hooks.setAnnouncedText(replyText);
 
-    if (!reactionFired) {
-      const chosen = animId ?? inferDeterministicReplyAnim(prompt, replyText);
-      if (chosen) {
-        reactionFired = true;
-        hooks.triggerReactionAnim?.(chosen);
+    if (!animQueued && animId) {
+      animQueued = true;
+      hooks.queuePostSpeechAnim?.(animId);
+    }
+
+    if (!appliedMood) {
+      const deterministicTier1 = inferDeterministicTier1Mood(prompt, replyText);
+      if (deterministicTier1) {
+        appliedMood = {
+          face: deterministicTier1.face ?? 'none',
+          pose: deterministicTier1.pose ?? 'none',
+        };
       }
     }
 
@@ -188,21 +215,21 @@ export async function runElohimPromptFlow(params: {
       const outcome = await runElohimActions(pendingActions, host, signal);
       if (!signal.aborted) {
         hooks.setStatusWhisper(outcome.statusText);
-        if (!outcome.navigated) hooks.settleIdle();
+        if (outcome.navigated) hooks.clearPostSpeechAnim?.();
+        else hooks.settleIdle();
       }
     } else {
       hooks.setStatusWhisper('');
       hooks.setStageState('idle');
       hooks.setEyes('none');
-      if (!appliedMood) {
-        hooks.setFaceOverride('none');
-        hooks.setPose('none');
-      }
+      hooks.setFaceOverride(appliedMood?.face ?? 'none');
+      hooks.setPose(appliedMood?.pose ?? 'none');
     }
 
     return nextHistory;
   } catch {
     if (signal.aborted) return history;
+    hooks.clearPostSpeechAnim?.();
     hooks.setIsStreaming(false);
     hooks.setStageState('idle');
     hooks.setEyes('none');

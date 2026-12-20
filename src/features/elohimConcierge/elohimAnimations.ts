@@ -2,11 +2,12 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Manifest & lazy on-demand loader for all 20 Elohim real-time WebP sprite-sheet
- * animations (`6x6` grid, `36` frames, `240x290` per cell, 1.0x real-time timing).
- * Zero initial LCP impact: sheets load only when triggered and cache in memory.
+ * Manifest for all 20 Elohim real-time HD WebP sprite-sheet animations hosted on
+ * Cloudflare R2 (`6x6` grid, `36` frames, `352x426` per cell = `2112x2556` sheet,
+ * exact 1.0x real-time timing). Re-exports 4-layer cache helpers from `elohimAssetCache`.
  */
 
+import { ELOHIM_HD_CDN_BASE } from '../../config/media';
 import type { CallSfxId } from '../call/sfxCatalog';
 
 export const ELOHIM_ANIM_IDS = [
@@ -36,7 +37,13 @@ export type ElohimAnimId = (typeof ELOHIM_ANIM_IDS)[number];
 
 export type ElohimAnimCategory = 'core' | 'ui' | 'idle' | 'crazy';
 
-export type ElohimAnimPriority = 'idle' | 'ui' | 'reaction' | 'easter_egg';
+export type ElohimAnimPriority =
+  | 'long_idle'
+  | 'long_wait'
+  | 'post_speech_model'
+  | 'call_explicit'
+  | 'sfx'
+  | 'easter_egg';
 
 export interface ElohimAnimSpec {
   readonly id: ElohimAnimId;
@@ -48,10 +55,6 @@ export interface ElohimAnimSpec {
   readonly durationMs: number;
 }
 
-const RAW_BASE =
-  (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.BASE_URL) || '/';
-const ASSET_BASE = `${RAW_BASE.endsWith('/') ? RAW_BASE : `${RAW_BASE}/`}assets/elohim/`;
-
 function makeSpec(
   id: ElohimAnimId,
   category: ElohimAnimCategory,
@@ -59,7 +62,7 @@ function makeSpec(
 ): ElohimAnimSpec {
   return {
     id,
-    file: `${ASSET_BASE}anim_${id}_sheet.webp`,
+    file: `${ELOHIM_HD_CDN_BASE}/anim_${id}_sheet.webp`,
     category,
     frames: 36,
     cols: 6,
@@ -120,36 +123,15 @@ export function isElohimAnimId(value: unknown): value is ElohimAnimId {
   return typeof value === 'string' && Object.prototype.hasOwnProperty.call(ELOHIM_ANIMATIONS, value);
 }
 
-const sheetLoadCache = new Map<ElohimAnimId, Promise<boolean>>();
-
-export function preloadElohimAnim(id: ElohimAnimId): Promise<boolean> {
-  const cached = sheetLoadCache.get(id);
-  if (cached) return cached;
-  if (typeof Image === 'undefined') return Promise.resolve(false);
-
-  const spec = ELOHIM_ANIMATIONS[id];
-  const promise = new Promise<boolean>((resolve) => {
-    const img = new Image();
-    img.decoding = 'async';
-
-    const finish = (ok: boolean) => {
-      img.onload = null;
-      img.onerror = null;
-      if (!ok) sheetLoadCache.delete(id);
-      resolve(ok);
-    };
-
-    img.onload = () => {
-      if (typeof img.decode === 'function') {
-        void img.decode().then(() => finish(true), () => finish(true));
-      } else {
-        finish(true);
-      }
-    };
-    img.onerror = () => finish(false);
-    img.src = spec.file;
-  });
-
-  sheetLoadCache.set(id, promise);
-  return promise;
-}
+export {
+  ELOHIM_FETCH_TIMEOUT_MS,
+  ELOHIM_HD_CACHE_NAME,
+  ELOHIM_LRU_MAX_ENTRIES,
+  ELOHIM_PREWARM_TIMEOUT_MS,
+  loadElohimAnim,
+  pinElohimAnim,
+  preloadElohimAnim,
+  scheduleElohimPrewarm,
+  unpinElohimAnim,
+  type ElohimResolvedSheet,
+} from './elohimAssetCache';

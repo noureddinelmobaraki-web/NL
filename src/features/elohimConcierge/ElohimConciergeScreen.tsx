@@ -180,10 +180,7 @@ export function ElohimConciergeScreen({
                 className="elohim-input"
                 value={ctrl.inputValue}
                 onChange={(e) => ctrl.updateInput(e.target.value)}
-                onFocus={() => {
-                  ctrl.setIsInputFocused(true);
-                  ctrl.unlockAudio();
-                }}
+                onFocus={ctrl.onInputFocus}
                 onBlur={() => ctrl.setIsInputFocused(false)}
                 aria-label="Write your request"
                 autoComplete="off"
@@ -205,8 +202,6 @@ export function ElohimConciergeScreen({
               spotlightVoice={ctrl.spotlight === 'voice'}
               onToggleVoiceCall={ctrl.toggleVoiceCall}
               onToggleLiveMic={ctrl.toggleLiveMic}
-              onVoiceButtonHoverStart={ctrl.onVoiceButtonHoverStart}
-              onVoiceButtonHoverEnd={ctrl.onVoiceButtonHoverEnd}
             />
           </form>
         </div>

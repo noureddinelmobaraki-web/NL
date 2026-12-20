@@ -3,18 +3,19 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * AI Animation Director for Elohim text chat:
- * - Compact system prompt block (< 700 chars) teaching sparing `[[ANIM:<id>]]` usage
+ * - Compact system prompt block teaching rare post-speech `[[ANIM:<id>]]` usage
  * - Leak-proof tag parser & streaming prefix guard (never flashes tags in typewriter)
- * - Lightweight deterministic fallback only when the model omits a tag
+ * - Tier 1-only deterministic micro-patch mood fallback (zero Tier 2 video clips)
  */
 
 import { isElohimAnimId, type ElohimAnimId } from './elohimAnimations';
+import type { ElohimFaceOverride, ElohimPoseLayer } from './elohimTypes';
 
 export const ELOHIM_CHAT_ANIM_DIRECTOR_PROMPT = [
   '[ELOHIM_ANIMATION_DIRECTOR]',
-  'You have a live animated body. Optionally prepend ONE tag at index 0: [[ANIM:<id>]].',
-  'Use ONLY when emotionally earned (~1 in 3 replies max; OMIT on plain factual answers).',
-  'IDs: laugh_natural (joke), nod_agree (agree), head_shake_no (refusal), wink_playful (tease), surprised_huh (unexpected), eyebrow_judge (skeptical), shush_secret (secret), sigh_shrug (sigh/empathy), curious_lean (intrigued), look_voice_btn (invite Voice), soft_welcome_smile (greeting).',
+  'Optionally prepend ONE tag at index 0: [[ANIM:<id>]]. It plays AFTER your reply finishes.',
+  'RARE (~1 in 5-6 replies max): use ONLY for genuine comedic or emotional punctuation. OMIT on routine answers, greetings, or factual replies.',
+  'IDs: laugh_natural (joke), nod_agree (agree), head_shake_no (refusal), wink_playful (tease), surprised_huh (unexpected), eyebrow_judge (skeptical), shush_secret (secret), sigh_shrug (sigh/empathy), curious_lean (intrigued), look_voice_btn (invite Voice), soft_welcome_smile (warm smile).',
   'RARE chaotic only: crazy_cat_ears, crazy_disgust_wave, crazy_dramatic_gasp, crazy_tongue_blep, crazy_glitch_stare.',
   'Never mention tags in prose. Max ONE tag at index 0.',
 ].join('\n');
@@ -76,16 +77,16 @@ export function sanitizeStreamingAnimText(raw: string): {
   return { cleanText, animId: parsed.animId, holdForTag: false };
 }
 
-export function inferDeterministicReplyAnim(
+export function inferDeterministicTier1Mood(
   userText: string,
   replyText: string,
-): ElohimAnimId | null {
-  if (VOICE_HINT_RE.test(replyText)) return 'look_voice_btn';
-  if (LAUGH_HINT_RE.test(replyText)) return 'laugh_natural';
+): { face?: ElohimFaceOverride; pose?: ElohimPoseLayer } | null {
+  if (LAUGH_HINT_RE.test(replyText)) return { face: 'happy_eyes_smile' };
+  if (VOICE_HINT_RE.test(replyText)) return { pose: 'pose_head_turn_voice' };
 
   const trimmedUser = userText.trim();
   if (trimmedUser.length > 0 && trimmedUser.length < 22 && SHORT_GREETING_RE.test(trimmedUser)) {
-    return 'soft_welcome_smile';
+    return { face: 'face_smirk' };
   }
   return null;
 }

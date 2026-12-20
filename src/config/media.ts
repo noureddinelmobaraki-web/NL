@@ -13,3 +13,8 @@ export const media = (p: string): string =>
 // روابط وسائط عامة (لا أسرار). فيديو خلفية الحسابات على Cloudflare R2 (HLS).
 export const ACCOUNTS_BG_HLS =
   'https://pub-7f588e608b6c4bcd8d56d53f58505421.r2.dev/hls/BG.m3u8';
+
+export const R2_PUBLIC_MEDIA_BASE =
+  'https://pub-5c31533ba4144f3cae2fd56daa14c951.r2.dev';
+
+export const ELOHIM_HD_CDN_BASE = `${R2_PUBLIC_MEDIA_BASE}/elohim-hd`;

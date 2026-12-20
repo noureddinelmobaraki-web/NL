@@ -142,7 +142,7 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
   const layerRefs = useRef<Array<HTMLImageElement | null>>([]);
   const prefersReducedMotion =
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const isSpritePlaying = Boolean(activeSpriteAnim);
+  const isSpriteVisible = Boolean(activeSpriteAnim && activeSpriteAnim.isDecoded);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -162,8 +162,8 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
     return () => { cancelled = true; window.clearTimeout(timerId); };
   }, []);
 
-  const idleTilt = useElohimIdleTilt(!isSpritePlaying && stageState === 'idle' && pose === 'none' && faceOverride === 'none' && !prefersReducedMotion);
-  const blinkEye = useElohimBlink(!isSpritePlaying && pose === 'none' && idleTilt === 'none' && faceOverride === 'none' && eyes !== 'eyes_thinking' && !prefersReducedMotion);
+  const idleTilt = useElohimIdleTilt(!isSpriteVisible && stageState === 'idle' && pose === 'none' && faceOverride === 'none' && !prefersReducedMotion);
+  const blinkEye = useElohimBlink(!isSpriteVisible && pose === 'none' && idleTilt === 'none' && faceOverride === 'none' && eyes !== 'eyes_thinking' && !prefersReducedMotion);
   useElohimBreathingAndGaze(rigRef, prefersReducedMotion);
 
   const activePose: ElohimPoseLayer = pose !== 'none' ? pose : idleTilt;
@@ -172,14 +172,14 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
   const effectiveEyes: ElohimEyeLayer = blinkEye !== 'none' ? blinkEye : eyes;
 
   let spriteAnimStyle: CSSProperties | undefined;
-  if (activeSpriteAnim) {
-    const { spec, frameIndex } = activeSpriteAnim;
+  if (isSpriteVisible && activeSpriteAnim) {
+    const { spec, frameIndex, resolvedUrl } = activeSpriteAnim;
     const col = frameIndex % spec.cols;
     const row = Math.floor(frameIndex / spec.cols);
     const xPct = (col / (spec.cols - 1)) * 100;
     const yPct = (row / (spec.rows - 1)) * 100;
     spriteAnimStyle = {
-      backgroundImage: `url("${spec.file}")`,
+      backgroundImage: `url("${resolvedUrl}")`,
       backgroundSize: `${spec.cols * 100}% ${spec.rows * 100}%`,
       backgroundPosition: `${xPct}% ${yPct}%`,
     };
@@ -187,7 +187,7 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
 
   return (
     <div className="elohim-portrait-stage" data-stage-state={stageState}>
-      <div ref={rigRef} className="elohim-portrait-rig" data-sprite-playing={isSpritePlaying ? 'true' : 'false'}>
+      <div ref={rigRef} className="elohim-portrait-rig" data-sprite-playing={isSpriteVisible ? 'true' : 'false'}>
         <img
           src={`${ASSET_BASE}base_idle.webp`} alt="NL" width={528} height={640}
           loading="eager" decoding="sync" fetchPriority="high" draggable={false} className="elohim-base-img"

@@ -1227,7 +1227,7 @@ export class GeminiLiveCallClient {
         face: 'none',
         pose: 'none',
         animId: rawExpr,
-        animPriority: 'reaction',
+        animPriority: 'call_explicit',
         durationMs: rawDuration,
         priority: 1,
       });
