@@ -76,7 +76,8 @@
 }
 
 /* Prevent iOS input font-size zoom */
-@media (max-width: 767px) {
+@media (max-width: 767px), (hover: none) and (pointer: coarse) {
+  input:not([type]),
   input[type="text"],
   input[type="email"],
   input[type="tel"],

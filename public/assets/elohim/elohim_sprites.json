@@ -1,0 +1,81 @@
+{
+  "canvas": {
+    "width": 528,
+    "height": 640
+  },
+  "base": "base_idle.webp",
+  "layers": {
+    "mouth_small": {
+      "file": "mouth_small.webp",
+      "group": "mouth",
+      "left": "31.061%",
+      "top": "36.562%",
+      "width": "37.879%",
+      "height": "16.875%"
+    },
+    "mouth_open": {
+      "file": "mouth_open.webp",
+      "group": "mouth",
+      "left": "31.061%",
+      "top": "36.562%",
+      "width": "37.879%",
+      "height": "16.875%"
+    },
+    "mouth_soft_smile": {
+      "file": "mouth_soft_smile.webp",
+      "group": "mouth",
+      "left": "31.061%",
+      "top": "36.562%",
+      "width": "37.879%",
+      "height": "16.875%"
+    },
+    "mouth_smile": {
+      "file": "mouth_smile.webp",
+      "group": "mouth",
+      "left": "31.061%",
+      "top": "36.562%",
+      "width": "37.879%",
+      "height": "16.875%"
+    },
+    "eyes_look_down": {
+      "file": "eyes_look_down.webp",
+      "group": "eyes",
+      "left": "28.030%",
+      "top": "20.938%",
+      "width": "43.939%",
+      "height": "15.625%"
+    },
+    "eyes_look_side": {
+      "file": "eyes_look_side.webp",
+      "group": "eyes",
+      "left": "28.030%",
+      "top": "20.938%",
+      "width": "43.939%",
+      "height": "15.625%"
+    },
+    "eyes_thinking": {
+      "file": "eyes_thinking.webp",
+      "group": "eyes",
+      "left": "28.030%",
+      "top": "20.938%",
+      "width": "43.939%",
+      "height": "15.625%"
+    },
+    "happy_eyes_smile": {
+      "file": "happy_eyes_smile.webp",
+      "group": "face",
+      "left": "28.030%",
+      "top": "20.938%",
+      "width": "43.939%",
+      "height": "33.594%"
+    },
+    "surprised_oh": {
+      "file": "surprised_oh.webp",
+      "group": "face",
+      "left": "28.030%",
+      "top": "20.938%",
+      "width": "43.939%",
+      "height": "33.594%"
+    }
+  }
+}

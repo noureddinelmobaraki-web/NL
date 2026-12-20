@@ -345,7 +345,7 @@ body.bh-transitioning {
 @supports (-webkit-touch-callout: none) {
 
   /* Full-height overlays وmodals */
-  .fixed.inset-0:not(.nl-studio-mode-app),
+  .fixed.inset-0:not(.nl-studio-mode-app):not(.elohim-stage),
   [style*="height: 100vh"],
   .fullscreen-overlay { height: 100dvh !important; }
 
