@@ -27,7 +27,7 @@ import {
 } from './elohimTypes';
 import { ElohimVoiceSynth } from './elohimVoiceSynth';
 import { useElohimLiveCallBridge } from './useElohimLiveCallBridge';
-import { useElohimTypewriter } from './useElohimTypewriter';
+import { splitSpeechWords, useElohimTypewriter } from './useElohimTypewriter';
 
 export interface ElohimControllerParams {
   onSkipToWheel: (alwaysSkip?: boolean) => void;
@@ -117,7 +117,7 @@ export function useElohimConciergeController({
     }, cue?.holdMs ?? 1300);
   }, [ui.introActive, ui.introIndex, liveCall.isLiveCallActive, clearIntroTimer, applyIntroCue, settleIdle]);
 
-  const { visibleText, isTyping, isActivelyTyping, mouth, completeNow } = useElohimTypewriter({
+  const { words, revealedCount, visibleText, isTyping, isActivelyTyping, mouth, completeNow } = useElohimTypewriter({
     targetText: ui.targetText, lineKey: ui.lineKey, streaming: ui.isStreaming, onLineComplete: handleLineComplete,
   });
 
@@ -207,11 +207,12 @@ export function useElohimConciergeController({
   const isLive = liveCall.isLiveCallActive;
   const effectiveMouth = isLive ? liveCall.liveMouth : mouth;
   const effectiveVisibleText = isLive ? liveCall.liveTranscript || (liveCall.isLiveConnecting ? 'كنوصلك دابا...' : 'راني كنسمعك...') : visibleText;
-  const effectiveTargetText = isLive ? effectiveVisibleText : ui.targetText;
+  const speechWords = isLive ? splitSpeechWords(effectiveVisibleText) : words;
+  const revealedWordCount = isLive ? speechWords.length : revealedCount;
   const effectiveStageState = isLive ? (liveCall.isLiveSpeaking ? 'speaking' : liveCall.isLiveConnecting ? 'thinking' : 'listening') : ui.stageState;
 
   return {
-    ...ui, effectiveMouth, effectiveVisibleText, effectiveTargetText, effectiveStageState,
+    ...ui, effectiveMouth, effectiveVisibleText, speechWords, revealedWordCount, effectiveStageState,
     isLiveCallActive: isLive, liveMuted: liveCall.liveMuted,
     visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip, setIsInputFocused,
     unlockAudio: useCallback(() => synthRef.current?.unlock(), []),

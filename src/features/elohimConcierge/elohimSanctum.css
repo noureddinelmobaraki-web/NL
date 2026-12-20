@@ -108,6 +108,8 @@
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer { position: absolute; pointer-events: none; opacity: 0; transition: opacity 85ms linear; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-group="pose"] { z-index: 4; transition: opacity 150ms ease-out; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-active="true"] { opacity: 1; }
+  [data-nl-skin="elohim-sanctum"] .elohim-hit-layer { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+  [data-nl-skin="elohim-sanctum"] .elohim-hit-zone { position: absolute; pointer-events: auto; cursor: pointer; background: transparent; border: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
 
   /* No z-index on .elohim-dialogue-mist so dialogue & spotlighted controls rise cleanly above .elohim-spotlight-dim (15) */
   [data-nl-skin="elohim-sanctum"] .elohim-dialogue-mist {
@@ -131,14 +133,14 @@
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-speech-grid { display: grid; place-items: center; min-height: 3.2em; }
-  [data-nl-skin="elohim-sanctum"] .elohim-speech-sizer,
   [data-nl-skin="elohim-sanctum"] .elohim-speech-live {
     grid-area: 1 / 1; margin: 0; max-width: 38ch; font-size: clamp(1rem, 2.3vw, 1.24rem);
     line-height: 1.66; font-weight: 500; color: var(--elohim-ink); text-shadow: 0 2px 18px rgba(5, 5, 8, 0.94);
     letter-spacing: normal; font-variant-ligatures: normal; text-wrap: balance;
   }
 
-  [data-nl-skin="elohim-sanctum"] .elohim-speech-sizer { visibility: hidden; pointer-events: none; }
+  [data-nl-skin="elohim-sanctum"] .elohim-word { display: inline; opacity: 0; filter: blur(2px); transition: opacity 160ms ease-out, filter 160ms ease-out; }
+  [data-nl-skin="elohim-sanctum"] .elohim-word[data-visible="true"] { opacity: 1; filter: blur(0); }
 
   [data-nl-skin="elohim-sanctum"] .elohim-inline-token {
     display: inline-block; unicode-bidi: isolate; padding: 0 7px; margin: 0 2px; border-radius: 6px;
@@ -261,6 +263,7 @@
     [data-nl-skin="elohim-sanctum"] .elohim-caret,
     [data-nl-skin="elohim-sanctum"] .elohim-wave-text { animation: none !important; }
     [data-nl-skin="elohim-sanctum"] .elohim-wave-text { -webkit-mask-image: none; mask-image: none; opacity: 0.78; }
+    [data-nl-skin="elohim-sanctum"] .elohim-word { opacity: 1; filter: none; transition: none !important; }
     [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer,
     [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage,
     [data-nl-skin="elohim-sanctum"] .elohim-spotlight-dim,

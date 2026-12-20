@@ -2,21 +2,23 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Punctuation-aware RPG typewriter hook for Elohim Concierge.
- * Steady 34ms character reveal decoupled from a fixed-rate 135ms mouth interval
- * driven strictly while `isActivelyTyping === true`.
+ * Zero-jump word-by-word RPG typewriter hook for Elohim Concierge.
+ * Preserves 100% of Arabic cursive ligatures by pre-laying out words in their
+ * final positions and revealing them smoothly while driving a decoupled 135ms
+ * fixed-rate mouth interval strictly while `isActivelyTyping === true`.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ElohimMouthLayer } from './elohimTypes';
 
-const BASE_CHAR_MS = 34;
-const COMMA_PAUSE_MS = 180;
-const SENTENCE_PAUSE_MS = 320;
+const BASE_WORD_MS = 105;
+const COMMA_PAUSE_MS = 210;
+const ELLIPSIS_PAUSE_MS = 220;
+const SENTENCE_PAUSE_MS = 330;
 const MOUTH_INTERVAL_MS = 135;
 
-const COMMA_CHARS = new Set([',', '،', ';', '؛', ':']);
-const SENTENCE_CHARS = new Set(['.', '!', '?', '؟', '…']);
+const COMMA_END_RE = /[,،;؛:]$/;
+const SENTENCE_END_RE = /[.!?؟…]$/;
 const MOUTH_CYCLE: readonly ElohimMouthLayer[] = [
   'mouth_small',
   'mouth_open',
@@ -24,17 +26,23 @@ const MOUTH_CYCLE: readonly ElohimMouthLayer[] = [
   'none',
 ];
 
-function computeCharDelay(text: string, index: number): number {
-  const ch = text[index];
-  if (!ch) return BASE_CHAR_MS;
-  if (COMMA_CHARS.has(ch)) return COMMA_PAUSE_MS;
-  if (SENTENCE_CHARS.has(ch)) {
-    if (ch === '.' && text[index + 1] === '.') {
-      return BASE_CHAR_MS;
-    }
-    return SENTENCE_PAUSE_MS;
+export function splitSpeechWords(text: string): string[] {
+  if (!text) return [];
+  return text.match(/\s*\S+\s*/g) ?? [text];
+}
+
+function computeWordDelay(words: readonly string[], index: number): number {
+  const token = words[index];
+  if (!token) return BASE_WORD_MS;
+  const trimmed = token.trim();
+  if (!trimmed) return BASE_WORD_MS;
+
+  if (trimmed.endsWith('...')) {
+    return index < words.length - 1 ? ELLIPSIS_PAUSE_MS : SENTENCE_PAUSE_MS;
   }
-  return BASE_CHAR_MS;
+  if (COMMA_END_RE.test(trimmed)) return COMMA_PAUSE_MS;
+  if (SENTENCE_END_RE.test(trimmed)) return SENTENCE_PAUSE_MS;
+  return Math.min(165, 85 + Math.min(trimmed.length, 10) * 8);
 }
 
 export interface UseElohimTypewriterOptions {
@@ -45,6 +53,8 @@ export interface UseElohimTypewriterOptions {
 }
 
 export interface UseElohimTypewriterResult {
+  words: readonly string[];
+  revealedCount: number;
   visibleText: string;
   isTyping: boolean;
   isActivelyTyping: boolean;
@@ -58,16 +68,17 @@ export function useElohimTypewriter({
   streaming = false,
   onLineComplete,
 }: UseElohimTypewriterOptions): UseElohimTypewriterResult {
-  const [cursor, setCursor] = useState(0);
+  const words = useMemo(() => splitSpeechWords(targetText), [targetText]);
+  const [wordCursor, setWordCursor] = useState(0);
   const [mouth, setMouth] = useState<ElohimMouthLayer>('none');
 
-  const targetRef = useRef(targetText);
+  const wordsLenRef = useRef(words.length);
   const streamingRef = useRef(streaming);
   const onCompleteRef = useRef(onLineComplete);
   const completedKeyRef = useRef(-1);
   const mouthStepRef = useRef(0);
 
-  targetRef.current = targetText;
+  wordsLenRef.current = words.length;
   streamingRef.current = streaming;
   onCompleteRef.current = onLineComplete;
 
@@ -78,39 +89,39 @@ export function useElohimTypewriter({
   useEffect(() => {
     completedKeyRef.current = -1;
     mouthStepRef.current = 0;
-    setCursor(prefersReducedMotion ? targetRef.current.length : 0);
+    setWordCursor(prefersReducedMotion ? wordsLenRef.current : 0);
     setMouth('none');
   }, [lineKey, prefersReducedMotion]);
 
   useEffect(() => {
     if (prefersReducedMotion) {
-      setCursor(targetText.length);
-      if (!streaming && targetText.length > 0 && completedKeyRef.current !== lineKey) {
+      setWordCursor(words.length);
+      if (!streaming && words.length > 0 && completedKeyRef.current !== lineKey) {
         completedKeyRef.current = lineKey;
         onCompleteRef.current?.();
       }
       return;
     }
 
-    if (cursor >= targetText.length) {
-      if (!streaming && targetText.length > 0 && completedKeyRef.current !== lineKey) {
+    if (wordCursor >= words.length) {
+      if (!streaming && words.length > 0 && completedKeyRef.current !== lineKey) {
         completedKeyRef.current = lineKey;
         onCompleteRef.current?.();
       }
       return;
     }
 
-    const delay = computeCharDelay(targetText, cursor);
+    const delay = computeWordDelay(words, wordCursor);
     const timer = window.setTimeout(() => {
-      setCursor((prev) => Math.min(prev + 1, targetRef.current.length));
+      setWordCursor((prev) => Math.min(prev + 1, wordsLenRef.current));
     }, delay);
 
     return () => {
       window.clearTimeout(timer);
     };
-  }, [cursor, targetText, lineKey, streaming, prefersReducedMotion]);
+  }, [wordCursor, words, lineKey, streaming, prefersReducedMotion]);
 
-  const isActivelyTyping = !prefersReducedMotion && cursor < targetText.length;
+  const isActivelyTyping = !prefersReducedMotion && wordCursor < words.length;
 
   useEffect(() => {
     if (!isActivelyTyping) {
@@ -133,16 +144,17 @@ export function useElohimTypewriter({
   }, [isActivelyTyping]);
 
   const completeNow = useCallback(() => {
-    setCursor(targetRef.current.length);
+    setWordCursor(wordsLenRef.current);
     setMouth('none');
-    if (!streamingRef.current && targetRef.current.length > 0 && completedKeyRef.current !== lineKey) {
+    if (!streamingRef.current && wordsLenRef.current > 0 && completedKeyRef.current !== lineKey) {
       completedKeyRef.current = lineKey;
       onCompleteRef.current?.();
     }
   }, [lineKey]);
 
-  const isTyping = cursor < targetText.length || streaming;
-  const visibleText = targetText.slice(0, cursor);
+  const revealedCount = prefersReducedMotion ? words.length : Math.min(wordCursor, words.length);
+  const isTyping = revealedCount < words.length || streaming;
+  const visibleText = words.slice(0, revealedCount).join('');
 
-  return { visibleText, isTyping, isActivelyTyping, mouth, completeNow };
+  return { words, revealedCount, visibleText, isTyping, isActivelyTyping, mouth, completeNow };
 }

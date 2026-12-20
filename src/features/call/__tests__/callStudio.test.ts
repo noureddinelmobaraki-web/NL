@@ -594,7 +594,7 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     expect(NL_CALL_VOICE_ADDON).not.toContain('وسط الفقاعة');
   });
 
-  it('keeps exactly 4 functionDeclarations, exposes web_search + webQuery inside get_nl_site_info, and appends customPersonaNotes when provided', () => {
+  it('keeps exactly 5 functionDeclarations, exposes web_search + webQuery inside get_nl_site_info, and appends customPersonaNotes when provided', () => {
     const { setup } = buildLiveSetupPayload({
       model: 'gemini-4-live',
       thinkingLevel: 'MEDIUM',
@@ -607,12 +607,13 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
     const tools = setup.tools as Array<Record<string, unknown>>;
     expect(tools).toHaveLength(1);
     const fnDecls = tools[0].functionDeclarations as Array<Record<string, unknown>>;
-    expect(fnDecls).toHaveLength(4);
+    expect(fnDecls).toHaveLength(5);
     expect(fnDecls.map((d) => d.name)).toEqual([
       'get_nl_site_info',
       'control_nl_site',
       'present_nl_content',
       'play_sound_effect',
+      'set_elohim_expression',
     ]);
 
     const siteInfoDecl = fnDecls[0] as {
@@ -879,7 +880,7 @@ describe('NL Assistant Persona, Indexed Site Knowledge & Call Local Tool Executi
 });
 
 describe('Phase 4B & 4C — Action HUD, Persistent HF Memory & Smart Audio Isolation', () => {
-  it('keeps strictly 4 top-level functionDeclarations, exposes page_command, and injects capped memoryContext', () => {
+  it('keeps strictly 5 top-level functionDeclarations, exposes page_command, and injects capped memoryContext', () => {
     const oversizedMemory = 'x'.repeat(2400);
     const { setup } = buildLiveSetupPayload({
       model: 'gemini-4-live',
@@ -893,7 +894,7 @@ describe('Phase 4B & 4C — Action HUD, Persistent HF Memory & Smart Audio Isola
 
     const tools = setup.tools as Array<{ functionDeclarations?: Array<Record<string, unknown>> }>;
     const fnDecls = tools[0]?.functionDeclarations ?? [];
-    expect(fnDecls).toHaveLength(4);
+    expect(fnDecls).toHaveLength(5);
 
     const controlDecl = fnDecls.find((f) => f.name === 'control_nl_site');
     expect(controlDecl).toBeDefined();

@@ -3,12 +3,13 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * Layered 528x640 portrait sprite rig for Elohim Concierge.
- * Uses 22 verified micro-patches from `elohimSpriteManifest`, enforces strict
- * pose > face > eyes+mouth precedence, runs organic human blinking & subtle idle
- * head tilts, and drives a 5s asymmetric breathing loop via requestAnimationFrame.
+ * Uses 22 verified micro-patches from `elohimSpriteManifest`, interactive
+ * anatomy touch hitboxes, strict pose > face > eyes+mouth precedence, organic
+ * human blinking, idle head tilts, and a single 5s breathing + desktop gaze rAF loop.
  */
 
 import { memo, type RefObject, useEffect, useRef, useState } from 'react';
+import { ELOHIM_ANATOMY_ZONES, triggerAnatomyZoneTap } from './elohimAnatomyZones';
 import { ELOHIM_SPRITE_LAYERS } from './elohimSpriteManifest';
 import type {
   ElohimEyeLayer,
@@ -37,18 +38,11 @@ const INHALE_FRACTION = 0.38;
 
 function useElohimBlink(enabled: boolean): ElohimEyeLayer {
   const [blinkEye, setBlinkEye] = useState<ElohimEyeLayer>('none');
-
   useEffect(() => {
-    if (!enabled) {
-      setBlinkEye('none');
-      return;
-    }
+    if (!enabled) { setBlinkEye('none'); return; }
     const timers: number[] = [];
     let cancelled = false;
-    const after = (fn: () => void, ms: number) => {
-      timers.push(window.setTimeout(fn, ms));
-    };
-
+    const after = (fn: () => void, ms: number) => { timers.push(window.setTimeout(fn, ms)); };
     const runBlink = (isDouble: boolean) => {
       if (cancelled) return;
       setBlinkEye('eyes_half_blink');
@@ -67,82 +61,72 @@ function useElohimBlink(enabled: boolean): ElohimEyeLayer {
         }, 90);
       }, 55);
     };
-
     after(() => runBlink(false), 2800 + Math.random() * 3000);
-    return () => {
-      cancelled = true;
-      for (const id of timers) window.clearTimeout(id);
-      setBlinkEye('none');
-    };
+    return () => { cancelled = true; for (const id of timers) window.clearTimeout(id); setBlinkEye('none'); };
   }, [enabled]);
-
   return blinkEye;
 }
 
 function useElohimIdleTilt(enabled: boolean): ElohimPoseLayer {
   const [idleTilt, setIdleTilt] = useState<ElohimPoseLayer>('none');
-
   useEffect(() => {
-    if (!enabled) {
-      setIdleTilt('none');
-      return;
-    }
+    if (!enabled) { setIdleTilt('none'); return; }
     const timers: number[] = [];
     let cancelled = false;
-
     const scheduleTilt = () => {
-      timers.push(
-        window.setTimeout(() => {
+      timers.push(window.setTimeout(() => {
+        if (cancelled) return;
+        setIdleTilt(Math.random() < 0.5 ? 'pose_head_tilt_left' : 'pose_head_tilt_right');
+        timers.push(window.setTimeout(() => {
           if (cancelled) return;
-          setIdleTilt(Math.random() < 0.5 ? 'pose_head_tilt_left' : 'pose_head_tilt_right');
-          timers.push(
-            window.setTimeout(() => {
-              if (cancelled) return;
-              setIdleTilt('none');
-              scheduleTilt();
-            }, 1900),
-          );
-        }, 7500 + Math.random() * 5500),
-      );
+          setIdleTilt('none');
+          scheduleTilt();
+        }, 1900));
+      }, 7500 + Math.random() * 5500));
     };
-
     scheduleTilt();
-    return () => {
-      cancelled = true;
-      for (const id of timers) window.clearTimeout(id);
-      setIdleTilt('none');
-    };
+    return () => { cancelled = true; for (const id of timers) window.clearTimeout(id); setIdleTilt('none'); };
   }, [enabled]);
-
   return idleTilt;
 }
 
-function useElohimBreathing(rigRef: RefObject<HTMLDivElement | null>, reduced: boolean): void {
+function useElohimBreathingAndGaze(rigRef: RefObject<HTMLDivElement | null>, reduced: boolean): void {
   useEffect(() => {
     const rigEl = rigRef.current;
     if (typeof window === 'undefined' || !rigEl) return;
-    if (reduced) {
-      rigEl.style.transform = '';
-      return;
-    }
+    if (reduced) { rigEl.style.transform = ''; return; }
+
+    const pointerTarget = { x: 0, y: 0 };
+    let curX = 0;
+    let curY = 0;
+    const canHover = window.matchMedia('(hover: hover)').matches;
+    const onPointerMove = (e: PointerEvent) => {
+      pointerTarget.x = Math.max(-1, Math.min(1, (e.clientX / (window.innerWidth || 1)) * 2 - 1));
+      pointerTarget.y = Math.max(-1, Math.min(1, (e.clientY / (window.innerHeight || 1)) * 2 - 1));
+    };
+    if (canHover) window.addEventListener('pointermove', onPointerMove, { passive: true });
 
     let rafId = 0;
     const startMs = performance.now();
     const tick = (now: number) => {
       const phase = ((now - startMs) % BREATH_PERIOD_MS) / BREATH_PERIOD_MS;
-      const breath =
-        phase < INHALE_FRACTION
-          ? 0.5 - 0.5 * Math.cos((phase / INHALE_FRACTION) * Math.PI)
-          : 0.5 + 0.5 * Math.cos(((phase - INHALE_FRACTION) / (1 - INHALE_FRACTION)) * Math.PI);
-      const dy = -breath * 4.2;
+      const breath = phase < INHALE_FRACTION
+        ? 0.5 - 0.5 * Math.cos((phase / INHALE_FRACTION) * Math.PI)
+        : 0.5 + 0.5 * Math.cos(((phase - INHALE_FRACTION) / (1 - INHALE_FRACTION)) * Math.PI);
+
+      curX += (pointerTarget.x - curX) * 0.06;
+      curY += (pointerTarget.y - curY) * 0.06;
+      const dx = curX * 3.5;
+      const dy = -breath * 4.2 + curY * 2;
+      const rot = curX * 0.65;
       const scaleY = 1 + breath * 0.0115;
       const scaleX = 1 - breath * 0.004;
-      rigEl.style.transform = `translate3d(0, ${dy.toFixed(2)}px, 0) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
+      rigEl.style.transform = `translate3d(${dx.toFixed(2)}px, ${dy.toFixed(2)}px, 0) rotate(${rot.toFixed(2)}deg) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
       rafId = window.requestAnimationFrame(tick);
     };
-
     rafId = window.requestAnimationFrame(tick);
     return () => {
+      if (canHover) window.removeEventListener('pointermove', onPointerMove);
       window.cancelAnimationFrame(rafId);
       rigEl.style.transform = '';
     };
@@ -150,17 +134,12 @@ function useElohimBreathing(rigRef: RefObject<HTMLDivElement | null>, reduced: b
 }
 
 export const ElohimPortraitRig = memo(function ElohimPortraitRig({
-  eyes,
-  mouth,
-  faceOverride,
-  pose,
-  stageState,
+  eyes, mouth, faceOverride, pose, stageState,
 }: ElohimPortraitRigProps) {
   const rigRef = useRef<HTMLDivElement | null>(null);
   const layerRefs = useRef<Array<HTMLImageElement | null>>([]);
   const prefersReducedMotion =
-    typeof window !== 'undefined' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -174,29 +153,15 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
     };
     if (typeof win.requestIdleCallback === 'function') {
       const idleId = win.requestIdleCallback(decodePatches, { timeout: 1100 });
-      return () => {
-        cancelled = true;
-        win.cancelIdleCallback?.(idleId);
-      };
+      return () => { cancelled = true; win.cancelIdleCallback?.(idleId); };
     }
     const timerId = window.setTimeout(decodePatches, 280);
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timerId);
-    };
+    return () => { cancelled = true; window.clearTimeout(timerId); };
   }, []);
 
-  const idleTilt = useElohimIdleTilt(
-    stageState === 'idle' && pose === 'none' && faceOverride === 'none' && !prefersReducedMotion,
-  );
-  const blinkEye = useElohimBlink(
-    pose === 'none' &&
-      idleTilt === 'none' &&
-      faceOverride === 'none' &&
-      eyes !== 'eyes_thinking' &&
-      !prefersReducedMotion,
-  );
-  useElohimBreathing(rigRef, prefersReducedMotion);
+  const idleTilt = useElohimIdleTilt(stageState === 'idle' && pose === 'none' && faceOverride === 'none' && !prefersReducedMotion);
+  const blinkEye = useElohimBlink(pose === 'none' && idleTilt === 'none' && faceOverride === 'none' && eyes !== 'eyes_thinking' && !prefersReducedMotion);
+  useElohimBreathingAndGaze(rigRef, prefersReducedMotion);
 
   const activePose: ElohimPoseLayer = pose !== 'none' ? pose : idleTilt;
   const hasPose = activePose !== 'none';
@@ -207,51 +172,35 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
     <div className="elohim-portrait-stage" data-stage-state={stageState}>
       <div ref={rigRef} className="elohim-portrait-rig">
         <img
-          src={`${ASSET_BASE}base_idle.webp`}
-          alt="NL"
-          width={528}
-          height={640}
-          loading="eager"
-          decoding="sync"
-          fetchPriority="high"
-          draggable={false}
-          className="elohim-base-img"
+          src={`${ASSET_BASE}base_idle.webp`} alt="NL" width={528} height={640}
+          loading="eager" decoding="sync" fetchPriority="high" draggable={false} className="elohim-base-img"
         />
         {ELOHIM_SPRITE_LAYERS.map((layer, index) => {
-          const isActive =
-            layer.group === 'pose'
-              ? hasPose && activePose === layer.id
-              : layer.group === 'face'
-                ? hasFace && faceOverride === layer.id
-                : !hasPose &&
-                  !hasFace &&
-                  ((layer.group === 'eyes' && effectiveEyes === layer.id) ||
-                    (layer.group === 'mouth' && mouth === layer.id));
+          const isActive = layer.group === 'pose'
+            ? hasPose && activePose === layer.id
+            : layer.group === 'face'
+              ? hasFace && faceOverride === layer.id
+              : !hasPose && !hasFace && ((layer.group === 'eyes' && effectiveEyes === layer.id) || (layer.group === 'mouth' && mouth === layer.id));
 
           return (
             <img
               key={layer.id}
-              ref={(node) => {
-                layerRefs.current[index] = node;
-              }}
-              src={`${ASSET_BASE}${layer.file}`}
-              alt=""
-              aria-hidden="true"
-              loading="lazy"
-              decoding="async"
-              draggable={false}
-              data-group={layer.group}
-              data-active={isActive ? 'true' : 'false'}
-              className="elohim-sprite-layer"
-              style={{
-                left: layer.left,
-                top: layer.top,
-                width: layer.width,
-                height: layer.height,
-              }}
+              ref={(node) => { layerRefs.current[index] = node; }}
+              src={`${ASSET_BASE}${layer.file}`} alt="" aria-hidden="true" loading="lazy" decoding="async" draggable={false}
+              data-group={layer.group} data-active={isActive ? 'true' : 'false'} className="elohim-sprite-layer"
+              style={{ left: layer.left, top: layer.top, width: layer.width, height: layer.height }}
             />
           );
         })}
+        <div className="elohim-hit-layer">
+          {ELOHIM_ANATOMY_ZONES.map((zone) => (
+            <button
+              key={zone.id} type="button" className="elohim-hit-zone" tabIndex={-1} aria-hidden="true"
+              style={{ left: zone.left, top: zone.top, width: zone.width, height: zone.height }}
+              onClick={(e) => { e.stopPropagation(); triggerAnatomyZoneTap(zone.id); }}
+            />
+          ))}
+        </div>
       </div>
     </div>
   );

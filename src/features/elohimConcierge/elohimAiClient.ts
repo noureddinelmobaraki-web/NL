@@ -30,8 +30,9 @@ EXACT VERIFIED COMMAND CONTRACTS:
 6. Manga: page_command on "manga" with "open_manga" ({"query":"..."}). Games: "launch_game" ({"query":"..."}). Books/Audiobooks: navigate ONLY to "books" or "audiobooks".
 7. Search across NL: {"action":"open_search","query":"..."} or {"action":"type_and_search","target":"<page>","query":"..."}.
 
-MOOD TAG (OPTIONAL):
+MOOD TAG & STYLE (OPTIONAL):
 When emotionally fitting, append one tag: <nl_mood>smirk|wink|angry|sad|skeptical|happy|surprised|tongue|hand_head</nl_mood>.
+Never spam fillers ("إيه إيه", "البلان", or "فهمتك" on a simple greeting like "أهلاً"). Match the user's exact intent naturally.
 Never use emojis, markdown tables, or mention XML tags.`;
 
 const LIVE_SEARCH_INTENT_RE =

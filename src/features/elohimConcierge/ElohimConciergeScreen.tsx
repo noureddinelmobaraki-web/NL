@@ -126,12 +126,19 @@ export function ElohimConciergeScreen({
               {ctrl.statusWhisper}
             </div>
             <div className="elohim-speech-grid">
-              <p className="elohim-speech-sizer" aria-hidden="true">
-                {renderStyledSpeech(ctrl.effectiveTargetText)}
-              </p>
               <p className="elohim-speech-live" aria-hidden="true">
-                {renderStyledSpeech(ctrl.effectiveVisibleText)}
-                {!ctrl.isLiveCallActive && (ctrl.isTyping || ctrl.effectiveStageState === 'thinking') && (
+                {ctrl.speechWords.length === 0
+                  ? '\u00A0'
+                  : ctrl.speechWords.map((word, idx) => (
+                      <span
+                        key={`${ctrl.lineKey}-${idx}`}
+                        className="elohim-word"
+                        data-visible={idx < ctrl.revealedWordCount ? 'true' : 'false'}
+                      >
+                        {renderStyledSpeech(word)}
+                      </span>
+                    ))}
+                {!ctrl.isLiveCallActive && ctrl.effectiveStageState === 'thinking' && (
                   <span className="elohim-caret" aria-hidden="true" />
                 )}
               </p>
