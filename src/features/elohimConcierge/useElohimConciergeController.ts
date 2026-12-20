@@ -3,25 +3,27 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
  * State & orchestration hook for ElohimConciergeScreen: manages intro cues,
- * RPG typewriter blips, hybrid AI submission, and synchronous Voice Call handoff.
+ * gapless voice loop synced to `isActivelyTyping`, quick prompt chips,
+ * hybrid AI submission, and synchronous Voice Call handoff.
  */
 
-import { type Dispatch, type FormEvent, type SetStateAction, useCallback, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useAppActions, useAppNavigation } from '../../context/AppContext';
 import { useAuthActionsOptional } from '../../context/AuthContext';
 import { useSiteControlRuntime } from '../adminCommandCenter/hooks/useSiteControlRuntime';
 import { isPageBlockedByHiddenOrbs } from '../adminCommandCenter/utils/hiddenOrbRouteMap';
 import { useCallSessionStore } from '../call/callSessionStore';
-import { runElohimPromptFlow, type ElohimSubmitHooks } from './elohimSubmitFlow';
+import {
+  createElohimSubmitHooks,
+  INITIAL_ELOHIM_UI,
+  runElohimPromptFlow,
+  type ElohimStageUi,
+} from './elohimSubmitFlow';
 import {
   ELOHIM_GHOST_EXAMPLES,
   ELOHIM_INTRO_CUES,
   readAlwaysSkipPreference,
   type ElohimChatTurn,
-  type ElohimEyeLayer,
-  type ElohimFaceOverride,
-  type ElohimSpotlightTarget,
-  type ElohimStageState,
 } from './elohimTypes';
 import { ElohimVoiceSynth } from './elohimVoiceSynth';
 import { useElohimTypewriter } from './useElohimTypewriter';
@@ -30,51 +32,6 @@ export interface ElohimControllerParams {
   onSkipToWheel: (alwaysSkip?: boolean) => void;
   onDismissForNavigation: () => void;
   onStartVoiceCall: () => void;
-}
-
-interface ElohimStageUi {
-  stageState: ElohimStageState;
-  introIndex: number;
-  introActive: boolean;
-  targetText: string;
-  lineKey: number;
-  isStreaming: boolean;
-  statusWhisper: string;
-  announcedText: string;
-  eyes: ElohimEyeLayer;
-  faceOverride: ElohimFaceOverride;
-  spotlight: ElohimSpotlightTarget;
-}
-
-const INITIAL_UI: ElohimStageUi = {
-  stageState: 'speaking',
-  introIndex: 0,
-  introActive: true,
-  targetText: ELOHIM_INTRO_CUES[0].text,
-  lineKey: 0,
-  isStreaming: false,
-  statusWhisper: '',
-  announcedText: ELOHIM_INTRO_CUES[0].text,
-  eyes: ELOHIM_INTRO_CUES[0].eyes,
-  faceOverride: 'none',
-  spotlight: ELOHIM_INTRO_CUES[0].spotlight,
-};
-
-function createSubmitHooks(
-  setUi: Dispatch<SetStateAction<ElohimStageUi>>,
-  settleIdle: () => void,
-): ElohimSubmitHooks {
-  return {
-    setStageState: (stageState) => setUi((s) => ({ ...s, stageState })),
-    setEyes: (eyes) => setUi((s) => ({ ...s, eyes })),
-    setFaceOverride: (faceOverride) => setUi((s) => ({ ...s, faceOverride })),
-    setIsStreaming: (isStreaming) => setUi((s) => ({ ...s, isStreaming })),
-    setTargetText: (targetText) => setUi((s) => ({ ...s, targetText })),
-    bumpLineKey: () => setUi((s) => ({ ...s, lineKey: s.lineKey + 1 })),
-    setStatusWhisper: (statusWhisper) => setUi((s) => ({ ...s, statusWhisper })),
-    setAnnouncedText: (announcedText) => setUi((s) => ({ ...s, announcedText })),
-    settleIdle,
-  };
 }
 
 export function useElohimConciergeController({
@@ -92,7 +49,7 @@ export function useElohimConciergeController({
   const introTimerRef = useRef<number | null>(null);
   const historyRef = useRef<ElohimChatTurn[]>([]);
 
-  const [ui, setUi] = useState<ElohimStageUi>(INITIAL_UI);
+  const [ui, setUi] = useState<ElohimStageUi>(INITIAL_ELOHIM_UI);
   const [inputValue, setInputValue] = useState('');
   const [isInputFocused, setIsInputFocused] = useState(false);
   const [ghostIndex, setGhostIndex] = useState(0);
@@ -120,7 +77,9 @@ export function useElohimConciergeController({
   }, [clearIntroTimer]);
 
   const settleIdle = useCallback(() => {
-    setUi((s) => ({ ...s, introActive: false, stageState: 'idle', eyes: 'none', faceOverride: 'none', spotlight: 'none' }));
+    setUi((s) => ({
+      ...s, introActive: false, stageState: 'idle', eyes: 'none', faceOverride: 'none', pose: 'none', spotlight: 'none',
+    }));
   }, []);
 
   const applyIntroCue = useCallback(
@@ -128,15 +87,8 @@ export function useElohimConciergeController({
       const cue = ELOHIM_INTRO_CUES[nextIdx];
       if (!cue) return settleIdle();
       setUi((s) => ({
-        ...s,
-        introIndex: nextIdx,
-        stageState: 'speaking',
-        targetText: cue.text,
-        lineKey: s.lineKey + 1,
-        eyes: cue.eyes,
-        faceOverride: 'none',
-        spotlight: cue.spotlight,
-        announcedText: cue.text,
+        ...s, introIndex: nextIdx, stageState: 'speaking', targetText: cue.text, lineKey: s.lineKey + 1,
+        eyes: cue.eyes, faceOverride: 'none', pose: cue.pose ?? 'none', spotlight: cue.spotlight, announcedText: cue.text,
       }));
     },
     [settleIdle],
@@ -145,7 +97,7 @@ export function useElohimConciergeController({
   const handleLineComplete = useCallback(() => {
     if (!ui.introActive) return;
     const cue = ELOHIM_INTRO_CUES[ui.introIndex];
-    if (cue?.endFace) setUi((s) => ({ ...s, faceOverride: cue.endFace ?? 'none' }));
+    if (cue?.endFace) setUi((s) => ({ ...s, pose: 'none', faceOverride: cue.endFace ?? 'none' }));
     clearIntroTimer();
     introTimerRef.current = window.setTimeout(() => {
       if (ui.introIndex + 1 < ELOHIM_INTRO_CUES.length) applyIntroCue(ui.introIndex + 1);
@@ -153,13 +105,14 @@ export function useElohimConciergeController({
     }, cue?.holdMs ?? 1300);
   }, [ui.introActive, ui.introIndex, clearIntroTimer, applyIntroCue, settleIdle]);
 
-  const { visibleText, isTyping, mouth, completeNow } = useElohimTypewriter({
-    targetText: ui.targetText,
-    lineKey: ui.lineKey,
-    streaming: ui.isStreaming,
-    onBlip: useCallback((ch: string) => synthRef.current?.blip(ch), []),
-    onLineComplete: handleLineComplete,
+  const { visibleText, isTyping, isActivelyTyping, mouth, completeNow } = useElohimTypewriter({
+    targetText: ui.targetText, lineKey: ui.lineKey, streaming: ui.isStreaming, onLineComplete: handleLineComplete,
   });
+
+  useEffect(() => {
+    if (isActivelyTyping) synthRef.current?.startTalkingLoop();
+    else synthRef.current?.stopTalkingLoop();
+  }, [isActivelyTyping]);
 
   const advanceDialogue = useCallback(() => {
     synthRef.current?.unlock();
@@ -201,10 +154,25 @@ export function useElohimConciergeController({
   const updateInput = useCallback(
     (value: string) => {
       if (ui.introActive) clearIntroTimer();
-      setUi((s) => ({ ...s, introActive: false, stageState: s.stageState === 'idle' && value.length > 0 ? 'listening' : s.stageState }));
+      setUi((s) => ({
+        ...s,
+        introActive: false,
+        spotlight: 'none',
+        stageState: s.stageState === 'idle' && value.length > 0 ? 'listening' : s.stageState,
+      }));
       setInputValue(value);
     },
     [ui.introActive, clearIntroTimer],
+  );
+
+  const selectQuickPrompt = useCallback(
+    (text: string) => {
+      synthRef.current?.unlock();
+      clearIntroTimer();
+      setUi((s) => ({ ...s, introActive: false, spotlight: 'none', pose: 'none', stageState: 'listening' }));
+      setInputValue(text);
+    },
+    [clearIntroTimer],
   );
 
   const submitPrompt = useCallback(
@@ -220,37 +188,37 @@ export function useElohimConciergeController({
       setInputValue('');
       setUi((s) => ({ ...s, introActive: false, spotlight: 'none' }));
 
+      const host = {
+        getCurrentPage: () => activePage,
+        navigateTo,
+        openLiquidGlass,
+        openArt,
+        setArtTab,
+        openProfile: () => authActions?.openProfile?.(),
+        returnToWelcome,
+        isPageHiddenByAdmin: (pageId: string, opts?: { liquidGlassMode?: string }) =>
+          isPageBlockedByHiddenOrbs(pageId, siteControl.hiddenSolarOrbs, opts),
+        onDismissForNavigation,
+      };
       historyRef.current = await runElohimPromptFlow({
         prompt,
         history: historyRef.current,
         signal: controller.signal,
-        host: {
-          getCurrentPage: () => activePage,
-          navigateTo,
-          openLiquidGlass,
-          openArt,
-          setArtTab,
-          openProfile: () => authActions?.openProfile?.(),
-          returnToWelcome,
-          isPageHiddenByAdmin: (pageId, opts) => isPageBlockedByHiddenOrbs(pageId, siteControl.hiddenSolarOrbs, opts),
-          onDismissForNavigation,
-        },
-        hooks: createSubmitHooks(setUi, settleIdle),
+        host,
+        hooks: createElohimSubmitHooks(setUi, settleIdle),
       });
     },
     [inputValue, ui.isStreaming, clearIntroTimer, activePage, navigateTo, openLiquidGlass, openArt, setArtTab, authActions, returnToWelcome, siteControl.hiddenSolarOrbs, onDismissForNavigation, settleIdle],
   );
 
+  const unlockAudio = useCallback(() => synthRef.current?.unlock(), []);
+  const triggerAlwaysSkip = useCallback(() => stopAndSkip(true), [stopAndSkip]);
+  const skipNow = useCallback(() => stopAndSkip(false), [stopAndSkip]);
+  const cycleGhost = useCallback(() => setGhostIndex((i) => (i + 1) % ELOHIM_GHOST_EXAMPLES.length), []);
+
   return {
-    ...ui,
-    effectiveMouth: !isTyping && ui.stageState === 'idle' ? ('mouth_soft_smile' as const) : mouth,
-    visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip, setIsInputFocused,
-    unlockAudio: useCallback(() => synthRef.current?.unlock(), []),
-    advanceDialogue, toggleSound,
-    triggerAlwaysSkip: useCallback(() => stopAndSkip(true), [stopAndSkip]),
-    skipNow: useCallback(() => stopAndSkip(false), [stopAndSkip]),
-    startVoiceCall,
-    cycleGhost: useCallback(() => setGhostIndex((i) => (i + 1) % ELOHIM_GHOST_EXAMPLES.length), []),
-    updateInput, submitPrompt,
+    ...ui, effectiveMouth: mouth, visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip,
+    setIsInputFocused, unlockAudio, advanceDialogue, toggleSound, triggerAlwaysSkip, skipNow, startVoiceCall, cycleGhost,
+    updateInput, selectQuickPrompt, submitPrompt,
   };
 }

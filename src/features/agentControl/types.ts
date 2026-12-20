@@ -111,6 +111,7 @@ export interface AgentRuntimeContext {
   closeGlobalSearch: () => void;
   onAgentInitiatedPlayback?: () => void;
   isPageHiddenByAdmin?: (pageId: string, opts?: { liquidGlassMode?: string }) => boolean;
+  pageCommandAckTimeoutMs?: number;
 }
 
 export interface AgentMacroStep {

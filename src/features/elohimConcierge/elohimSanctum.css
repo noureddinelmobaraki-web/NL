@@ -54,6 +54,13 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.82' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
   }
 
+  [data-nl-skin="elohim-sanctum"] .elohim-spotlight-dim {
+    position: absolute; inset: 0; z-index: 15; pointer-events: none;
+    background: rgba(3, 3, 6, 0.72); opacity: 0; transition: opacity 340ms var(--elohim-ease);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-spotlight-dim[data-active="true"] { opacity: 1; }
+
   [data-nl-skin="elohim-sanctum"] .elohim-topbar {
     position: absolute; top: 0; left: 0; right: 0; z-index: 14;
     display: flex; align-items: center; justify-content: space-between;
@@ -63,11 +70,6 @@
 
   [data-nl-skin="elohim-sanctum"] .elohim-top-left,
   [data-nl-skin="elohim-sanctum"] .elohim-top-right { display: flex; align-items: center; gap: 6px; }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-brand {
-    font-size: 0.7rem; font-weight: 500; letter-spacing: 0.34em; text-transform: uppercase;
-    color: rgba(245, 239, 228, 0.66); padding-inline-start: 6px;
-  }
 
   [data-nl-skin="elohim-sanctum"] .elohim-chrome-btn {
     min-height: 40px; min-width: 40px; padding: 0 12px; border: 0; border-radius: 999px;
@@ -84,8 +86,9 @@
 
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage {
     grid-row: 1 / -1; grid-column: 1; align-self: end; justify-self: center; position: relative; z-index: 3;
-    width: clamp(290px, 68vw, 480px); aspect-ratio: 528 / 640; margin-bottom: clamp(128px, 19dvh, 180px);
-    pointer-events: none; transition: transform 340ms var(--elohim-ease), opacity 300ms var(--elohim-ease);
+    height: min(60dvh, 520px); width: auto; max-width: min(86vw, 460px); aspect-ratio: 528 / 640;
+    margin-bottom: clamp(148px, 21dvh, 198px); pointer-events: none;
+    transition: transform 340ms var(--elohim-ease), opacity 300ms var(--elohim-ease);
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig {
@@ -102,33 +105,44 @@
 
   [data-nl-skin="elohim-sanctum"] .elohim-base-img { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer { position: absolute; pointer-events: none; opacity: 0; transition: opacity 85ms linear; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-group="pose"] { z-index: 4; transition: opacity 150ms ease-out; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-active="true"] { opacity: 1; }
 
+  /* No z-index on .elohim-dialogue-mist so dialogue & spotlighted controls rise cleanly above .elohim-spotlight-dim (15) */
   [data-nl-skin="elohim-sanctum"] .elohim-dialogue-mist {
-    grid-row: 2; grid-column: 1; position: relative; z-index: 4;
-    padding: 56px clamp(16px, 5vw, 32px) calc(env(safe-area-inset-bottom, 0px) + 22px);
+    grid-row: 2; grid-column: 1; position: relative;
+    padding: 52px clamp(16px, 5vw, 32px) calc(env(safe-area-inset-bottom, 0px) + 20px);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-dialogue-mist::before {
+    content: ""; position: absolute; inset: 0; z-index: 4; pointer-events: none;
     background:
       radial-gradient(92% 76% at 50% 100%, rgba(5, 5, 8, 0.96) 0%, rgba(5, 5, 8, 0.68) 56%, transparent 92%),
       linear-gradient(0deg, rgba(5, 5, 8, 1) 0%, rgba(5, 5, 8, 0.98) 18%, rgba(5, 5, 8, 0.94) 30%, rgba(5, 5, 8, 0.88) 40%, rgba(5, 5, 8, 0.79) 49%, rgba(5, 5, 8, 0.68) 57%, rgba(5, 5, 8, 0.55) 65%, rgba(5, 5, 8, 0.41) 72%, rgba(5, 5, 8, 0.28) 79%, rgba(5, 5, 8, 0.17) 85%, rgba(5, 5, 8, 0.09) 90%, rgba(5, 5, 8, 0.03) 95%, rgba(5, 5, 8, 0) 100%);
   }
 
-  [data-nl-skin="elohim-sanctum"] .elohim-dock { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
-  [data-nl-skin="elohim-sanctum"] .elohim-dialogue-zone { cursor: pointer; text-align: center; padding: 4px 8px; direction: rtl; }
+  [data-nl-skin="elohim-sanctum"] .elohim-dock { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  [data-nl-skin="elohim-sanctum"] .elohim-dialogue-zone { position: relative; z-index: 20; cursor: pointer; text-align: center; padding: 4px 8px; direction: rtl; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-status-whisper {
-    display: inline-flex; align-items: center; justify-content: center; min-height: 20px; margin-bottom: 6px;
+    display: inline-flex; align-items: center; justify-content: center; min-height: 18px; margin-bottom: 4px;
     font-size: 0.8rem; color: var(--elohim-accent); letter-spacing: normal; font-variant-ligatures: normal;
   }
 
-  [data-nl-skin="elohim-sanctum"] .elohim-speech-grid { display: grid; place-items: center; min-height: 3.4em; }
+  [data-nl-skin="elohim-sanctum"] .elohim-speech-grid { display: grid; place-items: center; min-height: 3.2em; }
   [data-nl-skin="elohim-sanctum"] .elohim-speech-sizer,
   [data-nl-skin="elohim-sanctum"] .elohim-speech-live {
-    grid-area: 1 / 1; margin: 0; max-width: 34ch; font-size: clamp(1.04rem, 2.4vw, 1.28rem);
+    grid-area: 1 / 1; margin: 0; max-width: 38ch; font-size: clamp(1rem, 2.3vw, 1.24rem);
     line-height: 1.66; font-weight: 500; color: var(--elohim-ink); text-shadow: 0 2px 18px rgba(5, 5, 8, 0.94);
     letter-spacing: normal; font-variant-ligatures: normal; text-wrap: balance;
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-speech-sizer { visibility: hidden; pointer-events: none; }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-inline-token {
+    display: inline-block; unicode-bidi: isolate; padding: 0 7px; margin: 0 2px; border-radius: 6px;
+    background: rgba(235, 176, 94, 0.14); color: var(--elohim-accent); font-size: 0.88em; font-weight: 600;
+  }
 
   [data-nl-skin="elohim-sanctum"] .elohim-caret {
     display: inline-block; width: 7px; height: 7px; margin-inline-start: 7px; vertical-align: middle;
@@ -136,18 +150,39 @@
     box-shadow: 0 0 12px rgba(235, 176, 94, 0.72); animation: elohim-caret-pulse 1.1s ease-in-out infinite;
   }
 
+  [data-nl-skin="elohim-sanctum"] .elohim-quick-row {
+    position: relative; z-index: 12; display: flex; flex-wrap: wrap; justify-content: center;
+    gap: 6px; direction: rtl;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-quick-chip {
+    height: 28px; min-height: 28px; padding: 0 11px; border: 0; border-radius: 999px;
+    background: rgba(245, 239, 228, 0.075); color: var(--elohim-muted); font-size: 0.78rem; font-weight: 500;
+    white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
+    letter-spacing: normal; font-variant-ligatures: normal;
+    transition: background-color 200ms var(--elohim-ease), color 200ms var(--elohim-ease), transform 160ms var(--elohim-ease);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-quick-chip:hover,
+  [data-nl-skin="elohim-sanctum"] .elohim-quick-chip:focus-visible { background: rgba(235, 176, 94, 0.16); color: var(--elohim-ink); outline: none; }
+  [data-nl-skin="elohim-sanctum"] .elohim-quick-chip:active { transform: scale(0.96); }
+  [data-nl-skin="elohim-sanctum"] .elohim-quick-arrow { opacity: 0.68; flex-shrink: 0; }
+
   [data-nl-skin="elohim-sanctum"] .elohim-command-row { display: flex; align-items: center; gap: 10px; direction: rtl; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-input-wrap {
-    position: relative; flex: 1 1 auto; min-width: 0; display: flex; align-items: center;
-    border-radius: 999px; background: rgba(18, 17, 24, 0.86); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.52);
+    position: relative; z-index: 12; flex: 1 1 auto; min-width: 0; display: flex; align-items: center;
+    border-radius: 999px; background: rgba(18, 17, 24, 0.88); box-shadow: 0 12px 36px rgba(0, 0, 0, 0.52);
     transition: background-color 260ms var(--elohim-ease);
   }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-input-wrap[data-spotlight="true"],
+  [data-nl-skin="elohim-sanctum"] .elohim-voice-btn[data-spotlight="true"] { z-index: 22; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-input-wrap::before,
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn::before {
     content: ""; position: absolute; inset: -12px; border-radius: inherit; pointer-events: none; z-index: -1; opacity: 0;
-    background: radial-gradient(62% 62% at 50% 50%, rgba(235, 176, 94, 0.36) 0%, rgba(235, 176, 94, 0.08) 54%, transparent 78%);
+    background: radial-gradient(62% 62% at 50% 50%, rgba(235, 176, 94, 0.4) 0%, rgba(235, 176, 94, 0.1) 54%, transparent 78%);
     transition: opacity 380ms var(--elohim-ease);
   }
 
@@ -156,7 +191,7 @@
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn[data-spotlight="true"]::before,
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn:hover::before,
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn:focus-visible::before { opacity: 1; }
-  [data-nl-skin="elohim-sanctum"] .elohim-input-wrap:focus-within { background: rgba(24, 22, 32, 0.94); }
+  [data-nl-skin="elohim-sanctum"] .elohim-input-wrap:focus-within { background: rgba(24, 22, 32, 0.96); }
 
   [data-nl-skin="elohim-sanctum"] .elohim-input {
     width: 100%; min-height: 48px; padding: 12px 18px 12px 6px; border: 0; background: transparent;
@@ -185,7 +220,7 @@
   [data-nl-skin="elohim-sanctum"] .elohim-send-btn:disabled { opacity: 0.36; cursor: default; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn {
-    position: relative; flex: 0 0 auto; min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px;
+    position: relative; z-index: 12; flex: 0 0 auto; min-height: 48px; padding: 0 16px; border: 0; border-radius: 999px;
     background: rgba(44, 34, 24, 0.88); color: var(--elohim-ink); font-size: 0.84rem; font-weight: 500;
     display: inline-flex; align-items: center; justify-content: center; gap: 7px; cursor: pointer;
     transition: background-color 220ms var(--elohim-ease), transform 180ms var(--elohim-ease);
@@ -196,12 +231,14 @@
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn:active { transform: scale(0.96); }
 
   @media (max-width: 640px) {
-    [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage { width: min(88vw, 395px); margin-bottom: clamp(168px, 24dvh, 215px); }
-    [data-nl-skin="elohim-sanctum"] .elohim-brand { display: none; }
+    [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage { height: min(50dvh, 410px); max-width: 86vw; margin-bottom: clamp(190px, 26dvh, 236px); }
+    [data-nl-skin="elohim-sanctum"] .elohim-quick-row { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-inline: 2px; }
+    [data-nl-skin="elohim-sanctum"] .elohim-quick-row::-webkit-scrollbar { display: none; }
   }
 
   [data-nl-skin="elohim-sanctum"][data-kb-open="true"] .elohim-portrait-stage { transform: scale(0.84) translate3d(0, -14px, 0); }
   [data-nl-skin="elohim-sanctum"][data-kb-open="true"] .elohim-dialogue-mist { padding-top: 28px; padding-bottom: 10px; }
+  [data-nl-skin="elohim-sanctum"][data-kb-open="true"] .elohim-quick-row { display: none; }
   [data-nl-skin="elohim-sanctum"][data-kb-open="true"] .elohim-dock { gap: 10px; }
   [data-nl-skin="elohim-sanctum"][data-kb-open="true"] .elohim-speech-grid { min-height: 2.3em; }
 
@@ -221,6 +258,7 @@
     [data-nl-skin="elohim-sanctum"] .elohim-wave-text { -webkit-mask-image: none; mask-image: none; opacity: 0.78; }
     [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer,
     [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage,
+    [data-nl-skin="elohim-sanctum"] .elohim-spotlight-dim,
     [data-nl-skin="elohim-sanctum"] .elohim-input-wrap,
     [data-nl-skin="elohim-sanctum"] .elohim-voice-btn { transition: none !important; }
   }

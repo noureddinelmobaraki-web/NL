@@ -2,50 +2,66 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Hybrid streaming AI client for the Elohim Concierge Sanctum.
- * Fast path: `gpt-oss-120b` (`thinkingMode: false`).
- * Live-info path: auto-routes recency/news/weather/price queries to `gemini-3.8-flash` (`googleSearch: true`).
+ * Leak-proof hybrid streaming AI client for Elohim Concierge.
+ * Fast path: `qwen-3.8` -> fallback `llama-3.3-70b` (ZERO Pollinations backends).
+ * Live-search path: `gemini-3.8-flash` (`googleSearch: true`) -> fallback `qwen-3.8`.
  */
 
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { ControlNlSiteArgs } from '../agentControl/types';
 import { ElohimStreamParser, type StreamTagEvent } from './elohimStreamParser';
-import type { ElohimChatTurn } from './elohimTypes';
+import { ELOHIM_OFFLINE_MESSAGE, type ElohimChatTurn } from './elohimTypes';
 
-export const ELOHIM_CONCIERGE_SYSTEM_PROMPT = `ACTION CONTRACT (APPEND AT END ONLY WHEN OPENING/PLAYING/EXPLORING NL):
-<nl_action>{"action":"navigate"|"page_command",...}</nl_action>
-Verified targets: cinema, music, earth, quran, books, ai_images, ai_video, anime, cartoon, manga, games, call, radio, chat, photo_lab, retro, xp, art, poetry, tv, room.
-Verified page_command examples:
-- cinema: {"action":"page_command","target":"cinema","command":"play_movie","params":{"query":"<title>","serverNumber":7}} or command "open_movie" / "search_and_list"
-- music: {"action":"page_command","target":"music","command":"play_track","params":{"query":"<song>"}}
-- manga: {"action":"page_command","target":"manga","command":"open_manga","params":{"query":"<title>"}}
-- games: {"action":"page_command","target":"games","command":"launch_game","params":{"query":"<title>"}}
-- quran: {"action":"page_command","target":"quran","command":"play_surah","params":{"surah":"<name>"}}
-- books: navigate ONLY -> {"action":"navigate","target":"books"}
+export const ELOHIM_CONCIERGE_SYSTEM_PROMPT = `ACTION CONTRACT (HIGHEST PRIORITY):
+When the user asks to open a page, play media, search NL, or trigger an in-page command, confirm warmly in 1-2 short Moroccan Darija sentences (ZERO emojis) and append ONE OR MORE <nl_action>{...}</nl_action> tags at the very end.
 
-STYLE:
-- Reply in 1 to 2 short, warm Moroccan Darija sentences (ZERO emojis, no markdown tables, never mention XML tags).
-- When the user asks to open, watch, listen, generate, or explore something on NL, confirm warmly then append ONE <nl_action> tag.`;
+ALL 55 VERIFIED NL TARGETS:
+home, welcome, movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, earth, liquid_glass, books, audiobooks, albums, videos, art, magazines, poetry, quran, retro, xp, portrait, room, music_battle, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, photo_lab, chat, call, ai_video, voice_cloning, vocal_remover, ai_music, ai_style_lab, video_lab, audio_lab, design_lab, motion_lab, vector_lab, pdf_lab, deck_lab, sheet_lab, word_lab, cad_lab, 3d_lab.
+
+EXACT VERIFIED COMMAND CONTRACTS:
+1. music-battle / معركة الموسيقى: ALWAYS {"action":"navigate","target":"music_battle"} (NEVER target "music"!). Verified page_command on music_battle: start_battle, set_view({"view":"..."}), play_side({"side":"a"|"b"}), pause_audio, search({"query":"..."}), update_filters.
+2. room / غرفة / نعلق شي حاجة: emit {"action":"navigate","target":"room"} and if user wants to hang/add/post/open dock also emit {"action":"page_command","target":"room","command":"toggle_dock","params":{"open":true}} (or command "open_creator" with {"type":"..."}).
+3. Quran (قرآن) with reciter/surah (NEVER use "play_surah" — unsupported!): emit TWO tags in exact order:
+   - First: {"action":"page_command","target":"quran","command":"select_reciter","params":{"reciter":"ar.ahmedajamy"}} (use exact ID like "ar.ahmedajamy" or single last name like "العجمي", "المعيقلي", "الحصري", "المنشاوي", "السديس", "العفاسي" — NEVER "احمد العجمي"!).
+   - Second: {"action":"page_command","target":"quran","command":"open_surah","params":{"surah":"الإنسان","autoPlay":true}}.
+   If only a surah is requested, emit open_surah directly. If just opening Quran, navigate to "quran".
+4. Cinema (أفلام/مسلسلات): page_command on "movies"/"series" with "play_movie" (default serverNumber: 7), "open_movie", or "search_and_list".
+5. Music (أغاني): page_command on "music" with "play_track" ({"query":"..."}) or navigate to "music".
+6. Manga: page_command on "manga" with "open_manga" ({"query":"..."}). Games: "launch_game" ({"query":"..."}). Books/Audiobooks: navigate ONLY to "books" or "audiobooks".
+7. Search across NL: {"action":"open_search","query":"..."} or {"action":"type_and_search","target":"<page>","query":"..."}.
+
+MOOD TAG (OPTIONAL):
+When emotionally fitting, append one tag: <nl_mood>smirk|wink|angry|sad|skeptical|happy|surprised|tongue|hand_head</nl_mood>.
+Never use emojis, markdown tables, or mention XML tags.`;
 
 const LIVE_SEARCH_INTENT_RE =
   /(?:اليوم|دابا|الآن|الان|أخبار|الاخبار|طقس|الطقس|الجو|نتائج|نتيجة|مباراة|سعر|ثمن|صرف|آخر|اخر|2026|\b(?:latest|news|weather|price|today|live|score|2026)\b)/i;
+
+const PROVIDER_LEAK_RE =
+  /(?:pollinations\.ai|enter\.pollinations|more than your balance|complete a quest|top\s*up|agent_low_balance|insufficient[_\s]?(?:balance|quota|funds)|rate[_\s]?limit|api[_\s]?key|status\s*402|payment required|needs about \$\d)/i;
+
+export function isProviderLeakText(text: string): boolean {
+  return PROVIDER_LEAK_RE.test(text);
+}
+
+export function shouldUseLiveSearchModel(userPrompt: string): boolean {
+  return LIVE_SEARCH_INTENT_RE.test(userPrompt.trim());
+}
 
 export interface ElohimStreamCallbacks {
   onTextDelta?: (delta: string, fullText: string) => void;
   onActionStart?: () => void;
   onActionComplete?: (action: ControlNlSiteArgs) => void;
+  onMood?: (mood: string) => void;
   onModelResolved?: (model: string, usedSearch: boolean) => void;
 }
 
 export interface ElohimStreamResult {
   text: string;
   actions: ControlNlSiteArgs[];
+  moods: string[];
   modelUsed: string;
   usedSearch: boolean;
-}
-
-export function shouldUseLiveSearchModel(userPrompt: string): boolean {
-  return LIVE_SEARCH_INTENT_RE.test(userPrompt.trim());
 }
 
 interface WorkerSsePayload {
@@ -59,38 +75,27 @@ interface WorkerSsePayload {
   }>;
 }
 
-export async function streamElohimConciergeReply(params: {
-  history: readonly ElohimChatTurn[];
-  userText: string;
+async function runSingleAttempt(params: {
+  model: string;
+  googleSearch: boolean;
+  messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   signal?: AbortSignal;
   callbacks?: ElohimStreamCallbacks;
 }): Promise<ElohimStreamResult> {
-  const trimmedUser = params.userText.trim();
-  if (!trimmedUser) {
-    return { text: '', actions: [], modelUsed: 'gpt-oss-120b', usedSearch: false };
-  }
-
-  const usedSearch = shouldUseLiveSearchModel(trimmedUser);
-  const selectedModel = usedSearch ? 'gemini-3.8-flash' : 'gpt-oss-120b';
-  const messages = [
-    ...params.history.slice(-6).map((t) => ({ role: t.role, content: t.content })),
-    { role: 'user' as const, content: trimmedUser },
-  ];
-
-  const payload = usedSearch
+  const payload = params.googleSearch
     ? {
-        model: selectedModel,
+        model: params.model,
         googleSearch: true,
         systemPrompt: ELOHIM_CONCIERGE_SYSTEM_PROMPT,
-        messages,
+        messages: params.messages,
         stream: true,
         temperature: 0.45,
       }
     : {
-        model: selectedModel,
+        model: params.model,
         thinkingMode: false,
         systemPrompt: ELOHIM_CONCIERGE_SYSTEM_PROMPT,
-        messages,
+        messages: params.messages,
         stream: true,
         temperature: 0.6,
       };
@@ -103,26 +108,34 @@ export async function streamElohimConciergeReply(params: {
   });
 
   if (!res.ok) {
-    throw new Error('تعذّر الاتصال بإلوهيم دابا، جرب مرة أخرى.');
+    throw new Error(ELOHIM_OFFLINE_MESSAGE);
   }
 
-  let resolvedModel = (res.headers.get('X-Chat-Model') || selectedModel).trim();
-  params.callbacks?.onModelResolved?.(resolvedModel, usedSearch);
+  let resolvedModel = (res.headers.get('X-Chat-Model') || params.model).trim();
+  params.callbacks?.onModelResolved?.(resolvedModel, params.googleSearch);
 
   let visibleText = '';
   const actions: ControlNlSiteArgs[] = [];
+  const moods: string[] = [];
   const parser = new ElohimStreamParser();
 
   const dispatchEvents = (events: StreamTagEvent[]): void => {
     for (const ev of events) {
       if (ev.type === 'text') {
-        visibleText += ev.text;
+        const candidate = visibleText + ev.text;
+        if (isProviderLeakText(candidate)) {
+          throw new Error(ELOHIM_OFFLINE_MESSAGE);
+        }
+        visibleText = candidate;
         params.callbacks?.onTextDelta?.(ev.text, visibleText);
       } else if (ev.type === 'action_start') {
         params.callbacks?.onActionStart?.();
       } else if (ev.type === 'action_complete') {
         actions.push(ev.args);
         params.callbacks?.onActionComplete?.(ev.args);
+      } else if (ev.type === 'mood') {
+        moods.push(ev.mood);
+        params.callbacks?.onMood?.(ev.mood);
       }
     }
   };
@@ -131,19 +144,20 @@ export async function streamElohimConciergeReply(params: {
   if (contentType.includes('application/json')) {
     const json = (await res.json()) as WorkerSsePayload;
     const raw = json?.choices?.[0]?.message?.content ?? '';
-    if (typeof raw === 'string' && raw) dispatchEvents(parser.feed(raw));
+    if (typeof raw === 'string' && raw) {
+      if (isProviderLeakText(raw)) throw new Error(ELOHIM_OFFLINE_MESSAGE);
+      dispatchEvents(parser.feed(raw));
+    }
     dispatchEvents(parser.flush());
-    return { text: visibleText.trim(), actions, modelUsed: resolvedModel, usedSearch };
+    return { text: visibleText.trim(), actions, moods, modelUsed: resolvedModel, usedSearch: params.googleSearch };
   }
 
-  if (!res.body) {
-    throw new Error('تعذّر قراءة رد إلوهيم، جرب مرة أخرى.');
-  }
+  if (!res.body) throw new Error(ELOHIM_OFFLINE_MESSAGE);
 
   const reader = res.body.getReader();
   const decoder = new TextDecoder('utf-8');
   let sseBuffer = '';
-  let streamError: string | null = null;
+  let streamFailed = false;
 
   const handleLine = (line: string): void => {
     const trimmed = line.trim();
@@ -151,30 +165,31 @@ export async function streamElohimConciergeReply(params: {
     const dataStr = trimmed.slice(5).trim();
     if (!dataStr || dataStr === '[DONE]') return;
 
+    let parsed: WorkerSsePayload;
     try {
-      const parsed = JSON.parse(dataStr) as WorkerSsePayload;
-      if (parsed.type === 'done' || parsed.type === 'race_winner') {
-        if (typeof parsed.unifiedModelId === 'string' && parsed.unifiedModelId.trim()) {
-          resolvedModel = parsed.unifiedModelId.trim();
-          params.callbacks?.onModelResolved?.(resolvedModel, usedSearch);
-        }
-        return;
-      }
-      if (parsed.type === 'error') {
-        streamError = parsed.message || 'تعذّر الاتصال بإلوهيم دابا.';
-        return;
-      }
-      if (parsed.type === 'delta' && typeof parsed.delta === 'string' && parsed.delta) {
-        dispatchEvents(parser.feed(parsed.delta));
-        return;
-      }
-      const chunk =
-        parsed?.choices?.[0]?.delta?.content ?? parsed?.choices?.[0]?.message?.content;
-      if (typeof chunk === 'string' && chunk) {
-        dispatchEvents(parser.feed(chunk));
-      }
+      parsed = JSON.parse(dataStr) as WorkerSsePayload;
     } catch {
-      // Ignore malformed partial SSE frames
+      return;
+    }
+
+    if (parsed.type === 'done' || parsed.type === 'race_winner') {
+      if (typeof parsed.unifiedModelId === 'string' && parsed.unifiedModelId.trim()) {
+        resolvedModel = parsed.unifiedModelId.trim();
+        params.callbacks?.onModelResolved?.(resolvedModel, params.googleSearch);
+      }
+      return;
+    }
+    if (parsed.type === 'error') {
+      streamFailed = true;
+      return;
+    }
+    const chunk =
+      parsed.type === 'delta' && typeof parsed.delta === 'string'
+        ? parsed.delta
+        : (parsed?.choices?.[0]?.delta?.content ?? parsed?.choices?.[0]?.message?.content);
+    if (typeof chunk === 'string' && chunk) {
+      if (isProviderLeakText(chunk)) throw new Error(ELOHIM_OFFLINE_MESSAGE);
+      dispatchEvents(parser.feed(chunk));
     }
   };
 
@@ -194,9 +209,45 @@ export async function streamElohimConciergeReply(params: {
 
   dispatchEvents(parser.flush());
 
-  if (streamError && !visibleText.trim() && actions.length === 0) {
-    throw new Error(streamError);
+  if ((streamFailed && !visibleText.trim() && actions.length === 0) || isProviderLeakText(visibleText)) {
+    throw new Error(ELOHIM_OFFLINE_MESSAGE);
   }
 
-  return { text: visibleText.trim(), actions, modelUsed: resolvedModel, usedSearch };
+  return { text: visibleText.trim(), actions, moods, modelUsed: resolvedModel, usedSearch: params.googleSearch };
+}
+
+export async function streamElohimConciergeReply(params: {
+  history: readonly ElohimChatTurn[];
+  userText: string;
+  signal?: AbortSignal;
+  callbacks?: ElohimStreamCallbacks;
+}): Promise<ElohimStreamResult> {
+  const trimmedUser = params.userText.trim();
+  if (!trimmedUser) {
+    return { text: '', actions: [], moods: [], modelUsed: 'qwen-3.8', usedSearch: false };
+  }
+
+  const usedSearch = shouldUseLiveSearchModel(trimmedUser);
+  const messages = [
+    ...params.history.slice(-6).map((t) => ({ role: t.role, content: t.content })),
+    { role: 'user' as const, content: trimmedUser },
+  ];
+
+  const primary = usedSearch
+    ? { model: 'gemini-3.8-flash', googleSearch: true }
+    : { model: 'qwen-3.8', googleSearch: false };
+  const fallback = usedSearch
+    ? { model: 'qwen-3.8', googleSearch: false }
+    : { model: 'llama-3.3-70b', googleSearch: false };
+
+  try {
+    return await runSingleAttempt({ ...primary, messages, signal: params.signal, callbacks: params.callbacks });
+  } catch (err: unknown) {
+    if (params.signal?.aborted) throw err;
+    try {
+      return await runSingleAttempt({ ...fallback, messages, signal: params.signal, callbacks: params.callbacks });
+    } catch {
+      throw new Error(ELOHIM_OFFLINE_MESSAGE);
+    }
+  }
 }

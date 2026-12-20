@@ -2,25 +2,28 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Bounded O(|tag|) 3-mode streaming parser (`TEXT` | `THINK` | `ACTION`) for Elohim Concierge.
+ * Bounded O(|tag|) 4-mode streaming parser (`TEXT` | `THINK` | `ACTION` | `MOOD`) for Elohim.
  * Separates visible Darija/Arabic text, drops `<think>...</think>`, tracks triple-backtick
- * code fences, parses `<nl_action>{...}</nl_action>` payloads into typed `ControlNlSiteArgs`,
- * and silently discards truncated control tags on flush.
+ * code fences, parses `<nl_action>{...}</nl_action>` and `<nl_mood>...</nl_mood>` across
+ * arbitrary chunk boundaries, and discards truncated tags on flush.
  */
 
 import type { ControlNlSiteArgs, NlAgentActionType } from '../agentControl/types';
 
-type ParserMode = 'TEXT' | 'THINK' | 'ACTION';
+type ParserMode = 'TEXT' | 'THINK' | 'ACTION' | 'MOOD';
 
 export type StreamTagEvent =
   | { type: 'text'; text: string }
   | { type: 'action_start' }
-  | { type: 'action_complete'; args: ControlNlSiteArgs };
+  | { type: 'action_complete'; args: ControlNlSiteArgs }
+  | { type: 'mood'; mood: string };
 
 const THINK_OPEN = '<think>';
 const THINK_CLOSE = '</think>';
 const ACTION_OPEN = '<nl_action>';
 const ACTION_CLOSE = '</nl_action>';
+const MOOD_OPEN = '<nl_mood>';
+const MOOD_CLOSE = '</nl_mood>';
 const CODE_FENCE = '```';
 
 const ALLOWED_ACTIONS: ReadonlySet<string> = new Set<NlAgentActionType>([
@@ -68,9 +71,7 @@ function parseActionPayload(rawJson: string): ControlNlSiteArgs | null {
 
   try {
     const parsed: unknown = JSON.parse(cleaned);
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-      return null;
-    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
     const candidate = parsed as Record<string, unknown>;
     if (typeof candidate.action !== 'string' || !ALLOWED_ACTIONS.has(candidate.action)) {
       return null;
@@ -85,13 +86,34 @@ export class ElohimStreamParser {
   private mode: ParserMode = 'TEXT';
   private inCodeFence = false;
   private buffer = '';
-  private actionBuffer = '';
+  private tagBuffer = '';
 
   public reset(): void {
     this.mode = 'TEXT';
     this.inCodeFence = false;
     this.buffer = '';
-    this.actionBuffer = '';
+    this.tagBuffer = '';
+  }
+
+  private consumeClosedBlock(closeTag: string, onComplete: (payload: string) => void): boolean {
+    const idx = findPotentialIndex(this.buffer, closeTag);
+    if (idx === -1) {
+      this.tagBuffer += this.buffer;
+      this.buffer = '';
+      return false;
+    }
+    if (this.buffer.startsWith(closeTag, idx)) {
+      this.tagBuffer += this.buffer.slice(0, idx);
+      this.buffer = this.buffer.slice(idx + closeTag.length);
+      const payload = this.tagBuffer;
+      this.tagBuffer = '';
+      this.mode = 'TEXT';
+      onComplete(payload);
+      return true;
+    }
+    this.tagBuffer += this.buffer.slice(0, idx);
+    this.buffer = this.buffer.slice(idx);
+    return false;
   }
 
   public feed(chunk: string): StreamTagEvent[] {
@@ -101,98 +123,76 @@ export class ElohimStreamParser {
 
     while (this.buffer.length > 0) {
       if (this.mode === 'THINK') {
-        const idx = findPotentialIndex(this.buffer, THINK_CLOSE);
-        if (idx === -1) {
-          this.buffer = '';
-          break;
-        }
-        if (this.buffer.startsWith(THINK_CLOSE, idx)) {
-          this.buffer = this.buffer.slice(idx + THINK_CLOSE.length);
-          this.mode = 'TEXT';
-          continue;
-        }
-        this.buffer = this.buffer.slice(idx);
-        break;
+        if (!this.consumeClosedBlock(THINK_CLOSE, () => {})) break;
+        continue;
       }
-
       if (this.mode === 'ACTION') {
-        const idx = findPotentialIndex(this.buffer, ACTION_CLOSE);
-        if (idx === -1) {
-          this.actionBuffer += this.buffer;
-          this.buffer = '';
-          break;
-        }
-        if (this.buffer.startsWith(ACTION_CLOSE, idx)) {
-          this.actionBuffer += this.buffer.slice(0, idx);
-          this.buffer = this.buffer.slice(idx + ACTION_CLOSE.length);
-          const parsed = parseActionPayload(this.actionBuffer);
-          this.actionBuffer = '';
-          this.mode = 'TEXT';
-          if (parsed) {
-            events.push({ type: 'action_complete', args: parsed });
-          }
-          continue;
-        }
-        this.actionBuffer += this.buffer.slice(0, idx);
-        this.buffer = this.buffer.slice(idx);
-        break;
+        const cont = this.consumeClosedBlock(ACTION_CLOSE, (raw) => {
+          const parsed = parseActionPayload(raw);
+          if (parsed) events.push({ type: 'action_complete', args: parsed });
+        });
+        if (!cont) break;
+        continue;
+      }
+      if (this.mode === 'MOOD') {
+        const cont = this.consumeClosedBlock(MOOD_CLOSE, (raw) => {
+          const mood = raw.trim();
+          if (mood) events.push({ type: 'mood', mood });
+        });
+        if (!cont) break;
+        continue;
       }
 
-      const fenceIdx = findPotentialIndex(this.buffer, CODE_FENCE);
-      const thinkIdx = this.inCodeFence ? -1 : findPotentialIndex(this.buffer, THINK_OPEN);
-      const actionIdx = this.inCodeFence ? -1 : findPotentialIndex(this.buffer, ACTION_OPEN);
-
-      let earliest = -1;
-      let kind: 'fence' | 'think' | 'action' | null = null;
-
-      if (fenceIdx !== -1 && (earliest === -1 || fenceIdx < earliest)) {
-        earliest = fenceIdx;
-        kind = 'fence';
-      }
-      if (thinkIdx !== -1 && (earliest === -1 || thinkIdx < earliest)) {
-        earliest = thinkIdx;
-        kind = 'think';
-      }
-      if (actionIdx !== -1 && (earliest === -1 || actionIdx < earliest)) {
-        earliest = actionIdx;
-        kind = 'action';
+      const candidates: Array<{ idx: number; kind: 'fence' | 'think' | 'action' | 'mood' }> = [
+        { idx: findPotentialIndex(this.buffer, CODE_FENCE), kind: 'fence' },
+      ];
+      if (!this.inCodeFence) {
+        candidates.push(
+          { idx: findPotentialIndex(this.buffer, THINK_OPEN), kind: 'think' },
+          { idx: findPotentialIndex(this.buffer, ACTION_OPEN), kind: 'action' },
+          { idx: findPotentialIndex(this.buffer, MOOD_OPEN), kind: 'mood' },
+        );
       }
 
-      if (earliest === -1 || kind === null) {
+      let best: { idx: number; kind: 'fence' | 'think' | 'action' | 'mood' } | null = null;
+      for (const c of candidates) {
+        if (c.idx !== -1 && (best === null || c.idx < best.idx)) best = c;
+      }
+
+      if (!best) {
         events.push({ type: 'text', text: this.buffer });
         this.buffer = '';
         break;
       }
 
-      if (earliest > 0) {
-        events.push({ type: 'text', text: this.buffer.slice(0, earliest) });
-        this.buffer = this.buffer.slice(earliest);
+      if (best.idx > 0) {
+        events.push({ type: 'text', text: this.buffer.slice(0, best.idx) });
+        this.buffer = this.buffer.slice(best.idx);
       }
 
-      if (kind === 'fence') {
-        if (this.buffer.startsWith(CODE_FENCE)) {
-          this.inCodeFence = !this.inCodeFence;
-          events.push({ type: 'text', text: CODE_FENCE });
-          this.buffer = this.buffer.slice(CODE_FENCE.length);
-          continue;
-        }
-        break;
+      if (best.kind === 'fence' && this.buffer.startsWith(CODE_FENCE)) {
+        this.inCodeFence = !this.inCodeFence;
+        events.push({ type: 'text', text: CODE_FENCE });
+        this.buffer = this.buffer.slice(CODE_FENCE.length);
+        continue;
       }
-
-      if (kind === 'think') {
-        if (this.buffer.startsWith(THINK_OPEN)) {
-          this.buffer = this.buffer.slice(THINK_OPEN.length);
-          this.mode = 'THINK';
-          continue;
-        }
-        break;
+      if (best.kind === 'think' && this.buffer.startsWith(THINK_OPEN)) {
+        this.buffer = this.buffer.slice(THINK_OPEN.length);
+        this.tagBuffer = '';
+        this.mode = 'THINK';
+        continue;
       }
-
-      if (this.buffer.startsWith(ACTION_OPEN)) {
+      if (best.kind === 'action' && this.buffer.startsWith(ACTION_OPEN)) {
         this.buffer = this.buffer.slice(ACTION_OPEN.length);
-        this.actionBuffer = '';
+        this.tagBuffer = '';
         this.mode = 'ACTION';
         events.push({ type: 'action_start' });
+        continue;
+      }
+      if (best.kind === 'mood' && this.buffer.startsWith(MOOD_OPEN)) {
+        this.buffer = this.buffer.slice(MOOD_OPEN.length);
+        this.tagBuffer = '';
+        this.mode = 'MOOD';
         continue;
       }
       break;
@@ -205,14 +205,16 @@ export class ElohimStreamParser {
     const events: StreamTagEvent[] = [];
     if (this.mode === 'TEXT' && this.buffer.length > 0) {
       const trimmedStart = this.buffer.trimStart();
-      const isTruncatedAction =
+      const isTruncatedTag =
         !this.inCodeFence &&
-        ((trimmedStart.length >= 4 && ACTION_OPEN.startsWith(trimmedStart)) ||
+        ((trimmedStart.length >= 4 &&
+          (ACTION_OPEN.startsWith(trimmedStart) || MOOD_OPEN.startsWith(trimmedStart))) ||
           trimmedStart.startsWith('<nl_action') ||
+          trimmedStart.startsWith('<nl_mood') ||
           THINK_OPEN.startsWith(trimmedStart) ||
           trimmedStart.startsWith('<think'));
 
-      if (!isTruncatedAction) {
+      if (!isTruncatedTag) {
         events.push({ type: 'text', text: this.buffer });
       }
     }

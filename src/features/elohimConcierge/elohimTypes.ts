@@ -2,8 +2,8 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Domain types, Darija dialogue cues, rotating ghost prompts, and entry bypass rules
- * for the Elohim AI Concierge Sanctum (`/` entry page).
+ * Domain types, Darija intro cues, quick prompts, rotating ghost examples,
+ * and entry bypass rules for the Elohim AI Concierge Sanctum (`/` entry page).
  */
 
 import { isAutomatedEnv } from '../../utils/env';
@@ -15,7 +15,9 @@ export type ElohimEyeLayer =
   | 'none'
   | 'eyes_look_down'
   | 'eyes_look_side'
-  | 'eyes_thinking';
+  | 'eyes_thinking'
+  | 'eyes_half_blink'
+  | 'eyes_closed';
 
 export type ElohimMouthLayer =
   | 'none'
@@ -24,7 +26,24 @@ export type ElohimMouthLayer =
   | 'mouth_soft_smile'
   | 'mouth_smile';
 
-export type ElohimFaceOverride = 'none' | 'happy_eyes_smile' | 'surprised_oh';
+export type ElohimFaceOverride =
+  | 'none'
+  | 'happy_eyes_smile'
+  | 'surprised_oh'
+  | 'face_angry'
+  | 'face_sad'
+  | 'face_skeptical'
+  | 'face_smirk'
+  | 'face_wink'
+  | 'face_tongue';
+
+export type ElohimPoseLayer =
+  | 'none'
+  | 'pose_hand_head'
+  | 'pose_head_tilt_left'
+  | 'pose_head_tilt_right'
+  | 'pose_head_turn_voice'
+  | 'pose_head_nod_down';
 
 export type ElohimSpotlightTarget = 'none' | 'input' | 'voice';
 
@@ -32,6 +51,7 @@ export interface ElohimCue {
   id: string;
   text: string;
   eyes: ElohimEyeLayer;
+  pose?: ElohimPoseLayer;
   spotlight: ElohimSpotlightTarget;
   endFace?: ElohimFaceOverride;
   holdMs?: number;
@@ -43,37 +63,65 @@ export interface ElohimChatTurn {
 }
 
 export const ELOHIM_ALWAYS_SKIP_KEY = 'nl_elohim_always_skip';
-
-export const ELOHIM_GHOST_EXAMPLES: readonly string[] = [
-  'بغيت نتفرج ففيلم Interstellar...',
-  'بغيت نستكشف كوكب الأرض بالثلاثي الأبعاد...',
-  'بغيت نصاوب صورة سينمائية بالذكاء الاصطناعي...',
-  'بغيت نقرا ولا نسمع القرآن الكريم أو كتاب...',
-] as const;
+export const ELOHIM_OFFLINE_MESSAGE = 'اي... مشات الكنكسيو';
 
 export const ELOHIM_INTRO_CUES: readonly ElohimCue[] = [
   {
-    id: 'welcome',
-    text: 'مرحبا بيك فـ NL... أنا إلوهيم، رفيقك الذكي فهاد العالم.',
+    id: 'greet',
+    text: 'سلام الزين... مرحبا بيك. شنو بغيتي؟',
     eyes: 'none',
+    pose: 'none',
     spotlight: 'none',
-    endFace: 'happy_eyes_smile',
-    holdMs: 1450,
-  },
-  {
-    id: 'spotlight_input',
-    text: 'كتب ليا شنو بغيتي لتحت — فيلم، سورة، استوديو ولا أي سؤال، ونفتحو ليك فالحين.',
-    eyes: 'eyes_look_down',
-    spotlight: 'input',
+    endFace: 'face_smirk',
     holdMs: 1650,
   },
   {
-    id: 'spotlight_voice',
-    text: 'ولا ضغط على Voice إلا بغيتي تهضر معايا بالصوت مباشرة.',
-    eyes: 'eyes_look_side',
-    spotlight: 'voice',
-    holdMs: 1200,
+    id: 'spotlight_input',
+    text: 'شوف لتحت، عندك هنا هاد البلاصة كتب فيها اللي بغيتي... يا فيلم تفرجو، يا سيري، يا أنمي، يا مانغا، يا كتاب ولا قرآن تسمعو، ولا أدوات تعديل كاملة للفيديوهات والصور وتحويل PDF، غير طلب...',
+    eyes: 'eyes_look_down',
+    pose: 'pose_head_nod_down',
+    spotlight: 'input',
+    holdMs: 2200,
   },
+  {
+    id: 'spotlight_voice',
+    text: 'وتقدر تعفط على Voice كيف كتبان ليك لتحت وتهضر بصوتك مباشرة، ويساريك فالسيت ويقولك شنو كاين.',
+    eyes: 'eyes_look_side',
+    pose: 'pose_head_turn_voice',
+    spotlight: 'voice',
+    holdMs: 1850,
+  },
+] as const;
+
+export const ELOHIM_QUICK_PROMPTS: readonly string[] = [
+  'بغيت نتفرج فشي فيلم',
+  'خدم ليا شي أغنية',
+  'بغيت نسمع القرآن',
+  'بغيت نشوف أنمي',
+  'حل music-battle',
+  'حل room بغيت نعلّق شي حاجة',
+] as const;
+
+export const ELOHIM_GHOST_EXAMPLES: readonly string[] = [
+  'بغيت نتفرج ففيلم Interstellar...',
+  'خدم ليا شي أغنية زوينة دابا...',
+  'سمّعني سورة الكهف بصوت العجمي...',
+  'قلب ليا على أنمي Attack on Titan...',
+  'حل ليا music-battle نلعبو جولة...',
+  'حل room بغيت نعلّق شي حاجة...',
+  'بغيت نقرا كتاب ولا كتاب صوتي...',
+  'ورّيني كوكب الأرض بالثلاثي الأبعاد...',
+  'صاوب ليا صورة ولا فيديو بالذكاء...',
+  'حوّل ليا ملف ولا عدّل PDF...',
+  'فتح مختبر الصور نعدّل تصويرة...',
+  'بغيت نعدّل فيديو ولا مقطع صوتي...',
+  'عزل الصوت ولا استنسخ نبرة صوتية...',
+  'حيد الخلفية من تصويرة فالحين...',
+  'فتح الألعاب ولا التلفزة المباشرة...',
+  'خدم الراديو ولا كرتون وشارات زمان...',
+  'ورّيني المعرض الفني والشعر والمجلات...',
+  'دخلني لعالم الريترو ولا XP...',
+  'فتح استوديو ثلاثي الأبعاد والفيكتور...',
 ] as const;
 
 export function readAlwaysSkipPreference(): boolean {

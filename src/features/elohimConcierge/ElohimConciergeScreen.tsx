@@ -5,10 +5,10 @@
  * Elohim AI Concierge Sanctum — Root `/` entry experience for NL.
  */
 
-import { type KeyboardEvent, useCallback, useRef } from 'react';
-import { ArrowRight, FastForward, Mic, Send, Volume2, VolumeX } from 'lucide-react';
+import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useRef } from 'react';
+import { ArrowRight, ArrowUpLeft, FastForward, Mic, Send, Volume2, VolumeX } from 'lucide-react';
 import { ElohimPortraitRig } from './ElohimPortraitRig';
-import { ELOHIM_GHOST_EXAMPLES } from './elohimTypes';
+import { ELOHIM_GHOST_EXAMPLES, ELOHIM_QUICK_PROMPTS } from './elohimTypes';
 import { useElohimConciergeController } from './useElohimConciergeController';
 import { useElohimVisualViewport } from './useElohimVisualViewport';
 import './elohimSanctum.css';
@@ -17,6 +17,73 @@ export interface ElohimConciergeScreenProps {
   onSkipToWheel: (alwaysSkip?: boolean) => void;
   onDismissForNavigation: () => void;
   onStartVoiceCall: () => void;
+}
+
+const INLINE_TOKEN_RE = /(Voice|PDF|music-battle|room)/g;
+
+function renderStyledSpeech(text: string): ReactNode {
+  if (!text) return '\u00A0';
+  const parts = text.split(INLINE_TOKEN_RE);
+  return parts.map((part, idx) =>
+    idx % 2 === 1 ? (
+      <span key={`${idx}-${part}`} className="elohim-inline-token" dir="ltr">
+        {part}
+      </span>
+    ) : (
+      <Fragment key={idx}>{part}</Fragment>
+    ),
+  );
+}
+
+interface ElohimTopbarProps {
+  soundMuted: boolean;
+  alwaysSkip: boolean;
+  onToggleSound: () => void;
+  onTriggerAlwaysSkip: () => void;
+  onSkipNow: () => void;
+}
+
+function ElohimTopbar({
+  soundMuted,
+  alwaysSkip,
+  onToggleSound,
+  onTriggerAlwaysSkip,
+  onSkipNow,
+}: ElohimTopbarProps) {
+  return (
+    <header className="elohim-topbar">
+      <div className="elohim-top-left">
+        <button
+          type="button"
+          className="elohim-chrome-btn"
+          onClick={onToggleSound}
+          aria-label={soundMuted ? 'Unmute sound' : 'Mute sound'}
+        >
+          {soundMuted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
+          <span>{soundMuted ? 'Mute' : 'Sound'}</span>
+        </button>
+      </div>
+      <div className="elohim-top-right">
+        <button
+          type="button"
+          className="elohim-chrome-btn"
+          data-active={alwaysSkip ? 'true' : 'false'}
+          onClick={onTriggerAlwaysSkip}
+        >
+          <FastForward size={15} aria-hidden="true" />
+          <span>Always skip</span>
+        </button>
+        <button
+          type="button"
+          className="elohim-chrome-btn elohim-chrome-btn--pill"
+          onClick={onSkipNow}
+        >
+          <span>Skip</span>
+          <ArrowRight size={15} aria-hidden="true" />
+        </button>
+      </div>
+    </header>
+  );
 }
 
 export function ElohimConciergeScreen({
@@ -46,6 +113,14 @@ export function ElohimConciergeScreen({
     [ctrl],
   );
 
+  const handleQuickPromptClick = useCallback(
+    (prompt: string) => {
+      ctrl.selectQuickPrompt(prompt);
+      inputRef.current?.focus();
+    },
+    [ctrl],
+  );
+
   const showGhost = ctrl.inputValue.length === 0 && !ctrl.isInputFocused;
 
   return (
@@ -54,7 +129,7 @@ export function ElohimConciergeScreen({
       data-nl-skin="elohim-sanctum"
       data-state={ctrl.stageState}
       className="elohim-stage"
-      aria-label="Elohim AI Concierge"
+      aria-label="NL"
       onPointerDown={ctrl.unlockAudio}
       onKeyDown={handleStageKeyDown}
     >
@@ -62,50 +137,25 @@ export function ElohimConciergeScreen({
       <div className="elohim-aura-secondary" aria-hidden="true" />
       <div className="elohim-vignette" aria-hidden="true" />
       <div className="elohim-grain" aria-hidden="true" />
+      <div
+        className="elohim-spotlight-dim"
+        data-active={ctrl.spotlight !== 'none' ? 'true' : 'false'}
+        aria-hidden="true"
+      />
 
-      <header className="elohim-topbar">
-        <div className="elohim-top-left">
-          <button
-            type="button"
-            className="elohim-chrome-btn"
-            onClick={ctrl.toggleSound}
-            aria-label={ctrl.soundMuted ? 'Unmute sound' : 'Mute sound'}
-          >
-            {ctrl.soundMuted ? (
-              <VolumeX size={16} aria-hidden="true" />
-            ) : (
-              <Volume2 size={16} aria-hidden="true" />
-            )}
-            <span>{ctrl.soundMuted ? 'Mute' : 'Sound'}</span>
-          </button>
-          <span className="elohim-brand">ELOHIM</span>
-        </div>
-
-        <div className="elohim-top-right">
-          <button
-            type="button"
-            className="elohim-chrome-btn"
-            data-active={ctrl.alwaysSkip ? 'true' : 'false'}
-            onClick={ctrl.triggerAlwaysSkip}
-          >
-            <FastForward size={15} aria-hidden="true" />
-            <span>Always skip</span>
-          </button>
-          <button
-            type="button"
-            className="elohim-chrome-btn elohim-chrome-btn--pill"
-            onClick={ctrl.skipNow}
-          >
-            <span>Skip</span>
-            <ArrowRight size={15} aria-hidden="true" />
-          </button>
-        </div>
-      </header>
+      <ElohimTopbar
+        soundMuted={ctrl.soundMuted}
+        alwaysSkip={ctrl.alwaysSkip}
+        onToggleSound={ctrl.toggleSound}
+        onTriggerAlwaysSkip={ctrl.triggerAlwaysSkip}
+        onSkipNow={ctrl.skipNow}
+      />
 
       <ElohimPortraitRig
         eyes={ctrl.eyes}
         mouth={ctrl.effectiveMouth}
         faceOverride={ctrl.faceOverride}
+        pose={ctrl.pose}
         stageState={ctrl.stageState}
       />
 
@@ -115,7 +165,7 @@ export function ElohimConciergeScreen({
             className="elohim-dialogue-zone"
             role="button"
             tabIndex={0}
-            aria-label="Advance Elohim dialogue"
+            aria-label="Advance dialogue"
             onClick={ctrl.advanceDialogue}
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
@@ -129,15 +179,30 @@ export function ElohimConciergeScreen({
             </div>
             <div className="elohim-speech-grid">
               <p className="elohim-speech-sizer" aria-hidden="true">
-                {ctrl.targetText || '\u00A0'}
+                {renderStyledSpeech(ctrl.targetText)}
               </p>
               <p className="elohim-speech-live" aria-hidden="true">
-                {ctrl.visibleText}
+                {renderStyledSpeech(ctrl.visibleText)}
                 {(ctrl.isTyping || ctrl.stageState === 'thinking') && (
                   <span className="elohim-caret" aria-hidden="true" />
                 )}
               </p>
             </div>
+          </div>
+
+          <div className="elohim-quick-row" role="group" aria-label="Quick requests">
+            {ELOHIM_QUICK_PROMPTS.map((prompt) => (
+              <button
+                key={prompt}
+                type="button"
+                className="elohim-quick-chip"
+                data-compact-touch="true"
+                onClick={() => handleQuickPromptClick(prompt)}
+              >
+                <span>{prompt}</span>
+                <ArrowUpLeft size={12} className="elohim-quick-arrow" aria-hidden="true" />
+              </button>
+            ))}
           </div>
 
           <form className="elohim-command-row" onSubmit={ctrl.submitPrompt}>
@@ -167,7 +232,7 @@ export function ElohimConciergeScreen({
                   ctrl.unlockAudio();
                 }}
                 onBlur={() => ctrl.setIsInputFocused(false)}
-                aria-label="Ask Elohim"
+                aria-label="Write your request"
                 autoComplete="off"
                 enterKeyHint="send"
               />

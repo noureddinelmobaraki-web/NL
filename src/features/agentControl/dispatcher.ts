@@ -993,7 +993,12 @@ export class AgentActionDispatcher {
           this.runtime.returnToWelcome();
         }
 
-        const ack = await executePageCommand(commandPageKey, command, params, { signal });
+        const ack = await executePageCommand(commandPageKey, command, params, {
+          signal,
+          ...(this.runtime.pageCommandAckTimeoutMs
+            ? { ackTimeoutMs: this.runtime.pageCommandAckTimeoutMs }
+            : {}),
+        });
 
         if (
           ack.ok &&

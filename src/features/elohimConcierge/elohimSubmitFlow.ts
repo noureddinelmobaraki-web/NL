@@ -2,34 +2,90 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Extracted prompt-submission orchestrator for Elohim Concierge:
- * streams hybrid AI replies, updates stage expressions, and dispatches `<nl_action>` payloads.
+ * Extracted UI state model and prompt-submission orchestrator for Elohim Concierge:
+ * streams leak-proof hybrid AI replies, applies `<nl_mood>` poses/expressions,
+ * and dispatches multi-action `<nl_action>` sequences via AgentActionDispatcher.
  */
 
+import type { Dispatch, SetStateAction } from 'react';
 import type { ControlNlSiteArgs } from '../agentControl/types';
 import {
   getDarijaActionStatus,
-  runElohimAction,
+  runElohimActions,
   type ElohimActionHost,
 } from './elohimActionRunner';
-import { shouldUseLiveSearchModel, streamElohimConciergeReply } from './elohimAiClient';
-import type {
-  ElohimChatTurn,
-  ElohimEyeLayer,
-  ElohimFaceOverride,
-  ElohimStageState,
+import { streamElohimConciergeReply } from './elohimAiClient';
+import { resolveElohimMood } from './elohimSpriteManifest';
+import {
+  ELOHIM_INTRO_CUES,
+  ELOHIM_OFFLINE_MESSAGE,
+  type ElohimChatTurn,
+  type ElohimEyeLayer,
+  type ElohimFaceOverride,
+  type ElohimPoseLayer,
+  type ElohimSpotlightTarget,
+  type ElohimStageState,
 } from './elohimTypes';
+
+export interface ElohimStageUi {
+  stageState: ElohimStageState;
+  introIndex: number;
+  introActive: boolean;
+  targetText: string;
+  lineKey: number;
+  isStreaming: boolean;
+  statusWhisper: string;
+  announcedText: string;
+  eyes: ElohimEyeLayer;
+  faceOverride: ElohimFaceOverride;
+  pose: ElohimPoseLayer;
+  spotlight: ElohimSpotlightTarget;
+}
+
+export const INITIAL_ELOHIM_UI: ElohimStageUi = {
+  stageState: 'speaking',
+  introIndex: 0,
+  introActive: true,
+  targetText: ELOHIM_INTRO_CUES[0].text,
+  lineKey: 0,
+  isStreaming: false,
+  statusWhisper: '',
+  announcedText: ELOHIM_INTRO_CUES[0].text,
+  eyes: ELOHIM_INTRO_CUES[0].eyes,
+  faceOverride: 'none',
+  pose: ELOHIM_INTRO_CUES[0].pose ?? 'none',
+  spotlight: ELOHIM_INTRO_CUES[0].spotlight,
+};
 
 export interface ElohimSubmitHooks {
   setStageState: (s: ElohimStageState) => void;
   setEyes: (e: ElohimEyeLayer) => void;
   setFaceOverride: (f: ElohimFaceOverride) => void;
+  setPose: (p: ElohimPoseLayer) => void;
   setIsStreaming: (v: boolean) => void;
   setTargetText: (t: string) => void;
   bumpLineKey: () => void;
   setStatusWhisper: (s: string) => void;
   setAnnouncedText: (s: string) => void;
   settleIdle: () => void;
+}
+
+export function createElohimSubmitHooks(
+  setUi: Dispatch<SetStateAction<ElohimStageUi>>,
+  settleIdle: () => void,
+): ElohimSubmitHooks {
+  return {
+    setStageState: (stageState) => setUi((s) => ({ ...s, stageState })),
+    setEyes: (eyes) => setUi((s) => ({ ...s, eyes })),
+    setFaceOverride: (faceOverride) => setUi((s) => ({ ...s, faceOverride })),
+    setPose: (pose) => setUi((s) => ({ ...s, pose })),
+    setIsStreaming: (isStreaming) => setUi((s) => ({ ...s, isStreaming })),
+    setTargetText: (targetText) => setUi((s) => ({ ...s, targetText })),
+    bumpLineKey: () => setUi((s) => ({ ...s, lineKey: s.lineKey + 1 })),
+    setStatusWhisper: (statusWhisper) => setUi((s) => ({ ...s, statusWhisper })),
+    setAnnouncedText: (announcedText) => setUi((s) => ({ ...s, announcedText })),
+    settleIdle,
+  };
 }
 
 export async function runElohimPromptFlow(params: {
@@ -44,14 +100,14 @@ export async function runElohimPromptFlow(params: {
   hooks.setStageState('thinking');
   hooks.setEyes('eyes_thinking');
   hooks.setFaceOverride('none');
+  hooks.setPose('none');
   hooks.setIsStreaming(true);
   hooks.setTargetText('');
   hooks.bumpLineKey();
-  hooks.setStatusWhisper(
-    shouldUseLiveSearchModel(prompt) ? 'كيقلّب فالمعلومات المباشرة...' : 'إلوهيم كيفكّر...',
-  );
+  hooks.setStatusWhisper('');
 
-  let firstAction: ControlNlSiteArgs | null = null;
+  const collectedActions: ControlNlSiteArgs[] = [];
+  let appliedMood: { face: ElohimFaceOverride; pose: ElohimPoseLayer } | null = null;
 
   try {
     const result = await streamElohimConciergeReply({
@@ -62,15 +118,25 @@ export async function runElohimPromptFlow(params: {
         onTextDelta: (_delta, fullText) => {
           hooks.setStageState('speaking');
           hooks.setEyes('none');
-          hooks.setFaceOverride('none');
-          hooks.setStatusWhisper('');
+          if (!appliedMood) {
+            hooks.setFaceOverride('none');
+            hooks.setPose('none');
+          }
           hooks.setTargetText(fullText);
         },
         onActionStart: () => {
-          hooks.setStatusWhisper('كنجهّز الطلب ديالك...');
+          hooks.setStatusWhisper('صبر...');
         },
         onActionComplete: (action) => {
-          if (!firstAction) firstAction = action;
+          collectedActions.push(action);
+        },
+        onMood: (rawMood) => {
+          const resolved = resolveElohimMood(rawMood);
+          if (resolved) {
+            appliedMood = resolved;
+            hooks.setFaceOverride(resolved.face);
+            hooks.setPose(resolved.pose);
+          }
         },
       },
     });
@@ -78,9 +144,9 @@ export async function runElohimPromptFlow(params: {
     if (signal.aborted) return history;
 
     hooks.setIsStreaming(false);
+    const pendingActions = collectedActions.length > 0 ? collectedActions : result.actions;
     const replyText =
-      result.text ||
-      (firstAction ? getDarijaActionStatus(firstAction) : 'حاضر، شنو بغيتي ندير ليك دابا؟');
+      result.text || (pendingActions.length > 0 ? getDarijaActionStatus() : 'شنو بغيتي ندير ليك دابا؟');
     hooks.setTargetText(replyText);
     hooks.setAnnouncedText(replyText);
 
@@ -90,38 +156,37 @@ export async function runElohimPromptFlow(params: {
       { role: 'assistant', content: replyText },
     ];
 
-    const pendingAction = firstAction ?? result.actions[0] ?? null;
-    if (pendingAction) {
+    if (pendingActions.length > 0) {
       hooks.setStageState('speaking');
       hooks.setEyes('none');
-      hooks.setFaceOverride('happy_eyes_smile');
-      hooks.setStatusWhisper(getDarijaActionStatus(pendingAction));
-      const outcome = await runElohimAction(pendingAction, host, signal);
-      if (!outcome.ok && !signal.aborted) {
-        hooks.setStageState('idle');
-        hooks.setFaceOverride('surprised_oh');
+      hooks.setStatusWhisper('صبر...');
+      const outcome = await runElohimActions(pendingActions, host, signal);
+      if (!signal.aborted) {
         hooks.setStatusWhisper(outcome.statusText);
+        if (!outcome.navigated) hooks.settleIdle();
       }
     } else {
       hooks.setStatusWhisper('');
-      hooks.settleIdle();
+      hooks.setStageState('idle');
+      hooks.setEyes('none');
+      if (!appliedMood) {
+        hooks.setFaceOverride('none');
+        hooks.setPose('none');
+      }
     }
 
     return nextHistory;
-  } catch (err: unknown) {
+  } catch {
     if (signal.aborted) return history;
     hooks.setIsStreaming(false);
-    const msg =
-      err instanceof Error && err.message
-        ? err.message
-        : 'وقع مشكل صغير فالاتصال، جرب تكتب ليا مرة أخرى.';
     hooks.setStageState('idle');
     hooks.setEyes('none');
-    hooks.setFaceOverride('surprised_oh');
+    hooks.setFaceOverride('none');
+    hooks.setPose('pose_hand_head');
     hooks.setStatusWhisper('');
-    hooks.setTargetText(msg);
+    hooks.setTargetText(ELOHIM_OFFLINE_MESSAGE);
     hooks.bumpLineKey();
-    hooks.setAnnouncedText(msg);
+    hooks.setAnnouncedText(ELOHIM_OFFLINE_MESSAGE);
     return history;
   }
 }
