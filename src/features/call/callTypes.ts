@@ -353,6 +353,40 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
             required: ['id'],
           },
         },
+        {
+          name: 'set_elohim_expression',
+          behavior: 'NON_BLOCKING',
+          description:
+            'Animate your visible facial expression or head pose naturally while speaking on the NL reception stage (use sparingly when emotionally fitting; neutral resets).',
+          parameters: {
+            type: 'OBJECT',
+            properties: {
+              expression: {
+                type: 'STRING',
+                enum: [
+                  'smirk',
+                  'wink',
+                  'angry',
+                  'sad',
+                  'skeptical',
+                  'happy',
+                  'surprised',
+                  'tongue',
+                  'hand_head',
+                  'tilt_left',
+                  'tilt_right',
+                  'neutral',
+                ],
+                description: 'Facial expression or head pose to display; use neutral to reset.',
+              },
+              durationMs: {
+                type: 'NUMBER',
+                description: 'Optional hold duration in milliseconds (1200 to 4500, default 2400).',
+              },
+            },
+            required: ['expression'],
+          },
+        },
       ],
     });
   }

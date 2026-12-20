@@ -26,6 +26,8 @@ import {
 } from './callTypes';
 import { stopActiveSfx } from './sfxPlayer';
 import { isAnySiteMediaPlaying } from './callAudioIsolation';
+import { emitElohimReaction } from '../elohimConcierge/elohimReactionBus';
+import { resolveElohimMood } from '../elohimConcierge/elohimSpriteManifest';
 
 const INPUT_SAMPLE_RATE = 16000;
 const OUTPUT_SAMPLE_RATE = 24000;
@@ -1015,7 +1017,7 @@ export class GeminiLiveCallClient {
             const functionResponses: Array<{
               id?: string;
               name: string;
-              response: { result: unknown; scheduling: 'WHEN_IDLE' };
+              response: { result: unknown; scheduling: 'WHEN_IDLE' | 'SILENT' };
             }> = [];
             for (const fc of fnCalls) {
               if (fc?.name === 'get_nl_site_info') {
@@ -1035,6 +1037,8 @@ export class GeminiLiveCallClient {
                     scheduling: 'WHEN_IDLE',
                   },
                 });
+              } else if (fc?.name === 'set_elohim_expression') {
+                functionResponses.push(this.handleElohimExpressionCall(fc));
               }
             }
             if (functionResponses.length > 0 && ws.readyState === WebSocket.OPEN) {
@@ -1198,6 +1202,47 @@ export class GeminiLiveCallClient {
       this.setPhase('error');
       await this.stop({ preserveErrorPhase: true });
     }
+  }
+
+  private handleElohimExpressionCall(fc: {
+    id?: string;
+    name?: string;
+    args?: Record<string, unknown>;
+  }): {
+    id?: string;
+    name: string;
+    response: { result: { ok: boolean; applied: string }; scheduling: 'SILENT' };
+  } {
+    const rawExpr = typeof fc.args?.expression === 'string' ? fc.args.expression.trim().toLowerCase() : '';
+    const rawDuration = typeof fc.args?.durationMs === 'number' && Number.isFinite(fc.args.durationMs)
+      ? Math.min(4500, Math.max(1200, Math.round(fc.args.durationMs)))
+      : 2400;
+
+    if (!rawExpr || rawExpr === 'neutral') {
+      emitElohimReaction({ source: 'model', face: 'none', pose: 'none', durationMs: 0, priority: 1 });
+    } else {
+      const resolved = resolveElohimMood(rawExpr);
+      if (resolved) {
+        emitElohimReaction({
+          source: 'model',
+          face: resolved.face,
+          pose: resolved.pose,
+          durationMs: rawDuration,
+          priority: 1,
+        });
+      }
+    }
+
+    const applied = rawExpr || 'neutral';
+    this.callbacks.onToolLogged?.('set_elohim_expression', fc.args ?? {}, `applied=${applied}`);
+    return {
+      id: fc.id,
+      name: fc.name ?? 'set_elohim_expression',
+      response: {
+        result: { ok: true, applied },
+        scheduling: 'SILENT',
+      },
+    };
   }
 
   private async resolveAsyncToolCalls(
@@ -1485,6 +1530,9 @@ export class GeminiLiveCallClient {
               },
             };
           }
+        }
+        if (fc?.name === 'set_elohim_expression') {
+          return this.handleElohimExpressionCall(fc);
         }
         return null;
       }),

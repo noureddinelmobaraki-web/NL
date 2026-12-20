@@ -6,7 +6,8 @@
  */
 
 import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useRef } from 'react';
-import { ArrowRight, ArrowUpLeft, FastForward, Mic, Send, Volume2, VolumeX } from 'lucide-react';
+import { ArrowUpLeft, Send } from 'lucide-react';
+import { ElohimTopbar, ElohimVoiceControls } from './ElohimChromeControls';
 import { ElohimPortraitRig } from './ElohimPortraitRig';
 import { ELOHIM_GHOST_EXAMPLES, ELOHIM_QUICK_PROMPTS } from './elohimTypes';
 import { useElohimConciergeController } from './useElohimConciergeController';
@@ -23,8 +24,7 @@ const INLINE_TOKEN_RE = /(Voice|PDF|music-battle|room)/g;
 
 function renderStyledSpeech(text: string): ReactNode {
   if (!text) return '\u00A0';
-  const parts = text.split(INLINE_TOKEN_RE);
-  return parts.map((part, idx) =>
+  return text.split(INLINE_TOKEN_RE).map((part, idx) =>
     idx % 2 === 1 ? (
       <span key={`${idx}-${part}`} className="elohim-inline-token" dir="ltr">
         {part}
@@ -35,57 +35,6 @@ function renderStyledSpeech(text: string): ReactNode {
   );
 }
 
-interface ElohimTopbarProps {
-  soundMuted: boolean;
-  alwaysSkip: boolean;
-  onToggleSound: () => void;
-  onTriggerAlwaysSkip: () => void;
-  onSkipNow: () => void;
-}
-
-function ElohimTopbar({
-  soundMuted,
-  alwaysSkip,
-  onToggleSound,
-  onTriggerAlwaysSkip,
-  onSkipNow,
-}: ElohimTopbarProps) {
-  return (
-    <header className="elohim-topbar">
-      <div className="elohim-top-left">
-        <button
-          type="button"
-          className="elohim-chrome-btn"
-          onClick={onToggleSound}
-          aria-label={soundMuted ? 'Unmute sound' : 'Mute sound'}
-        >
-          {soundMuted ? <VolumeX size={16} aria-hidden="true" /> : <Volume2 size={16} aria-hidden="true" />}
-          <span>{soundMuted ? 'Mute' : 'Sound'}</span>
-        </button>
-      </div>
-      <div className="elohim-top-right">
-        <button
-          type="button"
-          className="elohim-chrome-btn"
-          data-active={alwaysSkip ? 'true' : 'false'}
-          onClick={onTriggerAlwaysSkip}
-        >
-          <FastForward size={15} aria-hidden="true" />
-          <span>Always skip</span>
-        </button>
-        <button
-          type="button"
-          className="elohim-chrome-btn elohim-chrome-btn--pill"
-          onClick={onSkipNow}
-        >
-          <span>Skip</span>
-          <ArrowRight size={15} aria-hidden="true" />
-        </button>
-      </div>
-    </header>
-  );
-}
-
 export function ElohimConciergeScreen({
   onSkipToWheel,
   onDismissForNavigation,
@@ -93,7 +42,6 @@ export function ElohimConciergeScreen({
 }: ElohimConciergeScreenProps) {
   const stageRef = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
-
   useElohimVisualViewport(stageRef);
 
   const ctrl = useElohimConciergeController({
@@ -127,7 +75,7 @@ export function ElohimConciergeScreen({
     <main
       ref={stageRef}
       data-nl-skin="elohim-sanctum"
-      data-state={ctrl.stageState}
+      data-state={ctrl.effectiveStageState}
       className="elohim-stage"
       aria-label="NL"
       onPointerDown={ctrl.unlockAudio}
@@ -156,7 +104,7 @@ export function ElohimConciergeScreen({
         mouth={ctrl.effectiveMouth}
         faceOverride={ctrl.faceOverride}
         pose={ctrl.pose}
-        stageState={ctrl.stageState}
+        stageState={ctrl.effectiveStageState}
       />
 
       <section className="elohim-dialogue-mist">
@@ -179,11 +127,11 @@ export function ElohimConciergeScreen({
             </div>
             <div className="elohim-speech-grid">
               <p className="elohim-speech-sizer" aria-hidden="true">
-                {renderStyledSpeech(ctrl.targetText)}
+                {renderStyledSpeech(ctrl.effectiveTargetText)}
               </p>
               <p className="elohim-speech-live" aria-hidden="true">
-                {renderStyledSpeech(ctrl.visibleText)}
-                {(ctrl.isTyping || ctrl.stageState === 'thinking') && (
+                {renderStyledSpeech(ctrl.effectiveVisibleText)}
+                {!ctrl.isLiveCallActive && (ctrl.isTyping || ctrl.effectiveStageState === 'thinking') && (
                   <span className="elohim-caret" aria-hidden="true" />
                 )}
               </p>
@@ -206,10 +154,7 @@ export function ElohimConciergeScreen({
           </div>
 
           <form className="elohim-command-row" onSubmit={ctrl.submitPrompt}>
-            <div
-              className="elohim-input-wrap"
-              data-spotlight={ctrl.spotlight === 'input' ? 'true' : 'false'}
-            >
+            <div className="elohim-input-wrap" data-spotlight={ctrl.spotlight === 'input' ? 'true' : 'false'}>
               {showGhost && (
                 <span
                   dir="rtl"
@@ -239,23 +184,20 @@ export function ElohimConciergeScreen({
               <button
                 type="submit"
                 className="elohim-send-btn"
-                disabled={!ctrl.inputValue.trim() || ctrl.isStreaming}
+                disabled={!ctrl.inputValue.trim() || (!ctrl.isLiveCallActive && ctrl.isStreaming)}
                 aria-label="Send"
               >
                 <Send size={17} aria-hidden="true" />
               </button>
             </div>
 
-            <button
-              type="button"
-              className="elohim-voice-btn"
-              data-spotlight={ctrl.spotlight === 'voice' ? 'true' : 'false'}
-              onClick={ctrl.startVoiceCall}
-              aria-label="Voice"
-            >
-              <Mic size={17} aria-hidden="true" />
-              <span>Voice</span>
-            </button>
+            <ElohimVoiceControls
+              isLive={ctrl.isLiveCallActive}
+              liveMuted={ctrl.liveMuted}
+              spotlightVoice={ctrl.spotlight === 'voice'}
+              onToggleVoiceCall={ctrl.toggleVoiceCall}
+              onToggleLiveMic={ctrl.toggleLiveMic}
+            />
           </form>
         </div>
       </section>

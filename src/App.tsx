@@ -145,6 +145,7 @@ function AppStageRouter() {
   const { theme } = useAppThemeLang();
   const {
     loaded,
+    activePage,
     isGamesOpen,
     isMoviesOpen,
     isSeriesOpen,
@@ -240,7 +241,6 @@ function AppStageRouter() {
     closeCadLab,
     closeThreeDLab,
     closeConverter,
-    openCall,
     closeCall,
     closeAiVideo,
     closeVoiceCloning,
@@ -262,6 +262,11 @@ function AppStageRouter() {
   }, [auth?.user]);
 
   const [elohimDismissed, setElohimDismissed] = useState<boolean>(() => shouldBypassElohimEntry());
+  useEffect(() => {
+    if (!elohimDismissed && activePage !== 'home') {
+      setElohimDismissed(true);
+    }
+  }, [elohimDismissed, activePage]);
 
   const [callHostMounted, setCallHostMounted] = useState(false);
   useEffect(() => {
@@ -692,8 +697,6 @@ function AppStageRouter() {
                       onDismissForNavigation={() => setElohimDismissed(true)}
                       onStartVoiceCall={() => {
                         setCallHostMounted(true);
-                        setElohimDismissed(true);
-                        openCall();
                       }}
                     />
                   ) : !loaded && !hasSearchParam ? (

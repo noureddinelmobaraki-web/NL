@@ -18,6 +18,7 @@
     z-index: 60;
     overflow: hidden;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr auto;
     background: var(--elohim-bg);
     color: var(--elohim-ink);
@@ -85,7 +86,7 @@
   [data-nl-skin="elohim-sanctum"] .elohim-chrome-btn[data-active="true"] { color: var(--elohim-accent); }
 
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage {
-    grid-row: 1 / -1; grid-column: 1; align-self: end; justify-self: center; position: relative; z-index: 3;
+    grid-row: 1 / -1; grid-column: 1; align-self: end; justify-self: center; margin-inline: auto; position: relative; z-index: 3;
     height: min(60dvh, 520px); width: auto; max-width: min(86vw, 460px); aspect-ratio: 528 / 640;
     margin-bottom: clamp(148px, 21dvh, 198px); pointer-events: none;
     transition: transform 340ms var(--elohim-ease), opacity 300ms var(--elohim-ease);
@@ -110,7 +111,7 @@
 
   /* No z-index on .elohim-dialogue-mist so dialogue & spotlighted controls rise cleanly above .elohim-spotlight-dim (15) */
   [data-nl-skin="elohim-sanctum"] .elohim-dialogue-mist {
-    grid-row: 2; grid-column: 1; position: relative;
+    grid-row: 2; grid-column: 1; position: relative; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
     padding: 52px clamp(16px, 5vw, 32px) calc(env(safe-area-inset-bottom, 0px) + 20px);
   }
 
@@ -121,7 +122,7 @@
       linear-gradient(0deg, rgba(5, 5, 8, 1) 0%, rgba(5, 5, 8, 0.98) 18%, rgba(5, 5, 8, 0.94) 30%, rgba(5, 5, 8, 0.88) 40%, rgba(5, 5, 8, 0.79) 49%, rgba(5, 5, 8, 0.68) 57%, rgba(5, 5, 8, 0.55) 65%, rgba(5, 5, 8, 0.41) 72%, rgba(5, 5, 8, 0.28) 79%, rgba(5, 5, 8, 0.17) 85%, rgba(5, 5, 8, 0.09) 90%, rgba(5, 5, 8, 0.03) 95%, rgba(5, 5, 8, 0) 100%);
   }
 
-  [data-nl-skin="elohim-sanctum"] .elohim-dock { width: 100%; max-width: 640px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  [data-nl-skin="elohim-sanctum"] .elohim-dock { width: 100%; max-width: min(640px, 100%); min-width: 0; box-sizing: border-box; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
   [data-nl-skin="elohim-sanctum"] .elohim-dialogue-zone { position: relative; z-index: 20; cursor: pointer; text-align: center; padding: 4px 8px; direction: rtl; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-status-whisper {
@@ -151,8 +152,8 @@
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-quick-row {
-    position: relative; z-index: 12; display: flex; flex-wrap: wrap; justify-content: center;
-    gap: 6px; direction: rtl;
+    position: relative; z-index: 12; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box;
+    display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; direction: rtl;
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-quick-chip {
@@ -168,7 +169,7 @@
   [data-nl-skin="elohim-sanctum"] .elohim-quick-chip:active { transform: scale(0.96); }
   [data-nl-skin="elohim-sanctum"] .elohim-quick-arrow { opacity: 0.68; flex-shrink: 0; }
 
-  [data-nl-skin="elohim-sanctum"] .elohim-command-row { display: flex; align-items: center; gap: 10px; direction: rtl; }
+  [data-nl-skin="elohim-sanctum"] .elohim-command-row { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; display: flex; align-items: center; gap: 10px; direction: rtl; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-input-wrap {
     position: relative; z-index: 12; flex: 1 1 auto; min-width: 0; display: flex; align-items: center;
@@ -229,6 +230,10 @@
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn:hover,
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn:focus-visible { background: rgba(68, 50, 30, 0.94); color: #fffaf0; outline: none; }
   [data-nl-skin="elohim-sanctum"] .elohim-voice-btn:active { transform: scale(0.96); }
+  [data-nl-skin="elohim-sanctum"] .elohim-voice-btn[data-live="true"] { background: rgba(186, 46, 54, 0.9); color: #fff6f2; box-shadow: 0 0 0 1px rgba(255, 134, 128, 0.45), 0 0 26px rgba(220, 62, 70, 0.42); }
+  [data-nl-skin="elohim-sanctum"] .elohim-voice-dot { width: 7px; height: 7px; border-radius: 999px; background: #ff9f87; box-shadow: 0 0 10px #ff7b66; animation: elohim-caret-pulse 1s ease-in-out infinite; }
+  [data-nl-skin="elohim-sanctum"] .elohim-live-mic-btn { position: relative; z-index: 12; flex: 0 0 auto; width: 44px; height: 44px; border: 0; border-radius: 999px; background: rgba(245, 239, 228, 0.1); color: var(--elohim-ink); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; transition: background-color 200ms var(--elohim-ease), color 200ms var(--elohim-ease); }
+  [data-nl-skin="elohim-sanctum"] .elohim-live-mic-btn[data-muted="true"] { background: rgba(186, 46, 54, 0.35); color: #ffb3a8; }
 
   @media (max-width: 640px) {
     [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage { height: min(50dvh, 410px); max-width: 86vw; margin-bottom: clamp(190px, 26dvh, 236px); }
