@@ -105,6 +105,7 @@ export function ElohimConciergeScreen({
         faceOverride={ctrl.faceOverride}
         pose={ctrl.pose}
         stageState={ctrl.effectiveStageState}
+        activeSpriteAnim={ctrl.activeSpriteAnim}
       />
 
       <section className="elohim-dialogue-mist">
@@ -204,6 +205,8 @@ export function ElohimConciergeScreen({
               spotlightVoice={ctrl.spotlight === 'voice'}
               onToggleVoiceCall={ctrl.toggleVoiceCall}
               onToggleLiveMic={ctrl.toggleLiveMic}
+              onVoiceButtonHoverStart={ctrl.onVoiceButtonHoverStart}
+              onVoiceButtonHoverEnd={ctrl.onVoiceButtonHoverEnd}
             />
           </form>
         </div>

@@ -8,7 +8,7 @@
  * human blinking, idle head tilts, and a single 5s breathing + desktop gaze rAF loop.
  */
 
-import { memo, type RefObject, useEffect, useRef, useState } from 'react';
+import { memo, type CSSProperties, type RefObject, useEffect, useRef, useState } from 'react';
 import { ELOHIM_ANATOMY_ZONES, triggerAnatomyZoneTap } from './elohimAnatomyZones';
 import { ELOHIM_SPRITE_LAYERS } from './elohimSpriteManifest';
 import type {
@@ -18,6 +18,7 @@ import type {
   ElohimPoseLayer,
   ElohimStageState,
 } from './elohimTypes';
+import type { ActiveElohimSpriteAnim } from './useElohimSpriteAnim';
 
 interface IdleCallbackWindow {
   requestIdleCallback?: (cb: () => void, opts?: { timeout?: number }) => number;
@@ -30,6 +31,7 @@ export interface ElohimPortraitRigProps {
   faceOverride: ElohimFaceOverride;
   pose: ElohimPoseLayer;
   stageState: ElohimStageState;
+  activeSpriteAnim?: ActiveElohimSpriteAnim | null;
 }
 
 const ASSET_BASE = `${import.meta.env.BASE_URL}assets/elohim/`;
@@ -134,12 +136,13 @@ function useElohimBreathingAndGaze(rigRef: RefObject<HTMLDivElement | null>, red
 }
 
 export const ElohimPortraitRig = memo(function ElohimPortraitRig({
-  eyes, mouth, faceOverride, pose, stageState,
+  eyes, mouth, faceOverride, pose, stageState, activeSpriteAnim = null,
 }: ElohimPortraitRigProps) {
   const rigRef = useRef<HTMLDivElement | null>(null);
   const layerRefs = useRef<Array<HTMLImageElement | null>>([]);
   const prefersReducedMotion =
     typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isSpritePlaying = Boolean(activeSpriteAnim);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -159,8 +162,8 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
     return () => { cancelled = true; window.clearTimeout(timerId); };
   }, []);
 
-  const idleTilt = useElohimIdleTilt(stageState === 'idle' && pose === 'none' && faceOverride === 'none' && !prefersReducedMotion);
-  const blinkEye = useElohimBlink(pose === 'none' && idleTilt === 'none' && faceOverride === 'none' && eyes !== 'eyes_thinking' && !prefersReducedMotion);
+  const idleTilt = useElohimIdleTilt(!isSpritePlaying && stageState === 'idle' && pose === 'none' && faceOverride === 'none' && !prefersReducedMotion);
+  const blinkEye = useElohimBlink(!isSpritePlaying && pose === 'none' && idleTilt === 'none' && faceOverride === 'none' && eyes !== 'eyes_thinking' && !prefersReducedMotion);
   useElohimBreathingAndGaze(rigRef, prefersReducedMotion);
 
   const activePose: ElohimPoseLayer = pose !== 'none' ? pose : idleTilt;
@@ -168,9 +171,23 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
   const hasFace = !hasPose && faceOverride !== 'none';
   const effectiveEyes: ElohimEyeLayer = blinkEye !== 'none' ? blinkEye : eyes;
 
+  let spriteAnimStyle: CSSProperties | undefined;
+  if (activeSpriteAnim) {
+    const { spec, frameIndex } = activeSpriteAnim;
+    const col = frameIndex % spec.cols;
+    const row = Math.floor(frameIndex / spec.cols);
+    const xPct = (col / (spec.cols - 1)) * 100;
+    const yPct = (row / (spec.rows - 1)) * 100;
+    spriteAnimStyle = {
+      backgroundImage: `url("${spec.file}")`,
+      backgroundSize: `${spec.cols * 100}% ${spec.rows * 100}%`,
+      backgroundPosition: `${xPct}% ${yPct}%`,
+    };
+  }
+
   return (
     <div className="elohim-portrait-stage" data-stage-state={stageState}>
-      <div ref={rigRef} className="elohim-portrait-rig">
+      <div ref={rigRef} className="elohim-portrait-rig" data-sprite-playing={isSpritePlaying ? 'true' : 'false'}>
         <img
           src={`${ASSET_BASE}base_idle.webp`} alt="NL" width={528} height={640}
           loading="eager" decoding="sync" fetchPriority="high" draggable={false} className="elohim-base-img"
@@ -192,6 +209,7 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
             />
           );
         })}
+        {spriteAnimStyle && <div className="elohim-sprite-anim" style={spriteAnimStyle} aria-hidden="true" />}
         <div className="elohim-hit-layer">
           {ELOHIM_ANATOMY_ZONES.map((zone) => (
             <button

@@ -5,6 +5,7 @@
 
 import { NL_CALL_VOICE_ADDON, NL_PERSONA_CORE } from '../../config/nlPersona';
 import { VALID_SITE_SECTION_IDS } from '../../config/nlSiteKnowledge';
+import { ELOHIM_ANIM_IDS } from '../elohimConcierge/elohimAnimations';
 import { CALL_SFX_IDS } from './sfxCatalog';
 
 export type CallModelId = 'gemini-4-live' | 'gemini-3.8-live' | 'gemini-3.8-live-extended-thinking';
@@ -376,8 +377,10 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
                   'tilt_left',
                   'tilt_right',
                   'neutral',
+                  ...ELOHIM_ANIM_IDS,
                 ],
-                description: 'Facial expression or head pose to display; use neutral to reset.',
+                description:
+                  'Facial expression, head pose, or continuous real-time animation ID to display; use neutral to reset.',
               },
               durationMs: {
                 type: 'NUMBER',

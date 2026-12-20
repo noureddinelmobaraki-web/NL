@@ -60,6 +60,8 @@ export interface ElohimVoiceControlsProps {
   spotlightVoice: boolean;
   onToggleVoiceCall: () => void;
   onToggleLiveMic: () => void;
+  onVoiceButtonHoverStart?: () => void;
+  onVoiceButtonHoverEnd?: () => void;
 }
 
 export function ElohimVoiceControls({
@@ -68,6 +70,8 @@ export function ElohimVoiceControls({
   spotlightVoice,
   onToggleVoiceCall,
   onToggleLiveMic,
+  onVoiceButtonHoverStart,
+  onVoiceButtonHoverEnd,
 }: ElohimVoiceControlsProps) {
   return (
     <>
@@ -88,6 +92,10 @@ export function ElohimVoiceControls({
         data-spotlight={spotlightVoice ? 'true' : 'false'}
         data-live={isLive ? 'true' : 'false'}
         onClick={onToggleVoiceCall}
+        onPointerEnter={onVoiceButtonHoverStart}
+        onPointerLeave={onVoiceButtonHoverEnd}
+        onFocus={onVoiceButtonHoverStart}
+        onBlur={onVoiceButtonHoverEnd}
         aria-label={isLive ? 'End live voice call' : 'Voice'}
       >
         {isLive ? (

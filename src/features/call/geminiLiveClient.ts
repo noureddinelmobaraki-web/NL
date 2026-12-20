@@ -26,6 +26,7 @@ import {
 } from './callTypes';
 import { stopActiveSfx } from './sfxPlayer';
 import { isAnySiteMediaPlaying } from './callAudioIsolation';
+import { isElohimAnimId } from '../elohimConcierge/elohimAnimations';
 import { emitElohimReaction } from '../elohimConcierge/elohimReactionBus';
 import { resolveElohimMood } from '../elohimConcierge/elohimSpriteManifest';
 
@@ -1220,6 +1221,16 @@ export class GeminiLiveCallClient {
 
     if (!rawExpr || rawExpr === 'neutral') {
       emitElohimReaction({ source: 'model', face: 'none', pose: 'none', durationMs: 0, priority: 1 });
+    } else if (isElohimAnimId(rawExpr)) {
+      emitElohimReaction({
+        source: 'model',
+        face: 'none',
+        pose: 'none',
+        animId: rawExpr,
+        animPriority: 'reaction',
+        durationMs: rawDuration,
+        priority: 1,
+      });
     } else {
       const resolved = resolveElohimMood(rawExpr);
       if (resolved) {

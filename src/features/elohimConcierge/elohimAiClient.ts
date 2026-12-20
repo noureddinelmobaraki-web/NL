@@ -9,6 +9,7 @@
 
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { ControlNlSiteArgs } from '../agentControl/types';
+import { ELOHIM_CHAT_ANIM_DIRECTOR_PROMPT } from './elohimAnimDirector';
 import { ElohimStreamParser, type StreamTagEvent } from './elohimStreamParser';
 import { ELOHIM_OFFLINE_MESSAGE, type ElohimChatTurn } from './elohimTypes';
 
@@ -33,7 +34,9 @@ EXACT VERIFIED COMMAND CONTRACTS:
 MOOD TAG & STYLE (OPTIONAL):
 When emotionally fitting, append one tag: <nl_mood>smirk|wink|angry|sad|skeptical|happy|surprised|tongue|hand_head</nl_mood>.
 Never spam fillers ("إيه إيه", "البلان", or "فهمتك" on a simple greeting like "أهلاً"). Match the user's exact intent naturally.
-Never use emojis, markdown tables, or mention XML tags.`;
+Never use emojis, markdown tables, or mention XML tags.
+
+${ELOHIM_CHAT_ANIM_DIRECTOR_PROMPT}`;
 
 const LIVE_SEARCH_INTENT_RE =
   /(?:اليوم|دابا|الآن|الان|أخبار|الاخبار|طقس|الطقس|الجو|نتائج|نتيجة|مباراة|سعر|ثمن|صرف|آخر|اخر|2026|\b(?:latest|news|weather|price|today|live|score|2026)\b)/i;

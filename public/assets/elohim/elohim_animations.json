@@ -1,0 +1,305 @@
+{
+  "version": 2,
+  "canvas": {
+    "width": 528,
+    "height": 640
+  },
+  "animations": {
+    "laugh_natural": {
+      "file": "/assets/elohim/anim_laugh_natural_sheet.webp",
+      "category": "core",
+      "labelAr": "ضحكة طبيعية",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 9.0,
+      "durationMs": 4000,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "applause",
+        "gender_gag"
+      ]
+    },
+    "nod_agree": {
+      "file": "/assets/elohim/anim_nod_agree_sheet.webp",
+      "category": "core",
+      "labelAr": "إيماءة موافقة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.58,
+      "durationMs": 4750,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "got_it_ayeh"
+      ]
+    },
+    "head_shake_no": {
+      "file": "/assets/elohim/anim_head_shake_no_sheet.webp",
+      "category": "core",
+      "labelAr": "هزّة رفض",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.91,
+      "durationMs": 4042,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "refusal_limit",
+        "cant_change_setting"
+      ]
+    },
+    "curious_lean": {
+      "file": "/assets/elohim/anim_curious_lean_sheet.webp",
+      "category": "core",
+      "labelAr": "ميلان فضولي",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.55,
+      "durationMs": 4208,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "site_flex"
+      ]
+    },
+    "sigh_shrug": {
+      "file": "/assets/elohim/anim_sigh_shrug_sheet.webp",
+      "category": "core",
+      "labelAr": "تنهيدة هادئة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.31,
+      "durationMs": 4333,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "sad_disappointed",
+        "darija_complaint"
+      ]
+    },
+    "wink_playful": {
+      "file": "/assets/elohim/anim_wink_playful_sheet.webp",
+      "category": "core",
+      "labelAr": "غمزة حيّة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.39,
+      "durationMs": 4292,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "opening_greeting"
+      ]
+    },
+    "surprised_huh": {
+      "file": "/assets/elohim/anim_surprised_huh_sheet.webp",
+      "category": "core",
+      "labelAr": "استغراب وتساؤل",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.39,
+      "durationMs": 4292,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "huh_confused_1",
+        "huh_confused_2"
+      ]
+    },
+    "shush_secret": {
+      "file": "/assets/elohim/anim_shush_secret_sheet.webp",
+      "category": "core",
+      "labelAr": "إشارة ششش",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.93,
+      "durationMs": 4542,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "social_engineering",
+        "hacking_request"
+      ]
+    },
+    "eyebrow_judge": {
+      "file": "/assets/elohim/anim_eyebrow_judge_sheet.webp",
+      "category": "core",
+      "labelAr": "نظرة فاحصة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.32,
+      "durationMs": 4917,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "liar_catch",
+        "pushy_user"
+      ]
+    },
+    "look_voice_btn": {
+      "file": "/assets/elohim/anim_look_voice_btn_sheet.webp",
+      "category": "ui",
+      "labelAr": "نظرة لزر Voice",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.07,
+      "durationMs": 4458,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": []
+    },
+    "waiting_think": {
+      "file": "/assets/elohim/anim_waiting_think_sheet.webp",
+      "category": "ui",
+      "labelAr": "انتظار وتفكير",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.51,
+      "durationMs": 4792,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "heavy_task_start"
+      ]
+    },
+    "soft_welcome_smile": {
+      "file": "/assets/elohim/anim_soft_welcome_smile_sheet.webp",
+      "category": "ui",
+      "labelAr": "ترحيب ناعم",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 9.49,
+      "durationMs": 3792,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": []
+    },
+    "hair_tuck_idle": {
+      "file": "/assets/elohim/anim_hair_tuck_idle_sheet.webp",
+      "category": "idle",
+      "labelAr": "تعديل الشعر (Idle)",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.91,
+      "durationMs": 4042,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": []
+    },
+    "soft_yawn_idle": {
+      "file": "/assets/elohim/anim_soft_yawn_idle_sheet.webp",
+      "category": "idle",
+      "labelAr": "تثاؤب (Idle)",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.47,
+      "durationMs": 4250,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": []
+    },
+    "crazy_cat_ears": {
+      "file": "/assets/elohim/anim_crazy_cat_ears_sheet.webp",
+      "category": "crazy",
+      "labelAr": "حركة القطة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.91,
+      "durationMs": 4042,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "cat_meow"
+      ]
+    },
+    "crazy_glass_knock": {
+      "file": "/assets/elohim/anim_crazy_glass_knock_sheet.webp",
+      "category": "crazy",
+      "labelAr": "طرق على الشاشة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.78,
+      "durationMs": 4625,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": []
+    },
+    "crazy_disgust_wave": {
+      "file": "/assets/elohim/anim_crazy_disgust_wave_sheet.webp",
+      "category": "crazy",
+      "labelAr": "قرف وتلويح",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.65,
+      "durationMs": 4708,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "sarcastic_fart"
+      ]
+    },
+    "crazy_dramatic_gasp": {
+      "file": "/assets/elohim/anim_crazy_dramatic_gasp_sheet.webp",
+      "category": "crazy",
+      "labelAr": "صدمة درامية",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.38,
+      "durationMs": 4875,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "unfair_shame",
+        "anime_ahh"
+      ]
+    },
+    "crazy_tongue_blep": {
+      "file": "/assets/elohim/anim_crazy_tongue_blep_sheet.webp",
+      "category": "crazy",
+      "labelAr": "إخراج اللسان",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 8.07,
+      "durationMs": 4458,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": []
+    },
+    "crazy_glitch_stare": {
+      "file": "/assets/elohim/anim_crazy_glitch_stare_sheet.webp",
+      "category": "crazy",
+      "labelAr": "نظرة غليتش مرعبة",
+      "frames": 36,
+      "cols": 6,
+      "rows": 6,
+      "fps": 7.51,
+      "durationMs": 4792,
+      "frameWidth": 240,
+      "frameHeight": 290,
+      "sfxLinks": [
+        "virus_prank",
+        "report_threat"
+      ]
+    }
+  }
+}

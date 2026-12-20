@@ -9,6 +9,11 @@
 
 import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
 import type { CallSfxId } from '../call/sfxCatalog';
+import {
+  SFX_TO_ANIM_MAP,
+  type ElohimAnimId,
+  type ElohimAnimPriority,
+} from './elohimAnimations';
 import type { ElohimStageUi } from './elohimSubmitFlow';
 import type { ElohimEyeLayer, ElohimFaceOverride, ElohimPoseLayer } from './elohimTypes';
 
@@ -19,6 +24,8 @@ export interface ElohimReactionEvent {
   face?: ElohimFaceOverride;
   pose?: ElohimPoseLayer;
   eyes?: ElohimEyeLayer;
+  animId?: ElohimAnimId;
+  animPriority?: ElohimAnimPriority;
   durationMs?: number;
   priority?: number;
 }
@@ -77,12 +84,18 @@ export function emitReactionForSfx(id: CallSfxId): void {
     source: 'sfx',
     face: mapped.face ?? 'none',
     pose: mapped.pose ?? 'none',
+    animId: SFX_TO_ANIM_MAP[id],
+    animPriority: 'reaction',
     durationMs: mapped.durationMs,
     priority: 2,
   });
 }
 
-export function useElohimReactionSubscription(setUi: Dispatch<SetStateAction<ElohimStageUi>>): void {
+export function useElohimReactionSubscription(
+  setUi: Dispatch<SetStateAction<ElohimStageUi>>,
+  onTriggerAnim?: (id: ElohimAnimId, priority?: ElohimAnimPriority) => void,
+  onCancelAnim?: () => void,
+): void {
   const timerRef = useRef<number | null>(null);
   const priorityRef = useRef(0);
 
@@ -100,10 +113,24 @@ export function useElohimReactionSubscription(setUi: Dispatch<SetStateAction<Elo
       const durationMs = ev.durationMs ?? 2400;
       const priority = ev.priority ?? 1;
 
-      if (durationMs <= 0 || (face === 'none' && pose === 'none' && (!ev.eyes || ev.eyes === 'none'))) {
+      if (ev.animId) {
+        onTriggerAnim?.(ev.animId, ev.animPriority ?? 'reaction');
+      }
+
+      if (durationMs <= 0) {
         clearTimer();
         priorityRef.current = 0;
+        if (!ev.animId) onCancelAnim?.();
         setUi((s) => ({ ...s, faceOverride: 'none', pose: 'none', eyes: 'none' }));
+        return;
+      }
+
+      if (face === 'none' && pose === 'none' && (!ev.eyes || ev.eyes === 'none')) {
+        if (!ev.animId) {
+          clearTimer();
+          priorityRef.current = 0;
+          setUi((s) => ({ ...s, faceOverride: 'none', pose: 'none', eyes: 'none' }));
+        }
         return;
       }
       if (timerRef.current !== null && priority < priorityRef.current) return;
@@ -123,5 +150,5 @@ export function useElohimReactionSubscription(setUi: Dispatch<SetStateAction<Elo
       clearTimer();
       priorityRef.current = 0;
     };
-  }, [setUi]);
+  }, [setUi, onTriggerAnim, onCancelAnim]);
 }

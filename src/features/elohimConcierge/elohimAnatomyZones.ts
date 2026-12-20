@@ -7,6 +7,7 @@
  * rapid-tap playful escalation.
  */
 
+import type { ElohimAnimId } from './elohimAnimations';
 import { emitElohimReaction } from './elohimReactionBus';
 import type { ElohimEyeLayer, ElohimFaceOverride, ElohimPoseLayer } from './elohimTypes';
 
@@ -43,8 +44,21 @@ interface TouchReactionChoice {
 const DEBOUNCE_MS = 550;
 const RAPID_WINDOW_MS = 4000;
 const RAPID_TAP_THRESHOLD = 3;
+const FACE_HEAD_ZONES: ReadonlySet<ElohimAnatomyZoneId> = new Set([
+  'crown_hair',
+  'eyes_zone',
+  'cheek_left',
+  'cheek_right',
+]);
+const CRAZY_EASTER_EGG_ANIMS: readonly ElohimAnimId[] = [
+  'crazy_cat_ears',
+  'crazy_tongue_blep',
+  'crazy_glass_knock',
+  'crazy_glitch_stare',
+];
 
 let lastTapAtMs = 0;
+let faceHeadTapTimestamps: number[] = [];
 const zoneTapTimestamps: Record<ElohimAnatomyZoneId, number[]> = {
   crown_hair: [],
   eyes_zone: [],
@@ -100,6 +114,17 @@ export function triggerAnatomyZoneTap(zoneId: ElohimAnatomyZoneId): void {
   recent.push(now);
   zoneTapTimestamps[zoneId] = recent;
 
+  let easterEggAnim: ElohimAnimId | undefined;
+  if (FACE_HEAD_ZONES.has(zoneId)) {
+    faceHeadTapTimestamps = faceHeadTapTimestamps.filter((t) => now - t <= RAPID_WINDOW_MS);
+    faceHeadTapTimestamps.push(now);
+    if (faceHeadTapTimestamps.length >= RAPID_TAP_THRESHOLD) {
+      faceHeadTapTimestamps = [];
+      easterEggAnim =
+        CRAZY_EASTER_EGG_ANIMS[Math.floor(Math.random() * CRAZY_EASTER_EGG_ANIMS.length)];
+    }
+  }
+
   const step = zoneCycleCursor[zoneId];
   zoneCycleCursor[zoneId] = step + 1;
 
@@ -109,6 +134,8 @@ export function triggerAnatomyZoneTap(zoneId: ElohimAnatomyZoneId): void {
     face: chosen.face ?? 'none',
     pose: chosen.pose ?? 'none',
     eyes: chosen.eyes,
+    animId: easterEggAnim,
+    animPriority: easterEggAnim ? 'easter_egg' : undefined,
     durationMs: chosen.durationMs,
     priority: 3,
   });

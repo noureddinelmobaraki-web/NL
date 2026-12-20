@@ -15,6 +15,12 @@ import {
   type ElohimActionHost,
 } from './elohimActionRunner';
 import { streamElohimConciergeReply } from './elohimAiClient';
+import {
+  inferDeterministicReplyAnim,
+  parseElohimAnimTag,
+  sanitizeStreamingAnimText,
+} from './elohimAnimDirector';
+import type { ElohimAnimId } from './elohimAnimations';
 import { resolveElohimMood } from './elohimSpriteManifest';
 import {
   ELOHIM_INTRO_CUES,
@@ -68,11 +74,13 @@ export interface ElohimSubmitHooks {
   setStatusWhisper: (s: string) => void;
   setAnnouncedText: (s: string) => void;
   settleIdle: () => void;
+  triggerReactionAnim?: (id: ElohimAnimId) => void;
 }
 
 export function createElohimSubmitHooks(
   setUi: Dispatch<SetStateAction<ElohimStageUi>>,
   settleIdle: () => void,
+  triggerReactionAnim?: (id: ElohimAnimId) => void,
 ): ElohimSubmitHooks {
   return {
     setStageState: (stageState) => setUi((s) => ({ ...s, stageState })),
@@ -85,6 +93,7 @@ export function createElohimSubmitHooks(
     setStatusWhisper: (statusWhisper) => setUi((s) => ({ ...s, statusWhisper })),
     setAnnouncedText: (announcedText) => setUi((s) => ({ ...s, announcedText })),
     settleIdle,
+    triggerReactionAnim,
   };
 }
 
@@ -108,6 +117,7 @@ export async function runElohimPromptFlow(params: {
 
   const collectedActions: ControlNlSiteArgs[] = [];
   let appliedMood: { face: ElohimFaceOverride; pose: ElohimPoseLayer } | null = null;
+  let reactionFired = false;
 
   try {
     const result = await streamElohimConciergeReply({
@@ -116,13 +126,19 @@ export async function runElohimPromptFlow(params: {
       signal,
       callbacks: {
         onTextDelta: (_delta, fullText) => {
+          const sanitized = sanitizeStreamingAnimText(fullText);
+          if (sanitized.animId && !reactionFired) {
+            reactionFired = true;
+            hooks.triggerReactionAnim?.(sanitized.animId);
+          }
+          if (sanitized.holdForTag || !sanitized.cleanText) return;
           hooks.setStageState('speaking');
           hooks.setEyes('none');
           if (!appliedMood) {
             hooks.setFaceOverride('none');
             hooks.setPose('none');
           }
-          hooks.setTargetText(fullText);
+          hooks.setTargetText(sanitized.cleanText);
         },
         onActionStart: () => {
           hooks.setStatusWhisper('صبر...');
@@ -145,10 +161,19 @@ export async function runElohimPromptFlow(params: {
 
     hooks.setIsStreaming(false);
     const pendingActions = collectedActions.length > 0 ? collectedActions : result.actions;
+    const { cleanText, animId } = parseElohimAnimTag(result.text);
     const replyText =
-      result.text || (pendingActions.length > 0 ? getDarijaActionStatus() : 'شنو بغيتي ندير ليك دابا؟');
+      cleanText || (pendingActions.length > 0 ? getDarijaActionStatus() : 'شنو بغيتي ندير ليك دابا؟');
     hooks.setTargetText(replyText);
     hooks.setAnnouncedText(replyText);
+
+    if (!reactionFired) {
+      const chosen = animId ?? inferDeterministicReplyAnim(prompt, replyText);
+      if (chosen) {
+        reactionFired = true;
+        hooks.triggerReactionAnim?.(chosen);
+      }
+    }
 
     const nextHistory: ElohimChatTurn[] = [
       ...history.slice(-6),
