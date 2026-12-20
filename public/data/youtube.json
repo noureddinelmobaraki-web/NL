@@ -1,30 +1,37 @@
 {
   "channelId": "UCbsSmEzYZvL24C2S75Rq4Og",
   "channelHandle": "@nourdin_el_mobaraki",
-  "updatedAt": "2026-12-20T12:14:49.192Z",
-  "count": 134,
+  "updatedAt": "2026-12-20T17:21:15.337Z",
+  "count": 135,
   "videos": [
+    {
+      "id": "Ck9MpSDeUuU",
+      "title": "Nordine  GB - sherlock holmes",
+      "publishedAt": "2026-12-20T16:30:27Z",
+      "duration": 310,
+      "viewCount": 4
+    },
     {
       "id": "6lK0qcduElA",
       "title": "3ABLA",
       "publishedAt": "2026-12-19T22:00:12Z",
       "thumbnail": "https://i.ytimg.com/vi/6lK0qcduElA/hqdefault.jpg",
       "duration": 322,
-      "viewCount": 15
+      "viewCount": 22
     },
     {
       "id": "Pl6flOI0XTE",
       "title": "Nordine  GB - Alter Ego",
       "publishedAt": "2026-12-19T17:15:07Z",
       "duration": 417,
-      "viewCount": 119
+      "viewCount": 174
     },
     {
       "id": "2Cb0cWAObmo",
       "title": "Nordine  GB - M1911",
       "publishedAt": "2026-12-18T16:00:07Z",
       "duration": 298,
-      "viewCount": 72
+      "viewCount": 74
     },
     {
       "id": "DufbYqHpJP8",
@@ -53,7 +60,7 @@
       "publishedAt": "2026-12-11T16:15:30Z",
       "thumbnail": "https://i.ytimg.com/vi/0llIMet7IN0/hqdefault.jpg",
       "duration": 357,
-      "viewCount": 407
+      "viewCount": 408
     },
     {
       "id": "sq5lktDad3Y",
@@ -83,14 +90,14 @@
       "publishedAt": "2026-12-04T15:30:16Z",
       "thumbnail": "https://i.ytimg.com/vi/R_CkHVY9tg8/hqdefault.jpg",
       "duration": 249,
-      "viewCount": 134
+      "viewCount": 136
     },
     {
       "id": "pxnaZMvnDqI",
       "title": "Nordine  GB - L’Morphiniya 20",
       "publishedAt": "2026-11-29T12:00:16Z",
       "duration": 223,
-      "viewCount": 1318
+      "viewCount": 1319
     },
     {
       "id": "nPHwj-ENrBE",
@@ -418,7 +425,7 @@
       "title": "Nordine  GB -  The Way I Am",
       "publishedAt": "2026-06-20T18:00:00Z",
       "duration": 280,
-      "viewCount": 127
+      "viewCount": 128
     },
     {
       "id": "nyOEc-NJCzo",
@@ -476,7 +483,7 @@
       "title": "Nordine  GB -  Ostora",
       "publishedAt": "2026-05-31T08:45:36Z",
       "duration": 405,
-      "viewCount": 181
+      "viewCount": 182
     },
     {
       "id": "Smbs13ep2tA",
@@ -534,14 +541,14 @@
       "title": "Nordine  GB - Let the Rhythm Hit ’Em",
       "publishedAt": "2026-05-16T18:00:24Z",
       "duration": 437,
-      "viewCount": 82
+      "viewCount": 83
     },
     {
       "id": "aZSnAx-Pjh8",
       "title": "Nordine  GB -  Good guy",
       "publishedAt": "2026-05-15T18:00:01Z",
       "duration": 349,
-      "viewCount": 162
+      "viewCount": 163
     },
     {
       "id": "tp_si-SRBrg",
@@ -577,21 +584,21 @@
       "title": "Nordine  GB -  Tri9 Tbawe9",
       "publishedAt": "2026-04-30T16:30:23Z",
       "duration": 219,
-      "viewCount": 6938
+      "viewCount": 6942
     },
     {
       "id": "XB9fSmREVyA",
       "title": "Nordine  GB - Veto",
       "publishedAt": "2026-04-11T13:00:59Z",
       "duration": 368,
-      "viewCount": 487
+      "viewCount": 488
     },
     {
       "id": "uHlqVh4umsA",
       "title": "Nordine  GB -  Magneto",
       "publishedAt": "2026-03-15T12:31:08Z",
       "duration": 268,
-      "viewCount": 126
+      "viewCount": 127
     },
     {
       "id": "Kilg7TAG7PQ",
@@ -662,7 +669,7 @@
       "title": "Nordine GB - Eargasm",
       "publishedAt": "2025-10-31T09:45:12Z",
       "duration": 326,
-      "viewCount": 175,
+      "viewCount": 176,
       "likeCount": 5
     },
     {
@@ -671,7 +678,7 @@
       "publishedAt": "2025-09-14T00:00:15Z",
       "thumbnail": "https://i.ytimg.com/vi/oZSzJOaS-ck/hqdefault.jpg",
       "duration": 302,
-      "viewCount": 430,
+      "viewCount": 431,
       "likeCount": 22
     },
     {
@@ -679,7 +686,7 @@
       "title": "INK | РАДУЙСЯ ...",
       "publishedAt": "2025-07-23T17:19:16Z",
       "duration": 396,
-      "viewCount": 475,
+      "viewCount": 476,
       "likeCount": 12
     },
     {
@@ -695,7 +702,7 @@
       "title": "NAUSEA",
       "publishedAt": "2025-07-16T17:25:20Z",
       "duration": 235,
-      "viewCount": 412,
+      "viewCount": 413,
       "likeCount": 10
     },
     {
@@ -719,7 +726,7 @@
       "title": "RAP",
       "publishedAt": "2025-06-25T15:05:06Z",
       "duration": 241,
-      "viewCount": 412,
+      "viewCount": 413,
       "likeCount": 12
     },
     {
@@ -800,7 +807,7 @@
       "title": "joj mizan",
       "publishedAt": "2025-04-06T11:30:00Z",
       "duration": 207,
-      "viewCount": 519,
+      "viewCount": 520,
       "likeCount": 17
     },
     {
@@ -808,7 +815,7 @@
       "title": "Habitus",
       "publishedAt": "2025-04-04T12:31:01Z",
       "duration": 240,
-      "viewCount": 989,
+      "viewCount": 990,
       "likeCount": 22
     },
     {
@@ -880,7 +887,7 @@
       "title": "INTRO '' mixtape total ''",
       "publishedAt": "2025-03-06T19:00:42Z",
       "duration": 131,
-      "viewCount": 485,
+      "viewCount": 486,
       "likeCount": 18
     },
     {
