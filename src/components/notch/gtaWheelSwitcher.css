@@ -447,38 +447,64 @@ body > *[data-nl-deep-freeze='true'] {
   .nl-gta-wheel-overlay .mwh-overlay-paused-pill {
     display: none;
   }
+
+  .nl-gta-wheel-overlay .mwh-overlay-left {
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .nl-gta-wheel-overlay .mwh-overlay-home-btn {
+    width: 34px;
+    height: 34px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .nl-gta-wheel-overlay .mwh-overlay-home-btn .mwh-brand-mark {
+    display: none;
+  }
+
+  .nl-gta-wheel-overlay .mwh-elohim-glass-btn--overlay {
+    width: 34px;
+    height: 34px;
+  }
 }
 
 @media (max-width: 480px) {
   .nl-gta-wheel-overlay .mwh-topbar {
-    padding-right: 54px;
+    padding-right: 46px;
+    gap: 4px;
   }
 
   .nl-wheel-emergency-close {
-    width: 36px;
-    height: 36px;
+    width: 34px;
+    height: 34px;
     top: max(10px, env(safe-area-inset-top));
     right: max(10px, env(safe-area-inset-right));
   }
 
   .nl-gta-wheel-overlay .mwh-top-actions {
-    gap: 5px;
-  }
-
-  .nl-gta-wheel-overlay .mwh-top-btn {
-    width: 39px;
-    height: 39px;
-  }
-}
-
-@media (max-width: 420px) {
-  .nl-gta-wheel-overlay .mwh-top-actions {
     gap: 4px;
   }
 
   .nl-gta-wheel-overlay .mwh-top-btn {
-    width: 36px;
-    height: 36px;
+    width: 33px;
+    height: 33px;
+  }
+
+  .nl-gta-wheel-overlay .mwh-overlay-home-btn,
+  .nl-gta-wheel-overlay .mwh-elohim-glass-btn--overlay {
+    width: 33px;
+    height: 33px;
+  }
+}
+
+@media (max-width: 390px) {
+  .nl-gta-wheel-overlay .mwh-top-btn,
+  .nl-gta-wheel-overlay .mwh-overlay-home-btn,
+  .nl-gta-wheel-overlay .mwh-elohim-glass-btn--overlay {
+    width: 31px;
+    height: 31px;
   }
 }
 

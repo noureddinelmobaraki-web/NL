@@ -82,7 +82,8 @@ export function ElohimConciergeScreen({
   return (
     <main
       ref={stageRef} data-nl-skin="elohim-sanctum" data-state={ctrl.effectiveStageState}
-      data-presenting={isPresenting ? 'true' : 'false'} className="elohim-stage" aria-label="NL"
+      data-presenting={isPresenting ? 'true' : 'false'}
+      data-input-focused={ctrl.isInputFocused ? 'true' : 'false'} className="elohim-stage" aria-label="NL"
       onPointerDown={ctrl.unlockAudio} onKeyDown={handleStageKeyDown}
     >
       <ElohimBackdropMedia />

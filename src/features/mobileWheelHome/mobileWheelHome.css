@@ -181,14 +181,57 @@
 }
 
 @media (max-width: 600px) {
-  .mwh-top-pill-btn {
-    height: 38px;
-    padding: 0 10px;
+  .mwh-topbar {
     gap: 5px;
+    height: 42px;
+  }
+
+  .mwh-brand-pill {
+    height: 34px;
+    padding: 0 9px;
+    gap: 5px;
+    flex-shrink: 0;
+  }
+
+  .mwh-brand-sep,
+  .mwh-brand-sub {
+    display: none;
+  }
+
+  .mwh-top-actions {
+    gap: 4px;
+    flex-shrink: 0;
+  }
+
+  .mwh-top-btn,
+  .mwh-elohim-glass-btn {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+  }
+
+  .mwh-top-pill-btn {
+    height: 34px;
+    padding: 0 7px;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
   .mwh-top-pill-label {
     display: none;
+  }
+}
+
+@media (max-width: 390px) {
+  .mwh-top-btn,
+  .mwh-elohim-glass-btn {
+    width: 31px;
+    height: 31px;
+  }
+
+  .mwh-top-pill-btn {
+    height: 31px;
+    padding: 0 6px;
   }
 }
 
@@ -1255,6 +1298,20 @@
 .mwh-elohim-glass-btn:focus-visible {
   outline: 2px solid rgba(0, 255, 136, 0.85);
   outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .mwh-elohim-glass-btn {
+    width: 34px;
+    height: 34px;
+  }
+}
+
+@media (max-width: 390px) {
+  .mwh-elohim-glass-btn {
+    width: 31px;
+    height: 31px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
