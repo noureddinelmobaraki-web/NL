@@ -193,7 +193,7 @@ export const GenerationProgressCard: React.FC<GenerationProgressCardProps> = ({
         <button
           type="button"
           onClick={onCancel}
-          className="nl-prism-btn inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-900"
+          className="nl-prism-btn inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold text-slate-900"
         >
           <XCircle className="h-4 w-4 text-rose-600" />
           <span>Cancel</span>

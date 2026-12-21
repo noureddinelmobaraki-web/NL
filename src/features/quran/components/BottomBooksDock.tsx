@@ -75,7 +75,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
   const activeSpec = activeTafsirBook ? getTafsirBookSpec(activeTafsirBook) : null;
 
   return (
-    <div dir="rtl" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-3 pb-3">
+    <div dir="rtl" className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-3">
       {/* Expanded Upward Tafsir Reading Sheet */}
       <AnimatePresence>
         {activeTafsirBook && activeSpec ? (
@@ -86,7 +86,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 28, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
-            className="pointer-events-auto mb-2.5 flex max-h-[58vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-amber-300/35 bg-[#120d08]/95 text-amber-50 shadow-[0_-16px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
+            className="pointer-events-auto mb-2.5 flex max-h-[58dvh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-amber-300/35 bg-[#120d08]/95 text-amber-50 shadow-[0_-16px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl sm:max-h-[58vh]"
           >
             {/* Sheet Top Header */}
             <div
@@ -128,7 +128,7 @@ export const BottomBooksDock: React.FC<BottomBooksDockProps> = ({
                 <button
                   type="button"
                   onClick={() => onSelectTafsirBook(null)}
-                  className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-8 w-8"
+                  className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-8 sm:w-8"
                   aria-label="إغلاق التفسير"
                 >
                   <X className="h-4 w-4" />

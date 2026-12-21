@@ -88,3 +88,17 @@
   width: 100%;
   justify-content: flex-end;
 }
+
+/* Phase 6 V6 mobile guards */
+@media (max-width: 767px) {
+  .nl-crop-overlay {
+    overflow-y: auto;
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 12px max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  .nl-crop {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) - max(16px, env(safe-area-inset-bottom, 0px)) - 16px);
+    overflow-y: auto;
+  }
+  .nl-crop__viewport { max-width: 100%; aspect-ratio: 1; height: auto !important; }
+  .nl-crop__close { width: 44px; height: 44px; display: grid; place-items: center; }
+}

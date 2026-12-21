@@ -53,7 +53,20 @@
   .nl-tether-vclose:hover { background: rgba(249, 115, 22, 0.92); }
 }
 @media (hover: none) {
-  .nl-tether-vclose { opacity: 0.85; }
+  .nl-tether-vclose {
+    width: 44px;
+    height: 44px;
+    top: max(6px, env(safe-area-inset-top, 0px));
+    right: max(6px, env(safe-area-inset-right, 0px));
+    opacity: 0.9;
+  }
+}
+
+@media (max-width: 767px) {
+  .nl-tether-box {
+    max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
 }
 
 /* curvy citrus rope + knots */

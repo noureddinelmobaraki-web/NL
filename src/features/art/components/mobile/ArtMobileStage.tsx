@@ -30,9 +30,9 @@ export const ArtMobileStage: React.FC<ArtMobileStageProps> = ({
 }) => {
   return (
     <div
-      className="min-h-screen w-full bg-[#050811] text-white flex flex-col"
+      className="min-h-[100dvh] w-full bg-[#050811] text-white flex flex-col"
       style={{
-        paddingTop: 'calc(env(safe-area-inset-top, 12px) + 8px)',
+        paddingTop: 'max(60px, calc(env(safe-area-inset-top, 0px) + 52px))',
         paddingBottom: 'calc(env(safe-area-inset-bottom, 20px) + 84px)',
       }}
     >
@@ -41,7 +41,7 @@ export const ArtMobileStage: React.FC<ArtMobileStageProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white"
+          className="inline-flex items-center min-h-[44px] gap-1.5 px-3 py-1.5 rounded-xl bg-white/10 border border-white/15 text-xs font-bold text-white"
         >
           <ArrowLeft size={15} />
           <span>رجوع</span>

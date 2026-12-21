@@ -90,7 +90,7 @@ export const MeBitThumbnails = ({
     return (
       <div 
         ref={scrollContainerRef}
-        className="order-2 w-full flex items-center gap-2 px-4 py-2 border-t border-white/10 bg-black/50 backdrop-blur-md"
+        className="order-2 w-full flex items-center gap-2 px-4 py-2 pb-[env(safe-area-inset-bottom,0px)] border-t border-white/10 bg-black/50 backdrop-blur-md"
         style={{
           height: '15dvh',
           overflowX: 'auto',
@@ -133,7 +133,7 @@ export const MeBitThumbnails = ({
     return (
       <div 
         ref={scrollContainerRef}
-        className="order-2 w-full flex items-center gap-3 px-4 py-3 border-t border-white/10 bg-black/50"
+        className="order-2 w-full flex items-center gap-3 px-4 py-3 pb-[env(safe-area-inset-bottom,0px)] border-t border-white/10 bg-black/50"
         style={{
           height: '15dvh',
           overflowX: 'auto',

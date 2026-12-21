@@ -195,7 +195,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search formats or tools..."
             aria-label="Search formats or tools"
-            className="h-9 sm:h-10 w-full rounded-md border border-[#E5E7EB] bg-white pl-9 pr-8 text-[13px] text-[#111111] placeholder:text-[#9CA3AF] focus:border-[#111111] focus:outline-none"
+            className="h-11 sm:h-10 w-full rounded-md border border-[#E5E7EB] bg-white pl-9 pr-8 text-base sm:text-[13px] text-[#111111] placeholder:text-[#9CA3AF] focus:border-[#111111] focus:outline-none"
           />
           {query && (
             <button
@@ -223,7 +223,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
                 role="tab"
                 aria-selected={active}
                 onClick={() => setCategory(cat.id)}
-                className={`min-h-[32px] sm:min-h-[36px] shrink-0 rounded-md px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11.5px] sm:text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`min-h-[44px] sm:min-h-[36px] shrink-0 rounded-md px-2.5 sm:px-3 py-1 sm:py-1.5 text-[11.5px] sm:text-xs font-medium whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[#111111] text-white'
                     : 'bg-transparent text-[#52525B] hover:bg-[#F5F5F4] hover:text-[#111111]'
@@ -276,7 +276,7 @@ export const BrowseToolsModal: React.FC<BrowseToolsModalProps> = ({
                         e.stopPropagation();
                         onToggleFavorite(tool.id);
                       }}
-                      className={`inline-flex h-7 w-7 items-center justify-center rounded text-[#6B7280] transition-opacity hover:text-[#111111] ${
+                      className={`inline-flex h-11 w-11 -mr-2 -mt-2 sm:m-0 sm:h-7 sm:w-7 items-center justify-center rounded text-[#6B7280] transition-opacity hover:text-[#111111] ${
                         isFav ? 'opacity-100 text-[#111111]' : 'opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100'
                       }`}
                     >

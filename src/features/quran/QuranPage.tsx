@@ -627,7 +627,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
       />
 
       {/* Admin Quick Archive Trigger */}
-      <div className="fixed bottom-4 left-4 z-30">
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+4.75rem)] left-[max(1rem,env(safe-area-inset-left,0px))] z-30 sm:bottom-4 sm:left-4">
         <AdminArchiveDrawerButton toolScope="quran" />
       </div>
 

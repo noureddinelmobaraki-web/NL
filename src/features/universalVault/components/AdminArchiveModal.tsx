@@ -278,7 +278,7 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
       className={
         inline
           ? 'flex flex-col rounded-2xl border border-white/10 bg-[#0b0d14]/90 text-white'
-          : 'flex h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/14 bg-[#0b0d14]/96 text-white shadow-2xl backdrop-blur-2xl'
+          : 'flex h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-64px)] lg:h-[90vh] w-full max-w-6xl flex-col overflow-hidden rounded-2xl border border-white/14 bg-[#0b0d14]/96 text-white shadow-2xl backdrop-blur-2xl'
       }
       dir="rtl"
       onClick={(e) => e.stopPropagation()}
@@ -369,7 +369,7 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
             type="button"
             onClick={() => (viewMode === 'activity' ? void loadArchive() : void loadUsers())}
             disabled={loading || usersLoading}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white disabled:opacity-50"
+            className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white disabled:opacity-50"
             title="تحديث"
           >
             <RefreshCw
@@ -381,7 +381,7 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white"
+              className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg border border-white/12 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white"
               title="إغلاق"
             >
               <X className="h-4 w-4" />
@@ -916,7 +916,7 @@ export const AdminArchiveModal: React.FC<AdminArchiveModalProps> = ({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] flex h-[100dvh] items-center justify-center overflow-hidden bg-black/78 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[99999] flex h-[100dvh] items-center justify-center overflow-hidden bg-black/78 p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="الأرشيف الشامل للمسؤول"

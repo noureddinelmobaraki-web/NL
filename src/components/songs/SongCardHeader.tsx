@@ -205,7 +205,7 @@ export const SongCardHeader = ({
           {songVideoId ? (
             <button
               type="button"
-              className="song-yt-btn"
+              className="song-yt-btn max-md:!w-[44px] max-md:!h-[44px] max-md:!min-w-[44px] max-md:!min-h-[44px]"
               onClick={(e) => { e.stopPropagation(); openSongVideo(songVideoId, e.currentTarget); }}
               aria-label="Watch on YouTube"
               title="Watch on YouTube"

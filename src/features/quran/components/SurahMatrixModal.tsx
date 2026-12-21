@@ -52,7 +52,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-3 backdrop-blur-md sm:p-6"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] pt-[calc(env(safe-area-inset-top,0px)+0.75rem)] backdrop-blur-md sm:p-6"
           onClick={onClose}
         >
           <m.div
@@ -62,7 +62,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
             exit={{ opacity: 0, scale: 0.96, y: 12 }}
             transition={{ type: 'spring', stiffness: 320, damping: 30 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-amber-300/25 bg-[#120e0a]/95 text-amber-50 shadow-2xl"
+            className="flex max-h-[88dvh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-amber-300/25 bg-[#120e0a]/95 text-amber-50 shadow-2xl sm:max-h-[88vh]"
           >
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/15 px-5 py-4">
@@ -77,7 +77,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-auto sm:w-auto"
                 aria-label="إغلاق الفهرس"
               >
                 <X className="h-4 w-4" />
@@ -93,7 +93,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
                   value={filterText}
                   onChange={(e) => setFilterText(e.target.value)}
                   placeholder="ابحث باسم السورة أو رقمها..."
-                  className="w-full rounded-xl border border-amber-200/20 bg-black/50 py-2 pl-3 pr-9 text-sm text-amber-50 placeholder:text-amber-100/40 focus:border-amber-300/60 focus:outline-none"
+                  className="w-full rounded-xl border border-amber-200/20 bg-black/50 py-2 pl-3 pr-9 text-base text-amber-50 placeholder:text-amber-100/40 focus:border-amber-300/60 focus:outline-none sm:text-sm"
                 />
               </div>
 

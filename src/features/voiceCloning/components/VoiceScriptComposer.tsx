@@ -100,13 +100,13 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
         </label>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-xl border border-rose-400/30 bg-black/50 text-xs text-white">
+          <div className="inline-flex items-center gap-1.5 px-2.5 h-11 sm:h-8 rounded-xl border border-rose-400/30 bg-black/50 text-xs text-white">
             <Globe className="w-3.5 h-3.5 text-rose-400" />
             <select
               aria-label="لغة النطق"
               value={language}
               onChange={(e) => onChangeLanguage(e.target.value)}
-              className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+              className="bg-transparent text-base sm:text-xs font-bold focus:outline-none cursor-pointer"
             >
               {VOICE_CLONING_LANGUAGES.map((l) => (
                 <option key={l.code} value={l.code} className="bg-zinc-900 text-white">
@@ -127,7 +127,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-1.5">
-            <div className="inline-flex items-center gap-1 px-2 h-7 rounded-lg border border-rose-400/30 bg-black/55 text-[11px] text-white">
+            <div className="inline-flex items-center gap-1 px-2 h-11 sm:h-7 rounded-lg border border-rose-400/30 bg-black/55 text-[11px] text-white">
               <Languages className="w-3 h-3 text-rose-300" />
               <select
                 aria-label="اللهجة أو اللغة المستهدفة"
@@ -135,7 +135,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
                 onChange={(e) =>
                   assist.handleSelectDialect(e.target.value as any)
                 }
-                className="bg-transparent text-[11px] font-bold focus:outline-none cursor-pointer"
+                className="bg-transparent text-base sm:text-[11px] font-bold focus:outline-none cursor-pointer"
               >
                 {VOICE_SCRIPT_DIALECT_OPTIONS.map((d) => (
                   <option key={d.id} value={d.id} className="bg-zinc-900 text-white">
@@ -149,7 +149,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
               <button
                 type="button"
                 onClick={assist.undoLastAiEdit}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
+                className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-[11px] font-bold text-white cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 <span>تراجع</span>
@@ -178,7 +178,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
               }
             }}
             placeholder="قصة غموض قصيرة، إعلان حماسي، حوار درامي..."
-            className="flex-1 min-w-[200px] h-8 rounded-lg border border-rose-400/30 bg-black/55 px-2.5 text-[11px] text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
+            className="flex-1 min-w-0 w-full sm:w-auto sm:min-w-[200px] h-11 sm:h-8 rounded-lg border border-rose-400/30 bg-black/55 px-2.5 text-base sm:text-[11px] text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
           />
         </div>
 
@@ -187,7 +187,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
             type="button"
             disabled={assist.isBusy}
             onClick={() => void assist.runDiacritizeAndFix()}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
           >
             {assist.activeOp === 'diacritize' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -201,7 +201,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
             type="button"
             disabled={assist.isBusy}
             onClick={() => void assist.runMatchDialect()}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
           >
             {assist.activeOp === 'match_dialect' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -215,7 +215,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
             type="button"
             disabled={assist.isBusy}
             onClick={() => void assist.runGenerateSample()}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
           >
             {assist.activeOp === 'generate_sample' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -229,7 +229,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
             type="button"
             disabled={assist.isBusy}
             onClick={() => void assist.runGenerateDialogue()}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
           >
             {assist.activeOp === 'generate_dialogue' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -243,7 +243,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
             type="button"
             disabled={assist.isBusy}
             onClick={() => void assist.runAddSmartFxTags()}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
+            className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg border border-rose-400/35 bg-rose-500/15 hover:bg-rose-500/25 disabled:opacity-45 text-[11px] font-bold text-rose-100 cursor-pointer"
           >
             {assist.activeOp === 'add_fx_tags' ? (
               <Loader2 className="w-3 h-3 animate-spin" />
@@ -338,7 +338,7 @@ export const VoiceScriptComposer: React.FC<VoiceScriptComposerProps> = ({
         value={script}
         onChange={(e) => onChangeScript(e.target.value)}
         placeholder="اكتب أو الصق النص العربي أو الإنجليزي المراد إلقاؤه بالبصمة الصوتية المستنسخة..."
-        className="w-full rounded-2xl border border-white/15 bg-black/55 p-3.5 text-xs sm:text-sm text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none leading-relaxed"
+        className="w-full rounded-2xl border border-white/15 bg-black/55 p-3.5 text-base sm:text-sm text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none leading-relaxed"
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">

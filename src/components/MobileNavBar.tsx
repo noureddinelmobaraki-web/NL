@@ -134,7 +134,7 @@ export const MobileNavBar = memo(function MobileNavBar({
           aria-label={moreLabel}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-zinc-950/90 backdrop-blur-xl px-4 pt-4 pb-24 shadow-2xl"
+            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-zinc-950/90 backdrop-blur-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3 px-1">

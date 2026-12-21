@@ -327,7 +327,7 @@
 
 /* Viewport-safe Modal */
 [data-nl-skin="swiss-minimalism"] .pl-modal-panel {
-  max-height: calc(100vh - 5.5rem);
+  max-height: calc(100dvh - 5.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
   background-color: var(--pl-white);
@@ -341,5 +341,30 @@
   }
   [data-nl-skin="swiss-minimalism"] * {
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* Phase 6 V6 mobile guards */
+@media (max-width: 1023px) {
+  [data-nl-skin="swiss-minimalism"] {
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+  [data-nl-skin="swiss-minimalism"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  [data-nl-skin="swiss-minimalism"] textarea,
+  [data-nl-skin="swiss-minimalism"] select {
+    font-size: 16px !important;
+  }
+  [data-nl-skin="swiss-minimalism"] .pl-btn-primary,
+  [data-nl-skin="swiss-minimalism"] .pl-btn-secondary,
+  [data-nl-skin="swiss-minimalism"] .pl-btn-ghost {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  [data-nl-skin="swiss-minimalism"] input[type="range"].pl-range {
+    min-height: 44px;
+    background: transparent;
+  }
+  [data-nl-skin="swiss-minimalism"] .pl-modal-panel {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) - env(safe-area-inset-bottom, 0px) - 2rem);
   }
 }

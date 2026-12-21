@@ -1678,7 +1678,7 @@
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn {
-    min-height: 36px;
+    min-height: 44px;
     padding: 0 9px;
     font-size: 11px;
     gap: 5px;
@@ -1776,7 +1776,7 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-extend-30-wing {
     font-size: 10px;
     letter-spacing: 0.02em;
-    min-height: 40px;
+    min-height: 44px;
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-vote-split-bar .gm-vote-main-segment {
@@ -1857,7 +1857,7 @@
   }
 
   [data-nl-skin="gotico-moderno-arena"] .gm-setup-pill {
-    min-height: 34px;
+    min-height: 44px;
     padding: 0.3rem 0.65rem;
     font-size: 0.7rem;
   }
@@ -1876,6 +1876,15 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
     padding: 20px 16px;
     max-width: 100%;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-audition-pill {
+    min-height: 44px;
+  }
+
+  [data-nl-skin="gotico-moderno-arena"] .gm-auth-input {
+    min-height: 44px;
+    font-size: 16px;
   }
 }
 

@@ -212,7 +212,7 @@ export const AdminBroadcastTab: React.FC<AdminBroadcastTabProps> = ({
               onChange={(e) => setDraft((d) => ({ ...d, title_ar: e.target.value }))}
               maxLength={140}
               placeholder="مثال: إطلاق استوديو الفيديو السينمائي الجديد"
-              className="h-9 w-full rounded-xl border border-white/15 bg-black/50 px-3 text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+              className="h-11 lg:h-9 w-full rounded-xl border border-white/15 bg-black/50 px-3 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
             />
           </label>
 
@@ -226,7 +226,7 @@ export const AdminBroadcastTab: React.FC<AdminBroadcastTabProps> = ({
                   severity: e.target.value as AnnouncementSeverity,
                 }))
               }
-              className="h-9 w-full rounded-xl border border-white/15 bg-black/60 px-3 text-xs text-white focus:border-sky-400 focus:outline-none"
+              className="h-11 lg:h-9 w-full rounded-xl border border-white/15 bg-black/60 px-3 text-base lg:text-xs text-white focus:border-sky-400 focus:outline-none"
             >
               {(Object.keys(SEVERITY_META) as AnnouncementSeverity[]).map((sev) => (
                 <option key={sev} value={sev}>

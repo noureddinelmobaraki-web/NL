@@ -259,3 +259,14 @@ html.nl-avpick-active .profile-overlay {
   .nl-avpick__item { transition: none; }
   .nl-avpick__icon--upload { animation: none; }
 }
+
+/* Phase 6 V6 mobile guards */
+@media (max-width: 767px) {
+  .nl-avpick-overlay {
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+    overflow-x: hidden;
+  }
+  .nl-avpick__close,
+  .nl-avpick__arrow { width: 44px; height: 44px; }
+  .nl-avpick__stage { overflow-x: hidden; }
+}

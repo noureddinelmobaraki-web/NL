@@ -14,7 +14,8 @@
  * - Tajweed Toggle, Font A-/A+, Khatmah Progress Drawer trigger, & Close Page
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowRight,
   ChevronDown,
@@ -92,6 +93,82 @@ const REPEAT_MODE_LABELS: Record<QuranRepeatMode, string> = {
   none: 'الصفحة فقط',
 };
 
+const useIsMobile = (query = '(max-width: 639px)') => {
+  const [isMobile, setIsMobile] = useState(() =>
+    typeof window !== 'undefined' ? window.matchMedia(query).matches : false,
+  );
+
+  useEffect(() => {
+    const mql = window.matchMedia(query);
+    const onChange = (e: MediaQueryListEvent) => setIsMobile(e.matches);
+    setIsMobile(mql.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, [query]);
+
+  return isMobile;
+};
+
+const QuranResponsivePopover: React.FC<{
+  isMobile: boolean;
+  title: string;
+  desktopClassName: string;
+  onClose: () => void;
+  children: React.ReactNode;
+}> = ({ isMobile, title, desktopClassName, onClose, children }) => {
+  useEffect(() => {
+    if (!isMobile) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMobile, onClose]);
+
+  if (!isMobile) {
+    return <div className={desktopClassName}>{children}</div>;
+  }
+
+  return createPortal(
+    <div dir="rtl" className="fixed inset-0 z-[100] flex items-end justify-center sm:hidden">
+      <button
+        type="button"
+        aria-label="إغلاق القائمة"
+        onClick={onClose}
+        className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+      />
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="relative z-[101] flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border-x border-t border-amber-300/35 bg-[#150f09]/98 px-3.5 pt-2 text-right text-amber-50 shadow-[0_-20px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]"
+      >
+        <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-amber-200/30" aria-hidden="true" />
+        <div className="mb-2.5 flex shrink-0 items-center justify-between border-b border-amber-200/15 pb-2">
+          <span className="text-xs font-bold text-amber-300">{title}</span>
+          <button
+            type="button"
+            onClick={onClose}
+            className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11"
+            aria-label="إغلاق القائمة"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+        <div className="nl-quran-scroll flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain">
+          {children}
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+};
+
 export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
   viewMode,
   onBackToShelf,
@@ -132,6 +209,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
 }) => {
   const [searchFocused, setSearchFocused] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<'recitation' | 'reciter' | 'lang' | null>(null);
+  const isMobile = useIsMobile();
   const [reciterFilter, setReciterFilter] = useState('');
   const [langFilter, setLangFilter] = useState('');
 
@@ -174,7 +252,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
   const endVal = rangeEndAyah ?? 7;
 
   return (
-    <header dir="rtl" className="relative z-30 mx-auto w-full max-w-[1360px] px-3 pt-3 sm:px-6">
+    <header dir="rtl" className="relative z-30 mx-auto w-full max-w-[1360px] px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:px-6 sm:pt-3">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200/20 bg-[#110c07]/85 px-3 py-2 text-amber-50 shadow-xl backdrop-blur-xl">
         {/* Left Navigation Group */}
         <div className="flex items-center gap-2">
@@ -209,13 +287,13 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             onBlur={() => window.setTimeout(() => setSearchFocused(false), 180)}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="ابحث في القرآن (آية، سورة، 2:255، صفحة)..."
-            className="w-full rounded-xl border border-amber-200/20 bg-black/50 py-1.5 pl-8 pr-9 text-xs text-amber-50 placeholder:text-amber-100/45 focus:border-amber-300/60 focus:outline-none"
+            className="w-full rounded-xl border border-amber-200/20 bg-black/50 py-2 pl-11 pr-9 text-base text-amber-50 placeholder:text-amber-100/45 focus:border-amber-300/60 focus:outline-none sm:py-1.5 sm:pl-8 sm:text-xs"
           />
           {searchQuery ? (
             <button
               type="button"
               onClick={() => onSearchChange('')}
-              className="absolute left-2 top-1/2 -translate-y-1/2 text-amber-200/60 hover:text-amber-100"
+              className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-amber-200/60 hover:text-amber-100 sm:left-2 sm:h-auto sm:w-auto"
               aria-label="مسح البحث"
             >
               <X className="h-3.5 w-3.5" />
@@ -267,7 +345,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
               <button
                 type="button"
                 onClick={onTogglePlayPause}
-                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary h-7 whitespace-nowrap text-xs ${
+                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--sm nl-quran-gold-glass-btn--primary min-h-[44px] whitespace-nowrap text-xs sm:h-7 sm:min-h-0 ${
                   isPlaying ? 'is-active' : ''
                 }`}
                 title={isPlaying ? 'إيقاف مؤقت' : 'تشغيل التلاوة'}
@@ -286,7 +364,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                 onClick={() =>
                   setOpenDropdown((cur) => (cur === 'recitation' ? null : 'recitation'))
                 }
-                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7 ${
+                className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-7 sm:w-7 ${
                   openDropdown === 'recitation' ? 'is-active' : ''
                 }`}
                 title="خيارات التلاوة والتكرار والحفظ"
@@ -301,7 +379,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
               <button
                 type="button"
                 onClick={onStopAudio}
-                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-7 sm:w-7"
                 title="إنهاء التلاوة"
                 aria-label="إنهاء التلاوة"
               >
@@ -313,7 +391,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={onCycleRepeatMode}
-              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs h-7 whitespace-nowrap"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs min-h-[44px] whitespace-nowrap sm:h-7 sm:min-h-0"
               title="تبديل نمط التكرار"
             >
               <Repeat className="h-3 w-3 text-amber-300" />
@@ -328,7 +406,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                 const next = speedOptions[(idx + 1) % speedOptions.length];
                 onChangePlaybackRate(next);
               }}
-              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs h-7 whitespace-nowrap"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs min-h-[44px] whitespace-nowrap sm:h-7 sm:min-h-0"
               title="سرعة التلاوة"
             >
               {playbackRate}x
@@ -336,8 +414,13 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
 
             {/* Frosted-Glass Recitation Mode Popover */}
             {openDropdown === 'recitation' ? (
-              <div className="absolute right-0 top-full z-50 mt-2 w-80 rounded-2xl border border-amber-300/35 bg-[#150f09]/95 p-3.5 text-right text-amber-50 shadow-[0_20px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl">
-                <div className="mb-2.5 flex items-center justify-between border-b border-amber-200/15 pb-2">
+              <QuranResponsivePopover
+                isMobile={isMobile}
+                title="إعدادات التلاوة والحفظ"
+                desktopClassName="absolute right-0 top-full z-50 mt-2 w-80 rounded-2xl border border-amber-300/35 bg-[#150f09]/95 p-3.5 text-right text-amber-50 shadow-[0_20px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl"
+                onClose={() => setOpenDropdown(null)}
+              >
+                <div className="mb-2.5 hidden sm:flex items-center justify-between border-b border-amber-200/15 pb-2">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-amber-300">
                     <SlidersHorizontal className="h-3.5 w-3.5" />
                     <span>إعدادات التلاوة والحفظ</span>
@@ -345,7 +428,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpenDropdown(null)}
-                    className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
+                    className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-7 sm:w-7"
                     aria-label="إغلاق القائمة"
                   >
                     <X className="h-3.5 w-3.5" />
@@ -425,7 +508,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                         onChange={(e) =>
                           onChangeRangeStartAyah(Math.max(1, Number(e.target.value) || 1))
                         }
-                        className="w-full rounded-lg border border-amber-200/25 bg-black/60 px-2 py-1 text-center text-xs font-bold text-amber-50 focus:border-amber-300 focus:outline-none"
+                        className="w-full rounded-lg border border-amber-200/25 bg-black/60 px-2 py-1 text-center text-base font-bold text-amber-50 focus:border-amber-300 focus:outline-none sm:text-xs"
                       />
                     </label>
                     <label className="flex flex-1 flex-col gap-1 text-[10px] text-amber-100/75">
@@ -440,7 +523,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                             Math.max(startVal, Number(e.target.value) || startVal),
                           )
                         }
-                        className="w-full rounded-lg border border-amber-200/25 bg-black/60 px-2 py-1 text-center text-xs font-bold text-amber-50 focus:border-amber-300 focus:outline-none"
+                        className="w-full rounded-lg border border-amber-200/25 bg-black/60 px-2 py-1 text-center text-base font-bold text-amber-50 focus:border-amber-300 focus:outline-none sm:text-xs"
                       />
                     </label>
                     <button
@@ -479,7 +562,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                     })}
                   </div>
                 </div>
-              </div>
+              </QuranResponsivePopover>
             ) : null}
           </div>
 
@@ -497,13 +580,18 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             </button>
 
             {openDropdown === 'reciter' ? (
-              <div className="absolute left-0 top-full z-50 mt-1.5 flex w-72 flex-col overflow-hidden rounded-2xl border border-amber-300/30 bg-[#150f09]/95 p-2 shadow-2xl backdrop-blur-xl">
+              <QuranResponsivePopover
+                isMobile={isMobile}
+                title="اختيار القارئ"
+                desktopClassName="absolute left-0 top-full z-50 mt-1.5 flex w-72 flex-col overflow-hidden rounded-2xl border border-amber-300/30 bg-[#150f09]/95 p-2 shadow-2xl backdrop-blur-xl"
+                onClose={() => setOpenDropdown(null)}
+              >
                 <input
                   type="text"
                   value={reciterFilter}
                   onChange={(e) => setReciterFilter(e.target.value)}
                   placeholder="ابحث عن قارئ..."
-                  className="mb-2 rounded-xl border border-amber-200/20 bg-black/50 px-3 py-1.5 text-xs text-amber-50 focus:border-amber-300/60 focus:outline-none"
+                  className="mb-2 rounded-xl border border-amber-200/20 bg-black/50 px-3 py-1.5 text-base text-amber-50 focus:border-amber-300/60 focus:outline-none sm:text-xs"
                 />
                 <div className="nl-quran-scroll max-h-64 space-y-0.5 overflow-y-auto">
                   {filteredReciters.map((r) => (
@@ -525,7 +613,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
+              </QuranResponsivePopover>
             ) : null}
           </div>
 
@@ -544,13 +632,18 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             </button>
 
             {openDropdown === 'lang' ? (
-              <div className="absolute left-0 top-full z-50 mt-1.5 flex w-72 flex-col overflow-hidden rounded-2xl border border-amber-300/30 bg-[#150f09]/95 p-2 shadow-2xl backdrop-blur-xl">
+              <QuranResponsivePopover
+                isMobile={isMobile}
+                title={`اللغات والترجمات (${languages.length})`}
+                desktopClassName="absolute left-0 top-full z-50 mt-1.5 flex w-72 flex-col overflow-hidden rounded-2xl border border-amber-300/30 bg-[#150f09]/95 p-2 shadow-2xl backdrop-blur-xl"
+                onClose={() => setOpenDropdown(null)}
+              >
                 <input
                   type="text"
                   value={langFilter}
                   onChange={(e) => setLangFilter(e.target.value)}
                   placeholder="Search 90+ languages..."
-                  className="mb-2 rounded-xl border border-amber-200/20 bg-black/50 px-3 py-1.5 text-xs text-amber-50 focus:border-amber-300/60 focus:outline-none"
+                  className="mb-2 rounded-xl border border-amber-200/20 bg-black/50 px-3 py-1.5 text-base text-amber-50 focus:border-amber-300/60 focus:outline-none sm:text-xs"
                 />
                 <div className="nl-quran-scroll max-h-64 space-y-0.5 overflow-y-auto">
                   {filteredLanguages.map((lang) => (
@@ -572,7 +665,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
                     </button>
                   ))}
                 </div>
-              </div>
+              </QuranResponsivePopover>
             ) : null}
           </div>
 
@@ -594,7 +687,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={onDecreaseFont}
-              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-7 sm:w-7"
               aria-label="تصغير الخط"
             >
               <Minus className="h-3.5 w-3.5" />
@@ -603,7 +696,7 @@ export const QuranTopControlBar: React.FC<QuranTopControlBarProps> = ({
             <button
               type="button"
               onClick={onIncreaseFont}
-              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-7 w-7"
+              className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-7 sm:w-7"
               aria-label="تكبير الخط"
             >
               <Plus className="h-3.5 w-3.5" />

@@ -810,7 +810,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
     >
       {/* Top Studio Header */}
       <header className="nl-studio-glass-header sticky top-0 z-30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-3 lg:py-3 flex flex-wrap items-center justify-between gap-3">
           {/* Left / Start: Home Button & Studio Brand */}
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -915,7 +915,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                 aria-label="Language"
                 value={lang}
                 onChange={(e) => handleSelectLang(e.target.value as BgReLang)}
-                className="bg-transparent text-xs font-bold focus:outline-none cursor-pointer"
+                className="bg-transparent text-base lg:text-xs font-bold focus:outline-none cursor-pointer"
               >
                 <option value="ar" className="bg-zinc-900 text-white">
                   العربية (AR)
@@ -1010,7 +1010,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
       </header>
 
       {/* Main Content Container */}
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 flex flex-col gap-5">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-24 flex flex-col gap-5">
         {/* Real-Time Engine Download & Matting Progress Banner */}
         {isProcessing && progressState && (
           <div
@@ -1481,7 +1481,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                               onChange={(e) =>
                                 updateSelectedTextLayer({ text: e.target.value })
                               }
-                              className={`h-9 px-3 rounded-xl border text-xs font-semibold focus:outline-none ${
+                              className={`h-9 px-3 rounded-xl border text-base lg:text-xs font-semibold focus:outline-none ${
                                 isAlabaster
                                   ? 'bg-slate-50 border-slate-300 text-slate-900'
                                   : 'bg-zinc-900 border-white/15 text-white'
@@ -1502,7 +1502,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
                                     fontFamily: e.target.value as StudioFontFamily,
                                   })
                                 }
-                                className={`h-9 px-2.5 rounded-xl border text-xs font-semibold focus:outline-none ${
+                                className={`h-9 px-2.5 rounded-xl border text-base lg:text-xs font-semibold focus:outline-none ${
                                   isAlabaster
                                     ? 'bg-slate-50 border-slate-300 text-slate-900'
                                     : 'bg-zinc-900 border-white/15 text-white'

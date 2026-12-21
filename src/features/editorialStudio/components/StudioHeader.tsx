@@ -67,7 +67,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
         : 'WebM';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/12 bg-black/95 backdrop-blur-xl">
+    <header className="sticky top-0 z-30 border-b border-white/12 bg-black/95 backdrop-blur-xl pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] lg:pt-0">
       <div className="px-3 sm:px-5 h-14 flex items-center justify-between gap-3">
         {/* Right side (RTL): Back + Title */}
         <div className="flex items-center gap-2.5 min-w-0">
@@ -167,7 +167,7 @@ export const StudioHeader: React.FC<StudioHeaderProps> = ({
                     if (e.key === 'Enter') handleSave();
                   }}
                   placeholder="اسم البروفايل الجديد..."
-                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg border border-white/15 bg-black text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/40"
+                  className="flex-1 min-w-0 h-11 text-base lg:h-8 lg:text-xs px-2.5 rounded-lg border border-white/15 bg-black text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/40"
                 />
                 <button
                   type="button"

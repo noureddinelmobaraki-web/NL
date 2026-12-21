@@ -63,7 +63,7 @@ export const StyleLabResultStage: React.FC<StyleLabResultStageProps> = ({
               {activeJob ? activeJob.modelTitleAr : 'معاينة النتيجة والمقارنة التفاعلية (قبل / بعد)'}
             </span>
             {activeJob && (
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-amber-200 max-w-[260px] truncate">
+              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-md bg-white/10 border border-white/15 text-amber-200 max-w-full sm:max-w-[260px] truncate">
                 <Route className="w-3 h-3 shrink-0 text-pink-300" />
                 <span className="truncate">{resolveStyleLabRouteBadge(activeJob)}</span>
               </span>
@@ -101,7 +101,7 @@ export const StyleLabResultStage: React.FC<StyleLabResultStageProps> = ({
               <button
                 type="button"
                 onClick={() => onCancelJob(activeJob.id)}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-rose-500/20 border border-rose-400/40 text-xs font-bold text-rose-100 cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-xl bg-rose-500/20 border border-rose-400/40 text-xs font-bold text-rose-100 cursor-pointer"
               >
                 <XCircle className="w-3.5 h-3.5" />
                 إلغاء المهمة

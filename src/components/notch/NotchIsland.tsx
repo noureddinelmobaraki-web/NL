@@ -277,6 +277,12 @@ export const NotchIsland = memo(function NotchIsland() {
       }
 
       if (e.shiftKey && (e.key === 'M' || e.key === 'm')) {
+        if (
+          document.body.dataset.hideNotch === 'true' ||
+          document.documentElement.classList.contains('nl-modal-open')
+        ) {
+          return;
+        }
         const target = e.target as HTMLElement | null;
         if (
           target &&

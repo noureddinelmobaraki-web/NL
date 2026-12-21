@@ -185,7 +185,7 @@ const ArenaUnavailableState: React.FC<{
             <button
               type="button"
               onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
-              className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-4 py-2 font-semibold text-xs cursor-pointer"
+              className="gm-cta-crimson inline-flex items-center gap-2 min-h-[44px] sm:min-h-[42px] px-4 py-2 font-semibold text-xs cursor-pointer"
             >
               <CalendarRange className="w-4 h-4" aria-hidden="true" />
               <span>Widen Era</span>
@@ -195,7 +195,7 @@ const ArenaUnavailableState: React.FC<{
             <button
               type="button"
               onClick={() => onUpdateConfig({ genreId: 'all' })}
-              className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-4 py-2 font-semibold text-xs cursor-pointer"
+              className="gm-cta-crimson inline-flex items-center gap-2 min-h-[44px] sm:min-h-[42px] px-4 py-2 font-semibold text-xs cursor-pointer"
             >
               <Layers className="w-4 h-4" aria-hidden="true" />
               <span>All Genres in {countryLabel}</span>

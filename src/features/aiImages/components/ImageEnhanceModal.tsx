@@ -122,7 +122,7 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="4K Super-Resolution & Face Restoration Studio"
-      className="fixed inset-0 z-[9200] flex items-center justify-center p-3 sm:p-6 bg-slate-900/50 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[9200] flex items-center justify-center px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-6 bg-slate-900/50 backdrop-blur-md animate-fadeIn"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isRunning) {
           resetEnhance();
@@ -130,7 +130,7 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
         }
       }}
     >
-      <div className="nl-prism-surface nl-prism-scroll relative w-full max-w-4xl max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-3xl text-slate-900 p-5 sm:p-6">
+      <div className="nl-prism-surface nl-prism-scroll relative w-full max-w-4xl max-h-full sm:max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-3xl text-slate-900 p-5 sm:p-6">
         {/* Header */}
         <div className="flex items-center justify-between gap-3 pb-4 border-b border-slate-900/10">
           <div className="flex items-center gap-3">
@@ -153,7 +153,7 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
               resetEnhance();
               onClose();
             }}
-            className="nl-prism-btn w-10 h-10 rounded-xl flex items-center justify-center text-slate-700 hover:text-slate-900 cursor-pointer"
+            className="nl-prism-btn w-11 h-11 sm:w-10 sm:h-10 rounded-xl flex items-center justify-center text-slate-700 hover:text-slate-900 cursor-pointer"
             aria-label="Close"
           >
             <X className="w-4 h-4" />

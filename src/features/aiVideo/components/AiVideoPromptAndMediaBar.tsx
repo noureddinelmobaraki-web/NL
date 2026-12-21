@@ -393,7 +393,7 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
           value={prompt}
           onChange={(e) => onChangePrompt(e.target.value)}
           placeholder="صف المشهد البصري، حركة الكاميرا، الإضاءة، والمؤثرات الصوتية المطلوبة..."
-          className="w-full rounded-2xl border border-white/15 bg-black/55 p-3.5 text-xs sm:text-sm text-white placeholder:text-white/40 focus:border-indigo-400 focus:outline-none leading-relaxed"
+          className="w-full rounded-2xl border border-white/15 bg-black/55 p-3.5 text-base sm:text-sm text-white placeholder:text-white/40 focus:border-indigo-400 focus:outline-none leading-relaxed"
         />
       </div>
 
@@ -404,7 +404,7 @@ export const AiVideoPromptAndMediaBar: React.FC<AiVideoPromptAndMediaBarProps> =
           value={negativePrompt}
           onChange={(e) => onChangeNegativePrompt(e.target.value)}
           placeholder="استبعاد عناصر غير مرغوبة (اختياري): تشويش، اهتزاز، تشوه..."
-          className="flex-1 h-11 px-3.5 rounded-xl border border-white/12 bg-black/40 text-xs text-white placeholder:text-white/40 focus:border-indigo-400 focus:outline-none"
+          className="flex-1 h-11 px-3.5 rounded-xl border border-white/12 bg-black/40 text-base sm:text-xs text-white placeholder:text-white/40 focus:border-indigo-400 focus:outline-none"
         />
 
         <button

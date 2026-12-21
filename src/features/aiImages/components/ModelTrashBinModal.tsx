@@ -57,11 +57,11 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
       aria-modal="true"
       aria-label="Hidden Models Bin"
       dir="ltr"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:p-4 backdrop-blur-md"
       onClick={onClose}
     >
       <div
-        className="nl-prism-surface flex max-h-[calc(100vh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl text-slate-900"
+        className="nl-prism-surface flex max-h-full sm:max-h-[calc(100dvh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden rounded-2xl text-slate-900"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -87,7 +87,7 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close model bin"
-            className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
+            className="nl-prism-btn flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>

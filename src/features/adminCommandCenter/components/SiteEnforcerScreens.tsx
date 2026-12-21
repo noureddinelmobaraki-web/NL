@@ -20,7 +20,7 @@ export const MaintenanceScreen: React.FC<{
   return (
     <div className="fixed inset-0 z-[9400]">
       <StudioGlassShell studioTone="admin" layoutMode="scroll" dir="rtl">
-        <div className="min-h-dvh flex items-center justify-center p-4">
+        <div className="min-h-dvh flex items-center justify-center p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           <div className="nl-studio-glass-panel w-full max-w-lg rounded-3xl p-7 text-center space-y-5">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-amber-400/45 bg-amber-500/15 text-amber-200">
               <Wrench className="h-8 w-8" />
@@ -65,7 +65,7 @@ export const BannedAccountScreen: React.FC<{
   return (
     <div className="fixed inset-0 z-[9500]">
       <StudioGlassShell studioTone="admin" layoutMode="scroll" dir="rtl">
-        <div className="min-h-dvh flex items-center justify-center p-4">
+        <div className="min-h-dvh flex items-center justify-center p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           <div className="nl-studio-glass-panel w-full max-w-lg rounded-3xl p-7 text-center space-y-5 border-rose-400/40">
             <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl border border-rose-400/45 bg-rose-500/20 text-rose-200">
               <Ban className="h-8 w-8" />
@@ -118,7 +118,7 @@ export const RestrictedStudioScreen: React.FC<{
   return (
     <div className="fixed inset-0 z-[9300]">
       <StudioGlassShell studioTone="admin" layoutMode="scroll" dir="rtl">
-        <div className="min-h-dvh flex items-center justify-center p-4">
+        <div className="min-h-dvh flex items-center justify-center p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]">
           <div className="nl-studio-glass-panel w-full max-w-md rounded-3xl p-6 text-center space-y-4">
             <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl border border-amber-400/40 bg-amber-500/15 text-amber-200">
               <ShieldAlert className="h-7 w-7" />

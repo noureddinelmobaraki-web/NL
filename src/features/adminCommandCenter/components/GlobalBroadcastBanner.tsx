@@ -194,7 +194,7 @@ export const GlobalBroadcastBanner: React.FC = () => {
       dir="rtl"
       role="status"
       aria-live="polite"
-      className="fixed top-3 inset-x-3 z-[9200] flex justify-center pointer-events-none"
+      className="fixed top-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] lg:top-3 inset-x-3 z-[9200] flex justify-center pointer-events-none"
     >
       <div
         className={`pointer-events-auto w-full max-w-3xl rounded-2xl border px-4 py-2.5 backdrop-blur-xl transition-all ${styleDef.wrapper}`}
@@ -233,7 +233,7 @@ export const GlobalBroadcastBanner: React.FC = () => {
                 type="button"
                 onClick={handleDismiss}
                 aria-label="إغلاق الإعلان"
-                className="inline-flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-black/25 text-white/85 hover:bg-black/45 hover:text-white cursor-pointer transition"
+                className="inline-flex h-11 w-11 lg:h-7 lg:w-7 items-center justify-center rounded-lg border border-white/15 bg-black/25 text-white/85 hover:bg-black/45 hover:text-white cursor-pointer transition"
               >
                 <X className="h-3.5 w-3.5" />
               </button>

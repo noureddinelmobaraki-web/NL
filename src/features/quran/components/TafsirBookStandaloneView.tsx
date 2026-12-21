@@ -131,7 +131,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
   return (
     <div
       dir="rtl"
-      className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-col items-center px-3 pb-32 pt-3 sm:px-6"
+      className="relative z-10 mx-auto flex w-full max-w-[1160px] flex-col items-center px-3 pb-[calc(env(safe-area-inset-bottom,0px)+8rem)] pt-3 sm:px-6 sm:pb-32"
     >
       {/* Gilded Classical Tafsir Book Header & Surah / Filter Controls */}
       <m.div
@@ -201,7 +201,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
               value={surahNumber}
               onChange={(e) => onSelectSurah(Number(e.target.value))}
               aria-label="اختيار السورة في كتاب التفسير"
-              className="rounded-xl border border-amber-200/25 bg-[#140e08] px-3 py-1.5 text-xs font-bold text-amber-100 focus:border-amber-300 focus:outline-none"
+              className="rounded-xl border border-amber-200/25 bg-[#140e08] px-3 py-1.5 text-base font-bold text-amber-100 focus:border-amber-300 focus:outline-none sm:text-xs"
             >
               {QURAN_SURAH_META.map((s) => (
                 <option key={s.number} value={s.number}>
@@ -223,7 +223,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                     Math.max(1, Math.min(surahMeta.ayahCount, Number(e.target.value) || 1)),
                   )
                 }
-                className="w-12 rounded-lg border border-amber-200/20 bg-black/60 px-1.5 py-0.5 text-center text-xs font-bold text-amber-50"
+                className="w-16 rounded-lg border border-amber-200/20 bg-black/60 px-1.5 py-0.5 text-center text-base font-bold text-amber-50 sm:w-12 sm:text-xs"
               />
               <span className="text-[11px] text-amber-200/75">إلى</span>
               <input
@@ -239,7 +239,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                     ),
                   )
                 }
-                className="w-12 rounded-lg border border-amber-200/20 bg-black/60 px-1.5 py-0.5 text-center text-xs font-bold text-amber-50"
+                className="w-16 rounded-lg border border-amber-200/20 bg-black/60 px-1.5 py-0.5 text-center text-base font-bold text-amber-50 sm:w-12 sm:text-xs"
               />
             </div>
           </div>
@@ -252,13 +252,13 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
               value={filterQuery}
               onChange={(e) => setFilterQuery(e.target.value)}
               placeholder={`ابحث في تفسير سورة ${surahMeta.arabicName}...`}
-              className="w-full rounded-xl border border-amber-200/25 bg-black/55 py-1.5 pl-7 pr-8 text-xs text-amber-50 placeholder:text-amber-100/45 focus:border-amber-300 focus:outline-none"
+              className="w-full rounded-xl border border-amber-200/25 bg-black/55 py-2 pl-11 pr-8 text-base text-amber-50 placeholder:text-amber-100/45 focus:border-amber-300 focus:outline-none sm:py-1.5 sm:pl-7 sm:text-xs"
             />
             {filterQuery ? (
               <button
                 type="button"
                 onClick={() => setFilterQuery('')}
-                className="absolute left-2 top-1/2 -translate-y-1/2 text-amber-200/70 hover:text-amber-100"
+                className="absolute left-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-amber-200/70 hover:text-amber-100 sm:left-2 sm:h-auto sm:w-auto"
                 aria-label="مسح التصفية"
               >
                 <X className="h-3.5 w-3.5" />
@@ -395,7 +395,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
       </div>
 
       {/* Bottom Floating Dock inside Standalone Tafsir Reader */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-3 pb-3">
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-40 flex flex-col items-center px-3 pb-[calc(env(safe-area-inset-bottom,0px)+0.75rem)] sm:pb-3">
         <div className="pointer-events-auto flex max-w-full items-center gap-1.5 overflow-x-auto rounded-full border border-amber-300/30 bg-[#0f0b07]/90 px-3 py-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.8)] backdrop-blur-xl">
           <button
             type="button"

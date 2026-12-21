@@ -281,14 +281,14 @@ export const ColorStudioModal: React.FC<ColorStudioModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/85 backdrop-blur-md p-3 sm:p-5 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]"
       role="dialog"
       aria-modal="true"
       aria-label="استوديو تلوين الأحرف والقوافي"
     >
-      <div className="w-full max-w-4xl max-h-[92vh] flex flex-col rounded-2xl border border-white/15 bg-[#09090b] shadow-2xl overflow-hidden">
+      <div className="w-full max-w-4xl max-h-[calc(100dvh-max(60px,calc(env(safe-area-inset-top,0px)+52px))-max(0.75rem,env(safe-area-inset-bottom,0px))-0.75rem)] lg:max-h-[92dvh] flex flex-col rounded-2xl border border-white/15 bg-[#09090b] shadow-2xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-white/10 bg-black">
+        <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-3 px-4 py-3 border-b border-white/10 bg-black">
           <div className="min-w-0">
             <h2 className="text-sm font-bold text-white">استوديو تلوين الأحرف والقوافي (Color Studio)</h2>
             <p className="text-[11px] text-neutral-400">
@@ -576,7 +576,7 @@ export const ColorStudioModal: React.FC<ColorStudioModalProps> = ({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="كلمة أو مقطع لتلوينه..."
-                  className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-xs text-white placeholder:text-neutral-500"
+                  className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white placeholder:text-neutral-500"
                 />
                 <label className="flex items-center gap-2 text-[11px] text-neutral-400 cursor-pointer">
                   <input

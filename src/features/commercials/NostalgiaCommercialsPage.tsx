@@ -349,13 +349,13 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
 
       <div
         ref={scrollContainerRef}
-        className="nl-cinema-scroll absolute inset-0 z-20 h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-8 pt-6 pb-28 pointer-events-auto"
+        className="nl-cinema-scroll absolute inset-0 z-20 h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain px-4 sm:px-8 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:pt-6 pb-[calc(7rem+env(safe-area-inset-bottom,0px))] pointer-events-auto"
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
         {/* Minimal Clean Top Bar: Search + Filter Pills + Close X */}
         <header className="max-w-7xl mx-auto mb-8 space-y-4">
           <div className="flex items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-xl">
+            <div className="relative flex-1 min-w-0 max-w-xl">
               <Search
                 size={16}
                 className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/50 pointer-events-none"
@@ -365,7 +365,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search vintage TV commercials, 1950s–90s ads, bumpers, or drive-in reels..."
-                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white/[0.07] border border-white/15 focus:border-amber-400/70 text-xs sm:text-sm text-white placeholder:text-white/45 outline-none transition"
+                className="w-full pl-10 pr-4 py-2.5 rounded-2xl bg-white/[0.07] border border-white/15 focus:border-amber-400/70 text-base sm:text-sm text-white placeholder:text-white/45 outline-none transition"
               />
             </div>
 
@@ -373,7 +373,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
               type="button"
               onClick={handleClose}
               aria-label="Close"
-              className="h-10 w-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white transition cursor-pointer shrink-0"
+              className="h-11 w-11 sm:h-10 sm:w-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white transition cursor-pointer shrink-0"
             >
               <X size={18} />
             </button>
@@ -394,7 +394,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                   key={pill.id}
                   type="button"
                   onClick={() => setActiveCategoryId(pill.id)}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
+                  className={`shrink-0 min-h-[44px] sm:min-h-[34px] flex items-center px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap transition cursor-pointer ${
                     active
                       ? 'bg-amber-400 text-slate-950 shadow-md'
                       : 'bg-white/[0.07] hover:bg-white/15 text-white/85 border border-white/15'
@@ -506,7 +506,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                       aria-pressed={isSaved}
                       aria-label={isSaved ? 'Remove from Saved Commercials' : 'Save Commercial'}
                       title={isSaved ? 'Saved in Library' : 'Save Commercial'}
-                      className={`h-10 w-10 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
+                      className={`h-11 w-11 sm:h-10 sm:w-10 rounded-full border flex items-center justify-center transition cursor-pointer shrink-0 ${
                         isSaved
                           ? 'bg-amber-400/25 border-amber-300/60 text-amber-200'
                           : 'bg-white/10 hover:bg-white/20 border-white/20 text-white'
@@ -520,7 +520,8 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                 <button
                   type="button"
                   onClick={() => setPlaylistQueue([])}
-                  className="h-10 w-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
+                  aria-label="Close"
+                  className="h-11 w-11 sm:h-10 sm:w-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/20 flex items-center justify-center text-white cursor-pointer shrink-0"
                 >
                   <X size={18} />
                 </button>
@@ -561,7 +562,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                 <button
                   type="button"
                   onClick={() => void advancePlaylist(-1)}
-                  className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-xs font-bold text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <SkipBack size={14} />
                   <span>Prev Spot</span>
@@ -569,7 +570,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                 <button
                   type="button"
                   onClick={() => void advancePlaylist(1)}
-                  className="px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 text-xs font-black inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <span>Next Commercial</span>
                   <SkipForward size={14} />
@@ -605,7 +606,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                     href={resolvedClip.detailsUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="px-3 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/80 text-xs font-semibold inline-flex items-center gap-1.5 transition"
+                    className="min-h-[44px] sm:min-h-[36px] px-3 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/80 text-xs font-semibold inline-flex items-center gap-1.5 transition"
                   >
                     <ExternalLink size={13} />
                     <span>Archive Source</span>

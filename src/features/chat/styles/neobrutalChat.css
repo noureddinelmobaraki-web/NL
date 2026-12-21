@@ -412,3 +412,23 @@
     transform: none !important;
   }
 }
+
+@media (max-width: 639px) {
+  [data-nl-skin="neobrutal-chat"] .nl-nb-header-admin-slot button {
+    min-height: 44px;
+    min-width: 44px;
+  }
+  [data-nl-skin="neobrutal-chat"] input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  [data-nl-skin="neobrutal-chat"] select,
+  [data-nl-skin="neobrutal-chat"] textarea {
+    font-size: 16px;
+  }
+  [data-nl-skin="neobrutal-chat"] .nl-nb-modal {
+    box-shadow: 3px 3px 0 0 #111111;
+  }
+  [data-nl-skin="neobrutal-chat"] code,
+  [data-nl-skin="neobrutal-chat"] a {
+    overflow-wrap: anywhere;
+  }
+}
+

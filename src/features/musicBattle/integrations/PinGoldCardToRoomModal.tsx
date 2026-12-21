@@ -182,12 +182,12 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="nl-mb-pin-room-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))] bg-black/75 backdrop-blur-md"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="nl-mb-popover w-full max-w-lg rounded-2xl p-5 sm:p-6 space-y-5 max-h-[92vh] overflow-y-auto">
+      <div className="nl-mb-popover w-full max-w-lg rounded-2xl p-5 sm:p-6 space-y-5 max-h-[92dvh] md:max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-mono text-amber-300">
@@ -202,7 +202,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close modal"
-            className="w-9 h-9 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
+            className="w-11 h-11 md:w-9 md:h-9 rounded-lg bg-white/5 hover:bg-white/15 border border-white/10 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
           >
             <X className="w-4 h-4" aria-hidden="true" />
           </button>
@@ -218,7 +218,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
             </div>
             <a
               href={roomHref}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-400 text-slate-950 font-semibold text-xs hover:bg-emerald-300 transition-colors"
+              className="inline-flex items-center gap-1.5 max-md:min-h-[44px] px-3 py-1.5 rounded-lg bg-emerald-400 text-slate-950 font-semibold text-xs hover:bg-emerald-300 transition-colors"
             >
               <span>Open Room</span>
               <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -241,7 +241,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
                 onChange={(e) => setSignature(e.target.value)}
                 placeholder="Leave blank for no signature"
                 disabled={submitting}
-                className="w-full rounded-xl bg-white/[0.06] border border-white/15 px-3.5 py-2.5 text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
+                className="w-full max-md:min-h-[44px] rounded-xl bg-white/[0.06] border border-white/15 px-3.5 py-2.5 text-base md:text-sm text-white placeholder:text-slate-500 focus:outline-none focus:border-amber-400/70"
               />
             </div>
 
@@ -257,7 +257,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
                 <button
                   type="button"
                   onClick={() => authActions?.openAuthModal()}
-                  className="px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition-colors cursor-pointer"
+                  className="max-md:min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-400 text-slate-950 text-xs font-semibold hover:bg-amber-300 transition-colors cursor-pointer"
                 >
                   Sign In
                 </button>
@@ -268,7 +268,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[42px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-200 transition-colors cursor-pointer"
+                className="min-h-[44px] md:min-h-[42px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-200 transition-colors cursor-pointer"
               >
                 Cancel
               </button>
@@ -276,7 +276,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
                 type="button"
                 onClick={() => void handlePin()}
                 disabled={submitting}
-                className="nl-mb-vote-btn nl-mb-vote-btn--unlocked-a inline-flex items-center justify-center gap-2 px-5 py-2 rounded-xl text-sm font-semibold cursor-pointer"
+                className="nl-mb-vote-btn nl-mb-vote-btn--unlocked-a inline-flex items-center justify-center gap-2 max-md:min-h-[44px] px-5 py-2 rounded-xl text-sm font-semibold cursor-pointer"
               >
                 <Pin className="w-4 h-4" aria-hidden="true" />
                 <span>

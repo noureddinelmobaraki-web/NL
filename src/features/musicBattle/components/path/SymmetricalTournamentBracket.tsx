@@ -641,7 +641,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             type="button"
             onClick={handleZoomOut}
             aria-label="Zoom out bracket"
-            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[34px] min-h-[34px] px-2 cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[44px] min-h-[44px] md:min-w-[34px] md:min-h-[34px] px-2 cursor-pointer"
           >
             <ZoomOut className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -652,7 +652,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             type="button"
             onClick={handleZoomIn}
             aria-label="Zoom in bracket"
-            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[34px] min-h-[34px] px-2 cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center justify-center min-w-[44px] min-h-[44px] md:min-w-[34px] md:min-h-[34px] px-2 cursor-pointer"
           >
             <ZoomIn className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -660,7 +660,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
             type="button"
             onClick={handleZoomFit}
             aria-label="Fit bracket to screen"
-            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[34px] px-2.5 text-xs font-mono font-bold cursor-pointer"
+            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[44px] md:min-h-[34px] px-2.5 text-xs font-mono font-bold cursor-pointer"
           >
             <Maximize2 className="w-3 h-3" aria-hidden="true" />
             <span>Fit</span>
@@ -748,7 +748,7 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
 
         {(mode === 'draw' || mode === 'advance') && onContinue ? (
           <div
-            className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3"
+            className="pointer-events-none absolute inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] md:bottom-4 z-20 flex justify-center px-3"
             onPointerDown={(e) => e.stopPropagation()}
           >
             <button

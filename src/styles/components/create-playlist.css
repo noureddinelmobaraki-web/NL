@@ -42,3 +42,20 @@
 .nl-ts-mode{ flex:1; padding:9px; border-radius:12px; font-size:12px; font-weight:700; cursor:pointer; color:#fff;
   border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.05); transition:border-color .12s, background .12s; }
 .nl-ts-mode.is-on{ border-color:#3cdc82; background:rgba(60,220,130,.16); color:#dffff0; }
+
+@media (max-width: 767px) {
+  .nl-cpl {
+    max-height: 84dvh;
+  }
+  .nl-cpl__name {
+    font-size: 16px;
+  }
+  .nl-cpl__search input {
+    min-width: 0;
+    font-size: 16px;
+  }
+  .nl-cpl__cancel,
+  .nl-cpl__create {
+    min-height: 44px;
+  }
+}

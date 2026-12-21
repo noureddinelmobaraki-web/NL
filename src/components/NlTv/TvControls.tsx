@@ -66,12 +66,12 @@ export function TvControls({
         </div>
 
         {/* Media Buttons: SkipBack, Play/Pause, SkipForward */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-3">
           <button
             onClick={onPrevChannel}
             aria-label={t("nltv.prevChannel") || "Previous Channel"}
             title={t("nltv.prevChannel") || "Previous Channel"}
-            className="p-2 text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-90 transition cursor-pointer"
+            className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-90 transition cursor-pointer"
           >
             <SkipBack size={18} />
           </button>
@@ -79,7 +79,7 @@ export function TvControls({
           <button
             onClick={onTogglePlay}
             aria-label={isPlaying ? t("nav.pause") || "Pause" : t("movies.play") || "Play"}
-            className="p-3 bg-red-600 text-white hover:bg-red-500 rounded-full shadow-lg active:scale-95 hover:shadow-red-900/40 hover:shadow-xl transition cursor-pointer flex items-center justify-center w-11 h-11"
+            className="p-3 bg-red-600 text-white hover:bg-red-500 rounded-full shadow-lg active:scale-95 hover:shadow-red-900/40 hover:shadow-xl transition cursor-pointer flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11"
             title={isPlaying ? t("nav.pause") : t("movies.play")}
           >
             {isPlaying ? <Pause size={18} className="fill-white" /> : <Play size={18} className="fill-white translate-x-[1px]" />}
@@ -89,21 +89,21 @@ export function TvControls({
             onClick={onNextChannel}
             aria-label={t("nltv.nextChannel") || "Next Channel"}
             title={t("nltv.nextChannel") || "Next Channel"}
-            className="p-2 text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-90 transition cursor-pointer"
+            className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-90 transition cursor-pointer"
           >
             <SkipForward size={18} />
           </button>
         </div>
 
         {/* Control Features: Volume, Record, Fullscreen */}
-        <div className="flex items-center gap-4 w-full sm:w-auto justify-end">
+        <div className="flex items-center gap-2 sm:gap-4 w-full sm:w-auto justify-center sm:justify-end">
           
           {/* Volume Group */}
           <div className="flex items-center gap-2">
             <button
               onClick={onToggleMute}
               aria-label={isMuted || volume === 0 ? "Unmute" : "Mute"}
-              className="p-1.5 text-zinc-400 hover:text-white rounded-lg active:scale-95 transition cursor-pointer"
+              className="p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center text-zinc-400 hover:text-white rounded-lg active:scale-95 transition cursor-pointer"
             >
               {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
@@ -115,7 +115,7 @@ export function TvControls({
               step="0.05"
               value={isMuted ? 0 : volume}
               onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-              className="w-16 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-red-500"
+              className="hidden sm:block w-16 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-red-500"
             />
           </div>
 
@@ -123,7 +123,7 @@ export function TvControls({
           {recordingSupported && (
             <button
               onClick={onToggleRecording}
-              className={`p-2 rounded-lg flex items-center gap-1.5 text-xs font-semibold cursor-pointer transition ${
+              className={`p-2 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer transition ${
                 isRecording
                   ? "bg-red-500/20 text-red-500 border border-red-500/30 animate-pulse"
                   : "text-zinc-300 hover:text-white hover:bg-white/10 border border-transparent"
@@ -145,7 +145,7 @@ export function TvControls({
               aria-pressed={isFavorite}
               aria-label={isFavorite ? "Remove from Saved Channels" : "Save Channel"}
               title={isFavorite ? "Saved in Library" : "Save Channel"}
-              className={`p-2 rounded-lg active:scale-95 transition cursor-pointer border ${
+              className={`p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg active:scale-95 transition cursor-pointer border ${
                 isFavorite
                   ? "bg-amber-400/20 text-amber-300 border-amber-400/40"
                   : "text-zinc-400 hover:text-white hover:bg-white/10 border-transparent"
@@ -159,7 +159,7 @@ export function TvControls({
           <button
             onClick={onToggleFullscreen}
             aria-label={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
-            className="p-2 text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-95 transition cursor-pointer"
+            className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10 rounded-lg active:scale-95 transition cursor-pointer"
             title="Fullscreen"
           >
             {isFullscreen ? <Minimize2 size={18} /> : <Maximize2 size={18} />}

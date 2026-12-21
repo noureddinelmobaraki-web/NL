@@ -208,7 +208,7 @@ export const AlbumPlayerWorkspace: React.FC<AlbumPlayerWorkspaceProps> = ({
                 }}
                 aria-pressed={isAlbumSaved}
                 aria-label={isAlbumSaved ? 'Saved to Library' : 'Save Album'}
-                className={`mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold border backdrop-blur-md transition cursor-pointer ${
+                className={`mt-2.5 inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-3 py-1 rounded-full text-xs font-bold border backdrop-blur-md transition cursor-pointer ${
                   isAlbumSaved
                     ? 'bg-amber-400/25 border-amber-300/60 text-amber-200'
                     : 'bg-white/10 hover:bg-white/20 border-white/20 text-white/85'

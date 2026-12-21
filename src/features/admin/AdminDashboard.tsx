@@ -53,9 +53,9 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
       role="dialog"
       aria-modal="true"
       aria-label="Admin Dashboard"
-      className="fixed inset-0 z-[10520] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[10520] flex items-center justify-center bg-black/70 backdrop-blur-sm p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
     >
-      <div className={`relative w-full ${tab === 'archive' ? 'max-w-6xl' : 'max-w-4xl'} max-h-[92vh] overflow-hidden flex flex-col rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl transition-all`}>
+      <div className={`relative w-full ${tab === 'archive' ? 'max-w-6xl' : 'max-w-4xl'} max-h-[92dvh] overflow-hidden flex flex-col rounded-2xl bg-zinc-900 border border-zinc-700 shadow-2xl transition-all`}>
         <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-800">
           <h2 className="text-lg font-bold text-white tracking-tight">Admin Dashboard</h2>
           <div className="flex items-center gap-2">
@@ -63,7 +63,7 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
               type="button"
               onClick={() => void refresh()}
               aria-label="Refresh data"
-              className="flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500 transition-colors cursor-pointer"
+              className="flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500 transition-colors cursor-pointer"
             >
               <RefreshCw size={14} strokeWidth={2} className={loading ? 'animate-spin' : ''} />
             </button>
@@ -71,7 +71,7 @@ export function AdminDashboard({ onClose }: AdminDashboardProps) {
               type="button"
               onClick={onClose}
               aria-label="Close admin dashboard"
-              className="flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500 transition-colors cursor-pointer"
+              className="flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8 rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400 hover:text-white hover:border-zinc-500 transition-colors cursor-pointer"
             >
               <X size={15} strokeWidth={2} />
             </button>

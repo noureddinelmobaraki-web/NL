@@ -286,7 +286,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
               disabled={cloudJob.isCancelling}
               onClick={onCancelCloudRender}
               aria-label="إلغاء العملية"
-              className="inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-full border border-red-400/35 bg-red-500/15 backdrop-blur-sm text-red-100 font-semibold text-[11px] hover:bg-red-500/25 transition-colors disabled:opacity-55 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-11 lg:h-8 px-3 rounded-full border border-red-400/35 bg-red-500/15 backdrop-blur-sm text-red-100 font-semibold text-[11px] hover:bg-red-500/25 transition-colors disabled:opacity-55 cursor-pointer"
             >
               {cloudJob.isCancelling ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -353,7 +353,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
             <a
               href={cloudJob.downloadUrl}
               download={cloudJob.filename || 'editorial-studio.mp4'}
-              className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 h-10 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-colors"
+              className="flex-1 min-w-[200px] inline-flex items-center justify-center gap-2 h-11 lg:h-10 px-4 rounded-xl bg-white text-black font-bold text-xs hover:bg-neutral-200 transition-colors"
             >
               <Download className="w-4 h-4 shrink-0" />
               <span>
@@ -366,7 +366,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
             <button
               type="button"
               onClick={onResetCloudJob}
-              className="inline-flex items-center justify-center gap-1.5 h-10 px-3 rounded-xl border border-white/20 bg-white/[0.05] text-xs text-neutral-200 hover:bg-white/10 transition-colors cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-11 lg:h-10 px-3 rounded-xl border border-white/20 bg-white/[0.05] text-xs text-neutral-200 hover:bg-white/10 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>إخفاء / رندرة جديدة</span>

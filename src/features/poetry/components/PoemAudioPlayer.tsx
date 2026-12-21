@@ -721,7 +721,7 @@ export function PoemAudioPlayer({
               type="button"
               onClick={() => void handleTogglePlayPause()}
               aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل الإلقاء'}
-              className="h-9 w-9 rounded-full bg-gradient-to-b from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 text-[#141019] flex items-center justify-center shadow-[0_4px_16px_rgba(251,191,36,0.28)] cursor-pointer transition shrink-0"
+              className="h-11 w-11 sm:h-9 sm:w-9 rounded-full bg-gradient-to-b from-amber-300 to-amber-400 hover:from-amber-200 hover:to-amber-300 text-[#141019] flex items-center justify-center shadow-[0_4px_16px_rgba(251,191,36,0.28)] cursor-pointer transition shrink-0"
             >
               {isPlaying ? (
                 <Pause size={15} className="fill-current" aria-hidden="true" />
@@ -735,7 +735,7 @@ export function PoemAudioPlayer({
               onClick={() => void handleReplay()}
               aria-label="إعادة التشغيل من البداية"
               title="إعادة من البداية"
-              className="h-8 w-8 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-stone-200 flex items-center justify-center cursor-pointer transition shrink-0"
+              className="h-11 w-11 sm:h-8 sm:w-8 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-stone-200 flex items-center justify-center cursor-pointer transition shrink-0"
             >
               <RotateCcw size={13} aria-hidden="true" />
             </button>
@@ -779,7 +779,7 @@ export function PoemAudioPlayer({
                 onClick={handleCycleSpeed}
                 aria-label="تغيير سرعة الإلقاء"
                 title="تغيير سرعة الإلقاء"
-                className="px-2.5 py-1 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-[11px] font-semibold text-amber-200 tabular-nums cursor-pointer transition"
+                className="px-2.5 py-1 min-h-[44px] sm:min-h-0 rounded-lg bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-[11px] font-semibold text-amber-200 tabular-nums cursor-pointer transition"
               >
                 {playbackRate}x
               </button>
@@ -836,7 +836,7 @@ export function PoemAudioPlayer({
               value={customStyle}
               onChange={(e) => setCustomStyle(e.target.value)}
               placeholder="مثال: Recite slowly with deep nostalgic sadness and longer pauses between hemistichs..."
-              className="w-full rounded-xl bg-black/35 border border-white/10 focus:border-amber-300/45 focus:outline-none px-3 py-2 text-xs text-stone-100 placeholder:text-stone-500 resize-none"
+              className="w-full rounded-xl bg-black/35 border border-white/10 focus:border-amber-300/45 focus:outline-none px-3 py-2 text-base sm:text-xs text-stone-100 placeholder:text-stone-500 resize-none"
             />
           </div>
 

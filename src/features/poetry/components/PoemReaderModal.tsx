@@ -332,7 +332,7 @@ export function PoemReaderModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
-      className="fixed inset-0 z-[9700] bg-black/75 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-6 overflow-hidden"
+      className="fixed inset-0 z-[9700] bg-black/75 backdrop-blur-md flex items-center justify-center pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] px-2.5 sm:p-6 overflow-hidden"
     >
       <div className="relative w-full max-w-4xl max-h-[92dvh] flex flex-col rounded-3xl bg-gradient-to-b from-[#17131e]/98 via-[#110e17]/98 to-[#0b0910]/98 border border-amber-200/20 shadow-[0_32px_100px_rgba(0,0,0,0.75)] overflow-hidden">
         {/* Subtle gold top hairline */}
@@ -435,7 +435,7 @@ export function PoemReaderModal({
             type="button"
             onClick={onClose}
             aria-label="إغلاق القارئ"
-            className="h-9 w-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-stone-200 flex items-center justify-center cursor-pointer transition shrink-0"
+            className="h-11 w-11 sm:h-9 sm:w-9 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] border border-white/10 text-stone-200 flex items-center justify-center cursor-pointer transition shrink-0"
           >
             <X size={17} aria-hidden="true" />
           </button>
@@ -586,7 +586,7 @@ export function PoemReaderModal({
                           setAdminLayoutDraft(e.target.value as PoemDisplayLayout)
                         }
                         aria-label="تنسيق عرض القصيدة"
-                        className="rounded-lg bg-[#16121d] border border-white/15 px-2 py-1 text-[11.5px] text-stone-100 focus:border-amber-300/50 focus:outline-none"
+                        className="min-h-[44px] sm:min-h-0 rounded-lg bg-[#16121d] border border-white/15 px-2 py-1 text-base sm:text-[11.5px] text-stone-100 focus:border-amber-300/50 focus:outline-none"
                       >
                         <option value="hemistichs">أشطر متقابلة (hemistichs)</option>
                         <option value="lines">أسطر شعرية (lines)</option>
@@ -601,7 +601,7 @@ export function PoemReaderModal({
                     value={adminBodyDraft}
                     onChange={(e) => setAdminBodyDraft(e.target.value)}
                     placeholder="ألصق أبيات القصيدة هنا (كل شطر في سطر منفصل لتنسيق hemistichs)..."
-                    className="w-full rounded-xl bg-[#110e17] border border-white/10 focus:border-amber-300/45 focus:outline-none px-3.5 py-2.5 text-sm text-[#f8f4ec] placeholder:text-stone-500 leading-relaxed resize-y"
+                    className="w-full rounded-xl bg-[#110e17] border border-white/10 focus:border-amber-300/45 focus:outline-none px-3.5 py-2.5 text-base sm:text-sm text-[#f8f4ec] placeholder:text-stone-500 leading-relaxed resize-y"
                     style={{ fontFamily: ARABIC_SERIF }}
                   />
 

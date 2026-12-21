@@ -170,7 +170,7 @@ export const ElohimSpotifyMusicCard = memo(function ElohimSpotifyMusicCard({
 
       <div className="elohim-sp-controls">
         <div className="elohim-sp-volume-wrap" data-open={volumeOpen ? 'true' : 'false'}>
-          <button type="button" className="elohim-sp-ctrl-btn" aria-label="Volume" onClick={() => setVolumeOpen((v) => !v)}>
+          <button type="button" data-compact-touch="true" className="elohim-sp-ctrl-btn" aria-label="Volume" onClick={() => setVolumeOpen((v) => !v)}>
             {VOLUME_SVG}
           </button>
           <div className="elohim-sp-volume" onClick={handleVolumeClick} role="presentation">
@@ -180,8 +180,8 @@ export const ElohimSpotifyMusicCard = memo(function ElohimSpotifyMusicCard({
             <div className="elohim-sp-circle" style={{ left: `${volPct}%` }} />
           </div>
         </div>
-        <button type="button" className="elohim-sp-ctrl-btn" aria-label="Previous" onClick={() => onRequestPrevTrack?.()}>{PREV_SVG}</button>
-        <button type="button" className="elohim-sp-ctrl-btn" aria-label={isPlaying ? 'Pause' : 'Play'} onClick={togglePlay}>
+        <button type="button" data-compact-touch="true" className="elohim-sp-ctrl-btn" aria-label="Previous" onClick={() => onRequestPrevTrack?.()}>{PREV_SVG}</button>
+        <button type="button" data-compact-touch="true" className="elohim-sp-ctrl-btn" aria-label={isPlaying ? 'Pause' : 'Play'} onClick={togglePlay}>
           <svg width={32} height={32} fill="currentColor" viewBox="0 0 24 24">
             {isPlaying ? (
               <path fillRule="evenodd" d="M21.6 12a9.6 9.6 0 1 1-19.2 0 9.6 9.6 0 0 1 19.2 0ZM8.4 9.6a1.2 1.2 0 1 1 2.4 0v4.8a1.2 1.2 0 1 1-2.4 0V9.6Zm6-1.2a1.2 1.2 0 0 0-1.2 1.2v4.8a1.2 1.2 0 1 0 2.4 0V9.6a1.2 1.2 0 0 0-1.2-1.2Z" clipRule="evenodd" />
@@ -190,9 +190,9 @@ export const ElohimSpotifyMusicCard = memo(function ElohimSpotifyMusicCard({
             )}
           </svg>
         </button>
-        <button type="button" className="elohim-sp-ctrl-btn" aria-label="Next" onClick={() => onRequestNextTrack?.()}>{NEXT_SVG}</button>
+        <button type="button" data-compact-touch="true" className="elohim-sp-ctrl-btn" aria-label="Next" onClick={() => onRequestNextTrack?.()}>{NEXT_SVG}</button>
         <div className="elohim-sp-air" />
-        <button type="button" className="elohim-sp-ctrl-btn" data-liked={liked ? 'true' : 'false'} aria-label="Favorite" onClick={() => setLiked((v) => !v)}>
+        <button type="button" data-compact-touch="true" className="elohim-sp-ctrl-btn" data-liked={liked ? 'true' : 'false'} aria-label="Favorite" onClick={() => setLiked((v) => !v)}>
           {HEART_SVG}
         </button>
       </div>

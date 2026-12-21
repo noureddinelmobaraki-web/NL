@@ -528,7 +528,7 @@ export function CinemaPlayerStage({
               <button
                 type="button"
                 onClick={handleToggleGalleryFullscreen}
-                className="lg-cinema-icon-pill !w-9 !h-9 !min-w-[36px] !min-h-[36px]"
+                className="lg-cinema-icon-pill !min-w-[44px] !min-h-[44px] !w-11 !h-11 sm:!w-9 sm:!h-9 sm:!min-w-[36px] sm:!min-h-[36px]"
                 aria-label={
                   isAnyFullscreen
                     ? t("movies.player.exitFullscreen")
@@ -546,7 +546,7 @@ export function CinemaPlayerStage({
                 type="button"
                 data-nl-action="cinema.back"
                 onClick={() => setSelectedItemId(null)}
-                className="lg-cinema-icon-pill !w-9 !h-9 !min-w-[36px] !min-h-[36px] hover:!bg-rose-600/45 hover:!border-rose-300/60"
+                className="lg-cinema-icon-pill !min-w-[44px] !min-h-[44px] !w-11 !h-11 sm:!w-9 sm:!h-9 sm:!min-w-[36px] sm:!min-h-[36px] hover:!bg-rose-600/45 hover:!border-rose-300/60"
                 aria-label={t("movies.close")}
               >
                 <X size={16} />
@@ -738,7 +738,7 @@ export function CinemaPlayerStage({
                   type="button"
                   data-compact-touch="true"
                   onClick={handleToggleGalleryFullscreen}
-                  className="lg-cinema-icon-pill !w-9 !h-9 !min-w-[36px] !min-h-[36px] cursor-pointer"
+                  className="lg-cinema-icon-pill relative !w-9 !h-9 !min-w-[36px] !min-h-[36px] cursor-pointer after:content-[''] after:absolute after:-inset-1"
                   aria-label={
                     isAnyFullscreen
                       ? t("movies.player.exitFullscreen")
@@ -770,7 +770,7 @@ export function CinemaPlayerStage({
                       setSelectedItemId(null);
                     }
                   }}
-                  className="lg-cinema-icon-pill !w-9 !h-9 !min-w-[36px] !min-h-[36px] hover:!bg-rose-600/45 hover:!border-rose-300/60"
+                  className="lg-cinema-icon-pill relative !w-9 !h-9 !min-w-[36px] !min-h-[36px] hover:!bg-rose-600/45 hover:!border-rose-300/60 after:content-[''] after:absolute after:-inset-1"
                   aria-label={t("movies.close")}
                   title={t("movies.close")}
                 >
@@ -797,7 +797,7 @@ export function CinemaPlayerStage({
                     type="button"
                     data-compact-touch="true"
                     onClick={() => setIsEpisodesDrawerOpen(false)}
-                    className="lg-cinema-icon-pill !w-7 !h-7 !min-w-[28px] !min-h-[28px]"
+                    className="lg-cinema-icon-pill relative !w-7 !h-7 !min-w-[28px] !min-h-[28px] after:content-[''] after:absolute after:-inset-2"
                   >
                     <X size={13} />
                   </button>
@@ -1206,13 +1206,13 @@ export function CinemaPlayerStage({
                     onUserSeek={handleUserSeek}
                     onUserTogglePlay={handleUserTogglePlay}
                     rightSlot={
-                      <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+                      <div className="flex items-center gap-2 shrink-0">
                         {playerRenderMode === "direct" && (
                           <div className="flex items-center gap-1.5 group">
                             <button
                               type="button"
                               onClick={handleToggleVideoMute}
-                              className="lg-cinema-icon-pill !w-8 !h-8 !min-w-[32px] !min-h-[32px] cursor-pointer"
+                              className="lg-cinema-icon-pill relative !w-8 !h-8 !min-w-[32px] !min-h-[32px] cursor-pointer after:content-[''] after:absolute after:-inset-y-1.5 after:-inset-x-1"
                               aria-label={isVideoMuted ? "Unmute" : "Mute"}
                             >
                               {isVideoMuted || videoVolume === 0 ? (
@@ -1240,7 +1240,7 @@ export function CinemaPlayerStage({
                           <button
                             type="button"
                             onClick={handleNextEpisode}
-                            className="lg-cinema-action-pill h-8 px-2.5 text-[11px] font-extrabold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            className="lg-cinema-action-pill relative h-8 px-2.5 text-[11px] font-extrabold text-white flex items-center gap-1 cursor-pointer whitespace-nowrap after:content-[''] after:absolute after:-inset-y-1.5 after:-inset-x-1"
                             title="Next Episode"
                           >
                             <SkipForward size={13} className="text-sky-300" />
@@ -1254,7 +1254,7 @@ export function CinemaPlayerStage({
                           <button
                             type="button"
                             onClick={() => setIsSubtitleMenuOpen((prev) => !prev)}
-                            className={`lg-cinema-action-pill h-8 px-2.5 text-[11px] font-bold flex items-center gap-1 cursor-pointer ${
+                            className={`lg-cinema-action-pill relative h-8 px-2.5 text-[11px] font-bold flex items-center gap-1 cursor-pointer after:content-[''] after:absolute after:-inset-y-1.5 after:-inset-x-1 ${
                               activeSubtitleIdx !== null &&
                               activeSubtitlesList[activeSubtitleIdx]
                                 ? "!bg-rose-600/45 !border-rose-300/70 text-white"
@@ -1300,7 +1300,7 @@ export function CinemaPlayerStage({
                           type="button"
                           data-compact-touch="true"
                           onClick={handleToggleGalleryFullscreen}
-                          className="lg-cinema-icon-pill !w-8 !h-8 !min-w-[32px] !min-h-[32px] cursor-pointer"
+                          className="lg-cinema-icon-pill relative !w-8 !h-8 !min-w-[32px] !min-h-[32px] cursor-pointer after:content-[''] after:absolute after:-inset-y-1.5 after:-inset-x-1"
                           aria-label={
                             isAnyFullscreen
                               ? t("movies.player.exitFullscreen")
@@ -2115,7 +2115,7 @@ export function CinemaPlayerStage({
                 top: serverPopoverCoords.top,
                 right: serverPopoverCoords.right,
               }}
-              className="fixed w-80 max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] flex flex-col gap-2"
+              className="fixed w-80 max-h-80 overflow-y-auto rounded-2xl bg-slate-950/95 backdrop-blur-2xl border border-white/20 p-2.5 shadow-2xl z-[10600] flex flex-col gap-2 max-sm:fixed max-sm:inset-x-3 max-sm:bottom-16 max-sm:!top-auto max-sm:left-3 max-sm:!right-3 max-sm:w-auto max-sm:max-h-[65dvh]"
             >
               {animeAudioMode && onChangeAnimeAudioMode && (
                 <div className="flex items-center justify-between gap-1 rounded-xl bg-white/5 border border-white/15 p-1">

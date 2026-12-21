@@ -479,7 +479,7 @@ export function ChatMessageBubble({
                 <span>Switch Model</span>
               </button>
               {showRetryMenu && (
-                <div className="nl-nb-popover nl-nb-scroll absolute bottom-full left-0 z-30 mb-2 max-h-[calc(100vh-5.5rem)] w-64 overflow-y-auto overscroll-contain p-1.5">
+                <div className="nl-nb-popover nl-nb-scroll fixed inset-x-3 bottom-20 z-50 max-h-[calc(100dvh-max(60px,calc(env(safe-area-inset-top,0px)+52px))-6rem-env(safe-area-inset-bottom,0px))] sm:absolute sm:inset-x-auto sm:bottom-full sm:left-0 sm:z-30 sm:mb-2 sm:max-h-[calc(100dvh-5.5rem)] sm:w-64 overflow-y-auto overscroll-contain p-1.5">
                   {CHAT_MODELS.filter((m) => m.id !== 'auto').map((m) => {
                     const meta = getModelDisplayMeta(m);
                     return (

@@ -306,7 +306,7 @@ export const StudioAdminRouteDrawer: React.FC<StudioAdminRouteDrawerProps> = ({
       onClick={onClose}
     >
       <aside
-        className="relative flex h-full w-full max-w-xl flex-col border-r border-white/15 bg-zinc-950/95 text-white shadow-[-24px_0_90px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
+        className="relative flex h-[100dvh] lg:h-full w-full max-w-xl flex-col max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[env(safe-area-inset-bottom,0px)] border-r border-white/15 bg-zinc-950/95 text-white shadow-[-24px_0_90px_rgba(0,0,0,0.95)] backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Specular Edge */}
@@ -580,7 +580,7 @@ export const StudioAdminRouteDrawer: React.FC<StudioAdminRouteDrawerProps> = ({
                   if (customInputError) setCustomInputError(null);
                 }}
                 placeholder="owner/space-name"
-                className="flex-1 h-9 rounded-xl border border-white/15 bg-black/80 px-3 font-mono text-xs text-white placeholder:text-zinc-500 focus:border-indigo-400 focus:outline-none"
+                className="flex-1 h-11 lg:h-9 rounded-xl border border-white/15 bg-black/80 px-3 font-mono text-base lg:text-xs text-white placeholder:text-zinc-500 focus:border-indigo-400 focus:outline-none"
               />
               <div className="flex items-center gap-2">
                 <button

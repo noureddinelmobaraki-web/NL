@@ -140,12 +140,24 @@
 }
 
 @media (max-width: 767px) {
+  .nl-lyr-tetherbox {
+    max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+    max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+  }
   .nl-lyr-box {
     overflow-x: hidden;
+    touch-action: pan-y;
+    padding-bottom: max(18px, env(safe-area-inset-bottom, 0px));
   }
   .nl-lyr-line {
     overflow-wrap: anywhere;
     word-break: break-word;
+    min-height: 44px;
+    justify-content: center;
+    padding: 6px 10px;
+  }
+  .nl-lyr-line.is-active {
+    transform: scale(1.02);
   }
   .nl-lw {
     white-space: pre-wrap;

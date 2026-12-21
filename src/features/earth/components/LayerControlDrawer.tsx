@@ -221,7 +221,7 @@ export const LayerControlDrawer: React.FC = () => {
     <aside
       dir="rtl"
       aria-label="طبقات الخريطة الحية"
-      className="pointer-events-auto fixed right-3 top-[6.6rem] bottom-20 z-20 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/48 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm"
+      className="pointer-events-auto fixed right-3 top-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-40 flex w-[19.5rem] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-2xl border border-white/15 bg-slate-950/75 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.55),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-md sm:top-[max(6.6rem,calc(env(safe-area-inset-top,0px)+5.5rem))] sm:z-20 sm:bg-slate-950/48 sm:backdrop-blur-sm"
     >
       {/* Drawer Header */}
       <div className="flex items-center justify-between border-b border-white/15 px-3.5 py-2.5">
@@ -233,7 +233,7 @@ export const LayerControlDrawer: React.FC = () => {
           type="button"
           onClick={() => setDrawerOpen(false)}
           aria-label="إغلاق لوحة الطبقات"
-          className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-colors hover:bg-white/[0.13]"
+          className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-colors hover:bg-white/[0.13] sm:h-7 sm:w-7"
         >
           <X className="h-4 w-4" />
         </button>

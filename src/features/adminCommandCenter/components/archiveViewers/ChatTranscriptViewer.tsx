@@ -242,7 +242,7 @@ export const ChatTranscriptViewer: React.FC<ChatTranscriptViewerProps> = ({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="بحث داخل المحادثة..."
-              className="h-8 rounded-xl border border-white/15 bg-black/45 pr-8 pl-2.5 text-[11px] text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+              className="h-11 lg:h-8 rounded-xl border border-white/15 bg-black/45 pr-8 pl-2.5 text-base lg:text-[11px] text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
           <button

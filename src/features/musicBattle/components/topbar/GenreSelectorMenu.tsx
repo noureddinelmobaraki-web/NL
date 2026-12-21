@@ -65,7 +65,7 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
         aria-expanded={open}
         aria-haspopup="listbox"
         aria-label={`Select battle genre: ${activeGenre.labelEn}`}
-        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+        className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[44px] md:min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
           fullWidth ? 'w-full' : 'max-w-[186px]'
         }`}
       >
@@ -108,7 +108,7 @@ export const GenreSelectorMenu: React.FC<GenreSelectorMenuProps> = ({
                     onSelect(genre.id);
                     setOpen(false);
                   }}
-                  className="nl-mb-chrome-option w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
+                  className="nl-mb-chrome-option w-full max-md:min-h-[44px] flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors cursor-pointer"
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
                     <span className="w-7 h-7 rounded-md inline-flex items-center justify-center border border-[#C0C0C0]/25 bg-[#101013] text-[#F5F5F5] shrink-0">

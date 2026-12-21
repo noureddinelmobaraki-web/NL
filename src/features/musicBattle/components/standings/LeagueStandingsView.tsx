@@ -153,11 +153,11 @@ const StandingsTableRow: React.FC<{ row: BattleStandingRow }> = ({ row }) => {
           <div className="min-w-0">
             <div
               title={primaryTitle}
-              className="font-semibold text-[#F5F5F5] truncate max-w-[220px]"
+              className="font-semibold text-[#F5F5F5] truncate max-w-[120px] sm:max-w-[220px]"
             >
               {primaryTitle}
             </div>
-            <div className="text-xs text-[#C0C0C0] flex items-center gap-1.5 min-w-0 max-w-[220px]">
+            <div className="text-xs text-[#C0C0C0] flex items-center gap-1.5 min-w-0 max-w-[120px] sm:max-w-[220px]">
               <span className="truncate">{row.competitor.artistName}</span>
               <span className="text-[#C0C0C0]/40" aria-hidden="true">
                 ·
@@ -382,7 +382,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
           <button
             type="button"
             onClick={onReturnToArena}
-            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-5 py-2 font-mono font-bold uppercase tracking-wider text-xs cursor-pointer"
+            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[44px] md:min-h-[42px] px-5 py-2 font-mono font-bold uppercase tracking-wider text-xs cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Return to Arena</span>
@@ -424,7 +424,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
                 aria-pressed={sourceMode === 'live'}
                 data-active={sourceMode === 'live' ? 'true' : 'false'}
                 onClick={() => setSourceMode('live')}
-                className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[44px] md:min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
               >
                 <Globe className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Global</span>
@@ -434,7 +434,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
                 aria-pressed={sourceMode === 'session'}
                 data-active={sourceMode === 'session' ? 'true' : 'false'}
                 onClick={() => setSourceMode('session')}
-                className="nl-mb-chrome-chip min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip min-h-[44px] md:min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
               >
                 Session
               </button>
@@ -444,7 +444,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
           <button
             type="button"
             onClick={onReturnToArena}
-            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
+            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[44px] md:min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
           >
             <Swords className="w-4 h-4" aria-hidden="true" />
             <span>Return to Arena</span>
@@ -467,7 +467,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
                 aria-pressed={active}
                 data-active={active ? 'true' : 'false'}
                 onClick={() => setFilter(item.id)}
-                className="nl-mb-chrome-chip min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+                className="nl-mb-chrome-chip min-h-[44px] md:min-h-[40px] px-3.5 py-1.5 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
               >
                 {item.label}
               </button>
@@ -485,7 +485,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
             aria-pressed={sortBy === 'points'}
             data-active={sortBy === 'points' ? 'true' : 'false'}
             onClick={() => setSortBy('points')}
-            className="nl-mb-chrome-chip min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+            className="nl-mb-chrome-chip min-h-[44px] md:min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
           >
             Points
           </button>
@@ -494,7 +494,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
             aria-pressed={sortBy === 'elo'}
             data-active={sortBy === 'elo' ? 'true' : 'false'}
             onClick={() => setSortBy('elo')}
-            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
+            className="nl-mb-chrome-chip inline-flex items-center gap-1 min-h-[44px] md:min-h-[34px] px-3 py-1 text-xs font-mono font-semibold cursor-pointer whitespace-nowrap"
           >
             <TrendingUp className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Elo Rating</span>

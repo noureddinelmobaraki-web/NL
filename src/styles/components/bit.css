@@ -268,3 +268,15 @@
     background-size: 16px 16px;
   }
 }
+
+@media (max-width: 640px) {
+  .bit-gallery-root button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .bit-scanlines {
+    height: 100dvh;
+  }
+}
+

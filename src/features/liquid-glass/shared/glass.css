@@ -522,3 +522,20 @@
     gap: 8px;
   }
 }
+
+@media (max-width: 640px) {
+  .lg-topbar-shell {
+    padding-left: 52px;
+    padding-right: 52px;
+  }
+  .lg-search-capsule__clear {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  .lg-filter-pill--sm {
+    min-height: var(--tap, 44px) !important;
+  }
+  .lg-dual-split-pill__half {
+    min-height: var(--tap, 44px);
+  }
+}

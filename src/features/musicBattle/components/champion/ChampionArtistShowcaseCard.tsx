@@ -136,7 +136,7 @@ const ArtistProfileEnrichmentSection: React.FC<{
                 href={artistProfile.wikipediaUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-[11px] font-mono text-cyan-300 hover:text-cyan-200 transition-colors"
+                className="inline-flex items-center gap-1 max-md:min-h-[44px] text-[11px] font-mono text-cyan-300 hover:text-cyan-200 transition-colors"
               >
                 <span>Wikipedia</span>
                 <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -196,7 +196,7 @@ const ChampionActionBar: React.FC<{
       type="button"
       onClick={onDownload}
       disabled={exportState === 'working'}
-      className="nl-mb-vote-btn nl-mb-vote-btn--unlocked-a inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer whitespace-nowrap"
+      className="nl-mb-vote-btn nl-mb-vote-btn--unlocked-a inline-flex items-center justify-center gap-2 max-md:min-h-[44px] px-5 py-2.5 rounded-xl text-sm font-semibold cursor-pointer whitespace-nowrap"
     >
       {exportState === 'done' ? (
         <Check className="w-4 h-4" aria-hidden="true" />

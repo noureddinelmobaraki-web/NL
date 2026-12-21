@@ -57,3 +57,17 @@ body.xp-active {
   overflow: hidden;
   overscroll-behavior: none;
 }
+
+body.force-desktop-mode .xp-page-root {
+  height: 100dvh;
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+body.force-desktop-mode .xp-exit-btn {
+  min-width: 44px;
+  min-height: 44px;
+  top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
+}
+body.force-desktop-mode .xp-desktop-notice {
+  top: max(68px, calc(env(safe-area-inset-top, 0px) + 64px));
+  max-width: calc(100vw - 2rem);
+}

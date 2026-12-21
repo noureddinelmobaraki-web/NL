@@ -48,9 +48,10 @@ export const LensChrome = ({
         display: 'flex', 
         justifyContent: 'space-between',
         alignItems: 'center', 
-        height: isLandscape ? '44px' : (isMobile ? '60px' : 'auto'),
+        height: 'auto',
+        minHeight: isLandscape ? '44px' : (isMobile ? '60px' : 'auto'),
         padding: isLandscape ? '4px 20px' : (isMobile ? '12px 20px' : '16px 20px'),
-        paddingTop: isLandscape ? 'calc(env(safe-area-inset-top) + 4px)' : (isMobile ? 'calc(env(safe-area-inset-top) + 8px)' : 'calc(env(safe-area-inset-top) + 16px)'),
+        paddingTop: isLandscape ? 'calc(env(safe-area-inset-top) + 4px)' : (isMobile ? 'max(60px, calc(env(safe-area-inset-top, 0px) + 52px))' : 'calc(env(safe-area-inset-top) + 16px)'),
         background: isMobile ? 'linear-gradient(180deg, rgba(0,0,0,0.6) 0%, transparent 100%)' : 'none',
         position: 'fixed', 
         top: 0,
@@ -110,7 +111,8 @@ export const LensChrome = ({
             <button
               onClick={onToggleMute}
               style={{
-                width: '36px', height: '36px',
+                width: '44px', height: '44px',
+                minWidth: '44px', minHeight: '44px',
                 display: 'flex', alignItems: 'center', justifyContent: 'center',
                 background: 'rgba(255,255,255,0.1)',
                 backdropFilter: 'blur(10px)',
@@ -127,8 +129,8 @@ export const LensChrome = ({
           <button
             onClick={onClose}
             style={{
-              width: isMobile ? '36px' : '40px',
-              height: isMobile ? '36px' : '40px',
+              width: isMobile ? '44px' : '40px',
+              height: isMobile ? '44px' : '40px',
               background: isMobile ? 'rgba(255,255,255,0.15)' : 'rgba(var(--bg-page-rgb), 0.8)',
               border: isMobile ? '1px solid rgba(255,255,255,0.3)' : '1px solid var(--border-subtle)',
               backdropFilter: 'blur(10px)',

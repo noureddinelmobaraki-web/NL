@@ -168,7 +168,7 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
       aria-modal="true"
       aria-label="Temporary Provider API Keys (Admin Only)"
       dir="ltr"
-      className="fixed inset-0 z-[10600] flex items-center justify-center bg-slate-900/50 p-3 sm:p-5 backdrop-blur-md"
+      className="fixed inset-0 z-[10600] flex items-center justify-center bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-5 backdrop-blur-md"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -176,7 +176,7 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
       }}
     >
       <div
-        className="nl-prism-surface flex max-h-[calc(100vh-5.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl text-slate-900"
+        className="nl-prism-surface flex max-h-full sm:max-h-[calc(100dvh-5.5rem)] w-full max-w-3xl flex-col overflow-hidden rounded-2xl text-slate-900"
         onMouseDown={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -205,7 +205,7 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label="Close temporary keys dialog"
-            className="nl-prism-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
+            className="nl-prism-btn flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
           >
             <X className="h-4 w-4" />
           </button>
@@ -323,7 +323,7 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
                       }
                       aria-label={isVisible ? 'Hide key' : 'Show key'}
                       title={isVisible ? 'Hide key' : 'Show key'}
-                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
+                      className="flex h-11 w-11 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
                     >
                       {isVisible ? (
                         <EyeOff className="h-3.5 w-3.5" />
@@ -343,7 +343,7 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
                         }
                         aria-label={`Clear ${provider.label} key`}
                         title="Clear"
-                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
+                        className="flex h-11 w-11 sm:h-7 sm:w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-200/70 hover:text-slate-900 cursor-pointer"
                       >
                         <X className="h-3.5 w-3.5" />
                       </button>

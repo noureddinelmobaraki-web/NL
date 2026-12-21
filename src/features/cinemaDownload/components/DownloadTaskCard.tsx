@@ -158,7 +158,7 @@ export const DownloadTaskCard = memo<Props>(function DownloadTaskCard({
             <button
               type="button"
               onClick={() => onPause(task.infoHash)}
-              className="px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/40 text-xs font-extrabold text-amber-100 flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/30 border border-amber-300/40 text-xs font-extrabold text-amber-100 flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Pause size={13} />
               <span>{isAr ? 'إيقاف مؤقت' : 'Pause'}</span>
@@ -168,7 +168,7 @@ export const DownloadTaskCard = memo<Props>(function DownloadTaskCard({
             <button
               type="button"
               onClick={() => onResume(task.infoHash)}
-              className="px-4 py-2 rounded-xl bg-sky-500/30 hover:bg-sky-500/40 border border-sky-300/50 text-xs font-black text-white flex items-center gap-1.5 cursor-pointer transition-colors"
+              className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-xl bg-sky-500/30 hover:bg-sky-500/40 border border-sky-300/50 text-xs font-black text-white flex items-center gap-1.5 cursor-pointer transition-colors"
             >
               <Play size={13} />
               <span>{isAr ? 'استئناف التحميل' : 'Resume'}</span>
@@ -179,7 +179,7 @@ export const DownloadTaskCard = memo<Props>(function DownloadTaskCard({
               <button
                 type="button"
                 onClick={() => onSaveToDevice(task.infoHash)}
-                className="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950 flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[44px] sm:min-h-[36px] px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-xs font-black text-slate-950 flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <FolderDown size={14} />
                 <span>{isAr ? 'حفظ الملف على الجهاز' : 'Save to device'}</span>
@@ -187,7 +187,7 @@ export const DownloadTaskCard = memo<Props>(function DownloadTaskCard({
               <button
                 type="button"
                 onClick={() => onCleanCache(task.infoHash)}
-                className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <CheckCircle2 size={13} />
                 <span>{isAr ? 'تفريغ الكاش' : 'Clean cache'}</span>

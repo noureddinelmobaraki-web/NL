@@ -348,11 +348,11 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
       </div>
 
       <div
-        className="nl-cinema-scroll absolute inset-0 z-20 h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-24 pointer-events-auto"
+        className="nl-cinema-scroll absolute inset-0 z-20 h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6rem+env(safe-area-inset-bottom,0px))] pointer-events-auto"
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
         {/* Clean Top Floating Header — Only Category Filter Pills, Search Input & Close Button */}
-        <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 bg-zinc-950/65 backdrop-blur-2xl border-b border-zinc-300/20 flex flex-wrap items-center justify-between gap-3">
+        <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-zinc-950/65 backdrop-blur-2xl border-b border-zinc-300/20 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 overflow-x-auto no-scrollbar py-0.5 w-full sm:w-auto">
             {NOIR_CATEGORIES.map((cat) => {
               const active = activeCategory === cat.id;
@@ -361,7 +361,7 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
                   key={cat.id}
                   type="button"
                   onClick={() => setActiveCategory(cat.id)}
-                  className={`shrink-0 px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer border backdrop-blur-md ${
+                  className={`shrink-0 min-h-[44px] sm:min-h-[34px] flex items-center px-3.5 py-1.5 rounded-2xl text-xs font-extrabold whitespace-nowrap transition cursor-pointer border backdrop-blur-md ${
                     active
                       ? 'bg-zinc-100 text-zinc-950 border-white shadow-[0_0_20px_rgba(228,228,231,0.35)]'
                       : 'bg-zinc-900/55 text-zinc-200 border-zinc-400/25 hover:bg-zinc-800/70 hover:border-zinc-300/40'
@@ -397,14 +397,15 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
                 }}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Search Noir, Hitchcock, Prelinger, LOC..."
-                className="w-full pl-9 pr-7 py-2 rounded-2xl bg-zinc-900/70 border border-zinc-300/25 text-xs text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-200 backdrop-blur-md"
+                className="w-full pl-9 pr-11 sm:pr-8 py-2 rounded-2xl bg-zinc-900/70 border border-zinc-300/25 text-base sm:text-xs text-zinc-100 placeholder:text-zinc-400 focus:outline-none focus:border-zinc-200 backdrop-blur-md"
               />
               {searchQuery && (
                 <button
                   type="button"
                   data-compact-touch="true"
+                  aria-label="Clear search"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-white cursor-pointer"
+                  className="absolute right-1 top-1/2 -translate-y-1/2 min-h-[44px] min-w-[44px] sm:min-h-[28px] sm:min-w-[28px] flex items-center justify-center text-zinc-400 hover:text-white cursor-pointer"
                 >
                   <X size={13} />
                 </button>
@@ -426,7 +427,7 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
                 type="button"
                 onClick={onClose}
                 aria-label="Close Classic Noir Hub"
-                className="p-2 rounded-2xl bg-zinc-800/60 hover:bg-zinc-700/70 border border-zinc-300/25 text-zinc-200 hover:text-white transition cursor-pointer shrink-0 backdrop-blur-md"
+                className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center p-2 rounded-2xl bg-zinc-800/60 hover:bg-zinc-700/70 border border-zinc-300/25 text-zinc-200 hover:text-white transition cursor-pointer shrink-0 backdrop-blur-md"
               >
                 <X size={16} />
               </button>
@@ -540,7 +541,7 @@ export const NoirCinemaPage: React.FC<NoirCinemaPageProps> = ({ onClose }) => {
             </>
           ) : (
             <section className="pt-2">
-              <div className="flex items-center justify-between mb-4 px-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4 px-2">
                 <h2 className="text-lg sm:text-xl font-black text-zinc-100 drop-shadow">
                   {searchQuery
                     ? `Public Domain Archive Results for "${searchQuery}"`

@@ -1276,7 +1276,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
         {/* Main Chat Column */}
         <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
           {/* Tactical Editorial Top Bar (md:pr-32 preserves global Login pill clearance on desktop) */}
-          <header className="nl-nb-topbar flex h-12 sm:h-16 shrink-0 items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:pl-4 md:pr-32">
+          <header className="nl-nb-topbar flex min-h-12 h-auto flex-wrap sm:flex-nowrap sm:h-16 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-1.5 sm:pt-0 sm:pb-0 shrink-0 items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:pl-4 md:pr-32">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
               <button
                 type="button"
@@ -1284,7 +1284,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
                   if (window.innerWidth < 768) setSidebarMobileOpen((p) => !p);
                   else setSidebarDesktopOpen((p) => !p);
                 }}
-                className="nl-nb-btn h-8 w-8 sm:h-10 sm:w-10 shrink-0"
+                className="nl-nb-btn h-11 w-11 sm:h-10 sm:w-10 shrink-0"
                 aria-label="Toggle conversations sidebar"
                 title="Sidebar"
               >
@@ -1346,7 +1346,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={() => setMemoryModalOpen(true)}
-                className={`nl-nb-btn h-8 px-2 sm:h-10 sm:px-3 text-xs ${
+                className={`nl-nb-btn h-11 min-w-[44px] px-2.5 sm:h-10 sm:min-w-0 sm:px-3 text-xs ${
                   memoryState.enabled && memoryState.items.length > 0 ? 'nl-nb-btn-mint' : ''
                 }`}
                 title="Memory"
@@ -1362,7 +1362,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="nl-nb-btn nl-nb-btn-yellow h-8 px-2 sm:h-10 sm:px-3 text-xs"
+                className="nl-nb-btn nl-nb-btn-yellow h-11 min-w-[44px] px-2.5 sm:h-10 sm:min-w-0 sm:px-3 text-xs"
                 title="New chat"
               >
                 <Plus weight="bold" className="h-4 w-4 text-[#111111]" aria-hidden="true" />
@@ -1371,7 +1371,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
               <button
                 type="button"
                 onClick={onClose}
-                className="nl-nb-btn h-8 px-2 sm:h-10 sm:px-3 text-xs"
+                className="nl-nb-btn h-11 min-w-[44px] px-2.5 sm:h-10 sm:min-w-0 sm:px-3 text-xs"
                 aria-label="Back"
                 title="Back"
               >
@@ -1462,11 +1462,11 @@ export function ChatPage({ onClose }: ChatPageProps) {
           {statusError && (
             <div className="mx-auto mb-1.5 w-full max-w-3xl px-4">
               <div className="flex items-center justify-between gap-3 rounded-lg border-2 border-[#111111] bg-[#FF6B6B] px-3.5 py-2 text-xs font-bold text-[#111111] shadow-[3px_3px_0_0_#111111]">
-                <span>{statusError}</span>
+                <span className="min-w-0 break-words">{statusError}</span>
                 <button
                   type="button"
                   onClick={() => setStatusError(null)}
-                  className="nl-nb-btn-sm px-2 py-0.5 text-[11px]"
+                  className="nl-nb-btn-sm min-h-[44px] min-w-[44px] px-3 sm:min-h-0 sm:min-w-0 sm:px-2 sm:py-0.5 text-[11px]"
                 >
                   Dismiss
                 </button>

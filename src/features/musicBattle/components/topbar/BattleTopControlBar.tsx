@@ -66,7 +66,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
   return (
     <header
       aria-label="Music Battle Navigation"
-      className="mb-topbar gm-top-hud relative z-30 w-full flex flex-wrap items-center justify-between gap-2 px-0.5 py-1"
+      className="mb-topbar gm-top-hud relative z-30 w-full flex flex-wrap items-center justify-between gap-2 px-0.5 py-1 max-md:overflow-x-auto max-md:[scrollbar-width:none]"
     >
       {/* Left Cluster: Lobby = Bracket; Tournament = Exit, Bracket, compact Filters icon */}
       <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
@@ -119,7 +119,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
               <div
                 role="dialog"
                 aria-label="Arena filters and options"
-                className="nl-mb-chrome-popover w-full max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-3.5 space-y-3"
+                className="nl-mb-chrome-popover w-full max-h-[calc(100dvh-5.5rem)] md:max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-3.5 space-y-3"
               >
                 <div className="flex items-center justify-between border-b border-[#C0C0C0]/20 pb-2">
                   <span className="gm-eyebrow text-[11px] font-bold">Arena Filters</span>
@@ -129,7 +129,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
                       setFiltersOpen(false);
                       onRestart();
                     }}
-                    className="inline-flex items-center gap-1.5 text-[11px] font-mono font-semibold text-[#C0C0C0] hover:text-[#F5F5F5] cursor-pointer"
+                    className="inline-flex items-center gap-1.5 max-md:min-h-[44px] max-md:px-2 text-[11px] font-mono font-semibold text-[#C0C0C0] hover:text-[#F5F5F5] cursor-pointer"
                   >
                     <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                     <span>Redraw</span>

@@ -23,6 +23,7 @@ export interface NowPlayingBarMobileProps {
 const TOUCH_BTN: React.CSSProperties = {
   minWidth: '44px',
   minHeight: '44px',
+  flexShrink: 0,
   display: 'flex',
   alignItems: 'center',
   justifyContent: 'center',
@@ -81,30 +82,23 @@ export const NowPlayingBarMobile = ({
       style={{
         position: 'relative',
         width: '100%',
-        height: '100%',
+        height: 'auto',
+        boxSizing: 'border-box',
         display: 'flex',
         flexDirection: 'column',
-        gap: '6px',
-        padding: '8px 10px 6px',
-        background: 'rgba(11, 15, 26, 0.85)',
-        backdropFilter: 'blur(20px)',
-        WebkitBackdropFilter: 'blur(20px)',
-        borderRadius: '20px',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: '0 10px 30px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255,255,255,0.06)',
+        gap: '2px',
+        padding: 0,
+        background: 'transparent',
       }}
     >
-      {/* ── Row 1: cover + title + primary actions ────────────── */}
+      {/* ── Row 1: cover + title + lyrics + play/pause + close ── */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '12px',
+        gap: '6px',
         width: '100%',
-        background: 'rgba(255, 255, 255, 0.04)',
-        padding: '8px 12px',
-        borderRadius: '16px',
-        border: '1px solid rgba(255, 255, 255, 0.08)',
-        boxShadow: 'inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 4px 20px rgba(0, 0, 0, 0.25)',
+        boxSizing: 'border-box',
+        minHeight: '44px',
       }}>
         {/* Cover */}
         <div style={{
@@ -191,27 +185,13 @@ export const NowPlayingBarMobile = ({
           />
         </button>
 
-        {/* Prev */}
-        <button 
-          onClick={onPrev} 
-          aria-label="Prev" 
-          style={{
-            ...TOUCH_BTN,
-            background: 'rgba(255, 255, 255, 0.06)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            color: '#FF7A1A',
-            boxShadow: '0 0 10px rgba(255,122,26,0.15)',
-          }}
-        >
-          <SkipBack size={18} fill="currentColor" aria-hidden="true" style={{ filter: 'drop-shadow(0 0 4px rgba(255,122,26,0.5))' }} />
-        </button>
-
         {/* Play/Pause (primary) */}
         <button 
           onClick={onPlayPause} 
           aria-label={isPlaying ? 'Stop' : 'Play'} 
           style={{
             ...PRIMARY_BTN,
+            flexShrink: 0,
             background: isPlaying
               ? 'linear-gradient(135deg, #53f2a6 0%, #34E89E 100%)'
               : 'linear-gradient(135deg, #ff6a00 0%, #FF7A1A 100%)',
@@ -220,28 +200,13 @@ export const NowPlayingBarMobile = ({
               ? '0 0 16px rgba(52,232,158,0.5), inset 0 1px 0 rgba(255,255,255,0.4)'
               : '0 0 16px rgba(255,122,26,0.5), inset 0 1px 0 rgba(255,255,255,0.4)',
             border: '1px solid rgba(255,255,255,0.4)',
-            width: '46px',
-            height: '46px',
+            width: '44px',
+            height: '44px',
           }}
         >
           {isPlaying
             ? <Pause size={20} fill="currentColor" aria-hidden="true" />
             : <Play size={20} fill="currentColor" style={{ marginLeft: '3px' }} aria-hidden="true" />}
-        </button>
-
-        {/* Next */}
-        <button 
-          onClick={onNext} 
-          aria-label="Next" 
-          style={{
-            ...TOUCH_BTN,
-            background: 'rgba(255, 255, 255, 0.06)',
-            border: '1px solid rgba(255, 255, 255, 0.1)',
-            color: '#34E89E',
-            boxShadow: '0 0 10px rgba(52,232,158,0.15)',
-          }}
-        >
-          <SkipForward size={18} fill="currentColor" aria-hidden="true" style={{ filter: 'drop-shadow(0 0 4px rgba(52,232,158,0.5))' }} />
         </button>
 
         {/* Close */}
@@ -260,43 +225,54 @@ export const NowPlayingBarMobile = ({
         </button>
       </div>
 
-      {/* ── Row 2: seek bar + time + shuffle/repeat ──────────── */}
+      {/* ── Row 2: shuffle + prev + seek bar + next + repeat ─── */}
       <div style={{
         display: 'flex',
         alignItems: 'center',
-        gap: '12px',
+        gap: '2px',
         width: '100%',
-        background: 'rgba(255, 255, 255, 0.03)',
-        padding: '6px 12px',
-        borderRadius: '12px',
-        border: '1px solid rgba(255, 255, 255, 0.05)',
+        boxSizing: 'border-box',
+        minHeight: '44px',
       }}>
         <button
-          data-compact-touch="true"
           onClick={onShuffleToggle}
           aria-label="Shuffle"
           aria-pressed={isShuffle}
           style={{
             ...TOUCH_BTN,
-            minWidth: '32px',
-            minHeight: '32px',
-            width: '32px',
-            height: '32px',
+            width: '44px',
+            height: '44px',
+            flexShrink: 0,
             background: isShuffle ? 'rgba(255, 122, 26, 0.18)' : 'transparent',
             border: isShuffle ? '1px solid rgba(255, 122, 26, 0.35)' : '1px solid transparent',
-            color: isShuffle ? '#FF7A1A' : 'rgba(255, 255, 255, 0.4)',
+            color: isShuffle ? '#FF7A1A' : 'rgba(255, 255, 255, 0.5)',
             boxShadow: isShuffle ? '0 0 8px rgba(255,122,26,0.25)' : 'none',
           }}
         >
-          <Shuffle size={14} />
+          <Shuffle size={15} />
+        </button>
+
+        <button
+          onClick={onPrev}
+          aria-label="Prev"
+          style={{
+            ...TOUCH_BTN,
+            width: '44px',
+            height: '44px',
+            flexShrink: 0,
+            color: '#FF7A1A',
+          }}
+        >
+          <SkipBack size={18} fill="currentColor" aria-hidden="true" style={{ filter: 'drop-shadow(0 0 4px rgba(255,122,26,0.5))' }} />
         </button>
 
         <span style={{
           fontFamily: 'monospace',
           fontSize: '10px',
-          color: 'rgba(255,255,255,0.6)',
-          minWidth: '32px',
-          textAlign: 'center',
+          color: 'rgba(255,255,255,0.65)',
+          width: '28px',
+          flexShrink: 0,
+          textAlign: 'right',
         }}>{formatTime(currentTime || 0)}</span>
 
         <input
@@ -311,14 +287,16 @@ export const NowPlayingBarMobile = ({
           className="np-mobile-seek"
           style={{
             flex: 1,
-            height: '6px',
-            background: `linear-gradient(to right, #FF7A1A 0%, #34E89E ${progress}%, rgba(255,255,255,0.1) ${progress}%)`,
+            minWidth: 0,
+            height: '44px',
+            background: `linear-gradient(to right, #FF7A1A 0%, #34E89E ${progress}%, rgba(255,255,255,0.12) ${progress}%) center / 100% 6px no-repeat`,
             borderRadius: '3px',
             appearance: 'none',
             WebkitAppearance: 'none',
             outline: 'none',
             touchAction: 'manipulation',
             cursor: 'pointer',
+            margin: 0,
             ['--seek-progress' as any]: `${progress}%`
           }}
         />
@@ -326,29 +304,42 @@ export const NowPlayingBarMobile = ({
         <span style={{
           fontFamily: 'monospace',
           fontSize: '10px',
-          color: 'rgba(255,255,255,0.6)',
-          minWidth: '32px',
-          textAlign: 'center',
+          color: 'rgba(255,255,255,0.65)',
+          width: '28px',
+          flexShrink: 0,
+          textAlign: 'left',
         }}>{formatTime(duration || 0)}</span>
 
         <button
-          data-compact-touch="true"
+          onClick={onNext}
+          aria-label="Next"
+          style={{
+            ...TOUCH_BTN,
+            width: '44px',
+            height: '44px',
+            flexShrink: 0,
+            color: '#34E89E',
+          }}
+        >
+          <SkipForward size={18} fill="currentColor" aria-hidden="true" style={{ filter: 'drop-shadow(0 0 4px rgba(52,232,158,0.5))' }} />
+        </button>
+
+        <button
           onClick={onRepeatToggle}
           aria-label={`Repeat: ${repeatMode}`}
           aria-pressed={repeatMode !== 'off'}
           style={{
             ...TOUCH_BTN,
-            minWidth: '32px',
-            minHeight: '32px',
-            width: '32px',
-            height: '32px',
+            width: '44px',
+            height: '44px',
+            flexShrink: 0,
             background: repeatMode !== 'off' ? 'rgba(52, 232, 158, 0.18)' : 'transparent',
             border: repeatMode !== 'off' ? '1px solid rgba(52, 232, 158, 0.35)' : '1px solid transparent',
-            color: repeatMode !== 'off' ? '#34E89E' : 'rgba(255, 255, 255, 0.4)',
+            color: repeatMode !== 'off' ? '#34E89E' : 'rgba(255, 255, 255, 0.5)',
             boxShadow: repeatMode !== 'off' ? '0 0 8px rgba(52,232,158,0.25)' : 'none',
           }}
         >
-          {repeatMode === 'one' ? <Repeat1 size={14} /> : <Repeat size={14} />}
+          {repeatMode === 'one' ? <Repeat1 size={15} /> : <Repeat size={15} />}
         </button>
       </div>
 

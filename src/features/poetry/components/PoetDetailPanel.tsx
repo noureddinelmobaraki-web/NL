@@ -356,7 +356,7 @@ export function PoetDetailPanel({
                 onChange={(e) => setOverrideInput(e.target.value)}
                 placeholder="https://... رابط صورة مخصّصة للشاعر"
                 aria-label="رابط صورة الشاعر المخصصة"
-                className="flex-1 min-w-0 rounded-xl bg-black/30 focus:bg-black/45 border border-white/12 focus:border-amber-300/45 px-3 py-2 text-xs text-stone-100 placeholder:text-stone-500 outline-none transition"
+                className="flex-1 min-w-0 rounded-xl bg-black/30 focus:bg-black/45 border border-white/12 focus:border-amber-300/45 px-3 py-2 text-base sm:text-xs text-stone-100 placeholder:text-stone-500 outline-none transition"
               />
               <div className="flex items-center gap-2 shrink-0">
                 <button
@@ -506,7 +506,7 @@ export function PoetDetailPanel({
                       }}
                       aria-label={saved ? 'إزالة من محفوظاتي' : 'حفظ القصيدة'}
                       title={saved ? 'محفوظة في مكتبتك' : 'حفظ القصيدة'}
-                      className={`h-8 w-8 rounded-lg border flex items-center justify-center cursor-pointer transition shrink-0 ${
+                      className={`h-11 w-11 sm:h-8 sm:w-8 rounded-lg border flex items-center justify-center cursor-pointer transition shrink-0 ${
                         saved
                           ? 'bg-amber-400/20 border-amber-300/45 text-amber-300'
                           : 'bg-white/[0.04] hover:bg-white/[0.1] border-white/10 text-stone-400 hover:text-amber-200'
@@ -528,7 +528,7 @@ export function PoetDetailPanel({
               type="button"
               disabled={page <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition"
             >
               <ChevronRight size={14} aria-hidden="true" />
               <span>السابق</span>
@@ -540,7 +540,7 @@ export function PoetDetailPanel({
               type="button"
               disabled={!hasMore}
               onClick={() => setPage((p) => p + 1)}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition"
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-4 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.1] disabled:opacity-35 disabled:cursor-not-allowed border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition"
             >
               <span>التالي</span>
               <ChevronLeft size={14} aria-hidden="true" />

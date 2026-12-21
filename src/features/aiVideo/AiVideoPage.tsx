@@ -667,7 +667,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-[max(6rem,calc(env(safe-area-inset-bottom,0px)+2rem))] sm:pb-24 space-y-5">
         {noticeBanner && (
           <div className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-emerald-400/35 bg-emerald-500/10 text-xs text-emerald-100 flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-400" />
@@ -842,7 +842,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
         ) : (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
             {/* Left Rail (4 cols): Ranked Models List */}
-            <div className="lg:col-span-4">
+            <div className="lg:col-span-4 min-w-0">
               <AiVideoModelList
                 models={modelsState.visibleModels}
                 selectedModelId={modelsState.selectedModelId}
@@ -879,7 +879,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
             </div>
 
             {/* Right Workspace (8 cols): Stage Player + Prompt & Media + Settings + Job Tray */}
-            <div className="lg:col-span-8 space-y-4">
+            <div className="lg:col-span-8 min-w-0 space-y-4">
               <AiVideoStagePlayer
                 activeJob={queueState.activeJob}
                 isAdminUser={isAdminUser}

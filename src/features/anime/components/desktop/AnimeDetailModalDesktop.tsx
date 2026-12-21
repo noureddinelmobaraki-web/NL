@@ -68,7 +68,7 @@ export const AnimeDetailModalDesktop: React.FC<AnimeDetailModalDesktopProps> = (
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-6xl max-h-[92vh] overflow-y-auto rounded-3xl bg-slate-950/95 border border-white/15 shadow-2xl p-6 flex flex-col gap-6"
+        className="relative w-full max-w-6xl max-h-[92dvh] overflow-y-auto rounded-3xl bg-slate-950/95 border border-white/15 shadow-2xl p-6 flex flex-col gap-6"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Modal Header */}

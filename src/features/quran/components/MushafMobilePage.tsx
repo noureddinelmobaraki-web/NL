@@ -130,7 +130,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
       dir="rtl"
       layoutId={MUSHAF_HERO_LAYOUT_ID}
       transition={{ type: 'spring', stiffness: 260, damping: 28, mass: 0.9 }}
-      className="relative z-10 mx-auto flex w-full max-w-2xl flex-col px-2.5 pb-28 pt-2 sm:pb-32"
+      className="relative z-10 mx-auto flex w-full max-w-2xl flex-col px-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+7rem)] pt-2 sm:pb-32"
     >
       {/* Mobile Quick Bar */}
       <div className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-amber-200/20 bg-black/50 px-3 py-2 text-amber-50 backdrop-blur-md">
@@ -143,7 +143,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           <span>السور</span>
         </button>
 
-        <span className="nl-quran-naskh text-sm font-bold text-amber-200">
+        <span className="nl-quran-naskh min-w-0 truncate text-center text-sm font-bold text-amber-200">
           سورة {surah.arabicName} · ص {toArabicIndicDigits(pageNumber)}
         </span>
 
@@ -224,7 +224,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
         onTouchStart={handleParchmentTouchStart}
         onTouchEnd={handleParchmentTouchEnd}
         style={{ touchAction: 'pan-y' }}
-        className="nl-mushaf-parchment nl-mushaf-parchment-grain relative rounded-2xl border-4 border-[#2c1a0b] p-4 shadow-2xl"
+        className="nl-mushaf-parchment nl-mushaf-parchment-grain relative overflow-x-hidden rounded-2xl border-4 border-[#2c1a0b] p-4 shadow-2xl"
       >
         <div
           aria-hidden="true"

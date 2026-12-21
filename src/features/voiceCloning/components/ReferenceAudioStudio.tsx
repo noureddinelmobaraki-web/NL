@@ -80,7 +80,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <label className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl text-xs font-bold text-white cursor-pointer">
+          <label className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-9 px-3.5 rounded-xl text-xs font-bold text-white cursor-pointer">
             <Upload className="w-3.5 h-3.5 text-rose-400" />
             <span>رفع ملف صوتي (WAV / MP3 / M4A)</span>
             <input
@@ -99,7 +99,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
             <button
               type="button"
               onClick={onStartRecording}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-11 sm:h-9 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold transition-colors cursor-pointer"
             >
               <Mic className="w-3.5 h-3.5" />
               <span>تسجيل مباشر بالميكروفون</span>
@@ -108,7 +108,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
             <button
               type="button"
               onClick={onStopRecording}
-              className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-xl bg-red-600 text-white text-xs font-extrabold animate-pulse cursor-pointer"
+              className="inline-flex items-center gap-1.5 h-11 sm:h-9 px-3.5 rounded-xl bg-red-600 text-white text-xs font-extrabold animate-pulse cursor-pointer"
             >
               <Square className="w-3.5 h-3.5 fill-current" />
               <span>إيقاف التسجيل ({recordingElapsedSec}ث)</span>
@@ -142,7 +142,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
               <button
                 type="button"
                 onClick={onOpenSaveProfileModal}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold cursor-pointer"
+                className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold cursor-pointer"
               >
                 <UserPlus className="w-3 h-3" />
                 <span>حفظ في شخصياتي</span>
@@ -151,7 +151,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
               <button
                 type="button"
                 onClick={onClearReference}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-[11px] font-bold cursor-pointer"
+                className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-[11px] font-bold cursor-pointer"
               >
                 <Trash2 className="w-3 h-3" />
                 <span>إزالة</span>
@@ -177,7 +177,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
             type="button"
             disabled={(!referenceUrl && !referenceBlob) || isTranscribing}
             onClick={() => void handleAutoTranscribe()}
-            className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 disabled:opacity-40 disabled:pointer-events-none text-white text-[11px] font-extrabold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-11 sm:h-7 px-2.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 disabled:opacity-40 disabled:pointer-events-none text-white text-[11px] font-extrabold transition-colors cursor-pointer"
           >
             {isTranscribing ? (
               <>
@@ -197,7 +197,7 @@ export const ReferenceAudioStudio: React.FC<ReferenceAudioStudioProps> = ({
           value={referenceTranscript}
           onChange={(e) => onChangeReferenceTranscript(e.target.value)}
           placeholder="اكتب الجملة القصيرة المنطوقة داخل العينة الصوتية المرجعية أو اضغط تفريغ صوتي تلقائي..."
-          className="w-full h-10 px-3.5 rounded-xl border border-white/12 bg-black/45 text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
+          className="w-full h-11 sm:h-10 px-3.5 rounded-xl border border-white/12 bg-black/45 text-base sm:text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
         />
       </div>
     </div>

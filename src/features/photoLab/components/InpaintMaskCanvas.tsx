@@ -249,7 +249,7 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
         <button
           type="button"
           onClick={() => setMode('paint')}
-          className={mode === 'paint' ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs' : 'pl-btn-secondary !min-h-[34px] !px-2.5 !text-xs'}
+          className={mode === 'paint' ? 'pl-btn-primary !min-h-[34px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs' : 'pl-btn-secondary !min-h-[34px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs'}
         >
           <Paintbrush size={14} />
           <span>{isAr ? 'رسم' : 'Paint'}</span>
@@ -257,7 +257,7 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
         <button
           type="button"
           onClick={() => setMode('erase')}
-          className={mode === 'erase' ? 'pl-btn-primary !min-h-[34px] !px-2.5 !text-xs' : 'pl-btn-secondary !min-h-[34px] !px-2.5 !text-xs'}
+          className={mode === 'erase' ? 'pl-btn-primary !min-h-[34px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs' : 'pl-btn-secondary !min-h-[34px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs'}
         >
           <Eraser size={14} />
           <span>{isAr ? 'ممحاة' : 'Erase'}</span>
@@ -265,7 +265,7 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
         <button
           type="button"
           onClick={handleUndo}
-          className="pl-btn-secondary !min-h-[34px] !px-2.5 !text-xs"
+          className="pl-btn-secondary !min-h-[34px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs"
           aria-label={isAr ? 'تراجع' : 'Undo brush stroke'}
         >
           <RotateCcw size={14} />
@@ -273,7 +273,7 @@ export const InpaintMaskCanvas: React.FC<InpaintMaskCanvasProps> = ({
         <button
           type="button"
           onClick={clearMask}
-          className="pl-btn-secondary !min-h-[34px] !px-2.5 !text-xs"
+          className="pl-btn-secondary !min-h-[34px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs"
           aria-label={isAr ? 'مسح القناع' : 'Clear mask'}
         >
           <Trash2 size={14} />

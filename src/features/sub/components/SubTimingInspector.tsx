@@ -494,7 +494,7 @@ export function SubTimingInspector({
               onChange={(e) => setEditing({ ...editing, word: e.target.value })}
               dir="auto"
               aria-label="نص الكلمة"
-              className="sw-input min-h-[44px] md:min-h-[34px] px-3 text-sm min-w-[120px]"
+              className="sw-input min-h-[44px] md:min-h-[34px] px-3 text-base lg:text-sm min-w-[120px]"
             />
 
             {/* Start Time + Nudge */}
@@ -515,7 +515,7 @@ export function SubTimingInspector({
                 value={editing.start}
                 onChange={(e) => setEditing({ ...editing, start: e.target.value })}
                 aria-label="بداية الكلمة بالثواني"
-                className="sw-input w-20 min-h-[44px] md:min-h-[34px] px-2 text-xs sw-font-mono font-mono tabular-nums"
+                className="sw-input w-20 min-h-[44px] md:min-h-[34px] px-2 text-base lg:text-xs sw-font-mono font-mono tabular-nums"
               />
               <button
                 type="button"
@@ -545,7 +545,7 @@ export function SubTimingInspector({
                 value={editing.end}
                 onChange={(e) => setEditing({ ...editing, end: e.target.value })}
                 aria-label="نهاية الكلمة بالثواني"
-                className="sw-input w-20 min-h-[44px] md:min-h-[34px] px-2 text-xs sw-font-mono font-mono tabular-nums"
+                className="sw-input w-20 min-h-[44px] md:min-h-[34px] px-2 text-base lg:text-xs sw-font-mono font-mono tabular-nums"
               />
               <button
                 type="button"

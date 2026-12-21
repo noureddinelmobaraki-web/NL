@@ -146,7 +146,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             type="button"
             data-active={sort === 'top' ? 'true' : undefined}
             onClick={() => setSort('top')}
-            className="nl-prism-chip inline-flex min-h-[34px] sm:min-h-[40px] cursor-pointer items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap"
+            className="nl-prism-chip inline-flex min-h-[44px] sm:min-h-[40px] cursor-pointer items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap"
           >
             {sort === 'top' && <span className="nl-prism-chip-dot" aria-hidden="true" />}
             <Star className="h-3.5 w-3.5" />
@@ -157,7 +157,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             type="button"
             data-active={sort === 'recent' ? 'true' : undefined}
             onClick={() => setSort('recent')}
-            className="nl-prism-chip inline-flex min-h-[34px] sm:min-h-[40px] cursor-pointer items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap"
+            className="nl-prism-chip inline-flex min-h-[44px] sm:min-h-[40px] cursor-pointer items-center gap-1 sm:gap-1.5 px-2.5 sm:px-3.5 py-1.5 sm:py-2 text-[11px] sm:text-xs font-bold whitespace-nowrap"
           >
             {sort === 'recent' && <span className="nl-prism-chip-dot" aria-hidden="true" />}
             <Clock className="h-3.5 w-3.5" />
@@ -168,7 +168,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             type="button"
             disabled={loading}
             onClick={() => void loadExplore(sort)}
-            className="nl-prism-btn inline-flex min-h-[34px] sm:min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-800"
+            className="nl-prism-btn inline-flex min-h-[44px] sm:min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl px-2.5 sm:px-3 py-1.5 sm:py-2 text-xs font-semibold text-slate-800"
             aria-label="Refresh gallery"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -221,7 +221,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                   onClick={() => onOpenLightbox(item.imageUrl, item.prompt)}
                   aria-label={`View artwork by ${item.authorName}`}
                   style={{ aspectRatio: String(clampedAspect) }}
-                  className="group relative w-full max-h-[70vh] cursor-pointer overflow-hidden bg-slate-100"
+                  className="group relative w-full max-h-[70dvh] cursor-pointer overflow-hidden bg-slate-100"
                 >
                   <img
                     src={item.imageUrl}
@@ -284,7 +284,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                         onClick={() => void handleCopyPrompt(item)}
                         aria-label="Copy prompt"
                         title="Copy prompt"
-                        className="nl-prism-btn inline-flex min-h-[30px] sm:min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[10.5px] sm:text-[11px] font-semibold text-slate-800"
+                        className="nl-prism-btn inline-flex min-h-[44px] sm:min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[10.5px] sm:text-[11px] font-semibold text-slate-800"
                       >
                         {isCopied ? (
                           <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -299,7 +299,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                         onClick={() => setExpandedItemId(item.id)}
                         aria-label="Expand full prompt"
                         title="Expand prompt"
-                        className="nl-prism-btn-sky inline-flex min-h-[30px] sm:min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[10.5px] sm:text-[11px] font-bold"
+                        className="nl-prism-btn-sky inline-flex min-h-[44px] sm:min-h-[34px] cursor-pointer items-center gap-1 rounded-xl px-2 sm:px-2.5 py-1 sm:py-1.5 text-[10.5px] sm:text-[11px] font-bold"
                       >
                         <Maximize2 className="h-3.5 w-3.5" />
                         <span>Expand</span>
@@ -365,11 +365,11 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
             aria-modal="true"
             aria-label="Prompt details"
             dir="ltr"
-            className="fixed inset-0 z-[10500] flex items-center justify-center bg-slate-900/60 p-2.5 sm:p-4 sm:backdrop-blur-md"
+            className="fixed inset-0 z-[10500] flex items-center justify-center bg-slate-900/60 px-2.5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] sm:p-4 sm:backdrop-blur-md"
             onClick={() => setExpandedItemId(null)}
           >
             <div
-              className="nl-prism-surface flex max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900"
+              className="nl-prism-surface flex max-h-full sm:max-h-[88dvh] w-full max-w-xl flex-col overflow-hidden rounded-2xl sm:rounded-3xl text-slate-900"
               onClick={(e) => e.stopPropagation()}
             >
               {/* Modal Header */}
@@ -392,7 +392,7 @@ export const ExploreGalleryTab: React.FC<ExploreGalleryTabProps> = ({
                   type="button"
                   onClick={() => setExpandedItemId(null)}
                   aria-label="Close prompt viewer"
-                  className="nl-prism-btn flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-700 hover:text-slate-900"
+                  className="nl-prism-btn flex h-11 w-11 sm:h-9 sm:w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl text-slate-700 hover:text-slate-900"
                 >
                   <X className="h-4 w-4" />
                 </button>

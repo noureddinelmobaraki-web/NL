@@ -465,7 +465,7 @@ export function BulkBatchStudio({
             <select
               value={globalAspect}
               onChange={(e) => onChangeGlobalAspect(e.target.value as AspectPresetId)}
-              className={`h-8 px-2.5 rounded-xl border text-xs font-semibold focus:outline-none ${
+              className={`h-8 px-2.5 rounded-xl border text-base lg:text-xs font-semibold focus:outline-none ${
                 isAlabaster
                   ? 'bg-slate-100 border-slate-300 text-slate-900'
                   : 'bg-zinc-900 border-white/15 text-zinc-100'
@@ -487,7 +487,7 @@ export function BulkBatchStudio({
               value={watermarkText}
               onChange={(e) => setWatermarkText(e.target.value)}
               placeholder={t.bulk.watermarkPlaceholder}
-              className={`h-8 px-3 rounded-xl border text-xs focus:outline-none ${
+              className={`h-8 px-3 rounded-xl border text-base lg:text-xs focus:outline-none ${
                 isAlabaster
                   ? 'bg-slate-100 border-slate-300 text-slate-900 placeholder:text-slate-400'
                   : 'bg-zinc-900 border-white/15 text-zinc-100 placeholder:text-zinc-500'

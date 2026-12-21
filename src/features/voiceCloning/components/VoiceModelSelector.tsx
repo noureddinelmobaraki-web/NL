@@ -125,7 +125,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
             <button
               type="button"
               onClick={onToggleMultiSelectMode}
-              className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 h-11 sm:h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
                 multiSelectMode
                   ? 'border-amber-300 bg-amber-500/30 text-amber-100'
                   : 'border-white/15 bg-black/45 text-amber-200/85 hover:text-white'
@@ -190,13 +190,13 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
                   onChange={(e) => onChangeAdminTempHfKey?.(e.target.value)}
                   placeholder="Optional Admin Backup HF Token (session-only)"
                   autoComplete="off"
-                  className="flex-1 min-w-0 h-7 rounded-lg border border-amber-400/30 bg-black/60 px-2 text-[10px] text-amber-100 placeholder:text-amber-200/40 focus:border-amber-300 focus:outline-none"
+                  className="flex-1 min-w-0 h-11 sm:h-7 rounded-lg border border-amber-400/30 bg-black/60 px-2 text-base sm:text-[10px] text-amber-100 placeholder:text-amber-200/40 focus:border-amber-300 focus:outline-none"
                 />
                 {adminTempHfKey && (
                   <button
                     type="button"
                     onClick={() => onChangeAdminTempHfKey?.('')}
-                    className="h-7 px-2 rounded-lg border border-white/15 bg-black/50 hover:bg-white/15 text-[10px] font-bold text-amber-200 cursor-pointer shrink-0"
+                    className="h-11 sm:h-7 px-2 rounded-lg border border-white/15 bg-black/50 hover:bg-white/15 text-[10px] font-bold text-amber-200 cursor-pointer shrink-0"
                   >
                     مسح
                   </button>
@@ -212,7 +212,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         <button
           type="button"
           onClick={() => onChangeTierFilter('all')}
-          className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+          className={`h-11 sm:h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             tierFilter === 'all'
               ? 'bg-rose-600/35 text-white border border-rose-400/50'
               : 'text-white/65 hover:text-white'
@@ -223,7 +223,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         <button
           type="button"
           onClick={() => onChangeTierFilter('arabic_darija')}
-          className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+          className={`h-11 sm:h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             tierFilter === 'arabic_darija'
               ? 'bg-rose-600/35 text-white border border-rose-400/50'
               : 'text-white/65 hover:text-white'
@@ -234,7 +234,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         <button
           type="button"
           onClick={() => onChangeTierFilter('fast_global')}
-          className={`h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+          className={`h-11 sm:h-7 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
             tierFilter === 'fast_global'
               ? 'bg-rose-600/35 text-white border border-rose-400/50'
               : 'text-white/65 hover:text-white'
@@ -244,7 +244,7 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
         </button>
       </div>
 
-      <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
+      <div className="space-y-2 max-h-[50dvh] sm:max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
         {filteredModels.map((m, idx) => {
           const isBatchChecked = isBatchActive && selectedModelIds.includes(m.id);
           const active = isBatchActive ? isBatchChecked : m.id === selectedModelId;
@@ -316,14 +316,14 @@ export const VoiceModelSelector: React.FC<VoiceModelSelectorProps> = ({
                     value={draftName}
                     onChange={(e) => setDraftName(e.target.value)}
                     placeholder="الاسم الظاهر للموديل"
-                    className="w-full h-8 rounded-lg border border-white/15 bg-black/75 px-2.5 text-xs text-white focus:border-rose-400 focus:outline-none"
+                    className="w-full h-11 sm:h-8 rounded-lg border border-white/15 bg-black/75 px-2.5 text-base sm:text-xs text-white focus:border-rose-400 focus:outline-none"
                   />
                   <textarea
                     rows={2}
                     value={draftDesc}
                     onChange={(e) => setDraftDesc(e.target.value)}
                     placeholder="الوصف العربي"
-                    className="w-full rounded-lg border border-white/15 bg-black/75 p-2 text-[11px] text-white focus:border-rose-400 focus:outline-none"
+                    className="w-full rounded-lg border border-white/15 bg-black/75 p-2 text-base sm:text-[11px] text-white focus:border-rose-400 focus:outline-none"
                   />
                   <div className="flex items-center justify-end gap-1.5">
                     <button

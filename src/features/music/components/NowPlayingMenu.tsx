@@ -193,7 +193,7 @@ export function NowPlayingMenu({ track, onClose }: NowPlayingMenuProps) {
   ];
 
   return (
-    <div className="absolute inset-0 z-40 flex flex-col justify-end p-6 pb-16 select-none">
+    <div className="absolute inset-0 z-40 flex flex-col justify-end p-6 pb-16 max-md:pb-[calc(4rem+env(safe-area-inset-bottom,0px))] max-md:overflow-y-auto select-none">
       <div className="absolute inset-0 bg-black/15 backdrop-blur-[2px]" onClick={onClose} />
 
       <m.div 

@@ -64,7 +64,7 @@ export function ChatMemoryModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-4"
       onClick={onClose}
     >
       <div
@@ -72,7 +72,7 @@ export function ChatMemoryModal({
         aria-modal="true"
         aria-label="Smart Memory"
         onClick={(e) => e.stopPropagation()}
-        className="nl-nb-modal flex max-h-[calc(100vh-5.5rem)] w-full max-w-xl flex-col overflow-hidden"
+        className="nl-nb-modal flex max-h-full sm:max-h-[calc(100dvh-5.5rem)] w-full max-w-xl flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b-2 border-[#111111] bg-white px-5 py-4">
@@ -91,7 +91,7 @@ export function ChatMemoryModal({
             type="button"
             onClick={onClose}
             aria-label="Close memory dialog"
-            className="nl-nb-btn-sm h-9 w-9"
+            className="nl-nb-btn-sm h-11 w-11 sm:h-9 sm:w-9"
           >
             <X weight="bold" className="h-4 w-4 text-[#111111]" />
           </button>

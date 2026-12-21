@@ -193,14 +193,14 @@ export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="ابحث عن محرك..."
             aria-label="ابحث عن محرك"
-            className="w-full h-9 rounded-xl border border-white/12 bg-black/45 pr-9 pl-8 text-xs text-white placeholder:text-white/40 focus:border-pink-400/70 focus:outline-none transition"
+            className="w-full h-11 sm:h-9 rounded-xl border border-white/12 bg-black/45 pr-9 pl-11 sm:pl-8 text-base sm:text-xs text-white placeholder:text-white/40 focus:border-pink-400/70 focus:outline-none transition"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="مسح البحث"
-              className="absolute left-2.5 top-1/2 -translate-y-1/2 rounded-md p-0.5 text-white/50 hover:text-white cursor-pointer"
+              className="absolute left-0 sm:left-2.5 top-1/2 -translate-y-1/2 flex h-11 w-11 sm:h-auto sm:w-auto items-center justify-center rounded-md p-0.5 text-white/50 hover:text-white cursor-pointer"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -210,7 +210,7 @@ export const StyleLabModelGrid: React.FC<StyleLabModelGridProps> = ({
 
       <AdminActiveTestBanner manager={adminManager} />
 
-      <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
+      <div className="space-y-2 max-h-[50dvh] sm:max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
         {filteredModels.length === 0 ? (
           <div className="rounded-2xl border border-white/10 bg-black/35 px-4 py-8 text-center space-y-2">
             <p className="text-xs text-white/65">

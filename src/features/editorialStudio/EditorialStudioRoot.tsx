@@ -684,7 +684,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
           {/* Tab Switcher */}
           <nav
             aria-label="أقسام إعدادات الاستوديو"
-            className="grid grid-cols-4 gap-1 rounded-xl border border-white/12 bg-[#09090b] p-1 sticky top-[68px] z-20"
+            className="grid grid-cols-4 gap-1 rounded-xl border border-white/12 bg-[#09090b] p-1 sticky top-[calc(max(60px,calc(env(safe-area-inset-top,0px)+52px))+3.5rem)] lg:top-[68px] z-20"
           >
             {INSPECTOR_TABS.map((tab) => {
               const Icon = tab.icon;
@@ -694,7 +694,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
                   key={tab.id}
                   type="button"
                   onClick={() => setActiveTab(tab.id)}
-                  className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                  className={`flex flex-col items-center justify-center gap-1 min-h-[44px] lg:min-h-0 py-2 px-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-white text-black'
                       : 'text-neutral-400 hover:text-white hover:bg-white/5'
@@ -708,7 +708,7 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
           </nav>
 
           {/* Active Inspector Panel */}
-          <div className="pb-10">
+          <div className="pb-[calc(env(safe-area-inset-bottom,0px)+40px)] lg:pb-10">
             {activeTab === 'cover' && (
               <CoverAndBackgroundPanel
                 config={config}

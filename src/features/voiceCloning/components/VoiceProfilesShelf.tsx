@@ -44,8 +44,8 @@ export const VoiceProfilesShelf: React.FC<VoiceProfilesShelfProps> = ({
           <span>مكتبة شخصياتي الصوتية المحفوظة ({profiles.length})</span>
         </div>
 
-        <div className="flex items-center gap-2">
-          <label className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-bold text-rose-100 cursor-pointer">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-xl text-xs font-bold text-rose-100 cursor-pointer">
             <Upload className="w-3.5 h-3.5 text-rose-400" />
             <span>استيراد شخصية (.nlvoice.json)</span>
             <input
@@ -63,7 +63,7 @@ export const VoiceProfilesShelf: React.FC<VoiceProfilesShelfProps> = ({
           <button
             type="button"
             onClick={onOpenSaveModal}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-extrabold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-extrabold transition-colors cursor-pointer"
           >
             <UserPlus className="w-3.5 h-3.5" />
             <span>حفظ العينة الحالية كشخصية</span>
@@ -115,7 +115,7 @@ export const VoiceProfilesShelf: React.FC<VoiceProfilesShelfProps> = ({
                   <button
                     type="button"
                     onClick={() => onExportProfile(p)}
-                    className="p-1.5 rounded-lg bg-white/10 text-white/75 hover:text-white cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center p-1.5 rounded-lg bg-white/10 text-white/75 hover:text-white cursor-pointer"
                     title="تصدير ملف الشخصية (.nlvoice.json)"
                   >
                     <Download className="w-3.5 h-3.5" />
@@ -123,7 +123,7 @@ export const VoiceProfilesShelf: React.FC<VoiceProfilesShelfProps> = ({
                   <button
                     type="button"
                     onClick={() => onDeleteProfile(p.id)}
-                    className="p-1.5 rounded-lg bg-rose-500/20 text-rose-200 hover:bg-rose-500/40 cursor-pointer"
+                    className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center p-1.5 rounded-lg bg-rose-500/20 text-rose-200 hover:bg-rose-500/40 cursor-pointer"
                     title="حذف الشخصية"
                   >
                     <Trash2 className="w-3.5 h-3.5" />

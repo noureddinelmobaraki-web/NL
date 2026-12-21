@@ -65,7 +65,7 @@ export const AiMusicPlayerStage: React.FC<AiMusicPlayerStageProps> = ({
                     {activeJob.modelTitleAr}
                   </span>
                   <span
-                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-[260px] truncate"
+                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-full sm:max-w-[260px] truncate"
                     title={activeRouteBadge}
                   >
                     <Route className="w-3 h-3 shrink-0 text-indigo-300" />
@@ -314,7 +314,7 @@ export const AiMusicPlayerStage: React.FC<AiMusicPlayerStageProps> = ({
                       </span>
 
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-bold text-indigo-100 max-w-[210px] truncate"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-bold text-indigo-100 max-w-full sm:max-w-[210px] truncate"
                         title={routeBadgeText}
                       >
                         <Route className="w-3 h-3 text-indigo-300 shrink-0" />

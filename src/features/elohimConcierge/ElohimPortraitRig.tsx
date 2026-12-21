@@ -162,7 +162,7 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
         <div className="elohim-hit-layer">
           {ELOHIM_ANATOMY_ZONES.map((zone) => (
             <button
-              key={zone.id} type="button" className="elohim-hit-zone" tabIndex={-1} aria-hidden="true"
+              key={zone.id} type="button" data-compact-touch="true" className="elohim-hit-zone" tabIndex={-1} aria-hidden="true"
               style={{ left: zone.left, top: zone.top, width: zone.width, height: zone.height }}
               onClick={(e) => {
                 e.stopPropagation();

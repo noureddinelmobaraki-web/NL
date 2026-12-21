@@ -141,7 +141,7 @@ export const VoiceControlsPanel: React.FC<VoiceControlsPanelProps> = ({
             value={instructPrompt}
             onChange={(e) => onChangeInstructPrompt(e.target.value)}
             placeholder="مثال: تحدث بنبرة وثائقية عميقة وهادئة مع وقفات متزنة..."
-            className="w-full h-10 px-3.5 rounded-xl border border-white/12 bg-black/45 text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
+            className="w-full h-11 sm:h-10 px-3.5 rounded-xl border border-white/12 bg-black/45 text-base sm:text-xs text-white placeholder:text-white/40 focus:border-rose-400 focus:outline-none"
           />
         </div>
       )}

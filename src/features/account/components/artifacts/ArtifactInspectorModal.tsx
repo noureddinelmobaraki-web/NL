@@ -54,7 +54,7 @@ export default function ArtifactInspectorModal({ item, onClose, onOpenDeepLink }
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10540] flex items-center justify-center p-4 bg-black/60 backdrop-blur-md"
+      className="fixed inset-0 z-[10540] flex items-center justify-center p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain bg-black/60 backdrop-blur-md"
       onClick={onClose}
     >
       <div
@@ -68,7 +68,7 @@ export default function ArtifactInspectorModal({ item, onClose, onOpenDeepLink }
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="w-8 h-8 rounded-full grid place-items-center bg-white/10 hover:bg-white/20 border border-white/15 cursor-pointer shrink-0"
+            className="w-11 h-11 lg:w-8 lg:h-8 rounded-full grid place-items-center bg-white/10 hover:bg-white/20 border border-white/15 cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

@@ -92,7 +92,7 @@ function CodeBlock({ language, code }: { language: string; code: string }) {
         <button
           type="button"
           onClick={() => void handleCopy()}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border-2 border-[#111111] bg-[#FFE566] px-2.5 py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#000000] transition-transform hover:-translate-y-0.5 active:translate-y-0"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border-2 border-[#111111] bg-[#FFE566] min-h-[44px] min-w-[44px] justify-center px-3 sm:min-h-0 sm:min-w-0 sm:px-2.5 sm:py-1 text-[11px] font-bold text-[#111111] shadow-[2px_2px_0_0_#000000] transition-transform hover:-translate-y-0.5 active:translate-y-0"
         >
           {copied ? (
             <>

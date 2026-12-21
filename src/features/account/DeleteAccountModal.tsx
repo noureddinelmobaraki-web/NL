@@ -39,9 +39,9 @@ export function DeleteAccountModal({ onClose, onDeleted }: DeleteAccountModalPro
       role="dialog"
       aria-modal="true"
       aria-label="Delete account confirmation"
-      className="nl-delete-overlay fixed inset-0 z-[10560] flex items-center justify-center bg-black/75 backdrop-blur-sm"
+      className="nl-delete-overlay fixed inset-0 z-[10560] flex items-center justify-center bg-black/75 backdrop-blur-sm max-lg:p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
     >
-      <div className="nl-delete-modal relative w-full max-w-md rounded-2xl bg-zinc-900 border border-red-900/50 shadow-2xl p-6">
+      <div className="nl-delete-modal relative w-full max-w-md max-h-[calc(100dvh-max(60px,calc(env(safe-area-inset-top,0px)+52px))-max(1rem,env(safe-area-inset-bottom,0px))-1rem)] overflow-y-auto overscroll-contain lg:max-h-none lg:overflow-visible rounded-2xl bg-zinc-900 border border-red-900/50 shadow-2xl p-6">
 
         {/* Close button */}
         <button
@@ -49,7 +49,7 @@ export function DeleteAccountModal({ onClose, onDeleted }: DeleteAccountModalPro
           onClick={onClose}
           disabled={isDeleting}
           aria-label="Close dialog"
-          className="absolute top-4 right-4 flex items-center justify-center w-8 h-8
+          className="absolute top-4 right-4 flex items-center justify-center w-11 h-11 lg:w-8 lg:h-8
                      rounded-lg bg-zinc-800 border border-zinc-700 text-zinc-400
                      hover:text-white hover:border-zinc-500 transition-colors cursor-pointer
                      disabled:opacity-50 disabled:cursor-not-allowed"
@@ -99,7 +99,7 @@ export function DeleteAccountModal({ onClose, onDeleted }: DeleteAccountModalPro
             placeholder={CONFIRM_PHRASE}
             autoComplete="off"
             spellCheck={false}
-            className="w-full px-3 py-2 rounded-lg text-sm font-mono
+            className="w-full px-3 py-2 rounded-lg text-base lg:text-sm min-h-[44px] lg:min-h-0 font-mono
                        bg-zinc-800 border text-white placeholder-zinc-600
                        outline-none transition-colors
                        disabled:opacity-50 disabled:cursor-not-allowed

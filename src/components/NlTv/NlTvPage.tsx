@@ -456,7 +456,7 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.3 }}
-            className="max-sm:relative max-sm:top-auto max-sm:inset-x-auto max-sm:shrink-0 max-sm:pt-[calc(env(safe-area-inset-top,0px)+8px)] max-sm:pb-2 sm:absolute sm:top-0 sm:inset-x-0 p-3 sm:p-5 flex items-center justify-between gap-2 z-[40] pointer-events-none"
+            className="max-sm:relative max-sm:top-auto max-sm:inset-x-auto max-sm:shrink-0 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-sm:pb-2 sm:absolute sm:top-0 sm:inset-x-0 p-3 sm:p-5 flex items-center justify-between gap-2 z-[40] pointer-events-none"
           >
             {/* Branding title & indicator */}
             <div className="nl-tv-badge shrink-0 flex items-center gap-2 sm:gap-3 bg-neutral-950/45 backdrop-blur-md border border-white/10 px-2.5 sm:px-4 py-1.5 sm:py-2 rounded-2xl pointer-events-auto">
@@ -520,7 +520,7 @@ export default function NlTvPage({ onClose }: NlTvPageProps) {
 
       {/* Radio Broadcast Stage */}
       {broadcastMode === "radio" && (
-        <div className="absolute inset-0 top-20 bottom-10 z-30 flex items-center justify-center overflow-y-auto">
+        <div className="absolute inset-0 top-20 max-sm:top-[calc(env(safe-area-inset-top,0px)+120px)] bottom-10 z-30 flex items-center justify-center overflow-y-auto">
           <RadioLiveStage
             stations={radioStations}
             activeStation={activeStation}

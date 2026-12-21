@@ -127,7 +127,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
             <button
               type="button"
               onClick={onRetryProbe}
-              className="pl-btn-ghost !min-h-[30px] !px-2 !text-xs"
+              className="pl-btn-ghost !min-h-[30px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2 !text-xs"
               title={isAr ? 'إعادة تحميل المحرك' : 'Reload engine'}
             >
               <RefreshCw size={13} />
@@ -146,7 +146,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
 
   // Fallback when PhotoCraft WASM bundle is not yet built in HF Dataset (or offline)
   return (
-    <div className="flex flex-col h-full min-h-[480px] p-4 sm:p-6 gap-4">
+    <div className="flex flex-col h-full min-h-[480px] p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] lg:pb-6 gap-4">
       {/* Quick Local Canvas Preview Stage */}
       <div className="pl-surface-card flex-1 flex flex-col min-h-[320px]">
         <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 pl-hairline-b bg-[#F5F1E8]">
@@ -157,7 +157,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {activeAsset && (
               <>
                 <span className="pl-badge">
@@ -177,7 +177,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
                 <button
                   type="button"
                   onClick={() => setCheckerBg((v) => !v)}
-                  className="pl-btn-secondary !min-h-[32px] !px-2 !text-[11px]"
+                  className="pl-btn-secondary !min-h-[32px] max-lg:!min-h-[44px] !px-2 !text-[11px]"
                 >
                   {checkerBg
                     ? isAr
@@ -206,7 +206,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
                 transformOrigin: 'center center',
                 transition: 'transform 200ms ease-out',
               }}
-              className="max-w-full max-h-[58vh] object-contain border border-[rgba(17,17,17,0.18)]"
+              className="max-w-full max-h-[58dvh] lg:max-h-[58vh] object-contain border border-[rgba(17,17,17,0.18)]"
             />
           ) : (
             <label className="flex flex-col items-center justify-center gap-3 p-8 border border-dashed border-[rgba(17,17,17,0.28)] bg-white/90 cursor-pointer max-w-md w-full text-center">
@@ -221,7 +221,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
                     : 'PNG, JPG, WebP — ready immediately for all 7 NL AI tools'}
                 </p>
               </div>
-              <span className="pl-btn-primary !min-h-[36px] !px-4 !text-xs">
+              <span className="pl-btn-primary !min-h-[36px] max-lg:!min-h-[44px] !px-4 !text-xs">
                 {isAr ? 'اختر ملف صورة' : 'Choose Image File'}
               </span>
               <input
@@ -265,7 +265,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
             <button
               type="button"
               onClick={onRetryProbe}
-              className="pl-btn-secondary !min-h-[38px] !px-3 !text-xs"
+              className="pl-btn-secondary !min-h-[38px] max-lg:!min-h-[44px] !px-3 !text-xs"
             >
               <RefreshCw size={14} />
               <span>{isAr ? 'إعادة الفحص' : 'Recheck'}</span>
@@ -274,7 +274,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
               href="https://github.com/storytold/photocraft"
               target="_blank"
               rel="noopener noreferrer"
-              className="pl-btn-ghost !min-h-[38px] !px-2.5 !text-xs"
+              className="pl-btn-ghost !min-h-[38px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
             >
               <span>PhotoCraft</span>
               <ExternalLink size={13} />

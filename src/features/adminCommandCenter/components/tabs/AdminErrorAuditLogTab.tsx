@@ -157,7 +157,7 @@ export const AdminErrorAuditLogTab: React.FC<AdminErrorAuditLogTabProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="بحث في الرسائل أو المصدر..."
-              className="h-9 w-64 rounded-xl border border-white/15 bg-black/50 pr-9 pl-3 text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+              className="h-11 lg:h-9 w-64 max-w-full rounded-xl border border-white/15 bg-black/50 pr-9 pl-3 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
         </div>

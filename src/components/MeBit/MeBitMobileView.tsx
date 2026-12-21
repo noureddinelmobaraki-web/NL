@@ -138,7 +138,10 @@ export const MeBitMobileView = ({
     return (
       <div className="mobile-gallery-root transition-all duration-300" data-gallery-skin={skin}>
         {/* Glass Header for Grid Mode */}
-        <div className="ios-chrome-bar">
+        <div
+          className="ios-chrome-bar"
+          style={{ paddingTop: "max(60px, calc(env(safe-area-inset-top, 0px) + 52px))" }}
+        >
           <span className="text-white text-lg font-bold tracking-tight">ME bit</span>
           <div className="flex items-center gap-2">
             <button
@@ -161,7 +164,13 @@ export const MeBitMobileView = ({
         </div>
 
         {/* Momentum Grid Scroll */}
-        <div className="ios-grid-container">
+        <div
+          className="ios-grid-container"
+          style={{
+            paddingTop: "max(124px, calc(env(safe-area-inset-top, 0px) + 116px))",
+            paddingBottom: "calc(32px + env(safe-area-inset-bottom, 0px))",
+          }}
+        >
           <div className="ios-grid" role="grid" aria-label="MeBit gallery grid">
             {images.map((src, i) => (
               <button
@@ -195,6 +204,7 @@ export const MeBitMobileView = ({
       <div 
         className="ios-chrome-bar"
         style={{
+          paddingTop: "max(60px, calc(env(safe-area-inset-top, 0px) + 52px))",
           opacity: chromeVisible ? 1 : 0,
           transform: chromeVisible ? 'translateY(0)' : 'translateY(-100%)',
           pointerEvents: chromeVisible ? 'auto' : 'none'

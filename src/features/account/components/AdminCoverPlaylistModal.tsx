@@ -378,7 +378,7 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10600] flex items-center justify-center bg-black/75 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[10600] flex items-center justify-center bg-black/75 p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain backdrop-blur-md"
       dir="rtl"
       role="dialog"
       aria-modal="true"
@@ -417,7 +417,7 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
             disabled={isBusy}
             onClick={onClose}
             aria-label="إغلاق"
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/8 text-white/80 hover:bg-white/18 hover:text-white transition cursor-pointer disabled:opacity-40"
+            className="flex h-11 w-11 lg:h-8 lg:w-8 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/8 text-white/80 hover:bg-white/18 hover:text-white transition cursor-pointer disabled:opacity-40"
           >
             <X size={16} />
           </button>
@@ -513,13 +513,13 @@ export const AdminCoverPlaylistModal: React.FC<AdminCoverPlaylistModalProps> = (
                   value={timerValue}
                   onChange={(e) => handleTimerChange(Number(e.target.value), timerUnit)}
                   aria-label="قيمة المؤقت الافتراضي"
-                  className="h-7 w-16 rounded-lg border border-white/20 bg-black/50 px-2 text-center text-xs font-bold text-white tabular-nums focus:border-[#85ced1] focus:outline-none"
+                  className="h-11 lg:h-7 w-16 rounded-lg border border-white/20 bg-black/50 px-2 text-center text-base lg:text-xs font-bold text-white tabular-nums focus:border-[#85ced1] focus:outline-none"
                 />
                 <select
                   value={timerUnit}
                   onChange={(e) => handleTimerChange(timerValue, e.target.value as TimerUnit)}
                   aria-label="وحدة المؤقت"
-                  className="h-7 rounded-lg border border-white/20 bg-black/65 px-2 text-xs font-bold text-white focus:border-[#85ced1] focus:outline-none"
+                  className="h-11 lg:h-7 rounded-lg border border-white/20 bg-black/65 px-2 text-base lg:text-xs font-bold text-white focus:border-[#85ced1] focus:outline-none"
                 >
                   <option value="sec">ثانية</option>
                   <option value="min">دقيقة</option>

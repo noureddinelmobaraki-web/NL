@@ -518,7 +518,7 @@ export default function ProfilePage() {
                       disabled={coverUploading}
                       title="تغيير الغلاف (صورة أو فيديو)"
                       aria-label="تغيير الغلاف (صورة أو فيديو)"
-                      className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                      className="h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                     >
                       {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
                     </button>
@@ -529,7 +529,7 @@ export default function ProfilePage() {
                         disabled={coverUploading}
                         title="إدارة مجموعة الأغلفة والتوقيت"
                         aria-label="إدارة مجموعة الأغلفة والتوقيت"
-                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-[#85ced1] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                        className="h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-[#85ced1] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                       >
                         <Layers size={14} />
                       </button>
@@ -541,7 +541,7 @@ export default function ProfilePage() {
                         disabled={coverUploading}
                         title="إزالة الغلاف"
                         aria-label="إزالة الغلاف"
-                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                        className="h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -733,14 +733,14 @@ export default function ProfilePage() {
                   <div className="profile-actions !mt-1">
                     <button
                       type="submit"
-                      className="btn-accent flex-1 justify-center"
+                      className="btn-accent flex-1 justify-center min-h-[44px] lg:min-h-0"
                       disabled={saving}
                     >
                       {saving ? <Loader2 className="spin" size={16} /> : <Save size={16} />} Save
                     </button>
                     <button
                       type="button"
-                      className="btn-ghost flex-1 justify-center"
+                      className="btn-ghost flex-1 justify-center min-h-[44px] lg:min-h-0"
                       onClick={() => setPickerOpen(true)}
                     >
                       <Star size={16} /> Featured
@@ -756,7 +756,7 @@ export default function ProfilePage() {
                   {admin && (
                     <button
                       type="button"
-                      className="btn-accent w-full justify-center"
+                      className="btn-accent w-full justify-center min-h-[44px] lg:min-h-0"
                       onClick={() => {
                         closeProfile();
                         openAdminCommandCenter();
@@ -768,7 +768,7 @@ export default function ProfilePage() {
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      className="btn-ghost justify-center text-xs"
+                      className="btn-ghost justify-center min-h-[44px] lg:min-h-0 text-xs"
                       onClick={() => {
                         void signOut();
                         closeProfile();
@@ -778,7 +778,7 @@ export default function ProfilePage() {
                     </button>
                     <button
                       type="button"
-                      className="btn-danger justify-center text-xs"
+                      className="btn-danger justify-center min-h-[44px] lg:min-h-0 text-xs"
                       onClick={() => setDeleteModalOpen(true)}
                     >
                       <Trash2 size={15} /> Delete Account

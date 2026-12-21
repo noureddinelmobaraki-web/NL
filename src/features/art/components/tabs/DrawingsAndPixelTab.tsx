@@ -356,7 +356,7 @@ export const DrawingsAndPixelTab: React.FC<DrawingsAndPixelTabProps> = ({
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder="عنوان الرسمة الجديدة..."
-                className="px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none"
+                className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-black/50 border border-white/15 text-base sm:text-xs text-white outline-none"
               />
               <div className="flex items-center gap-2">
                 <button
@@ -442,7 +442,7 @@ export const DrawingsAndPixelTab: React.FC<DrawingsAndPixelTabProps> = ({
                   studio.setActiveBrushColor(e.target.value);
                   palette.setSeedHex(e.target.value);
                 }}
-                className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0"
+                className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg cursor-pointer bg-transparent border-0"
               />
             </div>
 
@@ -593,7 +593,7 @@ export const DrawingsAndPixelTab: React.FC<DrawingsAndPixelTabProps> = ({
             value={newTitle}
             onChange={(e) => setNewTitle(e.target.value)}
             placeholder="اسم الرسمة (اختياري)..."
-            className="w-full px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs text-white outline-none"
+            className="w-full px-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-base sm:text-xs text-white outline-none"
           />
           <label className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">
             <PlusCircle size={16} />

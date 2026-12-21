@@ -78,7 +78,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                       : activeJob.modelTitleAr}
                   </span>
                   <span
-                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-[260px] truncate"
+                    className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-full sm:max-w-[260px] truncate"
                     title={activeRouteBadge}
                   >
                     <Route className="w-3 h-3 shrink-0 text-indigo-300" />
@@ -103,7 +103,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                   <button
                     type="button"
                     onClick={() => onSendToAiVideoLipsync(activeJob)}
-                    className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-bold text-rose-100 cursor-pointer"
+                    className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-xl text-xs font-bold text-rose-100 cursor-pointer"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5 text-rose-400" />
                     <span>مزامنة شفاه في استوديو الفيديو</span>
@@ -114,7 +114,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                   <button
                     type="button"
                     onClick={onOpenAudioEdit}
-                    className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-8 px-3 rounded-xl text-xs font-bold text-white cursor-pointer"
+                    className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-8 px-3 rounded-xl text-xs font-bold text-white cursor-pointer"
                   >
                     <ArrowUpRight className="w-3.5 h-3.5" />
                     <span>فتح في محرر الصوت</span>
@@ -126,7 +126,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                   download={`nl-cloned-voice-${activeJob.modelId}-${activeJob.id}.wav`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
+                  className="inline-flex items-center gap-1.5 h-11 sm:h-8 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold"
                 >
                   <Download className="w-3.5 h-3.5" />
                   <span>تحميل التسجيل (WAV)</span>
@@ -235,7 +235,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                       </span>
 
                       <span
-                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-bold text-indigo-100 max-w-[210px] truncate"
+                        className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/15 border border-indigo-400/30 text-[10px] font-bold text-indigo-100 max-w-full sm:max-w-[210px] truncate"
                         title={routeBadgeText}
                       >
                         <Route className="w-3 h-3 text-indigo-300 shrink-0" />
@@ -250,7 +250,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                         e.stopPropagation();
                         onRemoveJob(job.id);
                       }}
-                      className="p-1 rounded-lg bg-white/10 text-white/65 hover:text-white cursor-pointer shrink-0"
+                      className="min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 inline-flex items-center justify-center p-1 rounded-lg bg-white/10 text-white/65 hover:text-white cursor-pointer shrink-0"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -303,7 +303,7 @@ export const VoiceOutputPlayer: React.FC<VoiceOutputPlayerProps> = ({
                           download={`nl-cloned-voice-${job.modelId}-${job.id}.wav`}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-white text-[10px] font-extrabold"
+                          className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-white text-[10px] font-extrabold"
                         >
                           <Download className="w-3 h-3" />
                           <span>تحميل WAV</span>

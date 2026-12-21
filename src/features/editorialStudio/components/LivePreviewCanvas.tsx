@@ -267,7 +267,7 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
       {/* Viewport Stage */}
       <div className="relative w-full bg-black flex items-center justify-center p-2 sm:p-3 min-h-[260px] lg:min-h-[380px]">
         <div
-          className="relative max-w-full max-h-[62vh] w-full flex items-center justify-center"
+          className="relative max-w-full max-h-[55dvh] lg:max-h-[62dvh] w-full flex items-center justify-center"
           style={{ aspectRatio: String(previewDims.aspectRatio) }}
         >
           <canvas
@@ -292,7 +292,7 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
                 <button
                   type="button"
                   onClick={() => void onResumePlaybackAndRender()}
-                  className="inline-flex items-center justify-center gap-2 w-full h-10 rounded-xl bg-white text-black text-xs sm:text-sm font-bold hover:bg-neutral-200 transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center gap-2 w-full h-11 lg:h-10 rounded-xl bg-white text-black text-xs sm:text-sm font-bold hover:bg-neutral-200 transition-colors cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
                   <span>تشغيل الفيديو ومتابعة الرندرة</span>
@@ -310,7 +310,7 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
           <button
             type="button"
             onClick={() => void onTogglePlay()}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-white text-black hover:bg-neutral-200 transition-colors shrink-0 cursor-pointer"
+            className="inline-flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 rounded-xl bg-white text-black hover:bg-neutral-200 transition-colors shrink-0 cursor-pointer"
             aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل'}
           >
             {isPlaying ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current" />}

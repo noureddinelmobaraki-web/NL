@@ -2351,5 +2351,53 @@
   .nl-room-root .catalog-focus-poster-col {
     max-width: 210px;
   }
+
+  .room-back-btn,
+  .room-modal-close,
+  .room-dock-btn,
+  .nl-room-root .nl-room-back-btn,
+  .nl-room-root .nl-overlay-close-btn,
+  .nl-room-root .nl-bar-pill,
+  .nl-room-root .nl-catalog-kind-tab {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .room-back-btn,
+  .nl-room-root .nl-room-back-btn,
+  .nl-room-root .nl-overlay-close-btn {
+    top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
+  }
+
+  .room-dock-bar,
+  .nl-room-root .radial-dock-wrap {
+    bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .room-modal-backdrop,
+  .nl-room-root .nl-frameless-backdrop {
+    padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .room-modal-backdrop input,
+  .room-modal-backdrop select,
+  .room-modal-backdrop textarea,
+  .nl-room-root .nl-frameless-backdrop input,
+  .nl-room-root .nl-frameless-backdrop select,
+  .nl-room-root .nl-frameless-backdrop textarea {
+    font-size: 16px;
+  }
+
+  .room-art-grid,
+  .nl-room-root .nl-catalog-poster-grid.is-art-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .room-search-box,
+  .nl-room-root .nl-catalog-search-box {
+    min-width: 0;
+  }
 }
+
 

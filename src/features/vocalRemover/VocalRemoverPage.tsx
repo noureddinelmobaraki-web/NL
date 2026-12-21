@@ -967,7 +967,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
     >
       <PageSkinBackdrop pageId="vocal-remover" variant="retro-win95-desktop" />
 
-      <div className="relative z-10 min-h-[100dvh] w-full pt-20 sm:pt-24 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
+      <div className="relative z-10 min-h-[100dvh] w-full pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:pt-24 pb-[calc(2.5rem+env(safe-area-inset-bottom,0px))]">
         <main className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 flex flex-col gap-4">
           {/* Top Retro Windows 95 Master Application Bar */}
           <header className="vr-window">
@@ -1079,7 +1079,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                       </div>
                       <button
                         type="button"
-                        className="vr-btn px-2.5"
+                        className="vr-btn px-2.5 min-w-[44px] sm:min-w-0"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleClearFile();
@@ -1680,7 +1680,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
                 )}
 
                 {/* 6. Start / Force Re-run / Cancel CTA */}
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
                   {!isProcessing ? (
                     <>
                       <button

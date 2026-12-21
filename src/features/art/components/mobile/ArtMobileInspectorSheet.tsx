@@ -44,7 +44,7 @@ export const ArtMobileInspectorSheet: React.FC<
       <div
         onClick={(e) => e.stopPropagation()}
         style={{ paddingBottom: 'calc(env(safe-area-inset-bottom, 16px) + 16px)' }}
-        className="w-full max-h-[88vh] overflow-y-auto rounded-t-3xl bg-slate-950 border-t border-white/15 p-4 space-y-4 shadow-2xl"
+        className="w-full max-h-[88dvh] overflow-y-auto overscroll-contain rounded-t-3xl bg-slate-950 border-t border-white/15 p-4 space-y-4 shadow-2xl"
       >
         <div className="w-12 h-1.5 rounded-full bg-white/20 mx-auto" />
 
@@ -55,7 +55,7 @@ export const ArtMobileInspectorSheet: React.FC<
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full bg-white/10 text-white"
+            className="w-11 h-11 flex items-center justify-center rounded-full bg-white/10 text-white"
             aria-label="إغلاق"
           >
             <X size={16} />
@@ -66,7 +66,7 @@ export const ArtMobileInspectorSheet: React.FC<
           <img
             src={piece.highResUrl || piece.imageUrl}
             alt={piece.title}
-            className="w-full max-h-[46vh] object-contain mx-auto"
+            className="w-full max-h-[46dvh] object-contain mx-auto"
           />
         </div>
 

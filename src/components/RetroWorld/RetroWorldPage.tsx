@@ -225,6 +225,13 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
         }}
       >
         <style>{`
+          @media (hover: none) and (pointer: coarse) {
+            body.retro-desktop-mode .retro-control-btn {
+              min-width: 44px !important;
+              min-height: 44px !important;
+              top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) !important;
+            }
+          }
           .retro-control-btn:focus-visible {
             outline: 3px solid #fff;
             outline-offset: 3px;

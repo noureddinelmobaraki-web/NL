@@ -189,7 +189,7 @@ export const CinemaDownloadHost: React.FC = () => {
         {modal.isModalOpen && (
           <div
             dir={isAr ? 'rtl' : 'ltr'}
-            className="fixed inset-0 z-[10300] flex items-center justify-center p-2.5 sm:p-5 bg-black/80 backdrop-blur-xl"
+            className="fixed inset-0 z-[10300] flex items-center justify-center p-2.5 sm:p-5 pt-[calc(env(safe-area-inset-top,0px)+10px)] pb-[calc(env(safe-area-inset-bottom,0px)+10px)] bg-black/80 backdrop-blur-xl"
           >
             <div onClick={modal.close} className="absolute inset-0" aria-hidden="true" />
             <m.div
@@ -200,7 +200,7 @@ export const CinemaDownloadHost: React.FC = () => {
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 14 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="relative z-10 w-full max-w-3xl max-h-[90dvh] rounded-3xl overflow-hidden flex flex-col text-white border border-white/15 bg-gradient-to-b from-slate-900/98 to-slate-950 shadow-2xl"
+              className="relative z-10 w-full max-w-3xl max-h-[calc(100dvh-env(safe-area-inset-top,0px)-env(safe-area-inset-bottom,0px)-20px)] sm:max-h-[90dvh] rounded-3xl overflow-hidden flex flex-col text-white border border-white/15 bg-gradient-to-b from-slate-900/98 to-slate-950 shadow-2xl"
             >
               <header className="px-4 sm:px-6 py-4 border-b border-white/10 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
@@ -241,7 +241,7 @@ export const CinemaDownloadHost: React.FC = () => {
                   type="button"
                   onClick={modal.close}
                   aria-label={isAr ? 'إغلاق' : 'Close'}
-                  className="w-9 h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 flex items-center justify-center cursor-pointer transition-colors shrink-0"
+                  className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 flex items-center justify-center cursor-pointer transition-colors shrink-0"
                 >
                   <X size={16} />
                 </button>
@@ -310,7 +310,7 @@ export const CinemaDownloadHost: React.FC = () => {
                         value={disc.sortKey}
                         onChange={(e) => disc.setSortKey(e.target.value as ReleaseSortKey)}
                         aria-label={isAr ? 'ترتيب النتائج' : 'Sort releases'}
-                        className="px-2.5 py-1.5 rounded-xl bg-white/[0.07] border border-white/15 text-[11px] font-bold text-white cursor-pointer outline-none"
+                        className="min-h-[44px] sm:min-h-[34px] px-2.5 py-1.5 rounded-xl bg-white/[0.07] border border-white/15 text-base sm:text-[11px] font-bold text-white cursor-pointer outline-none"
                       >
                         <option value="seeders" className="bg-slate-900 text-white">
                           {isAr ? 'الأكثر بذوراً (Seeders)' : 'Most Seeders'}
@@ -338,7 +338,7 @@ export const CinemaDownloadHost: React.FC = () => {
                           type="button"
                           onClick={() => disc.setQualityFilter(q)}
                           disabled={q !== 'all' && !disc.qualityCounts[q]}
-                          className={`px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer tabular-nums transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
+                          className={`min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer tabular-nums transition-colors disabled:opacity-30 disabled:cursor-not-allowed ${
                             disc.selectedQualityFilter === q
                               ? 'bg-sky-500/25 border border-sky-300/45 text-white'
                               : 'bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-white/70'
@@ -362,7 +362,7 @@ export const CinemaDownloadHost: React.FC = () => {
                           key={c.id}
                           type="button"
                           onClick={() => setCodecFilter(c.id)}
-                          className={`px-2.5 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer transition-colors ${
+                          className={`min-h-[44px] sm:min-h-[30px] px-2.5 py-1 rounded-lg text-[10.5px] font-bold cursor-pointer transition-colors ${
                             codecFilter === c.id
                               ? 'bg-amber-400/20 border border-amber-300/40 text-amber-200'
                               : 'bg-white/[0.04] hover:bg-white/[0.08] border border-white/10 text-white/65'
@@ -376,7 +376,7 @@ export const CinemaDownloadHost: React.FC = () => {
                 )}
               </nav>
 
-              <main className="p-4 sm:p-6 overflow-y-auto flex-1 flex flex-col gap-3">
+              <main className="p-4 sm:p-6 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-6 overflow-y-auto flex-1 flex flex-col gap-3">
                 {modal.activeTab === 'discover' ? renderDiscover() : renderTasks()}
               </main>
             </m.div>

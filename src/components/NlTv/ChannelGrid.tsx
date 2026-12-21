@@ -96,7 +96,7 @@ export function ChannelGrid({
             placeholder={t("nltv.searchChannel") || "Search channels..."}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="nl-tv-search w-full pl-9 pr-4 py-2 text-xs bg-neutral-900/80 border border-white/5 rounded-xl text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-red-500/50 focus:ring-1 focus:ring-red-500/50 transition-all font-sans"
+            className="nl-tv-search w-full pl-9 pr-4 py-2 text-base sm:text-xs bg-neutral-900/80 border border-white/5 rounded-xl text-zinc-200 placeholder-zinc-500 focus:outline-none focus:border-red-500/50 focus:ring-1 focus:ring-red-500/50 transition-all font-sans"
           />
           <TvAutocomplete
             searchTerm={searchTerm}

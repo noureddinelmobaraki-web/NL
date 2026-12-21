@@ -344,7 +344,7 @@
   z-index: 60;
   width: 360px;
   max-width: calc(100vw - 2rem);
-  max-height: calc(100vh - 5.5rem);
+  max-height: calc(100dvh - 5.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #ffffff;
@@ -671,7 +671,7 @@
 
 @media (max-width: 767px) {
   [data-nl-skin='cassette-futurism-converter'] .nlc-topbar {
-    padding: max(40px, calc(env(safe-area-inset-top) + 34px)) 14px 8px;
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 14px 8px;
     height: auto;
     gap: 8px;
   }
@@ -694,7 +694,7 @@
   }
 
   [data-nl-skin='cassette-futurism-converter'] .nlc-root {
-    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    padding-bottom: max(20px, env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -714,5 +714,32 @@
   [data-nl-skin='cassette-futurism-converter'] .nlc-dropzone,
   [data-nl-skin='cassette-futurism-converter'] .cf-led-fill {
     transition: none;
+  }
+}
+
+/* Phase 6 V6 mobile guards */
+@media (max-width: 767px) {
+  [data-nl-skin='cassette-futurism-converter'] .nlc-workspace {
+    padding: 16px 14px 28px;
+  }
+  [data-nl-skin='cassette-futurism-converter'] .nlc-help-popover {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) - 4.5rem);
+  }
+  [data-nl-skin='cassette-futurism-converter'] .nlc-icon-btn {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 12px;
+    font-size: 13px;
+  }
+  [data-nl-skin='cassette-futurism-converter'] .nlc-viewall-btn,
+  [data-nl-skin='cassette-futurism-converter'] .cf-keycap,
+  [data-nl-skin='cassette-futurism-converter'] .cf-keycap--sm,
+  [data-nl-skin='cassette-futurism-converter'] .nlc-marquee-item {
+    min-height: 44px;
+  }
+  [data-nl-skin='cassette-futurism-converter'] .cf-input,
+  [data-nl-skin='cassette-futurism-converter'] .cf-select,
+  [data-nl-skin='cassette-futurism-converter'] .cf-textarea {
+    font-size: 16px;
   }
 }

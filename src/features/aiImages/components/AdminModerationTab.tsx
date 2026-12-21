@@ -298,7 +298,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
             ))}
           </div>
 
-          <div className="relative min-w-[240px] flex-1 sm:max-w-xs">
+          <div className="relative min-w-0 w-full sm:min-w-[240px] sm:w-auto flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
             <input
               type="text"
@@ -467,7 +467,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                       onClick={() => void handlePatch(item, { featured: !item.featured })}
                       title={item.featured ? 'Remove featured' : 'Feature in Explore'}
                       aria-label={item.featured ? 'Remove featured' : 'Feature in Explore'}
-                      className={`flex min-h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
+                      className={`flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] cursor-pointer items-center justify-center rounded-lg px-2 py-1.5 text-[11px] font-bold transition ${
                         item.featured ? 'nl-prism-cta' : 'nl-prism-btn text-slate-700'
                       }`}
                     >
@@ -483,7 +483,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                       }}
                       title="Edit prompt"
                       aria-label="Edit prompt"
-                      className="nl-prism-btn flex min-h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-slate-700"
+                      className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-slate-700"
                     >
                       <Edit3 className="h-3.5 w-3.5" />
                     </button>
@@ -494,7 +494,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                       onClick={() => void handleDelete(item)}
                       title="Delete permanently"
                       aria-label="Delete permanently"
-                      className="nl-prism-btn flex min-h-[34px] min-w-[34px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
+                      className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] cursor-pointer items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

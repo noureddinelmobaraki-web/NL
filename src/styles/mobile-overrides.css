@@ -226,7 +226,7 @@ body.lens-immersive {
 @media (max-width: 767px) {
   /* When virtual keyboard opens, hide bottom nav + now-playing bar */
   body.keyboard-open nav[aria-label="Mobile Navigation"],
-  body.keyboard-open .now-playing-bar-mobile {
+  body.keyboard-open .mid-player-shell {
     display: none !important;
   }
 }

@@ -102,7 +102,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                 dialect: e.target.value as AiMusicSettings['dialect'],
               })
             }
-            className="h-7 px-2.5 rounded-lg bg-black/60 border border-emerald-400/35 text-[11px] font-bold text-white focus:outline-none focus:border-emerald-400 cursor-pointer"
+            className="h-11 sm:h-7 px-2.5 rounded-lg bg-black/60 border border-emerald-400/35 text-base sm:text-[11px] font-bold text-white focus:outline-none focus:border-emerald-400 cursor-pointer"
           >
             {DIALECT_OPTIONS.map((opt) => (
               <option key={opt.value} value={opt.value}>
@@ -126,7 +126,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                 type="button"
                 disabled={assist.isBusy}
                 onClick={() => void assist.generateStylePrompt()}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-gradient-to-l from-amber-500/25 to-emerald-500/25 hover:from-amber-500/40 hover:to-emerald-500/35 border border-amber-400/45 text-[11px] font-extrabold text-amber-100 transition-colors cursor-pointer disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 h-11 sm:h-7 px-2.5 rounded-lg bg-gradient-to-l from-amber-500/25 to-emerald-500/25 hover:from-amber-500/40 hover:to-emerald-500/35 border border-amber-400/45 text-[11px] font-extrabold text-amber-100 transition-colors cursor-pointer disabled:opacity-45"
               >
                 {assist.activeOperation === 'generate_style_prompt' ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -140,7 +140,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                 <button
                   type="button"
                   onClick={assist.undoLastStyleEdit}
-                  className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-bold text-white/80 cursor-pointer"
+                  className="inline-flex items-center gap-1 h-11 sm:h-7 px-2 rounded-lg bg-white/10 hover:bg-white/15 text-[10px] font-bold text-white/80 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>تراجع</span>
@@ -168,7 +168,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
             onChange={(e) => onUpdateSettings({ stylePrompt: e.target.value })}
             rows={2}
             placeholder="مثال: Authentic Arabic Tarab, acoustic oud, emotional strings, warm expressive vocals, 95 BPM, D Minor..."
-            className="w-full rounded-xl bg-black/50 border border-white/15 focus:border-emerald-400 px-3.5 py-2.5 text-xs text-white placeholder:text-white/40 focus:outline-none leading-relaxed"
+            className="w-full rounded-xl bg-black/50 border border-white/15 focus:border-emerald-400 px-3.5 py-2.5 text-base sm:text-xs text-white placeholder:text-white/40 focus:outline-none leading-relaxed"
           />
         </div>
       )}
@@ -193,7 +193,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                     genre: settings.stylePrompt,
                   })
                 }
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/45 border border-emerald-400/45 text-[11px] font-extrabold text-emerald-100 transition-colors cursor-pointer disabled:opacity-45"
+                className="inline-flex items-center gap-1.5 h-11 sm:h-7 px-2.5 rounded-lg bg-emerald-600/30 hover:bg-emerald-600/45 border border-emerald-400/45 text-[11px] font-extrabold text-emerald-100 transition-colors cursor-pointer disabled:opacity-45"
               >
                 {assist.activeOperation === 'generate_lyrics' ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -207,7 +207,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                 type="button"
                 disabled={assist.isBusy}
                 onClick={() => void assist.diacritizeLyrics()}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-45"
+                className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-45"
               >
                 {assist.activeOperation === 'diacritize_lyrics' ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -221,7 +221,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                 type="button"
                 disabled={assist.isBusy}
                 onClick={() => void assist.adaptLyricsDialect(settings.dialect)}
-                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-45"
+                className="inline-flex items-center gap-1 h-11 sm:h-7 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-white transition-colors cursor-pointer disabled:opacity-45"
               >
                 {assist.activeOperation === 'match_dialect' ? (
                   <Loader2 className="w-3 h-3 animate-spin" />
@@ -235,7 +235,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
                 <button
                   type="button"
                   onClick={assist.undoLastLyricsEdit}
-                  className="inline-flex items-center gap-1 h-7 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-[10px] font-bold text-amber-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 h-11 sm:h-7 px-2 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/35 text-[10px] font-bold text-amber-100 cursor-pointer"
                 >
                   <RotateCcw className="w-3 h-3" />
                   <span>تراجع</span>
@@ -268,7 +268,7 @@ export const AiMusicLyricsAndStyleComposer: React.FC<
             onChange={(e) => onUpdateSettings({ lyrics: e.target.value })}
             rows={7}
             placeholder="اكتب كلمات الأغنية مع تقسيم المقاطع مثل [Intro] و [Verse] و [Chorus] أو اكتب [Instrumental] لمقطوعة موسيقية بدون غناء..."
-            className="w-full rounded-2xl bg-black/55 border border-white/15 focus:border-emerald-400 p-3.5 text-sm text-white placeholder:text-white/40 focus:outline-none leading-relaxed"
+            className="w-full rounded-2xl bg-black/55 border border-white/15 focus:border-emerald-400 p-3.5 text-base sm:text-sm text-white placeholder:text-white/40 focus:outline-none leading-relaxed"
           />
         </div>
       )}

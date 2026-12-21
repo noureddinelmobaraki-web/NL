@@ -177,7 +177,7 @@ export const MoviePosterCard = React.memo(
             }}
             aria-label={t("movies.close")}
             title={t("movies.close")}
-            className="absolute top-2 right-2 z-30 w-6 h-6 rounded-full bg-black/75 hover:bg-rose-600 border border-white/30 text-white flex items-center justify-center text-xs font-black cursor-pointer shadow"
+            className="absolute top-2 right-2 z-30 w-6 h-6 rounded-full bg-black/75 hover:bg-rose-600 border border-white/30 text-white flex items-center justify-center text-xs font-black cursor-pointer shadow after:content-[''] after:absolute after:-inset-2.5"
           >
             <X size={12} strokeWidth={2.5} />
           </button>
@@ -205,7 +205,7 @@ export const MoviePosterCard = React.memo(
                 aria-pressed={Boolean(isWatchlisted)}
                 aria-label={isWatchlisted ? "Remove from watchlist" : "Add to watchlist"}
                 title={isWatchlisted ? "In Watchlist" : "Add to Watchlist"}
-                className={`w-6 h-6 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow ${
+                className={`relative w-6 h-6 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow after:content-[''] after:absolute after:-inset-2.5 ${
                   isWatchlisted
                     ? "bg-amber-500/80 border-amber-300/75 text-white opacity-100"
                     : "bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100"

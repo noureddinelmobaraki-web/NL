@@ -48,7 +48,9 @@
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Tajawal", system-ui, sans-serif;
   transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1), transform 260ms cubic-bezier(0.32, 0.72, 0, 1);
 }
-.di-anchor[data-hidden="true"] {
+.di-anchor[data-hidden="true"],
+body[data-hide-notch="true"] .di-anchor,
+html.nl-modal-open .di-anchor {
   opacity: 0;
   pointer-events: none;
   transform: translate3d(0, -20px, 0) scale(0.76);
@@ -628,6 +630,47 @@
 }
 .di-conflict-pill--bg { background: rgba(255, 214, 10, 0.18); color: #ffd60a; }
 .di-silence-keep { background: #ffffff; color: #090b10; font-weight: 700; }
+
+/* Mobile Touch Hit Areas (<=480px or [data-device="mobile"]) */
+.di-shell[data-device="mobile"] .di-mini-btn,
+.di-shell[data-device="mobile"] .di-call-btn,
+.di-shell[data-device="mobile"] .di-close-btn,
+.di-shell[data-device="mobile"] .di-tbtn,
+.di-shell[data-device="mobile"] .di-foot-btn {
+  position: relative;
+}
+.di-shell[data-device="mobile"] .di-mini-btn::after,
+.di-shell[data-device="mobile"] .di-call-btn::after,
+.di-shell[data-device="mobile"] .di-close-btn::after,
+.di-shell[data-device="mobile"] .di-tbtn::after {
+  content: "";
+  position: absolute;
+  inset: -6px;
+}
+.di-shell[data-device="mobile"] .di-foot-btn {
+  min-height: 44px;
+}
+
+@media (max-width: 480px) {
+  .di-mini-btn,
+  .di-call-btn,
+  .di-close-btn,
+  .di-tbtn,
+  .di-foot-btn {
+    position: relative;
+  }
+  .di-mini-btn::after,
+  .di-call-btn::after,
+  .di-close-btn::after,
+  .di-tbtn::after {
+    content: "";
+    position: absolute;
+    inset: -6px;
+  }
+  .di-foot-btn {
+    min-height: 44px;
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   .di-prism-orb::before, .di-eq i, .di-tile.is-active .di-tile__ico::before {

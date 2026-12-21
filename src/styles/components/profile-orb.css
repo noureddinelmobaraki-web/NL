@@ -34,8 +34,18 @@
 }
 /* DOCKED: small pill to the LEFT of the glass bubble (bubble is at right:16px) */
 .profile-orb.is-docked{
-  position:fixed; width:34px; height:34px; top:18px; right:64px; z-index:9200;
+  position:fixed;
+  width:36px; height:36px;
+  top:max(18px, calc(env(safe-area-inset-top, 0px) + 12px));
+  right:max(64px, calc(env(safe-area-inset-right, 0px) + 64px));
+  z-index:9200;
   filter:drop-shadow(0 4px 12px rgba(0,0,0,.4));
+}
+.profile-orb.is-docked::after{
+  content:"";
+  position:absolute;
+  inset:-4px;
+  border-radius:50%;
 }
 @media (hover: hover) {
   .profile-orb.is-docked:hover{transform:scale(1.06)}
@@ -43,7 +53,16 @@
 .profile-orb.is-docked:active{transform:scale(.92)}
 .profile-orb.is-docked .profile-orb-initials{font-size:13px}
 .profile-orb.is-docked .profile-orb-ring{padding:1.5px}
-@media (max-width:520px){ .profile-orb.is-docked{width:32px;height:32px;top:16px;right:58px} }
+@media (max-width:520px){
+  .profile-orb.is-docked{
+    width:36px; height:36px;
+    top:max(16px, calc(env(safe-area-inset-top, 0px) + 12px));
+    right:max(64px, calc(env(safe-area-inset-right, 0px) + 64px));
+  }
+}
+body:has(.auth-launcher) .profile-orb.is-docked{
+  display:none !important;
+}
 @media (prefers-reduced-motion:reduce){ .profile-orb{transition:none} }
 
 .profile-orb--gate{position:relative;width:96px;height:96px}

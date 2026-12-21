@@ -75,7 +75,7 @@ export function ModelPickerDropdown({ value, onChange, disabled }: ModelPickerDr
         aria-label={`Select AI model (current: ${selectedMeta.name})`}
       >
         <Sparkle weight="duotone" className="h-4 w-4 shrink-0 text-[#111111]" aria-hidden="true" />
-        <span className="nl-nb-display max-w-[140px] truncate font-bold sm:max-w-[210px]">
+        <span className="nl-nb-display max-w-[100px] truncate font-bold sm:max-w-[210px]">
           {selectedMeta.name}
         </span>
         <CaretDown
@@ -89,7 +89,7 @@ export function ModelPickerDropdown({ value, onChange, disabled }: ModelPickerDr
         <div
           role="listbox"
           aria-label="AI Models"
-          className="nl-nb-popover nl-nb-scroll fixed inset-x-3 top-16 z-50 max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain p-2 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[376px]"
+          className="nl-nb-popover nl-nb-scroll fixed inset-x-3 top-[calc(max(60px,calc(env(safe-area-inset-top,0px)+52px))+3.5rem)] z-50 max-h-[calc(100dvh-max(60px,calc(env(safe-area-inset-top,0px)+52px))-4.5rem-env(safe-area-inset-bottom,0px))] sm:max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain p-2 sm:absolute sm:inset-x-auto sm:left-0 sm:top-full sm:mt-2 sm:w-[376px]"
         >
           {CHAT_MODEL_GROUPS.map((group) => {
             const items = CHAT_MODELS.filter((m) => m.group === group.id);

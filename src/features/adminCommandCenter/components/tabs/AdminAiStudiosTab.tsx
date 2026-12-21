@@ -447,7 +447,7 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
                     disabled={idx === 0}
                     onClick={() => manager.moveModel('primary', model.id, 'up', visibleIds)}
                     aria-label="تحريك للأعلى"
-                    className="nl-studio-glass-btn h-8 w-8 inline-flex items-center justify-center rounded-xl disabled:opacity-35 cursor-pointer"
+                    className="nl-studio-glass-btn h-11 w-11 lg:h-8 lg:w-8 inline-flex items-center justify-center rounded-xl disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowUp className="h-3.5 w-3.5" />
                   </button>
@@ -456,7 +456,7 @@ export const AdminAiStudiosTab: React.FC<AdminAiStudiosTabProps> = ({
                     disabled={idx === resolved.visibleModels.length - 1}
                     onClick={() => manager.moveModel('primary', model.id, 'down', visibleIds)}
                     aria-label="تحريك للأسفل"
-                    className="nl-studio-glass-btn h-8 w-8 inline-flex items-center justify-center rounded-xl disabled:opacity-35 cursor-pointer"
+                    className="nl-studio-glass-btn h-11 w-11 lg:h-8 lg:w-8 inline-flex items-center justify-center rounded-xl disabled:opacity-35 cursor-pointer"
                   >
                     <ArrowDown className="h-3.5 w-3.5" />
                   </button>

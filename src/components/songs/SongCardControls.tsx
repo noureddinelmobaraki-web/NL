@@ -129,7 +129,7 @@ export const SongCardControls = ({
           onChange={(e) => onSeek?.(parseFloat(e.target.value))}
           onTouchStart={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
-          className="flex-1 h-1.5 rounded-lg appearance-none cursor-pointer w-full"
+          className="flex-1 h-1.5 max-md:h-[44px] max-md:py-[19px] max-md:bg-clip-content rounded-lg appearance-none cursor-pointer w-full"
           style={{ background: 'var(--seek-track-bg)', accentColor: 'var(--accent-indigo)' }}
         />
         <div className={`flex justify-between text-[10px] font-mono ${resolvedTheme === 'light' ? 'text-black/60' : 'text-white/60'}`}>
@@ -150,7 +150,7 @@ export const SongCardControls = ({
           onChange={(e) => onVolumeChange?.(parseFloat(e.target.value))}
           onTouchStart={(e) => e.stopPropagation()}
           onTouchMove={(e) => e.stopPropagation()}
-          className="flex-1 h-1.5 rounded-lg appearance-none cursor-pointer"
+          className="flex-1 h-1.5 max-md:h-[44px] max-md:py-[19px] max-md:bg-clip-content rounded-lg appearance-none cursor-pointer"
           style={{ background: 'var(--seek-track-bg)', accentColor: 'var(--accent-indigo)' }}
         />
       </div>

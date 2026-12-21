@@ -433,7 +433,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[99999] flex h-[100dvh] w-screen items-center justify-center overflow-hidden bg-black/82 p-2 sm:p-4 backdrop-blur-xl"
+      className="fixed inset-0 z-[99999] flex h-[100dvh] w-screen items-center justify-center overflow-hidden bg-black/82 p-2 sm:p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] backdrop-blur-xl"
       role="dialog"
       aria-modal="true"
       aria-label={meta.titleAr}
@@ -512,7 +512,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
               }}
               disabled={loading}
               title="تحديث الأرشيف"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/12 bg-white/6 text-white/75 transition hover:bg-white/14 hover:text-white disabled:opacity-50"
+              className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg border border-white/12 bg-white/6 text-white/75 transition hover:bg-white/14 hover:text-white disabled:opacity-50"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
             </button>
@@ -522,7 +522,7 @@ export const AdminArchiveWindowShell: React.FC<AdminArchiveWindowShellProps> = (
               onClick={onClose}
               title="إغلاق نافذة الأرشيف"
               aria-label="إغلاق"
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/14 bg-white/8 text-white/80 transition hover:bg-red-500/20 hover:border-red-400/40 hover:text-white"
+              className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg border border-white/14 bg-white/8 text-white/80 transition hover:bg-red-500/20 hover:border-red-400/40 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>

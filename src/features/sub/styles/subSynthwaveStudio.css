@@ -493,7 +493,7 @@
 [data-nl-skin="sub-synthwave-studio"] .sw-sticky-player {
   position: sticky;
   top: 64px;
-  z-index: 90;
+  z-index: 20;
   background: rgba(10, 10, 46, 0.94);
   border-bottom: 1px solid rgba(0, 255, 255, 0.24);
   backdrop-filter: blur(12px);
@@ -595,8 +595,10 @@
   }
 
   [data-nl-skin="sub-synthwave-studio"] .sw-sticky-player {
-    top: 60px;
-    max-height: 112px;
+    position: relative;
+    top: auto;
+    z-index: 20;
+    max-height: none;
   }
 
   [data-nl-skin="sub-synthwave-studio"] button,
@@ -632,4 +634,14 @@
     transform: none;
   }
 }
+}
+
+/* Phase 6 V6 mobile input guard */
+@media (max-width: 1023px) {
+  [data-nl-skin="sub-synthwave-studio"] input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]),
+  [data-nl-skin="sub-synthwave-studio"] select,
+  [data-nl-skin="sub-synthwave-studio"] textarea,
+  [data-nl-skin="sub-synthwave-studio"] .sw-input {
+    font-size: 16px;
+  }
 }

@@ -427,8 +427,56 @@
   [data-nl-skin="vocal-remover-win95"] .vr-btn,
   [data-nl-skin="vocal-remover-win95"] .vr-tab,
   [data-nl-skin="vocal-remover-win95"] .vr-select,
+  [data-nl-skin="vocal-remover-win95"] .vr-input,
   [data-nl-skin="vocal-remover-win95"] .vr-win-ctrl {
     min-height: 44px;
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-win-ctrl {
+    min-width: 44px;
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-select,
+  [data-nl-skin="vocal-remover-win95"] .vr-input {
+    font-size: 16px;
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-slider {
+    min-width: 0;
+    height: 44px;
+    padding: 15px 0;
+    border-width: 0;
+    background-color: transparent;
+    background-clip: content-box;
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-slider::-webkit-slider-runnable-track {
+    height: 14px;
+    background-color: var(--vr-surface);
+    border-top: 2px solid var(--vr-shadow);
+    border-left: 2px solid var(--vr-shadow);
+    border-right: 2px solid var(--vr-highlight);
+    border-bottom: 2px solid var(--vr-highlight);
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-slider::-webkit-slider-thumb {
+    width: 24px;
+    height: 36px;
+    margin-top: -13px;
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-slider::-moz-range-track {
+    height: 14px;
+    background-color: var(--vr-surface);
+    border-top: 2px solid var(--vr-shadow);
+    border-left: 2px solid var(--vr-shadow);
+    border-right: 2px solid var(--vr-highlight);
+    border-bottom: 2px solid var(--vr-highlight);
+  }
+
+  [data-nl-skin="vocal-remover-win95"] .vr-slider::-moz-range-thumb {
+    width: 24px;
+    height: 36px;
   }
 }
 

@@ -172,7 +172,7 @@ export function TtsMultiSpeakerEditor({
                     handleSpeakerNameChange(sp.id, e.target.value)
                   }
                   aria-label="اسم المتحدث"
-                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-black border border-white/15 text-xs text-white focus:outline-none focus:border-white"
+                  className="flex-1 min-w-0 h-8 px-2.5 rounded-lg bg-black border border-white/15 text-base lg:text-xs text-white focus:outline-none focus:border-white"
                 />
 
                 <select
@@ -183,7 +183,7 @@ export function TtsMultiSpeakerEditor({
                   }
                   aria-label={`صوت ${sp.name}`}
                   dir="ltr"
-                  className="h-8 px-2 rounded-lg bg-black border border-white/15 text-xs font-mono text-white focus:outline-none focus:border-white cursor-pointer max-w-[135px]"
+                  className="h-8 px-2 rounded-lg bg-black border border-white/15 text-base lg:text-xs font-mono text-white focus:outline-none focus:border-white cursor-pointer max-w-[135px]"
                 >
                   {isCustomOrExtended && (
                     <option value={sp.voice} className="bg-black text-white">
@@ -259,7 +259,7 @@ export function TtsMultiSpeakerEditor({
                         ),
                       )
                     }
-                    className="h-7 px-2 rounded-lg bg-[#09090b] border border-white/15 text-xs font-semibold text-white focus:outline-none focus:border-white cursor-pointer"
+                    className="h-7 px-2 rounded-lg bg-[#09090b] border border-white/15 text-base lg:text-xs font-semibold text-white focus:outline-none focus:border-white cursor-pointer"
                   >
                     {speakers.map((s) => (
                       <option
@@ -313,7 +313,7 @@ export function TtsMultiSpeakerEditor({
                   )
                 }
                 placeholder="اكتب جملة هذا المتحدث..."
-                className="w-full rounded-lg bg-[#09090b] border border-white/15 px-3 py-2 text-xs sm:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white resize-y"
+                className="w-full rounded-lg bg-[#09090b] border border-white/15 px-3 py-2 text-base lg:text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:border-white resize-y"
               />
             </div>
           ))}

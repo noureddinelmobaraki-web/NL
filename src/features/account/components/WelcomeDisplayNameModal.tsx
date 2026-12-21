@@ -119,7 +119,7 @@ export function WelcomeDisplayNameModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[10050] flex items-center justify-center p-4 bg-black/70 backdrop-blur-md"
+      className="fixed inset-0 z-[10050] flex items-center justify-center p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain bg-black/70 backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label="اختر اسمك الظاهر"
@@ -136,7 +136,7 @@ export function WelcomeDisplayNameModal({
           type="button"
           onClick={handleLater}
           aria-label="إغلاق"
-          className="absolute top-4 left-4 h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white/80 hover:text-white transition cursor-pointer"
+          className="absolute top-4 left-4 h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center text-white/80 hover:text-white transition cursor-pointer"
         >
           <X size={16} />
         </button>
@@ -173,7 +173,7 @@ export function WelcomeDisplayNameModal({
               onChange={(e) => setName(e.target.value)}
               disabled={saving}
               placeholder="مثال: أحمد، Noureddin..."
-              className="w-full rounded-2xl bg-black/50 border border-white/20 focus:border-[#85ced1] px-4 py-2.5 text-sm text-white placeholder:text-zinc-500 outline-none transition"
+              className="w-full rounded-2xl bg-black/50 border border-white/20 focus:border-[#85ced1] px-4 py-2.5 text-base lg:text-sm min-h-[44px] lg:min-h-0 text-white placeholder:text-zinc-500 outline-none transition"
             />
           </div>
 

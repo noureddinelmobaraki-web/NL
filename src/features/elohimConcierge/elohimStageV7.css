@@ -718,7 +718,7 @@
   [data-nl-skin="elohim-sanctum"] .elohim-sp-timetext {
     margin: 0;
     color: #ffffff;
-    font-size: 9px;
+    font-size: 11px;
     font-variant-numeric: tabular-nums;
     position: absolute;
     bottom: 8px;
@@ -843,8 +843,18 @@
     }
 
     [data-nl-skin="elohim-sanctum"] .elohim-spotify-card {
-      width: min(286px, 100%);
-      height: 142px;
+      width: min(320px, calc(100vw - 32px));
+      height: 146px;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-sp-air,
+    [data-nl-skin="elohim-sanctum"] .elohim-sp-volume {
+      display: none;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn {
+      min-width: 36px;
+      min-height: 36px;
     }
 
     [data-nl-skin="elohim-sanctum"][data-presenting="true"][data-kb-open="true"] .elohim-dialogue-zone,
@@ -865,6 +875,20 @@
     [data-nl-skin="elohim-sanctum"][data-presenting="true"][data-input-focused="true"] .elohim-dialogue-mist {
       padding-top: 6px;
       background: linear-gradient(180deg, transparent 0%, rgba(4, 7, 10, 0.88) 48%);
+    }
+  }
+
+  @media (max-height: 700px) {
+    [data-nl-skin="elohim-sanctum"] .elohim-media-stage-wrap {
+      height: 38dvh;
+      bottom: auto;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card,
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="video"],
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="art"],
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="video"][data-embed="true"] {
+      max-height: 38dvh;
     }
   }
 

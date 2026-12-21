@@ -204,7 +204,7 @@ export function SubSyncedPlayerBar({
                   key={rate}
                   type="button"
                   onClick={() => onChangeSpeed(rate)}
-                  className={`min-h-[40px] md:min-h-[28px] px-2 rounded-md text-[11px] sw-font-mono font-mono tabular-nums transition-colors cursor-pointer shrink-0 ${
+                  className={`min-h-[44px] md:min-h-[28px] px-2 rounded-md text-[11px] sw-font-mono font-mono tabular-nums transition-colors cursor-pointer shrink-0 ${
                     playbackRate === rate
                       ? 'bg-[#00FFFF] text-[#0A0A2E] font-bold'
                       : 'text-[#C0C0C0] hover:text-white'
@@ -282,7 +282,7 @@ export function SubSyncedPlayerBar({
             value={customShiftMs}
             onChange={(e) => setCustomShiftMs(e.target.value)}
             aria-label="إزاحة مخصصة بالميلي ثانية"
-            className="sw-input w-20 min-h-[44px] md:min-h-[30px] px-2 text-[11px] sw-font-mono font-mono tabular-nums"
+            className="sw-input w-20 min-h-[44px] md:min-h-[30px] px-2 text-base lg:text-[11px] sw-font-mono font-mono tabular-nums"
           />
           <button
             type="button"

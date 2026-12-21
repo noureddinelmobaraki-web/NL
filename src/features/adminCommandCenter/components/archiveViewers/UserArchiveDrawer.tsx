@@ -177,7 +177,7 @@ export const UserArchiveDrawer: React.FC<UserArchiveDrawerProps> = ({
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="nl-studio-glass-btn h-8 w-8 inline-flex items-center justify-center rounded-xl cursor-pointer"
+              className="nl-studio-glass-btn h-11 w-11 lg:h-8 lg:w-8 inline-flex items-center justify-center rounded-xl cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>

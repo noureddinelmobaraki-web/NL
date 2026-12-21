@@ -65,7 +65,7 @@ export function ConverterAiBar({
             onChange={(e) => setInstruction(e.target.value)}
             disabled={isBusy}
             placeholder="صف التحويل المطلوب... مثال: حوّل الفيديو إلى GIF مضغوط بدون صوت وبدقة 480p"
-            className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none disabled:opacity-60"
+            className="w-full rounded-xl border border-white/15 bg-black px-4 py-3 text-base sm:text-sm text-white placeholder:text-zinc-500 focus:border-white/50 focus:outline-none disabled:opacity-60"
           />
         </div>
         <button

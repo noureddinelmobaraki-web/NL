@@ -265,8 +265,8 @@
 /* Transparent Crystal Glass HUD pills on Mobile (frost & lite) */
 .nl-launcher-container[data-glass="frost"] .nl-topbar-btn,
 .nl-launcher-container[data-glass="lite"] .nl-topbar-btn {
-  height: 38px;
-  min-height: 38px;
+  height: 44px;
+  min-height: 44px;
   padding: 0 10px;
   font-size: 11.5px;
   font-weight: 600;
@@ -283,10 +283,10 @@
 
 .nl-launcher-container[data-glass="frost"] .nl-sound-btn,
 .nl-launcher-container[data-glass="lite"] .nl-sound-btn {
-  width: 38px;
-  height: 38px;
-  min-width: 38px;
-  min-height: 38px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  min-height: 44px;
   padding: 0;
   display: grid;
   place-items: center;

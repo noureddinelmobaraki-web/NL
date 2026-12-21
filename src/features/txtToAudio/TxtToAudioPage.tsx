@@ -801,7 +801,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
     >
       {/* Top Liquid Glass Studio Header */}
       <header className="nl-studio-glass-header sticky top-0 z-20">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2.5 lg:pt-0 lg:pb-0 lg:h-16 flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -860,7 +860,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
         </div>
       </header>
 
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-24 flex flex-col gap-6">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-6 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-24 flex flex-col gap-6">
         {/* Callout Banner to Crimson Voice Cloning Studio */}
         <div className="nl-studio-glass-panel rounded-2xl px-4 py-3 border border-rose-500/35 bg-gradient-to-l from-rose-950/55 via-rose-900/25 to-black/50 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5 text-xs sm:text-sm text-rose-100 font-semibold">
@@ -1206,7 +1206,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     setActiveTestScriptId(null);
                   }}
                   placeholder="اكتب أو الصق النص العربي أو الإنجليزي هنا... النصوص الطويلة تُقسَّم وتُدمَج تلقائياً في ملف WAV واحد سلس."
-                  className="w-full min-h-[210px] rounded-xl border border-white/15 bg-black p-4 text-sm leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
+                  className="w-full min-h-[210px] rounded-xl border border-white/15 bg-black p-4 text-base lg:text-sm leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
                 />
 
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-neutral-400">
@@ -1325,7 +1325,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                   <span className="text-xs font-semibold text-neutral-200">
                     درجة التعبير الصوتي
                   </span>
-                  <div className="grid grid-cols-5 gap-1">
+                  <div className="grid grid-cols-3 sm:grid-cols-5 gap-1">
                     {FLUX_EXPRESSIVITY_OPTIONS.map((opt) => {
                       const active = fluxSettings.expressivity === opt.value;
                       return (
@@ -1430,7 +1430,7 @@ export function TxtToAudioPage({ onClose }: TxtToAudioPageProps) {
                     setActivePresetId(null);
                   }}
                   placeholder="اكتب وصف الأداء أو النبرة المطلوبة (يُطبَّق كموجه أسلوب صوتي ولن يُقرأ بصوت عالٍ)..."
-                  className="w-full rounded-xl border border-white/15 bg-black p-3 text-xs leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
+                  className="w-full rounded-xl border border-white/15 bg-black p-3 text-base lg:text-xs leading-relaxed text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/60 resize-y"
                 />
               </div>
             )}

@@ -233,7 +233,7 @@ export const LyricsAndAudioPanel: React.FC<LyricsAndAudioPanelProps> = ({
             dir="ltr"
             spellCheck={false}
             placeholder="الصق JSON الموقّت أو SRT أو ASS أو LRC هنا ثم اضغط مزامنة النص..."
-            className="w-full rounded-lg border border-white/12 bg-black p-2.5 font-mono text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-white/35 resize-y"
+            className="w-full rounded-lg border border-white/12 bg-black p-2.5 font-mono text-base lg:text-[11px] leading-relaxed text-neutral-200 placeholder:text-neutral-600 focus:outline-none focus:border-white/35 resize-y"
           />
         </div>
       </section>
@@ -277,7 +277,7 @@ export const LyricsAndAudioPanel: React.FC<LyricsAndAudioPanelProps> = ({
           value={lineFilter}
           onChange={(e) => setLineFilter(e.target.value)}
           placeholder="ابحث داخل السطور..."
-          className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/35"
+          className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white placeholder:text-neutral-500 focus:outline-none focus:border-white/35"
         />
 
         <div className="max-h-96 overflow-y-auto space-y-1.5 pr-0.5">

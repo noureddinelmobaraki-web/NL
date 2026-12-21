@@ -405,7 +405,12 @@ export function MainHomeScreen() {
               initial={isAutomated ? 'visible' : 'hidden'}
               animate="visible"
               className="relative z-10 w-full max-w-7xl flex flex-col gap-14"
-              style={{ paddingBottom: isMobile || isTablet ? '80px' : undefined }}
+              style={{
+                paddingBottom:
+                  isMobile || isTablet
+                    ? 'calc(var(--mobile-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 24px)'
+                    : undefined,
+              }}
             >
               {!isMobile && (
                 <AppNavGrid

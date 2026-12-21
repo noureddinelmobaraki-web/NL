@@ -348,7 +348,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                         type="button"
                         onClick={() => onReusePrompt(item.prompt)}
                         title="Use in Studio"
-                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
+                        className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
                       >
                         <Wand2 className="h-3.5 w-3.5" />
                       </button>
@@ -361,7 +361,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                           setTimeout(() => setCopiedId(null), 1500);
                         }}
                         title="Copy Prompt"
-                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
+                        className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
                       >
                         {copiedId === item.id ? (
                           <Check className="h-3.5 w-3.5 text-emerald-600" />
@@ -374,7 +374,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                         type="button"
                         onClick={() => void handleDownloadRemote(item.imageUrl, `nl-${item.id}.webp`)}
                         title="Download"
-                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
+                        className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-700"
                       >
                         <Download className="h-3.5 w-3.5" />
                       </button>
@@ -384,7 +384,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                         disabled={isBusy}
                         onClick={() => void handleDeleteImage(item)}
                         title="Delete"
-                        className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
+                        className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -448,7 +448,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                       disabled={isBusy}
                       onClick={() => void handleDeleteUpload(item)}
                       title="Delete"
-                      className="nl-prism-btn flex min-h-[34px] min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
+                      className="nl-prism-btn flex min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] items-center justify-center rounded-lg p-1.5 text-slate-600 hover:text-rose-700"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>

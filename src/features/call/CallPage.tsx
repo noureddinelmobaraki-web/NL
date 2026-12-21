@@ -464,12 +464,12 @@ export function CallPage({ onClose }: CallPageProps) {
       </picture>
 
       {/* Top-right Back + Optional Minimize-to-Floating controls */}
-      <div className="fixed top-5 right-5 z-20 flex items-center gap-2">
+      <div className="fixed top-[calc(env(safe-area-inset-top,0px)+12px)] right-[calc(env(safe-area-inset-right,0px)+14px)] sm:top-5 sm:right-5 z-20 flex items-center gap-2">
         <button
           type="button"
           onClick={handleCloseOrMinimize}
           aria-label="العودة"
-          className="w-11 h-11 rounded-full flex items-center justify-center bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 text-amber-50/85 hover:text-white hover:bg-neutral-900/75 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer"
+          className="w-11 h-11 rounded-full flex items-center justify-center bg-neutral-950/82 sm:bg-neutral-950/60 sm:backdrop-blur-xl border border-amber-100/15 text-amber-50/85 hover:text-white hover:bg-neutral-900/75 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer"
         >
           <ArrowRight className="w-5 h-5" aria-hidden="true" />
         </button>
@@ -481,7 +481,7 @@ export function CallPage({ onClose }: CallPageProps) {
             onClick={handleCloseOrMinimize}
             aria-label="تصغير المكالمة إلى فقاعة عائمة"
             title="تصغير إلى فقاعة عائمة"
-            className="h-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-50 bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 hover:bg-neutral-900/75 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer"
+            className="h-11 px-3 rounded-full flex items-center justify-center gap-1.5 text-xs font-semibold text-amber-50 bg-neutral-950/82 sm:bg-neutral-950/60 sm:backdrop-blur-xl border border-amber-100/15 hover:bg-neutral-900/75 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-200/40 cursor-pointer"
           >
             <Minimize2 className="w-4 h-4" aria-hidden="true" />
             <span className="hidden sm:inline">تصغير</span>
@@ -505,7 +505,7 @@ export function CallPage({ onClose }: CallPageProps) {
       </main>
 
       {/* Live Status Whisper, Silence Warning, Admin Diagnostics & Captions */}
-      <div className="fixed bottom-[104px] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 px-6 max-w-md w-full pointer-events-none">
+      <div className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+104px)] sm:bottom-[104px] left-1/2 -translate-x-1/2 z-20 flex flex-col items-center gap-2 px-4 sm:px-6 max-w-md w-full pointer-events-none">
         {activeMedia === null && (
           <p
             aria-live="polite"
@@ -518,7 +518,7 @@ export function CallPage({ onClose }: CallPageProps) {
         )}
 
         {isCallActive && silenceWarningSecondsLeft !== null && (
-          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-100/20 bg-neutral-950/70 backdrop-blur-xl px-3.5 py-1.5 text-[11px] text-amber-50 shadow-lg">
+          <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-amber-100/20 bg-neutral-950/82 sm:bg-neutral-950/70 sm:backdrop-blur-xl px-3.5 py-1.5 text-[11px] text-amber-50 shadow-lg">
             <span>{`صمت مطوّل — ستُغلق المكالمة خلال ${silenceWarningSecondsLeft} ث`}</span>
             <button
               type="button"
@@ -541,7 +541,7 @@ export function CallPage({ onClose }: CallPageProps) {
 
         {/* Optional Live Captions & Search Links (hidden by default) */}
         {settings.showCaptions && (activeCaptionText || groundingLinks.length > 0) && (
-          <div className="pointer-events-auto max-w-md w-full text-center space-y-2 px-4 py-2.5 rounded-2xl bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 shadow-lg">
+          <div className="pointer-events-auto max-w-md w-full text-center space-y-2 px-4 py-2.5 rounded-2xl bg-neutral-950/82 sm:bg-neutral-950/60 sm:backdrop-blur-xl border border-amber-100/15 shadow-lg">
             {activeCaptionText && (
               <p className="text-sm leading-relaxed text-amber-50/95 line-clamp-3">
                 {activeCaptionText}
@@ -571,7 +571,7 @@ export function CallPage({ onClose }: CallPageProps) {
 
       {/* Subtle Floating 120x160 Self-View Camera / Screen Preview */}
       {videoMode !== 'none' && (
-        <div className="fixed bottom-24 right-5 z-20 w-[120px] h-[160px] rounded-2xl overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.42)] border border-amber-100/20 bg-neutral-950/75 backdrop-blur-md">
+        <div className="fixed top-[calc(env(safe-area-inset-top,0px)+12px)] left-[calc(env(safe-area-inset-left,0px)+14px)] w-[96px] h-[128px] sm:w-[120px] sm:h-[160px] z-20 rounded-2xl overflow-hidden shadow-[0_12px_32px_rgba(0,0,0,0.42)] border border-amber-100/20 bg-neutral-950/75 sm:backdrop-blur-md">
           <video
             ref={previewVideoRef}
             data-nl-call-media="true"
@@ -585,6 +585,7 @@ export function CallPage({ onClose }: CallPageProps) {
           {videoMode === 'camera' && (
             <button
               type="button"
+              data-compact-touch="true"
               onClick={() => void flipCamera()}
               aria-label="تبديل الكاميرا"
               className="absolute top-2 left-2 w-8 h-8 rounded-full bg-neutral-950/65 backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
@@ -594,6 +595,7 @@ export function CallPage({ onClose }: CallPageProps) {
           )}
           <button
             type="button"
+            data-compact-touch="true"
             onClick={stopVideoTracks}
             aria-label="إغلاق المعاينة المرئية"
             className="absolute top-2 right-2 w-8 h-8 rounded-full bg-neutral-950/65 backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
@@ -606,13 +608,13 @@ export function CallPage({ onClose }: CallPageProps) {
       {/* Tiny Floating Frosted Dark-Glass Bottom Dock & Compact Settings Popover */}
       <div
         ref={dockRef}
-        className="fixed bottom-7 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center"
+        className="fixed bottom-[calc(env(safe-area-inset-bottom,0px)+16px)] sm:bottom-7 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center"
       >
         {settingsOpen && (
           <div
             role="dialog"
             aria-label="إعدادات المكالمة"
-            className="mb-3 w-[304px] sm:w-[328px] max-h-[75dvh] overflow-y-auto bg-neutral-950/80 backdrop-blur-2xl border border-amber-100/15 shadow-[0_18px_48px_rgba(0,0,0,0.45)] rounded-3xl p-4 space-y-4 text-right text-amber-50"
+            className="mb-3 w-[304px] sm:w-[328px] max-h-[75dvh] overflow-y-auto bg-neutral-950/82 sm:bg-neutral-950/80 sm:backdrop-blur-2xl border border-amber-100/15 shadow-[0_18px_48px_rgba(0,0,0,0.45)] rounded-3xl p-4 space-y-4 text-right text-amber-50"
           >
             {/* Mode Selector */}
             <div className="space-y-1.5">
@@ -848,7 +850,7 @@ export function CallPage({ onClose }: CallPageProps) {
                           onChange={(e) => setPersonaNotesDraft(e.target.value.slice(0, 2000))}
                           placeholder="أضف ملاحظات، معلومات مخصصة، أو تعديلات لشخصية إيلوهيم..."
                           aria-label="محرر شخصية ومعارف إيلوهيم"
-                          className="w-full rounded-xl bg-white/5 border border-amber-100/15 px-2.5 py-2 text-xs leading-relaxed text-amber-50 placeholder:text-amber-100/40 focus:outline-none focus:border-amber-100/40 resize-none select-text"
+                          className="w-full rounded-xl bg-white/5 border border-amber-100/15 px-2.5 py-2 max-sm:text-base sm:text-xs leading-relaxed text-amber-50 placeholder:text-amber-100/40 focus:outline-none focus:border-amber-100/40 resize-none select-text"
                         />
                         <div className="flex items-center justify-between gap-2">
                           <span dir="ltr" className="text-[10.5px] font-mono text-amber-100/60">
@@ -917,7 +919,7 @@ export function CallPage({ onClose }: CallPageProps) {
                             onChange={(e) =>
                               setMemoryDraftCategory(e.target.value as ElohimMemoryCategory)
                             }
-                            className="h-8 rounded-lg bg-neutral-900 border border-amber-100/15 px-1.5 text-[11px] text-amber-50 focus:outline-none focus:border-amber-100/40"
+                            className="h-8 rounded-lg bg-neutral-900 border border-amber-100/15 px-1.5 max-sm:text-base sm:text-[11px] text-amber-50 focus:outline-none focus:border-amber-100/40"
                           >
                             <option value="fact">حقيقة</option>
                             <option value="preference">تفضيل</option>
@@ -938,7 +940,7 @@ export function CallPage({ onClose }: CallPageProps) {
                             }}
                             placeholder="أضف معلومة دائمة للذاكرة..."
                             aria-label="إضافة معلومة للذاكرة"
-                            className="flex-1 min-w-0 h-8 rounded-lg bg-white/5 border border-amber-100/15 px-2.5 text-xs text-amber-50 placeholder:text-amber-100/40 focus:outline-none focus:border-amber-100/40 select-text"
+                            className="flex-1 min-w-0 h-8 rounded-lg bg-white/5 border border-amber-100/15 px-2.5 max-sm:text-base sm:text-xs text-amber-50 placeholder:text-amber-100/40 focus:outline-none focus:border-amber-100/40 select-text"
                           />
                         </div>
 
@@ -1029,7 +1031,7 @@ export function CallPage({ onClose }: CallPageProps) {
             {/* Voice Selector (10 Voices) */}
             <div className="space-y-1.5 pt-2 border-t border-amber-100/10">
               <span className="text-[11px] font-medium text-amber-100/60 block">الصوت</span>
-              <div className="grid grid-cols-5 gap-1">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-1">
                 {CALL_VOICE_OPTIONS.map((v) => (
                   <button
                     key={v.id}
@@ -1057,7 +1059,7 @@ export function CallPage({ onClose }: CallPageProps) {
         {/* Tiny Floating Dark-Glass Dock */}
         <div
           dir="ltr"
-          className="bg-neutral-950/60 backdrop-blur-xl border border-amber-100/15 shadow-[0_10px_35px_rgba(0,0,0,0.35)] rounded-full px-3 py-2 flex items-center gap-2.5"
+          className="bg-neutral-950/82 sm:bg-neutral-950/60 sm:backdrop-blur-xl border border-amber-100/15 shadow-[0_10px_35px_rgba(0,0,0,0.35)] rounded-full px-3 py-2 flex items-center gap-2.5"
         >
           {/* Video Call Toggle */}
           <button

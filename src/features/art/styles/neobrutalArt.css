@@ -329,7 +329,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: var(--art-ink);
-  max-height: calc(100vh - 5.5rem);
+  max-height: calc(100dvh - 5.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -374,7 +374,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: var(--art-ink);
-  max-height: calc(100vh - 4rem);
+  max-height: calc(100dvh - 4rem);
   overscroll-behavior: contain;
 }
 

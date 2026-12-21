@@ -40,7 +40,7 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
   return (
     <div
       dir="rtl"
-      className="relative z-10 flex min-h-screen w-full flex-col items-center justify-center px-4 pb-28 pt-20 sm:px-8 sm:pb-32"
+      className="relative z-10 flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pb-[calc(env(safe-area-inset-bottom,0px)+7rem)] pt-[calc(env(safe-area-inset-top,0px)+5rem)] sm:min-h-screen sm:px-8 sm:pb-32 sm:pt-20"
     >
       {/* Ambient Hero Sanctuary Header */}
       <div className="mb-8 text-center">
@@ -102,7 +102,7 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
       {/* Ornate Wooden / Glass Shelf Divider */}
       <div className="my-8 flex w-full max-w-4xl items-center gap-4">
         <div className="h-px flex-1 bg-gradient-to-l from-amber-300/40 to-transparent" />
-        <span className="whitespace-nowrap text-xs font-semibold tracking-wider text-amber-200/80">
+        <span className="text-center text-xs font-semibold tracking-wider text-amber-200/80 sm:whitespace-nowrap">
           مكتبة التفاسير المعتمدة — اختر سفراً لقراءة كتاب التفسير كاملاً
         </span>
         <div className="h-px flex-1 bg-gradient-to-r from-amber-300/40 to-transparent" />

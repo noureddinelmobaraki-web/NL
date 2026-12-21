@@ -115,7 +115,7 @@ export const RoundProgressRibbon: React.FC<{
               type="button"
               onClick={onViewPath}
               data-state={stage.state}
-              className={`w-full rounded-md border px-2.5 py-1.5 flex flex-col gap-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C0C0C0] focus-visible:outline-offset-2 ${activeStyle}`}
+              className={`w-full min-h-[44px] sm:min-h-0 justify-center rounded-md border px-2.5 py-1.5 flex flex-col gap-1 transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-[#C0C0C0] focus-visible:outline-offset-2 ${activeStyle}`}
             >
               <span className="flex items-center justify-between gap-1 font-mono text-[11px]">
                 <b className="font-bold tracking-wider">{stage.label}</b>
@@ -225,7 +225,7 @@ export const BattleAudioDeckBar: React.FC<{
       type="button"
       onClick={() => (deck.isPlaying ? onPauseAudio() : onToggleSide(deck.activeSide ?? 'A'))}
       data-active={deck.isPlaying ? 'true' : 'false'}
-      className="nl-mb-chrome-chip inline-flex items-center gap-1.5 min-h-[38px] px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
+      className="nl-mb-chrome-chip inline-flex items-center justify-center gap-1.5 min-h-[44px] sm:min-h-[38px] px-3.5 text-xs font-semibold cursor-pointer whitespace-nowrap"
     >
       {deck.isPlaying ? (
         <Pause size={14} weight="duotone" aria-hidden="true" />
@@ -241,7 +241,7 @@ export const BattleAudioDeckBar: React.FC<{
         onClick={() => onToggleSide('A')}
         aria-label="Play Contender A"
         data-active={deck.activeSide === 'A' ? 'true' : 'false'}
-        className="nl-mb-chrome-chip min-h-[38px] px-3 text-xs font-mono font-bold cursor-pointer"
+        className="nl-mb-chrome-chip min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-[38px] px-3 text-xs font-mono font-bold cursor-pointer"
       >
         A
       </button>
@@ -250,7 +250,7 @@ export const BattleAudioDeckBar: React.FC<{
         onClick={() => onToggleSide('B')}
         aria-label="Play Contender B"
         data-active={deck.activeSide === 'B' ? 'true' : 'false'}
-        className="nl-mb-chrome-chip min-h-[38px] px-3 text-xs font-mono font-bold cursor-pointer"
+        className="nl-mb-chrome-chip min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-[38px] px-3 text-xs font-mono font-bold cursor-pointer"
       >
         B
       </button>

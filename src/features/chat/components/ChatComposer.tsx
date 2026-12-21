@@ -183,11 +183,11 @@ export function ChatComposer({
     (systemPrompt.trim() ? 1 : 0);
 
   return (
-    <div className="relative z-10 mx-auto w-full max-w-3xl px-2 pb-2 pt-1.5 sm:px-4 sm:pb-4 sm:pt-2">
+    <div className="relative z-10 mx-auto w-full max-w-3xl px-2 pb-[calc(0.5rem+env(safe-area-inset-bottom,0px))] pt-1.5 sm:px-4 sm:pb-4 sm:pt-2">
       <div ref={mobilePopoverRef} className="nl-nb-dock relative px-2 py-1.5 sm:px-3.5 sm:py-3">
         {/* Inline @skill Autocomplete Popover */}
         {mentionSuggestions.length > 0 && (
-          <div className="nl-nb-popover mb-2.5 max-h-[calc(100vh-14rem)] overflow-y-auto overscroll-contain p-2">
+          <div className="nl-nb-popover mb-2.5 max-h-[calc(100dvh-14rem)] overflow-y-auto overscroll-contain p-2">
             <div className="nl-nb-mono mb-1 flex items-center gap-1.5 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-[#4A4A46]">
               <At weight="bold" className="h-3 w-3 text-[#111111]" aria-hidden="true" />
               <span>Invoke Skill</span>
@@ -393,7 +393,7 @@ export function ChatComposer({
           <div
             role="menu"
             aria-label="Composer tools"
-            className="nl-nb-popover sm:hidden absolute bottom-full left-0 right-0 mb-2 z-30 max-h-[calc(100vh-10rem)] overflow-y-auto overscroll-contain p-2.5 space-y-2"
+            className="nl-nb-popover sm:hidden absolute bottom-full left-0 right-0 mb-2 z-30 max-h-[calc(100dvh-10rem)] overflow-y-auto overscroll-contain p-2.5 space-y-2"
           >
             {/* Thinking Mode Segmented Control */}
             <div className="flex items-center justify-between gap-2 rounded-lg border-2 border-[#111111] bg-[#F2EFE9] px-2.5 py-1.5">
@@ -489,7 +489,7 @@ export function ChatComposer({
             onClick={() => setMobileToolsOpen((p) => !p)}
             aria-label="Open composer tools"
             aria-expanded={mobileToolsOpen}
-            className={`nl-nb-btn-sm sm:hidden relative h-9 w-9 shrink-0 rounded-full ${
+            className={`nl-nb-btn-sm sm:hidden relative h-11 w-11 shrink-0 rounded-full ${
               mobileToolsOpen ? 'is-active-mint' : ''
             }`}
           >
@@ -530,7 +530,7 @@ export function ChatComposer({
                     ? 'Message AI...'
                     : 'Message AI, type @ for a skill, or attach a file...'
             }
-            className="min-w-0 flex-1 max-h-[132px] sm:max-h-[180px] w-full resize-none bg-transparent px-1 py-1.5 text-[15px] leading-snug sm:leading-relaxed text-[#111111] placeholder-[#6B6A64] outline-none"
+            className="min-w-0 flex-1 max-h-[132px] sm:max-h-[180px] w-full resize-none bg-transparent px-1 py-1.5 text-base sm:text-[15px] leading-snug sm:leading-relaxed text-[#111111] placeholder-[#6B6A64] outline-none"
           />
 
           {/* Mobile-Only Compact Send / Stop Button */}
@@ -538,7 +538,7 @@ export function ChatComposer({
             <button
               type="button"
               onClick={onStop}
-              className="nl-nb-btn nl-nb-btn-coral sm:hidden h-9 w-9 shrink-0 p-0"
+              className="nl-nb-btn nl-nb-btn-coral sm:hidden h-11 w-11 shrink-0 p-0"
               aria-label="Stop generation"
               title="Stop"
             >
@@ -549,7 +549,7 @@ export function ChatComposer({
               type="button"
               disabled={!canSend}
               onClick={onSubmit}
-              className="nl-nb-btn nl-nb-btn-yellow sm:hidden h-9 w-9 shrink-0 p-0"
+              className="nl-nb-btn nl-nb-btn-yellow sm:hidden h-11 w-11 shrink-0 p-0"
               aria-label="Send message"
               title="Send"
             >

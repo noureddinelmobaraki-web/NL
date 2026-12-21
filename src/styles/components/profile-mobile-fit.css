@@ -14,11 +14,11 @@
   .nl-theme-song__name { font-size: 12px; }
   .nl-theme-song__artist { font-size: 10px; }
   .nl-theme-song__vol,
-  .nl-theme-song__remove { width: 34px; height: 34px; } /* هدف لمس مريح */
+  .nl-theme-song__remove { width: 44px; height: 44px; } /* هدف لمس مريح */
 
   /* شبكة الحسابات: عمودان متراصّان وبطاقات مدمجة على الهاتف فقط */
   .nl-accounts {
-    padding: max(42px, calc(env(safe-area-inset-top, 0px) + 38px)) 0.6rem env(safe-area-inset-bottom, 0px) 0.6rem;
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 0.6rem max(12px, env(safe-area-inset-bottom, 0px)) 0.6rem;
   }
   .nl-accounts__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -88,8 +88,8 @@
   .nl-accounts__title { font-size: 0.95rem; gap: 0.35rem; }
   .nl-accounts__bar { padding: 6px 4px 10px; gap: 8px; }
   .nl-accounts__search { padding: 6px 10px; border-radius: 12px; }
-  .nl-accounts__search input { font-size: 0.85rem; }
-  .nl-accounts__close { width: 34px; height: 34px; flex-shrink: 0; }
+  .nl-accounts__search input { font-size: 16px; }
+  .nl-accounts__close { width: 44px; height: 44px; flex-shrink: 0; }
   /* على اللمس نلغي رفع البطاقة عند hover (لا فائدة منه ويكلّف رسمًا) */
 @media (hover: hover) {
   .nl-accounts .nl-acct-card:hover { transform: none; }

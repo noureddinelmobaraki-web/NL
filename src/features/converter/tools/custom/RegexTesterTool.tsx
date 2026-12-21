@@ -79,7 +79,7 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
 
   return (
     <div className="flex w-full flex-col gap-3.5">
-      <div className="grid grid-cols-[minmax(0,1fr)_120px] gap-2.5">
+      <div className="grid grid-cols-[minmax(0,1fr)_88px] sm:grid-cols-[minmax(0,1fr)_120px] gap-2.5">
         <div>
           <label className="cf-mono-label" htmlFor="cf-regex-pattern">
             Pattern
@@ -123,7 +123,7 @@ const RegexTesterTool: React.FC<CustomToolPanelProps> = ({
 
         <div>
           <span className="cf-mono-label">Matches</span>
-          <div className="mt-1.5 min-h-[170px] max-h-[260px] overflow-y-auto whitespace-pre-wrap rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3 font-mono text-[13px] leading-relaxed text-[#111111]">
+          <div className="mt-1.5 min-h-[170px] max-h-[260px] overflow-y-auto overflow-x-auto break-words whitespace-pre-wrap rounded-md border border-[#E5E7EB] bg-[#FAFAFA] p-3 font-mono text-[13px] leading-relaxed text-[#111111]">
             {analysis.segments.map((seg, i) =>
               seg.matched ? (
                 <mark key={i} className="cf-regex-mark">

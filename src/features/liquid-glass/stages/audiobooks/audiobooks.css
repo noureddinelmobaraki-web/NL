@@ -110,10 +110,10 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 177.78vh;
+  width: 177.78dvh;
   min-width: 100vw;
   height: 56.25vw;
-  min-height: 100vh;
+  min-height: 100dvh;
   transform: translate(-50%, -50%);
   border: none;
   pointer-events: none;
@@ -385,5 +385,11 @@
     width: 148px !important;
     height: 148px !important;
     border-radius: 28px !important;
+  }
+}
+
+@media (max-width: 640px) {
+  .lg-seek-hit {
+    min-height: 44px;
   }
 }

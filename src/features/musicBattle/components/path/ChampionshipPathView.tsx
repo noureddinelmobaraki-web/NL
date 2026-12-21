@@ -146,7 +146,7 @@ export const ChampionshipPathView: React.FC<ChampionshipPathViewProps> = ({
           <button
             type="button"
             onClick={onReturnToArena}
-            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[42px] px-5 py-2 font-mono font-bold uppercase tracking-wider text-xs cursor-pointer"
+            className="gm-cta-crimson inline-flex items-center gap-2 min-h-[44px] md:min-h-[42px] px-5 py-2 font-mono font-bold uppercase tracking-wider text-xs cursor-pointer"
           >
             <ArrowLeft className="w-4 h-4" aria-hidden="true" />
             <span>Return to Arena</span>
@@ -189,7 +189,7 @@ export const ChampionshipPathView: React.FC<ChampionshipPathViewProps> = ({
         <button
           type="button"
           onClick={onReturnToArena}
-          className="gm-cta-crimson inline-flex items-center gap-2 min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
+          className="gm-cta-crimson inline-flex items-center gap-2 min-h-[44px] md:min-h-[40px] px-4 py-2 text-xs sm:text-sm font-mono font-bold uppercase tracking-wider cursor-pointer"
         >
           <Swords className="w-4 h-4" aria-hidden="true" />
           <span>Return to Arena</span>

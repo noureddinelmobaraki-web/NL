@@ -360,7 +360,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: var(--mr-ink);
-  max-height: calc(100vh - 5.5rem);
+  max-height: calc(100dvh - 5.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -397,7 +397,7 @@
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
   color: var(--mr-ink);
-  max-height: calc(100vh - 5.5rem);
+  max-height: calc(100dvh - 5.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -697,5 +697,22 @@
     animation: none !important;
     transition: none !important;
     transform: none !important;
+  }
+}
+
+@media (max-width: 640px) {
+  [data-nl-skin="minimal-retro-magazines"] .lg-back-orbs-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  [data-nl-skin="minimal-retro-magazines"] .lg-search-capsule__input {
+    font-size: 16px;
+  }
+  [data-nl-skin="minimal-retro-magazines"] .lg-sheet {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+  }
+  [data-nl-skin="minimal-retro-magazines"] .lg-reader-toolbar--phone {
+    padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
   }
 }

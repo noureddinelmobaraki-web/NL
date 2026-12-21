@@ -671,7 +671,7 @@ export const CreativeLabsTab: React.FC<CreativeLabsTabProps> = ({
                         src={lab.activeResult.mediaUrl}
                         alt={lab.activeResult.modelName}
                         referrerPolicy="no-referrer"
-                        className="max-h-[440px] w-auto rounded-xl object-contain"
+                        className="max-h-[440px] max-w-full w-auto rounded-xl object-contain"
                       />
                     </div>
                   )}

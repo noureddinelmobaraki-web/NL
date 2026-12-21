@@ -222,15 +222,23 @@
   }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 399px) {
+  .mwh-topbar {
+    gap: 4px;
+  }
+
+  .mwh-top-actions {
+    gap: 3px;
+  }
+
   .mwh-top-btn,
   .mwh-elohim-glass-btn {
-    width: 31px;
-    height: 31px;
+    width: 34px;
+    height: 34px;
   }
 
   .mwh-top-pill-btn {
-    height: 31px;
+    height: 34px;
     padding: 0 6px;
   }
 }
@@ -267,8 +275,8 @@
 
 .mwh-wheel-mover {
   position: relative;
-  width: clamp(192px, min(58vw, 31dvh), 268px);
-  height: clamp(192px, min(58vw, 31dvh), 268px);
+  width: clamp(216px, min(62vw, 34dvh), 276px);
+  height: clamp(216px, min(62vw, 34dvh), 276px);
   transform: translate3d(0, 0, 0) scale(1);
   pointer-events: auto;
   touch-action: none;
@@ -383,7 +391,7 @@
 }
 
 .mwh-wedge-count {
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   line-height: 1;
   letter-spacing: 0.02em;
@@ -419,8 +427,8 @@
   position: absolute;
   top: 50%;
   left: 50%;
-  width: 34%;
-  height: 34%;
+  width: 36%;
+  height: 36%;
   transform: translate(-50%, -50%);
   display: flex;
   flex-direction: column;
@@ -545,9 +553,9 @@
 }
 
 .mwh-hub-code {
-  font-size: 7.5px;
+  font-size: 9px;
   font-weight: 700;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.1em;
   color: rgba(248, 250, 252, 0.56);
   line-height: 1;
 }
@@ -570,7 +578,7 @@
 }
 
 .mwh-hub-count {
-  font-size: 8px;
+  font-size: 9.5px;
   font-weight: 600;
   color: rgba(226, 232, 240, 0.7);
   line-height: 1;
@@ -580,14 +588,21 @@
 .mwh-hub-cta {
   margin-top: 2px;
   padding: 2px 7px;
-  font-size: 7px;
+  font-size: 9px;
   font-weight: 800;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #ffffff;
   background: linear-gradient(100deg, #d91e18 0%, #ff7a18 100%);
   clip-path: polygon(4% 12%, 52% 2%, 96% 10%, 99% 54%, 95% 92%, 48% 98%, 3% 90%, 1% 46%);
   line-height: 1.2;
+}
+
+@media (max-height: 700px) {
+  .mwh-hub-code,
+  .mwh-hub-count {
+    display: none;
+  }
 }
 
 /* ── Bottom Hint Bar (Non-Blocking Overlay) ──────────────────────────────── */
@@ -668,6 +683,12 @@
   font-size: 15px;
   font-weight: 600;
   outline: none;
+}
+
+@media (max-width: 767px) {
+  .mwh-search-input {
+    font-size: 16px;
+  }
 }
 
 .mwh-search-input::placeholder {
@@ -778,7 +799,7 @@
 }
 
 .mwh-admin-hidden-tag {
-  font-size: 9.5px;
+  font-size: 10px;
   font-weight: 700;
   color: #dc1f1a;
   letter-spacing: 0.02em;
@@ -799,7 +820,7 @@
 
 .mwh-allworlds-panel {
   width: min(1160px, 100%);
-  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 36px);
   display: flex;
   flex-direction: column;
   border-radius: 26px;
@@ -868,6 +889,12 @@
   outline: none;
 }
 
+@media (max-width: 767px) {
+  .mwh-allworlds-search-input {
+    font-size: 16px;
+  }
+}
+
 .mwh-allworlds-search-input::placeholder {
   color: rgba(248, 250, 252, 0.48);
 }
@@ -907,7 +934,7 @@
 
 .mwh-allworlds-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -1168,7 +1195,7 @@
 .mwh-root.mwh-desktop .mwh-hub-cta {
   margin-top: 4px;
   padding: 3px 11px;
-  font-size: 8.5px;
+  font-size: 9.5px;
 }
 
 .mwh-root.mwh-desktop .mwh-bottom-hint {
@@ -1307,10 +1334,10 @@
   }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 399px) {
   .mwh-elohim-glass-btn {
-    width: 31px;
-    height: 31px;
+    width: 34px;
+    height: 34px;
   }
 }
 

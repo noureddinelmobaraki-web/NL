@@ -174,7 +174,7 @@ export const AdminHfArchiveTab: React.FC<AdminHfArchiveTabProps> = ({
               value={archive.filters.searchQuery}
               onChange={(e) => archive.setFilterField('searchQuery', e.target.value)}
               placeholder="بحث في البرومبتات أو العناوين..."
-              className="h-9 w-full rounded-xl border border-white/15 bg-black/50 pr-9 pl-3 text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+              className="h-11 lg:h-9 w-full rounded-xl border border-white/15 bg-black/50 pr-9 pl-3 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
@@ -187,7 +187,7 @@ export const AdminHfArchiveTab: React.FC<AdminHfArchiveTabProps> = ({
               )
             }
             aria-label="حالة الأرشفة"
-            className="h-9 rounded-xl border border-white/15 bg-black/55 px-3 text-xs text-white focus:border-sky-400 focus:outline-none"
+            className="h-11 lg:h-9 rounded-xl border border-white/15 bg-black/55 px-3 text-base lg:text-xs text-white focus:border-sky-400 focus:outline-none"
           >
             <option value="all">كل الحالات (النشطة والمحذوفة)</option>
             <option value="active">النشطة فقط</option>

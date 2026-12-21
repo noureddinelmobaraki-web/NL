@@ -41,7 +41,7 @@ export function EqualizerPanel({ onClose }: { onClose?: () => void } = {}) {
             value={eqPreset}
             onChange={(e) => actions.setEqPreset(e.target.value)}
             disabled={eqBypass}
-            className="flex-grow sm:flex-none py-1 px-2 bg-white text-black border border-slate-400 shadow-[inset_1px_1px_2px_rgba(0,0,0,0.2)] rounded-sm text-xs font-sans outline-none disabled:opacity-50"
+            className="flex-grow min-w-0 sm:flex-none py-1 px-2 max-md:min-h-[44px] max-md:text-base bg-white text-black border border-slate-400 shadow-[inset_1px_1px_2px_rgba(0,0,0,0.2)] rounded-sm text-xs font-sans outline-none disabled:opacity-50"
           >
             {Object.keys(EQ_PRESETS).map((preset) => (
               <option key={preset} value={preset}>
@@ -113,7 +113,7 @@ export function EqualizerPanel({ onClose }: { onClose?: () => void } = {}) {
                     value={gain}
                     onChange={(e) => actions.setEqGain(i, parseFloat(e.target.value))}
                     disabled={eqBypass}
-                    className="absolute w-24 h-5 -rotate-90 appearance-none bg-transparent cursor-pointer z-10"
+                    className="absolute w-24 h-5 -rotate-90 appearance-none bg-transparent cursor-pointer z-10 max-md:touch-none"
                     style={{
                       WebkitAppearance: 'none'
                     }}

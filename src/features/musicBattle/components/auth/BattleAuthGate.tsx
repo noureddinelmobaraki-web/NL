@@ -163,7 +163,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
                   setAuthMode('signin');
                   setErrorMsg(null);
                 }}
-                className="nl-mb-chrome-chip min-h-[38px] text-xs font-mono font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="nl-mb-chrome-chip min-h-[44px] md:min-h-[38px] text-xs font-mono font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Sign In</span>
@@ -176,7 +176,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
                   setAuthMode('signup');
                   setErrorMsg(null);
                 }}
-                className="nl-mb-chrome-chip min-h-[38px] text-xs font-mono font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                className="nl-mb-chrome-chip min-h-[44px] md:min-h-[38px] text-xs font-mono font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Sign Up</span>
@@ -245,7 +245,7 @@ export const BattleAuthGate: React.FC<BattleAuthGateProps> = ({ children }) => {
         <button
           type="button"
           onClick={() => authActions.openAuthModal()}
-          className="text-xs font-mono text-[#C0C0C0] hover:text-[#F3DF9C] underline underline-offset-4 cursor-pointer"
+          className="max-md:min-h-[44px] max-md:inline-flex max-md:items-center text-xs font-mono text-[#C0C0C0] hover:text-[#F3DF9C] underline underline-offset-4 cursor-pointer"
         >
           Open full NL Sign-In modal
         </button>

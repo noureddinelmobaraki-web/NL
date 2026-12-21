@@ -172,7 +172,7 @@ export const EarthCockpitHud: React.FC<EarthCockpitHudProps> = ({ data }) => {
       </svg>
 
       {/* Top Live Heading Compass Tape (HDG) */}
-      <div className="absolute top-28 left-1/2 flex -translate-x-1/2 flex-col items-center gap-1 sm:top-24">
+      <div className="absolute top-[max(14.75rem,calc(env(safe-area-inset-top,0px)+13.75rem))] left-1/2 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col items-center gap-1 sm:top-24">
         <div
           className={`rounded-md border ${borderHud} ${bgHud} px-3 py-0.5 font-mono text-xs font-bold tracking-wider ${textHud} tabular-nums shadow-lg backdrop-blur-sm`}
         >
@@ -376,7 +376,7 @@ export const EarthCockpitHud: React.FC<EarthCockpitHudProps> = ({ data }) => {
         <button
           type="button"
           onClick={clearCameraLock}
-          className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-400/45 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/35"
+          className="flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-rose-400/45 bg-rose-500/20 px-3 py-1.5 text-xs font-semibold text-rose-100 transition-colors hover:bg-rose-500/35 sm:min-h-0"
         >
           <LogOut className="h-3.5 w-3.5" />
           <span>الخروج من قمرة القيادة</span>

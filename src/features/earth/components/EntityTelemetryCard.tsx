@@ -514,7 +514,7 @@ const CountryTvPanel: React.FC<{
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder={`ابحث في قنوات ${hub.countryNameAr}...`}
-              className="w-full min-w-0 bg-transparent text-xs text-white placeholder-slate-400 outline-none"
+              className="min-h-[44px] w-full min-w-0 bg-transparent text-base text-white placeholder-slate-400 outline-none sm:min-h-0 sm:text-xs"
             />
             {searchTerm && (
               <button
@@ -1286,10 +1286,10 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
   };
 
   const positionAndSizeClass = expanded
-    ? 'fixed top-1/2 left-1/2 z-40 max-h-[calc(100vh-32px)] w-[min(920px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2'
+    ? 'fixed top-1/2 left-1/2 z-40 max-h-[calc(100dvh-32px)] w-[min(920px,calc(100vw-32px))] -translate-x-1/2 -translate-y-1/2'
     : isMediaEntity
-      ? 'fixed left-3 bottom-20 z-30 max-h-[75vh] w-[min(560px,calc(100vw-24px))] sm:top-[6.6rem] sm:bottom-auto sm:max-h-[calc(100vh-9.5rem)]'
-      : 'fixed left-3 bottom-20 z-20 max-h-[68vh] w-[min(390px,calc(100vw-24px))] sm:top-[6.6rem] sm:bottom-auto sm:max-h-[calc(100vh-10.5rem)]';
+      ? 'fixed left-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-30 max-h-[72dvh] w-[min(560px,calc(100vw-24px))] sm:top-[6.6rem] sm:bottom-auto sm:max-h-[calc(100dvh-9.5rem)]'
+      : 'fixed left-3 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-20 max-h-[68dvh] w-[min(390px,calc(100vw-24px))] sm:top-[6.6rem] sm:bottom-auto sm:max-h-[calc(100dvh-10.5rem)]';
 
   return (
     <section
@@ -1351,7 +1351,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
             onClick={() => setExpanded((e) => !e)}
             aria-label={expanded ? 'تصغير النافذة' : 'تكبير النافذة (وضع السينما)'}
             title={expanded ? 'تصغير النافذة (560px)' : 'تكبير النافذة — وضع السينما (920px)'}
-            className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+            className={`flex h-11 w-11 items-center justify-center rounded-lg sm:h-7 sm:w-7 ${
               expanded
                 ? 'border border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
                 : GLASS_BTN
@@ -1369,7 +1369,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
             onClick={handleToggleFullscreen}
             aria-label={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة بالكامل'}
             title={isFullscreen ? 'إنهاء ملء الشاشة' : 'ملء الشاشة بالكامل'}
-            className={`flex h-7 w-7 items-center justify-center rounded-lg ${
+            className={`flex h-11 w-11 items-center justify-center rounded-lg sm:h-7 sm:w-7 ${
               isFullscreen
                 ? 'border border-emerald-400/50 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/30'
                 : GLASS_BTN
@@ -1383,7 +1383,7 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
             onClick={handleClose}
             aria-label="إغلاق البطاقة"
             title="إغلاق"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-white/[0.06] text-white/90 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white sm:h-7 sm:w-7"
           >
             <X className="h-4 w-4" />
           </button>

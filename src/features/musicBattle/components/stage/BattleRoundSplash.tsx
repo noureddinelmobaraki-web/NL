@@ -108,13 +108,13 @@ export const BattleRoundSplash: React.FC<BattleRoundSplashProps> = ({
       </p>
 
       <div
-        className="grid gap-2.5 w-full max-w-2xl pt-2"
+        className="flex flex-wrap justify-center sm:grid gap-2 sm:gap-2.5 w-full max-w-2xl pt-2"
         style={{ gridTemplateColumns: `repeat(${Math.min(cards.length, 7)}, minmax(0, 1fr))` }}
       >
         {cards.map((card) => (
           <div
             key={card.key}
-            className={`rounded-lg px-3 py-3 border transition-colors ${
+            className={`rounded-lg min-w-[74px] sm:min-w-0 px-2.5 py-2 sm:px-3 sm:py-3 border transition-colors ${
               card.state === 'now'
                 ? 'bg-[#8B0000]/38 border-[#F5F5F5]/45 text-[#F5F5F5] shadow-[0_0_24px_rgba(139,0,0,0.38)]'
                 : card.state === 'done'

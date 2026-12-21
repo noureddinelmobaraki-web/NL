@@ -253,7 +253,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
     <>
       <header
         dir="rtl"
-        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pt-3 sm:px-4"
+        className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-col gap-2 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:px-4 sm:pt-3"
       >
       {/* Primary Tactical Bar */}
       <div className="pointer-events-auto mx-auto flex w-full max-w-[1680px] flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/15 bg-slate-950/48 px-3 py-2 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
@@ -290,7 +290,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
                 }}
                 placeholder="ابحث عن مدينة، معلم أو إحداثيات..."
                 aria-label="بحث عن مدينة أو مكان"
-                className="w-full min-w-0 bg-transparent text-xs text-white placeholder-slate-300/70 outline-none"
+                className="min-h-[44px] w-full min-w-0 bg-transparent text-base text-white placeholder-slate-300/70 outline-none sm:min-h-0 sm:text-xs"
               />
               {query && (
                 <button
@@ -340,7 +340,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             <button
               type="button"
               onClick={() => setEngine('maplibre')}
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 ${
+              className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 sm:min-h-0 ${
                 engine === 'maplibre'
                   ? 'border border-cyan-400/45 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
                   : 'border border-transparent text-white/85 hover:bg-white/[0.13] hover:text-white'
@@ -361,7 +361,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
                     ? 'تحميل Google Photorealistic 3D Tiles عبر CesiumJS'
                     : 'تبديل إلى محرك CesiumJS ثلاثي الأبعاد'
               }
-              className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 ${
+              className={`flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-lg px-2.5 py-1 text-xs font-medium transition-all duration-150 sm:min-h-0 ${
                 engine === 'cesium'
                   ? 'border border-emerald-400/45 bg-emerald-500/20 text-emerald-100 ring-1 ring-emerald-400/30 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)]'
                   : isDesktop
@@ -381,7 +381,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             onClick={() => setHistoricalCompareOpen(!isHistoricalCompareOpen)}
             aria-pressed={isHistoricalCompareOpen}
             title="مقارنة صور الأقمار الصناعية التاريخية A/B عبر Esri Wayback و NASA GIBS"
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 sm:min-h-0 ${
               isHistoricalCompareOpen
                 ? 'border-amber-400/50 bg-amber-500/20 text-amber-100 ring-1 ring-amber-400/30'
                 : 'border-white/15 bg-white/[0.06] text-white/95 hover:border-amber-400/40 hover:bg-white/[0.13]'
@@ -397,7 +397,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
             type="button"
             onClick={toggleDrawer}
             aria-expanded={isDrawerOpen}
-            className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 ${
+            className={`flex min-h-[44px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1.5 text-xs font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 sm:min-h-0 ${
               isDrawerOpen
                 ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
                 : 'border-white/15 bg-white/[0.06] text-white/95 hover:bg-white/[0.13]'
@@ -416,7 +416,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
               type="button"
               onClick={onClose}
               aria-label="إغلاق عين الإله"
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-rose-100"
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] transition-all duration-150 hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-rose-100 sm:h-8 sm:w-8"
             >
               <X className="h-4 w-4" />
             </button>
@@ -483,7 +483,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
       <nav
         dir="rtl"
         aria-label="أدوات التحكم في الكرة الأرضية"
-        className={`pointer-events-auto fixed bottom-20 z-20 flex flex-col items-center gap-2 transition-[right] duration-200 ${
+        className={`pointer-events-auto fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-20 flex flex-col items-center gap-2 transition-[right] duration-200 ${
           isDrawerOpen ? 'right-3 max-sm:hidden sm:right-[20.75rem]' : 'right-3'
         }`}
       >

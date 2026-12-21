@@ -706,7 +706,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
       />
 
       {/* Sticky Top Glass Header — cleared safely below the floating Notch orb */}
-      <header className="sticky top-0 z-30 overflow-visible border-b border-amber-200/[0.1] bg-[#0b0910]/85 backdrop-blur-xl pt-16 sm:pt-20">
+      <header className="sticky top-0 z-30 overflow-visible border-b border-amber-200/[0.1] bg-[#0b0910]/85 backdrop-blur-xl pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:pt-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-3.5 pt-1 overflow-visible flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           {/* Brand & Back to Launcher */}
           <div className="flex items-center gap-3 shrink-0">
@@ -714,7 +714,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
               type="button"
               onClick={onClose}
               aria-label="العودة إلى الرئيسية"
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition whitespace-nowrap shrink-0"
             >
               <ChevronRight size={15} aria-hidden="true" />
               <span className="hidden sm:inline">الرئيسية</span>
@@ -763,14 +763,14 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                 }}
                 placeholder="ابحث عن شاعر أو قصيدة..."
                 aria-label="البحث في الشعراء والقصائد"
-                className="w-full rounded-xl bg-white/[0.05] focus:bg-white/[0.08] border border-white/10 focus:border-amber-300/45 pr-10 pl-9 py-2 text-xs sm:text-sm text-[#f8f4ec] placeholder:text-stone-500 outline-none transition"
+                className="w-full min-h-[44px] sm:min-h-0 rounded-xl bg-white/[0.05] focus:bg-white/[0.08] border border-white/10 focus:border-amber-300/45 pr-10 pl-10 sm:pl-9 py-2 text-base sm:text-sm text-[#f8f4ec] placeholder:text-stone-500 outline-none transition"
               />
               {searchInput && (
                 <button
                   type="button"
                   onClick={() => setSearchInput('')}
                   aria-label="مسح البحث"
-                  className="absolute left-2.5 h-6 w-6 rounded-lg hover:bg-white/10 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition"
+                  className="absolute left-1 sm:left-2.5 h-9 w-9 sm:h-6 sm:w-6 rounded-lg hover:bg-white/10 text-stone-400 hover:text-white flex items-center justify-center cursor-pointer transition"
                 >
                   <X size={13} aria-hidden="true" />
                 </button>
@@ -799,7 +799,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                 setSearchInput('');
                 setActiveTab((prev) => (prev === 'saved' ? 'poets' : 'saved'));
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
+              className={`inline-flex items-center min-h-[44px] sm:min-h-0 gap-2 px-3.5 py-2 rounded-xl border text-xs font-semibold cursor-pointer transition whitespace-nowrap shrink-0 ${
                 activeTab === 'saved' && !selectedPoetId && !isSearching
                   ? 'bg-amber-400 text-stone-950 border-amber-300'
                   : 'bg-white/[0.05] hover:bg-white/[0.11] border-amber-200/15 text-amber-100/90'
@@ -818,7 +818,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
       </header>
 
       {/* Main Content Container */}
-      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-20 space-y-6">
+      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pb-20 space-y-6">
         <PoetryAutomationAdminPanel />
         {selectedPoetId ? (
           <PoetDetailPanel
@@ -864,7 +864,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                         setSearchInput('');
                         setActiveTab(tab.id);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all duration-200 whitespace-nowrap shrink-0 border backdrop-blur-md ${
+                      className={`inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold cursor-pointer transition-all duration-200 whitespace-nowrap shrink-0 border backdrop-blur-md ${
                         active
                           ? 'bg-amber-400/18 border-amber-300/45 text-amber-100 shadow-[inset_0_1px_0_rgba(251,191,36,0.22),0_4px_16px_rgba(251,191,36,0.1)]'
                           : 'bg-white/[0.04] hover:bg-amber-400/[0.08] border-amber-200/15 hover:border-amber-300/35 text-stone-300 hover:text-amber-100'
@@ -886,7 +886,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                 <button
                   type="button"
                   onClick={() => setShowFiltersMobile((v) => !v)}
-                  className="sm:hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.08] border border-amber-200/15 text-xs font-semibold text-stone-200 cursor-pointer transition"
+                  className="sm:hidden inline-flex items-center min-h-[44px] gap-1.5 px-3 py-2 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.08] border border-amber-200/15 text-xs font-semibold text-stone-200 cursor-pointer transition"
                 >
                   <SlidersHorizontal size={13} aria-hidden="true" />
                   <span>تصفية</span>
@@ -994,7 +994,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                             }}
                             aria-label="إلغاء تصفية الدولة"
                             title="إلغاء تصفية الدولة"
-                            className="mr-1 h-7 w-7 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-amber-200 flex items-center justify-center cursor-pointer transition"
+                            className="mr-1 h-11 w-11 sm:h-7 sm:w-7 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-300/35 text-amber-200 flex items-center justify-center cursor-pointer transition"
                           >
                             <X size={12} aria-hidden="true" />
                           </button>
@@ -1005,7 +1005,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                         <div
                           role="listbox"
                           aria-label="قائمة الدول"
-                          className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-72 sm:w-96 rounded-2xl bg-[#13101a]/95 backdrop-blur-2xl border border-amber-200/20 shadow-2xl shadow-black/80 p-3 z-50 space-y-2.5"
+                          className="absolute right-0 sm:left-0 sm:right-auto mt-2 w-72 max-w-[calc(100vw-2rem)] sm:w-96 rounded-2xl bg-[#13101a]/95 backdrop-blur-2xl border border-amber-200/20 shadow-2xl shadow-black/80 p-3 z-50 space-y-2.5"
                         >
                           <div className="relative flex items-center">
                             <Search
@@ -1019,7 +1019,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                               onChange={(e) => setCountrySearch(e.target.value)}
                               placeholder="ابحث عن دولة..."
                               aria-label="ابحث عن دولة"
-                              className="w-full rounded-xl bg-white/[0.05] focus:bg-white/[0.08] border border-white/10 focus:border-amber-300/45 pr-8 pl-3 py-1.5 text-xs text-[#f8f4ec] placeholder:text-stone-500 outline-none"
+                              className="w-full rounded-xl bg-white/[0.05] focus:bg-white/[0.08] border border-white/10 focus:border-amber-300/45 pr-8 pl-3 py-2 sm:py-1.5 text-base sm:text-xs text-[#f8f4ec] placeholder:text-stone-500 outline-none"
                             />
                           </div>
 
@@ -1041,7 +1041,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                                       setSelectedEraId(isSelected ? '' : country.id);
                                       setCountriesMenuOpen(false);
                                     }}
-                                    className={`px-2.5 py-2 rounded-xl text-xs font-medium text-right cursor-pointer transition truncate border ${
+                                    className={`px-2.5 py-2 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium text-right cursor-pointer transition truncate border ${
                                       isSelected
                                         ? 'bg-amber-400/22 border-amber-300/50 text-amber-200 font-semibold'
                                         : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.06] text-stone-300 hover:text-white'
@@ -1067,7 +1067,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                     <button
                       type="button"
                       onClick={() => setSelectedMeterId('')}
-                      className={`px-3 py-1 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
+                      className={`px-3 py-1 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
                         selectedMeterId === ''
                           ? 'bg-amber-400/18 border-amber-300/45 text-amber-100'
                           : 'bg-white/[0.04] hover:bg-amber-400/[0.08] border-amber-200/15 hover:border-amber-300/35 text-stone-300 hover:text-amber-100'
@@ -1082,7 +1082,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                           key={meter.id}
                           type="button"
                           onClick={() => setSelectedMeterId(active ? '' : meter.id)}
-                          className={`px-3 py-1 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
+                          className={`px-3 py-1 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
                             active
                               ? 'bg-amber-400/18 border-amber-300/45 text-amber-100'
                               : 'bg-white/[0.04] hover:bg-amber-400/[0.08] border-amber-200/15 hover:border-amber-300/35 text-stone-300 hover:text-amber-100'

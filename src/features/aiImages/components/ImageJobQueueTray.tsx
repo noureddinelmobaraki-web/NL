@@ -163,7 +163,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
     <aside
       dir="ltr"
       aria-label="Image generation queue"
-      className="nl-prism-surface fixed right-4 bottom-4 z-40 flex max-h-[calc(100vh-5.5rem)] w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl text-slate-900"
+      className="nl-prism-surface fixed right-[max(1rem,env(safe-area-inset-right,0px))] sm:right-4 bottom-[max(1rem,env(safe-area-inset-bottom,0px))] sm:bottom-4 z-40 flex max-h-[calc(100dvh-max(60px,calc(env(safe-area-inset-top,0px)+52px))-env(safe-area-inset-bottom,0px)-2rem)] sm:max-h-[calc(100dvh-5.5rem)] w-[calc(100vw-2rem)] max-w-md flex-col overflow-hidden rounded-2xl text-slate-900"
     >
       {/* Compact Header / Toggle Pill */}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-900/10 bg-white/85 px-3.5 py-2.5 backdrop-blur-md">
@@ -214,7 +214,7 @@ export const ImageJobQueueTray: React.FC<ImageJobQueueTrayProps> = ({
 
       {/* Expandable Compact Job Cards */}
       {isExpanded && (
-        <div className="nl-prism-scroll max-h-[calc(100vh-10rem)] space-y-2.5 overflow-y-auto overscroll-contain p-3">
+        <div className="nl-prism-scroll max-h-[calc(100dvh-10rem)] space-y-2.5 overflow-y-auto overscroll-contain p-3">
           {jobs.map((job) => {
             const isActive = job.status === 'running' || job.status === 'cutting_bg';
             const isWaiting = job.status === 'queued' || job.status === 'cooldown';

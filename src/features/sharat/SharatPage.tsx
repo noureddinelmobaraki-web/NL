@@ -261,7 +261,7 @@ export const SharatPage: React.FC = () => {
         <div className="lg-sun-backdrop-dim" aria-hidden="true" />
 
         {/* Clean Floating Top Bar — Search + Close Only (No Lists, No Planets) */}
-        <div className="fixed top-4 max-md:top-[calc(env(safe-area-inset-top,0px)+12px)] inset-x-4 z-[120] flex items-center justify-between gap-3 pointer-events-none">
+        <div className="fixed top-4 max-md:top-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] inset-x-4 max-md:left-[max(1rem,env(safe-area-inset-left,0px))] max-md:right-[max(1rem,env(safe-area-inset-right,0px))] z-[120] flex items-center justify-between gap-3 pointer-events-none">
           <button
             type="button"
             onClick={handleBack}
@@ -281,7 +281,7 @@ export const SharatPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث عن شارة أو عمل..."
-              className="w-full pr-10 pl-9 py-2.5 rounded-full bg-black/55 backdrop-blur-xl border border-white/20 focus:border-amber-400/70 text-xs sm:text-sm text-white placeholder:text-white/50 outline-none transition"
+              className="w-full pr-10 pl-9 py-2.5 rounded-full bg-black/55 backdrop-blur-xl border border-white/20 focus:border-amber-400/70 text-base sm:text-sm text-white placeholder:text-white/50 outline-none transition"
             />
             {searchQuery && (
               <button
@@ -289,7 +289,7 @@ export const SharatPage: React.FC = () => {
                 data-compact-touch="true"
                 onClick={() => setSearchQuery('')}
                 aria-label="مسح البحث"
-                className="absolute left-2.5 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full text-white/60 hover:text-white flex items-center justify-center cursor-pointer"
+                className="absolute left-1 top-1/2 -translate-y-1/2 h-11 w-11 sm:h-7 sm:w-7 rounded-full text-white/60 hover:text-white flex items-center justify-center cursor-pointer"
               >
                 <X size={14} />
               </button>

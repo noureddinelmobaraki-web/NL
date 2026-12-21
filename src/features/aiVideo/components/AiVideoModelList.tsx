@@ -185,7 +185,7 @@ export const AiVideoModelList: React.FC<AiVideoModelListProps> = ({
         </div>
       )}
 
-      <div className="space-y-2 max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
+      <div className="space-y-2 max-h-[50dvh] sm:max-h-[560px] overflow-y-auto pr-1 [scrollbar-width:thin]">
         {models.map((m, idx) => {
           const isBatchChecked = isBatchActive && selectedModelIds.includes(m.id);
           const active = isBatchActive ? isBatchChecked : m.id === selectedModelId;

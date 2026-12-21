@@ -463,7 +463,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         hfPoolMonitor={<AdminHfTokenPoolPill />}
       />
 
-      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-24 space-y-5">
+      <main className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-5 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:pb-24 space-y-5">
         {activeWindowMeta && (
           <div className="nl-studio-glass-surface rounded-2xl px-4 py-2.5 flex items-center justify-between gap-2 text-xs text-white/80">
             <span className="font-bold text-pink-200">{activeWindowMeta.labelAr}</span>
@@ -498,7 +498,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-4 space-y-4">
+          <div className="lg:col-span-4 min-w-0 space-y-4">
             <StyleLabModelGrid
               models={modelsState.visibleModels}
               selectedModelId={modelsState.selectedModelId}
@@ -531,7 +531,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
             />
           </div>
 
-          <div className="lg:col-span-8 space-y-5">
+          <div className="lg:col-span-8 min-w-0 space-y-5">
             <StyleLabWorkspacePanel
               selectedModel={modelsState.selectedModel}
               prompt={prompt}

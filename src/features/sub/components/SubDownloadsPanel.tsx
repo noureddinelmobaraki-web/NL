@@ -406,14 +406,14 @@ export function SubDownloadsPanel({
       {/* Quick Preview Modal */}
       {previewFile && (
         <div
-          className="fixed inset-0 z-[300] bg-[#0A0A2E]/90 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[300] bg-[#0A0A2E]/90 backdrop-blur-md flex items-center justify-center p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
           onClick={() => setPreviewFile(null)}
           role="dialog"
           aria-modal="true"
           aria-label={`معاينة ${previewFile.filename}`}
         >
           <div
-            className="sw-card sw-card--static sw-card--cyan w-full max-w-3xl max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain flex flex-col"
+            className="sw-card sw-card--static sw-card--cyan w-full max-w-3xl max-h-[calc(100dvh-max(60px,calc(env(safe-area-inset-top,0px)+52px))-max(1rem,env(safe-area-inset-bottom,0px))-1rem)] lg:max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-3.5 border-b border-[#00FFFF]/20 bg-[#0A0A2E]">

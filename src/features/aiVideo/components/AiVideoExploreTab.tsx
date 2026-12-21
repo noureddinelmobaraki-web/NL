@@ -349,11 +349,11 @@ export const AiVideoExploreTab: React.FC<AiVideoExploreTabProps> = ({
             aria-label="عرض الفيديو في المعرض العام"
             dir="rtl"
             onClick={() => setLightboxItem(null)}
-            className="fixed inset-0 z-[9600] bg-black/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-6"
+            className="fixed inset-0 z-[9600] bg-black/85 backdrop-blur-md flex items-center justify-center px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(12px,env(safe-area-inset-bottom,0px))] sm:p-6"
           >
             <div
               onClick={(e) => e.stopPropagation()}
-              className="nl-studio-glass-panel w-full max-w-4xl max-h-[calc(100vh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#0b1020]/95 p-4 sm:p-5 space-y-4 text-white shadow-2xl"
+              className="nl-studio-glass-panel w-full max-w-4xl max-h-[calc(100dvh-5.5rem)] overflow-y-auto overscroll-contain rounded-2xl border border-white/15 bg-[#0b1020]/95 p-4 sm:p-5 space-y-4 text-white shadow-2xl"
             >
               <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-3">
                 <div className="flex flex-wrap items-center gap-2 min-w-0">
@@ -379,7 +379,7 @@ export const AiVideoExploreTab: React.FC<AiVideoExploreTabProps> = ({
                   type="button"
                   onClick={() => setLightboxItem(null)}
                   aria-label="إغلاق نافذة الفيديو"
-                  className="nl-studio-glass-btn inline-flex items-center justify-center w-9 h-9 rounded-xl text-white cursor-pointer shrink-0"
+                  className="nl-studio-glass-btn inline-flex items-center justify-center w-11 h-11 sm:w-9 sm:h-9 rounded-xl text-white cursor-pointer shrink-0"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -392,7 +392,7 @@ export const AiVideoExploreTab: React.FC<AiVideoExploreTabProps> = ({
                   controls
                   autoPlay
                   playsInline
-                  className="w-full max-h-[56vh] object-contain"
+                  className="w-full max-h-[50dvh] sm:max-h-[56dvh] object-contain"
                 />
               </div>
 
@@ -495,7 +495,7 @@ export const AiVideoExploreTab: React.FC<AiVideoExploreTabProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث بالوصف أو المبدع أو المحرك..."
               aria-label="البحث في المعرض العام للفيديوهات"
-              className="w-full h-9 pr-9 pl-3 rounded-xl bg-black/40 border border-white/12 text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-indigo-400/50"
+              className="w-full h-11 sm:h-9 pr-9 pl-3 rounded-xl bg-black/40 border border-white/12 text-base sm:text-xs text-white placeholder:text-white/45 focus:outline-none focus:border-indigo-400/50"
             />
           </div>
 

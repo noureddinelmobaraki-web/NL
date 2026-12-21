@@ -1,6 +1,6 @@
 @media (hover: none) and (pointer: coarse) {
   /* Minimum 44x44px tap target (Apple HIG + WCAG 2.5.5) — exclude compact pills, dots & micro-controls */
-  button:not([data-compact-touch]):not(.nl-dot-btn):not(.nl-wheel-trigger-pill):not(.nl-active-call-pill):not(.nl-accounts__close),
+  button:not([data-compact-touch]):not(.nl-dot-btn):not(.nl-wheel-trigger-pill):not(.nl-active-call-pill):not(.nl-accounts__close):not(.nl-call-pill-btn):not(.mwh-top-btn):not(.mwh-top-pill-btn):not(.mwh-elohim-glass-btn):not(.mwh-overlay-home-btn),
   a:not([data-compact-touch]),
   [role="button"]:not([data-compact-touch]) {
     min-width: 44px;
@@ -84,6 +84,10 @@
   input[type="number"],
   input[type="search"],
   input[type="password"],
+  input[type="url"],
+  input[type="date"],
+  input[type="datetime-local"],
+  input[type="time"],
   textarea,
   select {
     font-size: 16px !important;

@@ -2696,3 +2696,26 @@
     transition: none;
   }
 }
+
+@media (max-width: 640px) {
+  .room-lightbox-overlay,
+  .nl-room-root .nl-frameless-backdrop.is-photo-lightbox {
+    height: 100dvh;
+    padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
+    padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+
+  .room-lightbox-nav-btn,
+  .room-lightbox-close-btn,
+  .room-soundtrack-btn,
+  .nl-room-root .nl-lightbox-nav-btn,
+  .nl-room-root .nl-photo-soundtrack-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nl-room-root .nl-floating-bar.nl-photo-focus-bar {
+    bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  }
+}
+

@@ -419,7 +419,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
       role="dialog"
       aria-modal="true"
       aria-label="مقارنة الأقمار الصناعية التاريخية A/B"
-      className="pointer-events-auto fixed inset-0 z-50 flex flex-col bg-[#020612]/95"
+      className="pointer-events-auto fixed inset-0 z-50 flex h-[100dvh] flex-col bg-[#020612]/95 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[env(safe-area-inset-bottom,0px)] sm:pt-0 sm:pb-0"
     >
       {/* Top Control Header */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/15 bg-slate-950/55 px-4 py-2.5 text-slate-100 backdrop-blur-sm">
@@ -484,7 +484,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
               max={maxDate}
               value={dateA}
               onChange={(e) => e.target.value && setDateA(e.target.value)}
-              className="bg-transparent font-mono text-[11px] text-white outline-none [color-scheme:dark]"
+              className="bg-transparent font-mono text-base text-white outline-none [color-scheme:dark] sm:text-[11px]"
             />
           </label>
 
@@ -493,7 +493,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             onClick={handleSwapDates}
             aria-label="تبديل تاريخ A و B"
             title="تبديل التاريخين A ⇄ B"
-            className="flex h-7 w-7 items-center justify-center rounded-lg border border-white/15 bg-slate-950/55 text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-sm transition-colors hover:border-cyan-400/45 hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60"
+            className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/15 bg-slate-950/55 text-slate-200 shadow-[inset_0_1px_0_rgba(255,255,255,0.14)] backdrop-blur-sm transition-colors hover:border-cyan-400/45 hover:bg-white/[0.12] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 sm:h-7 sm:w-7"
           >
             <ArrowLeftRight className="h-3.5 w-3.5" />
           </button>
@@ -507,7 +507,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
               max={maxDate}
               value={dateB}
               onChange={(e) => e.target.value && setDateB(e.target.value)}
-              className="bg-transparent font-mono text-[11px] text-white outline-none [color-scheme:dark]"
+              className="bg-transparent font-mono text-base text-white outline-none [color-scheme:dark] sm:text-[11px]"
             />
           </label>
 
@@ -549,7 +549,7 @@ export const EarthHistoricalCompareModal: React.FC = () => {
             type="button"
             onClick={() => setHistoricalCompareOpen(false)}
             aria-label="إغلاق مقارنة الأقمار"
-            className="flex h-8 w-8 items-center justify-center rounded-xl border border-white/15 bg-slate-950/55 text-slate-200 backdrop-blur-sm transition-colors hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-white/15 bg-slate-950/55 text-slate-200 backdrop-blur-sm transition-colors hover:border-rose-400/45 hover:bg-rose-500/20 hover:text-white sm:h-8 sm:w-8"
           >
             <X className="h-4 w-4" />
           </button>

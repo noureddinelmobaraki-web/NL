@@ -257,7 +257,7 @@ export const EarthVoiceCommandOrb: React.FC = () => {
         <div
           dir="rtl"
           role="status"
-          className={`pointer-events-auto fixed bottom-[4.6rem] left-1/2 z-30 flex w-[min(92vw,34rem)] -translate-x-1/2 items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-2xl shadow-black/70 backdrop-blur-sm ${
+          className={`pointer-events-auto fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-1/2 z-30 flex w-[min(92vw,34rem)] -translate-x-1/2 items-start justify-between gap-3 rounded-2xl border px-4 py-2.5 text-xs shadow-2xl shadow-black/70 backdrop-blur-sm ${
             errorMsg
               ? 'border-rose-400/35 bg-rose-950/80 text-rose-100'
               : 'border-cyan-400/30 bg-slate-950/75 text-slate-100'
@@ -289,7 +289,7 @@ export const EarthVoiceCommandOrb: React.FC = () => {
           dir="rtl"
           role="dialog"
           aria-label="اسأل الكوكب"
-          className="pointer-events-auto fixed bottom-[4.6rem] left-1/2 z-30 w-[min(94vw,34rem)] -translate-x-1/2 rounded-2xl border border-cyan-400/25 bg-slate-950/75 p-3 text-slate-100 shadow-2xl shadow-black/75 backdrop-blur-sm"
+          className="pointer-events-auto fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] left-1/2 z-30 w-[min(94vw,34rem)] -translate-x-1/2 rounded-2xl border border-cyan-400/25 bg-slate-950/75 p-3 text-slate-100 shadow-2xl shadow-black/75 backdrop-blur-sm"
         >
           <div className="mb-2 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -347,7 +347,7 @@ export const EarthVoiceCommandOrb: React.FC = () => {
             <button
               type="button"
               onClick={toggleVoiceCapture}
-              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border transition-all ${
+              className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border transition-all sm:h-9 sm:w-9 ${
                 listening
                   ? 'animate-pulse border-rose-400/60 bg-rose-500/25 text-rose-200'
                   : 'border-cyan-400/30 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
@@ -367,12 +367,12 @@ export const EarthVoiceCommandOrb: React.FC = () => {
                   ? 'جاري الاستماع... تحدّث الآن'
                   : 'مثال: خذني إلى الدار البيضاء وشغّل الطيران والحساس الحراري...'
               }
-              className="h-9 flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-xs text-white placeholder-slate-400 outline-none focus:border-cyan-400/40"
+              className="h-11 flex-1 rounded-xl border border-white/10 bg-white/[0.05] px-3 text-base text-white placeholder-slate-400 outline-none focus:border-cyan-400/40 sm:h-9 sm:text-xs"
             />
             <button
               type="submit"
               disabled={loading || !prompt.trim()}
-              className="flex h-9 items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/20 px-3 text-xs font-medium text-cyan-100 transition-colors hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-45"
+              className="flex h-11 items-center gap-1.5 rounded-xl border border-cyan-400/35 bg-cyan-500/20 px-3 text-xs font-medium text-cyan-100 transition-colors hover:bg-cyan-500/30 disabled:cursor-not-allowed disabled:opacity-45 sm:h-9"
             >
               {loading ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -413,7 +413,7 @@ export const EarthVoiceCommandOrb: React.FC = () => {
             setPanelOpen((prev) => !prev);
           }
         }}
-        className={`relative flex items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition-all ${
+        className={`relative flex min-h-[44px] items-center gap-1.5 whitespace-nowrap rounded-xl border px-3 py-1.5 text-xs font-medium transition-all sm:min-h-0 ${
           listening
             ? 'border-rose-400/60 bg-rose-500/25 text-rose-100 shadow-[0_0_20px_rgba(244,63,94,0.4)]'
             : panelOpen || loading

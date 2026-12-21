@@ -22,7 +22,7 @@ export const DownloadFloatingPill: React.FC<Props> = ({ visible, task, isAr, onO
       {visible && task && (
         <m.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 20 }}
           dir={isAr ? 'rtl' : 'ltr'}
-          className="fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] end-4 z-[10250] max-w-[360px] w-[calc(100vw-2rem)] rounded-2xl p-3 text-white shadow-2xl border border-white/25 bg-slate-900/90 backdrop-blur-xl">
+          className="cd-floating-pill fixed bottom-[calc(1rem+env(safe-area-inset-bottom,0px))] end-4 z-[10250] max-w-[360px] w-[calc(100vw-2rem)] rounded-2xl p-3 text-white shadow-2xl border border-white/25 bg-slate-900/90 backdrop-blur-xl">
           <div className="flex items-center gap-3">
             <img src={task.media.posterUrl} alt="" className="w-10 h-14 rounded-lg object-cover" />
             <button type="button" onClick={onOpenModal} className="flex-1 min-w-0 text-start cursor-pointer">
@@ -40,14 +40,14 @@ export const DownloadFloatingPill: React.FC<Props> = ({ visible, task, isAr, onO
             </button>
             {task.status === 'downloading' && (
               <button type="button" data-compact-touch="true" onClick={() => onPause(task.infoHash)} aria-label={isAr ? 'إيقاف مؤقت' : 'Pause'}
-                className="w-8 h-8 rounded-full bg-white/10 border border-white/20 flex items-center justify-center cursor-pointer"><Pause size={13} /></button>
+                className="w-11 h-11 sm:w-8 sm:h-8 shrink-0 rounded-full bg-white/10 border border-white/20 flex items-center justify-center cursor-pointer"><Pause size={13} /></button>
             )}
             {task.status === 'paused' && !fallback && (
               <button type="button" data-compact-touch="true" onClick={() => onResume(task.infoHash)} aria-label={isAr ? 'استئناف' : 'Resume'}
-                className="w-8 h-8 rounded-full bg-sky-500/30 border border-sky-300/40 flex items-center justify-center cursor-pointer"><Play size={13} /></button>
+                className="w-11 h-11 sm:w-8 sm:h-8 shrink-0 rounded-full bg-sky-500/30 border border-sky-300/40 flex items-center justify-center cursor-pointer"><Play size={13} /></button>
             )}
             <button type="button" data-compact-touch="true" onClick={onOpenModal} aria-label={isAr ? 'فتح نافذة التحميل' : 'Open downloads'}
-              className="w-8 h-8 rounded-full bg-white/10 border border-white/20 flex items-center justify-center cursor-pointer"><Download size={13} /></button>
+              className="w-11 h-11 sm:w-8 sm:h-8 shrink-0 rounded-full bg-white/10 border border-white/20 flex items-center justify-center cursor-pointer"><Download size={13} /></button>
           </div>
         </m.div>
       )}

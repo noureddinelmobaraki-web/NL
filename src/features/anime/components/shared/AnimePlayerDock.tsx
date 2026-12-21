@@ -102,7 +102,9 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
   return (
     <div
       className={`flex flex-col gap-3 rounded-2xl bg-slate-950/90 border border-white/12 p-3 sm:p-4 ${
-        isExpanded ? 'fixed inset-2 sm:inset-6 z-[10200] bg-black/95' : ''
+        isExpanded
+          ? 'fixed inset-2 max-sm:pt-[calc(env(safe-area-inset-top,0px)+8px)] max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+8px)] sm:inset-6 z-[10200] bg-black/95'
+          : ''
       }`}
     >
       {/* Top Control Strip: Sub/Dub Toggle + Server Selector + Download */}
@@ -112,7 +114,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
           <button
             type="button"
             onClick={() => onChangeAudioMode('sub')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[36px] ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] ${
               audioMode === 'sub'
                 ? 'bg-red-600 text-white'
                 : 'text-slate-300 hover:text-white'
@@ -124,7 +126,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
           <button
             type="button"
             onClick={() => onChangeAudioMode('dub')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[36px] ${
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] ${
               audioMode === 'dub'
                 ? 'bg-red-600 text-white'
                 : 'text-slate-300 hover:text-white'
@@ -141,7 +143,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
               key={srv.id}
               type="button"
               onClick={() => onSelectServer(idx)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[36px] ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[44px] sm:min-h-[36px] ${
                 idx === activeServerIdx
                   ? 'bg-white text-slate-950 font-bold'
                   : 'bg-white/5 text-slate-300 hover:bg-white/10'
@@ -159,7 +161,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
             type="button"
             onClick={onFailoverNext}
             title="تبديل السيرفر تلقائياً إذا تأخر التحميل"
-            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[36px]"
+            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-medium text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px]"
           >
             <RefreshCw size={13} />
             <span>سيرفر بديل</span>
@@ -171,7 +173,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
               setShowSubsPanel((v) => !v);
               setShowTorrentsPanel(false);
             }}
-            className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[36px] ${
+            className={`px-3 py-1.5 rounded-lg border text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px] ${
               showSubsPanel || activeSubtitle
                 ? 'bg-emerald-500/20 border-emerald-400/40 text-emerald-200'
                 : 'bg-white/5 border-white/10 text-slate-200 hover:bg-white/10'
@@ -184,7 +186,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
           <button
             type="button"
             onClick={handleOpenCinemaDownloadModal}
-            className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[36px]"
+            className="px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-500 text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[36px]"
           >
             <Download size={14} />
             <span>تحميل الحلقة</span>
@@ -194,7 +196,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
             type="button"
             onClick={() => setIsExpanded((v) => !v)}
             aria-label={isExpanded ? 'تصغير المشغل' : 'تكبير المشغل'}
-            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 cursor-pointer min-h-[36px] min-w-[36px] flex items-center justify-center"
+            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center"
           >
             {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>

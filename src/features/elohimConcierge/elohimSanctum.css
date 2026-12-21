@@ -161,7 +161,7 @@
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-quick-chip {
-    height: 28px; min-height: 28px; padding: 0 11px; border: 0; border-radius: 999px;
+    min-height: 36px; height: auto; padding: 0 12px; border: 0; border-radius: 999px;
     background: rgba(245, 239, 228, 0.075); color: var(--elohim-muted); font-size: 0.78rem; font-weight: 500;
     white-space: nowrap; flex: 0 0 auto; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;
     letter-spacing: normal; font-variant-ligatures: normal;
@@ -239,8 +239,25 @@
 
   @media (max-width: 640px) {
     [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage { height: min(50dvh, 410px); max-width: 86vw; margin-bottom: clamp(190px, 26dvh, 236px); }
-    [data-nl-skin="elohim-sanctum"] .elohim-quick-row { flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; padding-inline: 2px; }
+    [data-nl-skin="elohim-sanctum"] .elohim-dialogue-mist { padding-inline: 12px; }
+    [data-nl-skin="elohim-sanctum"] .elohim-command-row { gap: 6px; }
+    [data-nl-skin="elohim-sanctum"] .elohim-quick-row {
+      flex-wrap: nowrap; justify-content: flex-start; overflow-x: auto; scrollbar-width: none;
+      -webkit-overflow-scrolling: touch; padding-inline: 12px;
+      -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 16px, #000 calc(100% - 16px), transparent 100%);
+      mask-image: linear-gradient(90deg, transparent 0%, #000 16px, #000 calc(100% - 16px), transparent 100%);
+    }
     [data-nl-skin="elohim-sanctum"] .elohim-quick-row::-webkit-scrollbar { display: none; }
+  }
+
+  @media (max-width: 420px) {
+    [data-nl-skin="elohim-sanctum"] .elohim-voice-btn { width: 44px; min-width: 44px; padding: 0; }
+    [data-nl-skin="elohim-sanctum"] .elohim-voice-btn > span:not(.elohim-voice-dot) { display: none; }
+  }
+
+  @media (max-width: 400px) {
+    [data-nl-skin="elohim-sanctum"] .elohim-top-left .elohim-chrome-btn { width: 40px; padding: 0; }
+    [data-nl-skin="elohim-sanctum"] .elohim-top-left .elohim-chrome-btn > span { display: none; }
   }
 
   [data-nl-skin="elohim-sanctum"][data-kb-open="true"] .elohim-portrait-stage { transform: scale(0.84) translate3d(0, -14px, 0); }

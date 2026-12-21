@@ -10,10 +10,10 @@ export interface NlTvModeSwitcherProps {
 }
 
 export const NlTvModeSwitcher: React.FC<NlTvModeSwitcherProps> = ({ mode, onChangeMode }) => {
-  const tabs: { id: NlTvBroadcastMode; label: string; icon: typeof Tv; theme: 'cosmic' | 'comedy' | 'emerald' }[] = [
-    { id: 'tv', label: 'Live TV', icon: Tv, theme: 'cosmic' },
-    { id: 'radio', label: 'Live Radio', icon: Radio, theme: 'comedy' },
-    { id: 'stremio', label: 'Stremio HD', icon: Satellite, theme: 'emerald' },
+  const tabs: { id: NlTvBroadcastMode; label: string; shortLabel: string; icon: typeof Tv; theme: 'cosmic' | 'comedy' | 'emerald' }[] = [
+    { id: 'tv', label: 'Live TV', shortLabel: 'TV', icon: Tv, theme: 'cosmic' },
+    { id: 'radio', label: 'Live Radio', shortLabel: 'Radio', icon: Radio, theme: 'comedy' },
+    { id: 'stremio', label: 'Stremio HD', shortLabel: 'HD', icon: Satellite, theme: 'emerald' },
   ];
 
   return (
@@ -31,14 +31,15 @@ export const NlTvModeSwitcher: React.FC<NlTvModeSwitcherProps> = ({ mode, onChan
             role="tab"
             aria-selected={active}
             onClick={() => onChangeMode(tab.id)}
-            className={`shrink-0 whitespace-nowrap flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
+            className={`shrink-0 whitespace-nowrap min-h-[40px] flex items-center gap-1.5 sm:gap-2 px-2 sm:px-3 py-1.5 rounded-xl text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
               active
                 ? 'bg-white/15 text-white border border-white/30 shadow-lg'
                 : 'text-zinc-400 hover:text-white hover:bg-white/5 border border-transparent'
             }`}
           >
             <GlassVectorIcon icon={tab.icon} theme={tab.theme} size={14} active={active} badge={false} />
-            <span>{tab.label}</span>
+            <span className="sm:hidden">{tab.shortLabel}</span>
+            <span className="hidden sm:inline">{tab.label}</span>
           </button>
         );
       })}

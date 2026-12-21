@@ -186,8 +186,8 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
       )}
 
       {status === 'checking' && (
-        <div className="relative z-10 w-full h-full flex items-center justify-center p-6">
-          <div className="w-full max-w-md border border-white/15 bg-[#161616]/90 backdrop-blur-md p-7 shadow-2xl">
+        <div className="relative z-10 w-full h-full flex items-center justify-center p-4 lg:p-6 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(4.5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))] overflow-y-auto overscroll-contain">
+          <div className="w-full max-w-md border border-white/15 bg-[#161616]/90 backdrop-blur-md p-5 lg:p-7 max-h-full overflow-y-auto shadow-2xl">
             <div className="flex items-center justify-between gap-3 border-b border-white/10 pb-4">
               <div>
                 <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#a3a3a3]">
@@ -223,7 +223,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
               </div>
             </div>
 
-            <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 font-mono text-[11px] text-[#9ca3af]">
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-4 font-mono text-[11px] text-[#9ca3af]">
               <span>{app.craftRepo}</span>
               <span>~{app.approxSizeMb} MB</span>
             </div>
@@ -232,8 +232,8 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
       )}
 
       {(status === 'not_synced' || status === 'unreachable') && (
-        <div className="relative z-10 w-full h-full flex items-center justify-center p-6">
-          <div className="w-full max-w-lg border border-white/15 bg-[#161616]/92 backdrop-blur-md p-7 shadow-2xl">
+        <div className="relative z-10 w-full h-full flex items-center justify-center p-4 lg:p-6 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(4.5rem,calc(env(safe-area-inset-bottom,0px)+4.5rem))] overflow-y-auto overscroll-contain">
+          <div className="w-full max-w-lg border border-white/15 bg-[#161616]/92 backdrop-blur-md p-5 lg:p-7 max-h-full overflow-y-auto shadow-2xl">
             <div className="flex items-start justify-between gap-4 border-b border-white/10 pb-4">
               <div>
                 <p className="font-mono text-[11px] tracking-[0.16em] uppercase text-[#a3a3a3]">
@@ -290,7 +290,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
               <button
                 type="button"
                 onClick={handleReload}
-                className="inline-flex min-h-[40px] items-center gap-2 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#111111] transition-transform duration-200 ease-out active:-translate-y-px cursor-pointer"
+                className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-[#111111] transition-transform duration-200 ease-out active:-translate-y-px cursor-pointer"
                 style={{ backgroundColor: app.accentHex }}
               >
                 <RefreshCw size={14} />
@@ -301,7 +301,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
                 <button
                   type="button"
                   onClick={onClose}
-                  className="inline-flex min-h-[40px] items-center gap-2 border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition-opacity duration-200 hover:bg-white/10 cursor-pointer"
+                  className="inline-flex min-h-[44px] lg:min-h-[40px] items-center gap-2 border border-white/20 bg-white/5 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-white transition-opacity duration-200 hover:bg-white/10 cursor-pointer"
                 >
                   <ArrowLeft size={14} />
                   <span>Return Home / الرئيسية</span>
@@ -316,7 +316,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
       <div
         role="toolbar"
         aria-label={`${app.label} engine controls`}
-        className={`fixed bottom-3 ${
+        className={`fixed bottom-[calc(0.75rem+env(safe-area-inset-bottom,0px))] lg:bottom-3 ${
           isRtl ? 'left-3' : 'right-3'
         } z-40 flex items-center gap-1 border border-white/15 bg-[#111111]/88 px-1.5 py-1 backdrop-blur-md shadow-lg`}
       >
@@ -326,7 +326,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
           onClick={handleReload}
           title="Reload Engine"
           aria-label={`Reload ${app.label} engine`}
-          className="inline-flex h-8 w-8 items-center justify-center text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
+          className="inline-flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
         >
           <RefreshCw size={14} />
         </button>
@@ -337,7 +337,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
           onClick={handleCycleRenderer}
           title={`Renderer: ${RENDERER_LABELS[renderer]} (click to switch Auto / WebGL2 / CPU)`}
           aria-label={`Switch renderer mode, current ${RENDERER_LABELS[renderer]}`}
-          className="inline-flex h-8 items-center gap-1.5 px-2 font-mono text-[11px] text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
+          className="inline-flex h-11 lg:h-8 items-center gap-1.5 px-2 font-mono text-[11px] text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
         >
           {renderer === 'cpu' ? <Cpu size={13} /> : <Monitor size={13} />}
           <span>{RENDERER_LABELS[renderer]}</span>
@@ -350,7 +350,7 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({ appId, onClose }) =>
             onClick={onClose}
             title="Back to Home"
             aria-label="Back to Home"
-            className="inline-flex h-8 w-8 items-center justify-center text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
+            className="inline-flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center text-[#e5e1d8] transition-opacity duration-200 hover:bg-white/10 hover:text-white cursor-pointer"
           >
             <Home size={14} />
           </button>

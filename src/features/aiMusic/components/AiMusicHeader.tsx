@@ -54,14 +54,14 @@ export const AiMusicHeader: React.FC<AiMusicHeaderProps> = ({
   hfPoolMonitor,
 }) => {
   return (
-    <header className="nl-studio-glass-header sticky top-0 z-30 border-b border-emerald-500/25">
+    <header className="nl-studio-glass-header sticky top-0 z-30 border-b border-emerald-500/25 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
               <span>الرئيسية</span>
@@ -82,7 +82,7 @@ export const AiMusicHeader: React.FC<AiMusicHeaderProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0 max-sm:shrink max-sm:w-full max-sm:justify-start">
             <div className="hidden xl:flex items-center gap-1.5 text-xs text-emerald-100/85 px-2">
               <Sparkles className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>أغانٍ منجزة: {completedSongsCount}</span>
@@ -121,7 +121,7 @@ export const AiMusicHeader: React.FC<AiMusicHeaderProps> = ({
             <button
               type="button"
               onClick={onOpenHistory}
-              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap cursor-pointer"
             >
               <History className="w-3.5 h-3.5" />
               <span>السجل</span>
@@ -147,7 +147,7 @@ export const AiMusicHeader: React.FC<AiMusicHeaderProps> = ({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onSelectSubWindow(tab.id)}
-                className={`inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 h-11 sm:h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-600/40 border border-emerald-400/50 text-white shadow-[0_0_16px_rgba(16,185,129,0.28)]'
                     : 'text-white/75 hover:bg-white/[0.05] hover:text-white'

@@ -774,6 +774,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
           <div className="mwh-overlay-left">
             <button
               type="button"
+              data-compact-touch="true"
               className="mwh-brand-pill mwh-overlay-home-btn"
               aria-label="Open Classic Home"
               onClick={handleOpenClassicHome}
@@ -783,6 +784,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
             </button>
             <button
               type="button"
+              data-compact-touch="true"
               className="mwh-elohim-glass-btn mwh-elohim-glass-btn--overlay"
               aria-label="Open Elohim Concierge"
               title="Elohim Concierge"
@@ -808,6 +810,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
         <div className="mwh-top-actions">
           <button
             type="button"
+            data-compact-touch="true"
             className="mwh-top-pill-btn"
             aria-label="All Worlds"
             aria-expanded={allWorldsOpen}
@@ -820,6 +823,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
           <button
             type="button"
+            data-compact-touch="true"
             className="mwh-top-btn"
             aria-label="Search destinations"
             onClick={() => setSearchOpen(true)}
@@ -831,6 +835,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
             <>
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn"
                 aria-label="Open AI Hotline"
                 onClick={handleHotlineAction}
@@ -840,6 +845,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn"
                 aria-label="Open Accounts"
                 title="Accounts (/accounts)"
@@ -851,6 +857,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn"
                 aria-label={auth?.user ? 'Open Profile' : 'Sign In'}
                 title={auth?.user ? 'Profile' : 'Sign In'}
@@ -863,6 +870,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
             <>
               <button
                 type="button"
+                data-compact-touch="true"
                 className={`mwh-top-btn${isIntroPlaying ? '' : ' is-muted'}`}
                 aria-label={isIntroPlaying ? 'Mute background music' : 'Play background music'}
                 aria-pressed={isIntroPlaying}
@@ -878,6 +886,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn mwh-home-nav-btn"
                 aria-label="Open Classic Home"
                 title="Classic Home (/home)"
@@ -888,6 +897,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn mwh-elohim-glass-btn"
                 aria-label="Open Elohim Concierge"
                 title="Elohim Concierge"
@@ -903,6 +913,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn"
                 aria-label="Open Accounts"
                 title="Accounts (/accounts)"
@@ -914,6 +925,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
 
               <button
                 type="button"
+                data-compact-touch="true"
                 className="mwh-top-btn"
                 aria-label={auth?.user ? 'Open Profile' : 'Sign In'}
                 title={auth?.user ? 'Profile' : 'Sign In'}

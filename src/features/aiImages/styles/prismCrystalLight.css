@@ -896,3 +896,18 @@
     transform: none;
   }
 }
+
+@media (max-width: 767px) {
+  [data-nl-skin="prism-crystal-light"] input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  [data-nl-skin="prism-crystal-light"] select,
+  [data-nl-skin="prism-crystal-light"] textarea {
+    font-size: 16px;
+  }
+  [data-nl-skin="prism-crystal-light"] .nl-prism-slider {
+    min-height: 44px;
+    background-size: 100% 6px;
+    background-repeat: no-repeat;
+    background-position: center;
+  }
+}
+

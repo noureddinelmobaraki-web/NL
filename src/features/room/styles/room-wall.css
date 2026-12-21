@@ -325,3 +325,18 @@
     animation: none;
   }
 }
+
+@media (max-width: 768px) {
+  .room-stage-root,
+  .room-wall-canvas,
+  .nl-room-root {
+    width: 100%;
+    min-height: 100dvh;
+  }
+
+  .nl-room-root #nlRoomShadowCanvas,
+  .nl-room-root #nlRoomBloomCanvas {
+    height: 100dvh;
+  }
+}
+

@@ -63,7 +63,7 @@ export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
             {activeJob.modelTitleAr}
           </span>
           <span
-            className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-[260px] truncate"
+            className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded-md border border-indigo-400/35 bg-indigo-500/15 text-indigo-100 font-bold max-w-full sm:max-w-[260px] truncate"
             title={activeRouteBadge}
           >
             <Route className="w-3 h-3 shrink-0 text-indigo-300" />
@@ -192,7 +192,7 @@ export const AiVideoStagePlayer: React.FC<AiVideoStagePlayerProps> = ({
             autoPlay
             loop
             playsInline
-            className="max-h-[440px] w-auto rounded-xl object-contain"
+            className="max-w-full max-h-[55dvh] sm:max-h-[440px] w-auto rounded-xl object-contain"
           />
         )}
       </div>

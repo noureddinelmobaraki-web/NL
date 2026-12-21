@@ -131,7 +131,7 @@ export const AdminSidebarNav: React.FC<AdminSidebarNavProps> = ({
     <aside
       aria-label="قائمة مركز القيادة"
       className={`nl-studio-glass-panel flex flex-col shrink-0 rounded-3xl transition-all duration-200 ${
-        collapsed ? 'w-[76px] p-2.5' : 'w-full lg:w-[272px] p-4'
+        collapsed ? 'w-full p-3 lg:w-[76px] lg:p-2.5' : 'w-full lg:w-[272px] p-4'
       }`}
     >
       {/* Brand Header */}

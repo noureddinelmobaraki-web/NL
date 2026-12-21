@@ -120,14 +120,14 @@ export const SharatPosterAudioStage: React.FC<SharatPosterAudioStageProps> = ({
           />
 
           <div
-            className="absolute inset-x-3 bottom-3 z-20 flex items-center gap-3 rounded-2xl bg-black/70 backdrop-blur-xl border border-white/15 px-3.5 py-2"
+            className="absolute inset-x-2 sm:inset-x-3 bottom-2.5 sm:bottom-3 z-20 flex items-center gap-1.5 sm:gap-3 rounded-2xl bg-black/70 backdrop-blur-xl border border-white/15 px-2.5 sm:px-3.5 py-1.5 sm:py-2"
             dir="ltr"
           >
             <button
               type="button"
               onClick={togglePlay}
               aria-label={isPlaying ? 'Pause' : 'Play'}
-              className="h-9 w-9 shrink-0 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center hover:bg-amber-300 transition cursor-pointer"
+              className="min-h-[44px] min-w-[44px] h-11 w-11 sm:min-h-[36px] sm:min-w-[36px] sm:h-9 sm:w-9 shrink-0 rounded-full bg-amber-400 text-slate-950 flex items-center justify-center hover:bg-amber-300 transition cursor-pointer"
             >
               {isPlaying ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
             </button>
@@ -143,7 +143,7 @@ export const SharatPosterAudioStage: React.FC<SharatPosterAudioStageProps> = ({
               value={duration > 0 ? currentTime : 0}
               onChange={handleSeek}
               aria-label="Seek"
-              className="flex-1 h-1.5 accent-amber-400 cursor-pointer"
+              className="flex-1 min-w-0 h-1.5 accent-amber-400 cursor-pointer"
             />
 
             <span className="text-[11px] font-mono tabular-nums text-white/60 shrink-0">
@@ -154,7 +154,7 @@ export const SharatPosterAudioStage: React.FC<SharatPosterAudioStageProps> = ({
               type="button"
               onClick={toggleMute}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
-              className="h-8 w-8 shrink-0 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition cursor-pointer"
+              className="min-h-[44px] min-w-[44px] h-11 w-11 sm:min-h-[32px] sm:min-w-[32px] sm:h-8 sm:w-8 shrink-0 rounded-full bg-white/10 text-white flex items-center justify-center hover:bg-white/20 transition cursor-pointer"
             >
               {isMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
             </button>

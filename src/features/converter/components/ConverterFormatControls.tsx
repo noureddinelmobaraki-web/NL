@@ -209,7 +209,7 @@ export function ConverterFormatControls({
                 key={id}
                 type="button"
                 onClick={() => onSelectCategory(id)}
-                className={`inline-flex min-h-[36px] items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
+                className={`inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors ${
                   active
                     ? 'bg-[#111111] text-white'
                     : 'border border-[#E5E7EB] bg-white text-[#52525B] hover:bg-[#F5F5F4] hover:text-[#111111]'
@@ -236,7 +236,7 @@ export function ConverterFormatControls({
           data-nl-action="converter.start"
           disabled={isConverting || categoryCounts[activeCategory] === 0}
           onClick={onStartBatchConvert}
-          className="inline-flex min-h-[40px] items-center gap-2 rounded-md bg-[#111111] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
+          className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md bg-[#111111] px-5 py-2 text-xs font-semibold text-white transition-colors hover:bg-[#27272A] disabled:cursor-not-allowed disabled:opacity-40 whitespace-nowrap"
         >
           <Play size={14} weight="fill" aria-hidden="true" />
           <span>{isConverting ? 'Converting...' : 'Convert'}</span>
@@ -444,7 +444,7 @@ export function ConverterFormatControls({
             <button
               type="button"
               onClick={() => setAdvancedOpen((v) => !v)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111]"
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111]"
             >
               <SlidersHorizontal size={14} weight="bold" />
               <span>More parameters</span>
@@ -699,7 +699,7 @@ export function ConverterFormatControls({
             <button
               type="button"
               onClick={() => setAdvancedOpen((v) => !v)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111]"
+              className="inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 text-xs font-medium text-[#52525B] hover:text-[#111111]"
             >
               <SlidersHorizontal size={14} weight="bold" />
               <span>More parameters</span>
@@ -985,7 +985,7 @@ export function ConverterFormatControls({
             </button>
 
             {imageOptions.target === 'ico' && (
-              <label className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs text-[#52525B]">
+              <label className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs text-[#52525B]">
                 <span>Size</span>
                 <select
                   value={String(imageOptions.icoSize)}
@@ -995,7 +995,7 @@ export function ConverterFormatControls({
                       icoSize: Number(e.target.value) as ImageIcoSize,
                     })
                   }
-                  className="bg-white font-mono text-[#111111] focus:outline-none"
+                  className="bg-white font-mono text-base sm:text-xs text-[#111111] focus:outline-none"
                 >
                   {[16, 32, 48, 64, 128, 256].map((sz) => (
                     <option key={sz} value={sz}>
@@ -1007,7 +1007,7 @@ export function ConverterFormatControls({
             )}
 
             {['jpg', 'bmp', 'tiff', 'gif', 'pdf'].includes(imageOptions.target) && (
-              <label className="inline-flex min-h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs text-[#52525B]">
+              <label className="inline-flex min-h-[44px] sm:min-h-[40px] items-center gap-2 rounded-md border border-[#E5E7EB] bg-white px-3 text-xs text-[#52525B]">
                 <span>Background</span>
                 <input
                   type="color"

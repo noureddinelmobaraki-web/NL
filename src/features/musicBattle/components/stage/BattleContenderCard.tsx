@@ -523,7 +523,7 @@ export const BattleContenderCard: React.FC<BattleContenderCardProps> = ({
           type="button"
           data-unlocked="false"
           onClick={onRevealCorner ?? onTogglePlay}
-          className="mb-btn-pick gm-cta-crimson w-full min-h-[40px] sm:min-h-[46px] px-2.5 sm:px-4 py-2 sm:py-2.5 text-[10px] sm:text-sm font-mono font-bold tracking-[0.08em] sm:tracking-[0.12em] uppercase inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
+          className="mb-btn-pick gm-cta-crimson w-full min-h-[44px] sm:min-h-[46px] px-2.5 sm:px-4 py-2 sm:py-2.5 text-[10px] sm:text-sm font-mono font-bold tracking-[0.08em] sm:tracking-[0.12em] uppercase inline-flex items-center justify-center gap-1.5 sm:gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0]"
         >
           <LockKey size={14} weight="duotone" className="shrink-0 opacity-80" aria-hidden="true" />
           <span className="truncate">{ctaLabel}</span>

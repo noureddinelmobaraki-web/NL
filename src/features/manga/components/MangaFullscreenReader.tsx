@@ -787,7 +787,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
                   }}
                   data-page-idx={idx}
                   className={`w-full flex items-center justify-center ${
-                    !failed && !loaded ? 'min-h-[60vh] bg-white/[0.02]' : ''
+                    !failed && !loaded ? 'min-h-[60dvh] bg-white/[0.02]' : ''
                   }`}
                 >
                   {failed ? (
@@ -1000,7 +1000,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
 
       {/* ==================== MINIMAL PAGE COUNTER WHEN HUD IS HIDDEN ==================== */}
       {!hudVisible && readerSettings.showPageNumbers && pages.length > 0 && (
-        <div className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/55 backdrop-blur-sm text-[11px] font-bold tabular-nums text-white/80">
+        <div className="pointer-events-none absolute bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] left-1/2 -translate-x-1/2 z-20 px-3 py-1 rounded-full bg-black/55 backdrop-blur-sm text-[11px] font-bold tabular-nums text-white/80">
           {pageIndex + 1} / {pages.length}
         </div>
       )}
@@ -1008,7 +1008,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       {/* ==================== TOP AUTO-HIDING GLASS HUD ==================== */}
       <header
         onClick={(e) => e.stopPropagation()}
-        className={`absolute top-0 inset-x-0 z-30 bg-gradient-to-b from-black/88 via-black/68 to-black/35 backdrop-blur-md border-b border-white/10 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 transition-all duration-200 ease-out ${
+        className={`absolute top-0 inset-x-0 z-30 bg-gradient-to-b from-black/88 via-black/68 to-black/35 backdrop-blur-md border-b border-white/10 px-3 sm:px-5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 sm:py-2 flex items-center justify-between gap-2 transition-all duration-200 ease-out ${
           hudVisible
             ? 'opacity-100 translate-y-0'
             : 'opacity-0 -translate-y-full pointer-events-none'
@@ -1021,7 +1021,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
             onClick={onClose}
             aria-label="إغلاق القارئ"
             title="إغلاق (Esc)"
-            className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/12 flex items-center justify-center transition cursor-pointer shrink-0"
+            className="w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/12 flex items-center justify-center transition cursor-pointer shrink-0"
           >
             <X size={18} />
           </button>
@@ -1045,7 +1045,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
               const found = siblingChapters.find((c) => c.id === e.target.value);
               if (found) selectChapter(found, 0);
             }}
-            className="h-9 max-w-[130px] sm:max-w-[190px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-xs font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-pointer"
+            className="h-11 sm:h-9 max-w-[130px] sm:max-w-[190px] px-2.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 text-base sm:text-xs font-bold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 cursor-pointer"
           >
             {siblingChapters.map((c) => (
               <option key={c.id} value={c.id} className="bg-[#0e131d] text-white">
@@ -1114,7 +1114,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       {settingsOpen && (
         <div
           onClick={(e) => e.stopPropagation()}
-          className="absolute top-16 left-3 sm:left-5 z-40 w-[min(92vw,340px)] rounded-2xl bg-[#0c1018]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-2xl space-y-4"
+          className="absolute top-[max(7.25rem,calc(env(safe-area-inset-top,0px)+6.5rem))] sm:top-16 left-3 sm:left-5 z-40 w-[min(92vw,340px)] max-h-[calc(100dvh-9rem)] overflow-y-auto overscroll-contain rounded-2xl bg-[#0c1018]/95 backdrop-blur-2xl border border-white/15 p-4 shadow-2xl space-y-4"
         >
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2 text-sm font-extrabold text-white">
@@ -1125,7 +1125,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
               type="button"
               onClick={() => setSettingsOpen(false)}
               aria-label="إغلاق الإعدادات"
-              className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition"
+              className="w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer transition"
             >
               <X size={14} />
             </button>
@@ -1258,7 +1258,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
       {/* ==================== BOTTOM AUTO-HIDING GLASS HUD ==================== */}
       <footer
         onClick={(e) => e.stopPropagation()}
-        className={`absolute bottom-0 inset-x-0 z-30 bg-gradient-to-t from-black/90 via-black/72 to-black/35 backdrop-blur-md border-t border-white/10 px-3 sm:px-5 py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 transition-all duration-200 ease-out ${
+        className={`absolute bottom-0 inset-x-0 z-30 bg-gradient-to-t from-black/90 via-black/72 to-black/35 backdrop-blur-md border-t border-white/10 px-3 sm:px-5 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom,0px))] sm:py-2.5 flex flex-wrap sm:flex-nowrap items-center gap-2.5 sm:gap-3 transition-all duration-200 ease-out ${
           hudVisible
             ? 'opacity-100 translate-y-0'
             : 'opacity-0 translate-y-full pointer-events-none'
@@ -1272,7 +1272,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
             onClick={() => prevChapter && selectChapter(prevChapter, 0)}
             aria-label="الفصل السابق"
             title="الفصل السابق"
-            className="h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:pointer-events-none border border-white/10 inline-flex items-center gap-1 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+            className="h-11 sm:h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:pointer-events-none border border-white/10 inline-flex items-center gap-1 text-xs font-bold cursor-pointer transition whitespace-nowrap"
           >
             <ChevronRight size={15} />
             <span className="hidden md:inline">السابق</span>
@@ -1283,7 +1283,7 @@ export const MangaFullscreenReader: React.FC<MangaFullscreenReaderProps> = ({
             onClick={() => nextChapter && selectChapter(nextChapter, 0)}
             aria-label="الفصل التالي"
             title="الفصل التالي"
-            className="h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:pointer-events-none border border-white/10 inline-flex items-center gap-1 text-xs font-bold cursor-pointer transition whitespace-nowrap"
+            className="h-11 sm:h-9 px-2.5 rounded-xl bg-white/10 hover:bg-white/20 disabled:opacity-30 disabled:pointer-events-none border border-white/10 inline-flex items-center gap-1 text-xs font-bold cursor-pointer transition whitespace-nowrap"
           >
             <span className="hidden md:inline">التالي</span>
             <ChevronLeft size={15} />

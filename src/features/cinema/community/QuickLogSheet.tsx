@@ -273,7 +273,7 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, ite
             type="button"
             onClick={onClose}
             aria-label="Close"
-            className="h-8 w-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
+            className="min-h-[44px] min-w-[44px] h-11 w-11 md:min-h-[32px] md:min-w-[32px] md:h-8 md:w-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer shrink-0"
           >
             <X size={16} />
           </button>

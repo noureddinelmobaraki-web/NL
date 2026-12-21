@@ -156,8 +156,8 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
               onClick={() => setCompareMode((prev) => !prev)}
               className={
                 compareMode
-                  ? 'pl-btn-primary !min-h-[32px] !px-2 !text-[11px]'
-                  : 'pl-btn-secondary !min-h-[32px] !px-2 !text-[11px]'
+                  ? 'pl-btn-primary !min-h-[32px] max-lg:!min-h-[44px] !px-2 !text-[11px]'
+                  : 'pl-btn-secondary !min-h-[32px] max-lg:!min-h-[44px] !px-2 !text-[11px]'
               }
               title={isAr ? 'مقارنة قبل وبعد' : 'Toggle Before/After compare'}
             >
@@ -228,7 +228,7 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
         <button
           type="button"
           onClick={handleCopyClipboard}
-          className="pl-btn-secondary !min-h-[38px] !px-2.5 !text-xs"
+          className="pl-btn-secondary !min-h-[38px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
           <span>{copied ? (isAr ? 'تم النسخ' : 'Copied') : isAr ? 'نسخ للحافظة' : 'Copy PNG'}</span>
@@ -237,7 +237,7 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
         <button
           type="button"
           onClick={handleDownload}
-          className="pl-btn-secondary !min-h-[38px] !px-2.5 !text-xs"
+          className="pl-btn-secondary !min-h-[38px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
         >
           <Download size={14} />
           <span>
@@ -254,7 +254,7 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
         <button
           type="button"
           onClick={() => onChainResult(result)}
-          className="pl-btn-primary !min-h-[38px] !px-2.5 !text-xs"
+          className="pl-btn-primary !min-h-[38px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
         >
           <ArrowRightCircle size={14} />
           <span>{isAr ? 'استخدم كمدخل' : 'Chain to Tool'}</span>
@@ -264,7 +264,7 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
           type="button"
           onClick={() => onSaveToVault(result)}
           disabled={savingToVault || result.mimeType === 'image/svg+xml'}
-          className="pl-btn-secondary !min-h-[38px] !px-2.5 !text-xs"
+          className="pl-btn-secondary !min-h-[38px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
         >
           {vaultSaved ? <Check size={14} /> : <FolderArchive size={14} />}
           <span>
@@ -291,7 +291,7 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
           <button
             type="button"
             onClick={handleDownloadAttribution}
-            className="pl-btn-ghost !min-h-[32px] !px-2 !text-[11px]"
+            className="pl-btn-ghost !min-h-[32px] max-lg:!min-h-[44px] !px-2 !text-[11px]"
           >
             <FileText size={13} />
             <span>.attribution.txt</span>

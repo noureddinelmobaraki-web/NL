@@ -1026,7 +1026,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
               step={0.05}
               value={currentTime}
               onChange={(e) => handleScrub(Number(e.target.value))}
-              className="vr-slider"
+              className="vr-slider min-w-0 flex-1"
               aria-label="Timeline scrubber"
             />
           </div>
@@ -1148,7 +1148,7 @@ export const Win95StemMixer: React.FC<Win95StemMixerProps> = ({
                       onChange={(e) =>
                         updateTrack(stem.id, { volume: Number(e.target.value) })
                       }
-                      className="vr-slider"
+                      className="vr-slider min-w-0 flex-1"
                       aria-label={`Volume for ${stem.label || stem.id}`}
                     />
                   </div>

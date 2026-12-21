@@ -636,8 +636,8 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                   </span>
                 </div>
 
-                <div className="grid grid-cols-12 items-center gap-3">
-                  <div className="col-span-6 flex items-center justify-center">
+                <div className="grid grid-cols-1 sm:grid-cols-12 items-center gap-3">
+                  <div className="sm:col-span-6 flex items-center justify-center">
                     <div className="relative flex h-32 w-32 items-center justify-center rounded-full border border-indigo-400/35 bg-[#090b13]/85 shadow-[0_0_28px_rgba(79,70,229,0.22)]">
                       <div className="flex h-12 w-12 items-center justify-center rounded-full border border-white/20 bg-white/5 font-mono text-[10px] font-extrabold tracking-widest text-white">
                         NL
@@ -648,7 +648,7 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                       <span className="absolute left-2 h-1.5 w-1.5 rounded-full bg-rose-400" />
                     </div>
                   </div>
-                  <div className="col-span-6 space-y-2">
+                  <div className="sm:col-span-6 space-y-2">
                     <div className="rounded-xl border border-white/12 bg-[#0d101b]/88 p-2.5">
                       <div className="font-mono text-[8px] uppercase tracking-wider text-amber-300">
                         SPIRIT CARD · 01

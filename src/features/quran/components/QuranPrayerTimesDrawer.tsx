@@ -215,7 +215,7 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
             exit={{ x: '-100%' }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col border-l border-amber-300/25 bg-[#120d08]/95 text-amber-50 shadow-2xl backdrop-blur-2xl"
+            className="flex h-full w-full max-w-md flex-col border-l border-amber-300/25 bg-[#120d08]/95 pb-[env(safe-area-inset-bottom,0px)] pt-[env(safe-area-inset-top,0px)] text-amber-50 shadow-2xl backdrop-blur-2xl sm:py-0"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-amber-200/15 px-5 py-4">
@@ -232,7 +232,7 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-9 w-9"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-9 sm:w-9"
                 aria-label="إغلاق لوحة مواقيت الصلاة"
               >
                 <X className="h-4 w-4" />
@@ -279,7 +279,7 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
                     }
                   }}
                   aria-label="اختيار المدينة"
-                  className="w-full rounded-xl border border-amber-300/25 bg-[#1a130b]/90 px-3 py-2 text-xs text-amber-50 outline-none focus:border-amber-300/60"
+                  className="w-full rounded-xl border border-amber-300/25 bg-[#1a130b]/90 px-3 py-2 text-base text-amber-50 outline-none focus:border-amber-300/60 sm:text-xs"
                 >
                   {PRAYER_CITY_PRESETS.map((preset) => (
                     <option key={preset.id} value={preset.id}>
@@ -298,14 +298,14 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
                       value={customCity}
                       onChange={(e) => setCustomCity(e.target.value)}
                       placeholder="المدينة (مثال: Oujda)"
-                      className="rounded-lg border border-amber-300/25 bg-black/45 px-2.5 py-1.5 text-xs text-amber-50 placeholder:text-amber-100/40 outline-none"
+                      className="rounded-lg border border-amber-300/25 bg-black/45 px-2.5 py-1.5 text-base text-amber-50 placeholder:text-amber-100/40 outline-none sm:text-xs"
                     />
                     <input
                       type="text"
                       value={customCountry}
                       onChange={(e) => setCustomCountry(e.target.value)}
                       placeholder="الدولة (مثال: Morocco)"
-                      className="rounded-lg border border-amber-300/25 bg-black/45 px-2.5 py-1.5 text-xs text-amber-50 placeholder:text-amber-100/40 outline-none"
+                      className="rounded-lg border border-amber-300/25 bg-black/45 px-2.5 py-1.5 text-base text-amber-50 placeholder:text-amber-100/40 outline-none sm:text-xs"
                     />
                     <button
                       type="submit"

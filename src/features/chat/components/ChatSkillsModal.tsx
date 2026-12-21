@@ -125,7 +125,7 @@ export function ChatSkillsModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 p-3 sm:p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#111111]/60 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-4"
       onClick={onClose}
     >
       <div
@@ -133,7 +133,7 @@ export function ChatSkillsModal({
         aria-modal="true"
         aria-label="Skills"
         onClick={(e) => e.stopPropagation()}
-        className="nl-nb-modal flex max-h-[calc(100vh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden"
+        className="nl-nb-modal flex max-h-full sm:max-h-[calc(100dvh-5.5rem)] w-full max-w-2xl flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#111111] bg-white px-5 py-4">
@@ -172,7 +172,7 @@ export function ChatSkillsModal({
               type="button"
               onClick={onClose}
               aria-label="Close skills dialog"
-              className="nl-nb-btn-sm h-9 w-9"
+              className="nl-nb-btn-sm h-11 w-11 sm:h-9 sm:w-9"
             >
               <X weight="bold" className="h-4 w-4 text-[#111111]" />
             </button>
@@ -277,7 +277,7 @@ export function ChatSkillsModal({
                         : 'bg-white shadow-[2px_2px_0_0_#111111]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                       <div className="flex items-start gap-2.5">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border-2 border-[#111111] bg-[#FAF9F5]">
                           <SkillIcon iconKey={skill.iconKey} />
@@ -346,7 +346,7 @@ export function ChatSkillsModal({
                         : 'bg-white shadow-[2px_2px_0_0_#111111]'
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:items-start sm:justify-between sm:gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="nl-nb-display text-xs font-bold text-[#111111]">

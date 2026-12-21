@@ -334,7 +334,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
           aria-expanded={open}
           aria-haspopup="listbox"
           aria-label={`Select country: ${selectedCountry.nameEn}`}
-          className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
+          className={`nl-mb-chrome-trigger inline-flex items-center justify-between gap-2 min-h-[44px] md:min-h-[42px] px-3 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C0C0C0] ${
             fullWidth ? 'w-full' : ''
           }`}
         >
@@ -393,7 +393,7 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
                   onChange={(e) => setQuery(e.target.value)}
                   onKeyDown={handleComboboxKeyDown}
                   placeholder="Search country (Morocco, USA, France...)"
-                  className="w-full min-h-[44px] pl-8 pr-11 rounded-lg bg-[#101013] border border-[#C0C0C0]/25 text-xs text-[#F5F5F5] placeholder:text-[#C0C0C0]/65 focus:outline-none focus:border-[#C0C0C0]"
+                  className="w-full min-h-[44px] pl-8 pr-11 rounded-lg bg-[#101013] border border-[#C0C0C0]/25 text-base md:text-xs text-[#F5F5F5] placeholder:text-[#C0C0C0]/65 focus:outline-none focus:border-[#C0C0C0]"
                 />
                 {query ? (
                   <button

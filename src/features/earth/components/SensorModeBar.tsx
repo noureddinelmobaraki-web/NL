@@ -67,7 +67,7 @@ export const SensorModeBar: React.FC = () => {
   }, []);
 
   return (
-    <footer className="pointer-events-none fixed inset-x-0 bottom-3 z-20 flex justify-center px-3">
+    <footer className="pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-20 flex justify-center px-3">
       <div className="pointer-events-auto flex max-w-full flex-wrap items-center justify-center gap-2 rounded-2xl border border-white/15 bg-slate-950/48 px-3 py-1.5 text-slate-100 shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm">
         {/* Sensor Mode Selector */}
         <div
@@ -84,7 +84,7 @@ export const SensorModeBar: React.FC = () => {
                 role="radio"
                 aria-checked={active}
                 onClick={() => setSensorMode(opt.id)}
-                className={`flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition-all duration-150 ${
+                className={`flex min-h-[44px] items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 font-mono text-[11px] font-medium transition-all duration-150 sm:min-h-0 ${
                   active
                     ? opt.activeClass
                     : 'border-white/15 bg-white/[0.06] text-white/95 shadow-[inset_0_1px_0_rgba(255,255,255,0.16)] hover:bg-white/[0.13]'

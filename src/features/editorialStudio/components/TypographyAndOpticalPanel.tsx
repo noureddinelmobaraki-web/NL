@@ -142,7 +142,7 @@ export const TypographyAndOpticalPanel: React.FC<TypographyAndOpticalPanelProps>
           <select
             value={typography.fontFamily}
             onChange={(e) => handleFontSelect(e.target.value, 'latin')}
-            className="w-full h-9 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white focus:outline-none focus:border-white/35"
+            className="w-full h-9 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white focus:outline-none focus:border-white/35"
           >
             <optgroup label="خطوط مدمجة">
               {BUILTIN_LATIN_FONTS.map((f) => (
@@ -188,7 +188,7 @@ export const TypographyAndOpticalPanel: React.FC<TypographyAndOpticalPanelProps>
           <select
             value={typography.arabicFontFamily}
             onChange={(e) => handleFontSelect(e.target.value, 'arabic')}
-            className="w-full h-9 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white focus:outline-none focus:border-white/35"
+            className="w-full h-9 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white focus:outline-none focus:border-white/35"
           >
             <optgroup label="خطوط عربية مدمجة">
               {BUILTIN_ARABIC_FONTS.map((f) => (
@@ -358,7 +358,7 @@ export const TypographyAndOpticalPanel: React.FC<TypographyAndOpticalPanelProps>
             value={typography.interruptMarker}
             onChange={(e) => onPatchTypography({ interruptMarker: e.target.value.slice(0, 8) })}
             placeholder="علامة المقاطعة"
-            className="w-20 h-7 px-2 rounded-md border border-white/12 bg-black text-[11px] text-white text-center"
+            className="w-20 h-7 px-2 rounded-md border border-white/12 bg-black text-base lg:text-[11px] text-white text-center"
             title="علامة المقاطعة في السطور"
           />
         </div>
@@ -524,7 +524,7 @@ export const TypographyAndOpticalPanel: React.FC<TypographyAndOpticalPanelProps>
                     grainBlendMode: e.target.value as Optical35mmConfig['grainBlendMode'],
                   })
                 }
-                className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white"
+                className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white"
               >
                 <option value="overlay">Overlay</option>
                 <option value="soft-light">Soft Light</option>

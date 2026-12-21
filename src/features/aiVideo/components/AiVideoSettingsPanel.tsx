@@ -457,7 +457,7 @@ export const AiVideoSettingsPanel: React.FC<AiVideoSettingsPanelProps> = ({
               value={seedInput}
               onChange={(e) => onChangeSeedInput(e.target.value)}
               placeholder="البذرة (Seed عشوائي)"
-              className="w-full h-7 px-2.5 rounded-lg border border-white/10 bg-black/40 text-[11px] text-white placeholder:text-white/40 focus:outline-none"
+              className="w-full h-11 sm:h-7 px-2.5 rounded-lg border border-white/10 bg-black/40 text-base sm:text-[11px] text-white placeholder:text-white/40 focus:outline-none"
             />
           </div>
         </div>

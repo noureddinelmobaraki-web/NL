@@ -159,7 +159,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
             value={exportConfig.preset}
             disabled={isRendering}
             onChange={(e) => onSelectResolutionPreset(e.target.value as ResolutionPreset)}
-            className="w-full h-9 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white disabled:opacity-50"
+            className="w-full h-9 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white disabled:opacity-50"
           >
             {RESOLUTION_PRESETS.map((opt) => (
               <option key={opt.preset} value={opt.preset}>
@@ -186,7 +186,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
                     width: Math.max(320, Math.min(4096, Math.round((Number(e.target.value) || 1920) / 2) * 2)),
                   })
                 }
-                className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-xs text-white tabular-nums"
+                className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white tabular-nums"
               />
             </label>
             <label className="space-y-1">
@@ -203,21 +203,21 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
                     height: Math.max(320, Math.min(4096, Math.round((Number(e.target.value) || 1080) / 2) * 2)),
                   })
                 }
-                className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-xs text-white tabular-nums"
+                className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white tabular-nums"
               />
             </label>
           </div>
         )}
 
         {/* FPS + Format + Quality */}
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <label className="space-y-1">
             <span className="text-[11px] text-neutral-400">الإطارات (FPS)</span>
             <select
               value={exportConfig.fps}
               disabled={isRendering}
               onChange={(e) => onPatchExport({ fps: Number(e.target.value) as 24 | 30 | 60 })}
-              className="w-full h-8 px-2 rounded-lg border border-white/12 bg-black text-xs text-white tabular-nums"
+              className="w-full h-8 px-2 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white tabular-nums"
             >
               <option value={24}>24 fps</option>
               <option value={30}>30 fps</option>
@@ -231,7 +231,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
               value={exportConfig.format}
               disabled={isRendering}
               onChange={(e) => onPatchExport({ format: e.target.value as ExportFormat })}
-              className="w-full h-8 px-2 rounded-lg border border-white/12 bg-black text-xs text-white"
+              className="w-full h-8 px-2 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white"
             >
               <option value="mp4">MP4 (افتراضي)</option>
               <option value="webm">WebM</option>
@@ -248,7 +248,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
                 const bitrateMbps = q === 'master' ? 28 : q === 'high' ? 18 : 10;
                 onPatchExport({ quality: q, bitrateMbps });
               }}
-              className="w-full h-8 px-2 rounded-lg border border-white/12 bg-black text-xs text-white"
+              className="w-full h-8 px-2 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white"
             >
               <option value="master">ماستر (Master)</option>
               <option value="high">عالية (High)</option>
@@ -315,7 +315,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
                   trialDurationSec: Math.max(1, Math.min(600, Number(e.target.value) || 12)),
                 })
               }
-              className="w-16 h-8 px-2 rounded-md border border-white/15 bg-[#09090b] text-white text-center tabular-nums"
+              className="w-16 h-8 px-2 rounded-md border border-white/15 bg-[#09090b] text-base lg:text-xs text-white text-center tabular-nums"
             />
             <span className="text-[11px] text-neutral-400">ثانية</span>
           </div>
@@ -494,7 +494,7 @@ export const RenderExportPanel: React.FC<RenderExportPanelProps> = ({
             value={logSearch}
             onChange={(e) => setLogSearch(e.target.value)}
             placeholder="تصفية سجل التشخيص..."
-            className="w-full h-8 pr-8 pl-2.5 rounded-lg border border-white/12 bg-black text-[11px] text-white placeholder:text-neutral-500"
+            className="w-full h-8 pr-8 pl-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-[11px] text-white placeholder:text-neutral-500"
           />
         </div>
 

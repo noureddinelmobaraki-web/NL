@@ -84,7 +84,7 @@ export const AiVideoJobTray: React.FC<AiVideoJobTrayProps> = ({
                   </span>
 
                   <span
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-100 max-w-[210px] truncate"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/15 border border-sky-400/30 text-[10px] font-bold text-sky-100 max-w-full sm:max-w-[210px] truncate"
                     title={routeBadgeText}
                   >
                     <Route className="w-3 h-3 text-sky-300 shrink-0" />

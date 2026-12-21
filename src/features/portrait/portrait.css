@@ -512,3 +512,28 @@
   .nl-hint, .nl-hint-layer { transition-duration: 1ms; }
 }
 
+@media (max-width: 640px) {
+  .nl-poem-toggle,
+  .nl-portrait-close {
+    top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nl-poem-toggle__track {
+    position: relative;
+  }
+
+  .nl-poem-toggle__track::before {
+    content: "";
+    position: absolute;
+    inset: -10px;
+  }
+
+  .nl-poem {
+    max-height: calc(100dvh - max(110px, calc(env(safe-area-inset-top, 0px) + 96px)) - env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}
+
+

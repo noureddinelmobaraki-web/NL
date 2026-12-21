@@ -1104,8 +1104,8 @@
     }
 
     .nl-mb-root .mb-play-fab {
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 44px;
     }
 
     .nl-mb-root .mb-corner-overlay {
@@ -1131,6 +1131,15 @@
     .nl-mb-root .mb-btn-pick {
       min-height: 44px;
       font-size: 13px;
+    }
+
+    .nl-mb-root .mb-icon-circle {
+      width: 44px;
+      height: 44px;
+    }
+
+    .nl-mb-root .mb-segmented button {
+      min-height: 44px;
     }
   }
 

@@ -208,7 +208,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
             value={cov.songTitleBelow}
             onChange={(e) => onPatchCover({ songTitleBelow: e.target.value })}
             placeholder="مثال: EDITION NO. I — NL"
-            className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-white/35"
+            className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-white/35"
           />
         </div>
       </section>
@@ -224,7 +224,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
           <select
             value={cov.overlayId}
             onChange={(e) => onPatchCover({ overlayId: e.target.value })}
-            className="h-8 px-2 rounded-lg border border-white/15 bg-black text-xs text-white focus:outline-none focus:border-white/40"
+            className="h-8 px-2 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white focus:outline-none focus:border-white/40"
           >
             <option value="none">بدون خامة غلاف</option>
             {overlays.map((ov) => (
@@ -237,7 +237,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
           <select
             value={cov.overlayBlend}
             onChange={(e) => onPatchCover({ overlayBlend: e.target.value })}
-            className="h-8 px-2 rounded-lg border border-white/15 bg-black text-xs text-white focus:outline-none focus:border-white/40"
+            className="h-8 px-2 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white focus:outline-none focus:border-white/40"
           >
             {OVERLAY_BLENDS.map((b) => (
               <option key={b.id} value={b.id}>
@@ -294,7 +294,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
         <select
           value={cov.frameId}
           onChange={(e) => onPatchCover({ frameId: e.target.value })}
-          className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-xs text-white focus:outline-none focus:border-white/40"
+          className="w-full h-8 px-2.5 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white focus:outline-none focus:border-white/40"
         >
           {frames.map((fr) => (
             <option key={fr.id} value={fr.id}>
@@ -443,7 +443,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
               <select
                 value={beat.method}
                 onChange={(e) => onPatchBeatFx({ method: e.target.value as BeatMethod })}
-                className="h-8 px-2 rounded-lg border border-white/15 bg-black text-xs text-white"
+                className="h-8 px-2 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white"
               >
                 {BEAT_METHODS.map((m) => (
                   <option key={m.id} value={m.id}>
@@ -457,7 +457,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
                 onChange={(e) =>
                   onPatchBeatFx({ zoomMode: e.target.value as BeatFxConfig['zoomMode'] })
                 }
-                className="h-8 px-2 rounded-lg border border-white/15 bg-black text-xs text-white"
+                className="h-8 px-2 rounded-lg border border-white/15 bg-black text-base lg:text-xs text-white"
               >
                 {ZOOM_MODES.map((zm) => (
                   <option key={zm.id} value={zm.id}>
@@ -671,7 +671,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <label className="space-y-1">
             <div className="flex justify-between text-[10px] text-neutral-400">
               <span>تمويه</span>
@@ -878,7 +878,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
               </button>
             </div>
 
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
               <label className="space-y-1">
                 <div className="flex justify-between text-[10px] text-neutral-400">
                   <span>Fade In</span>
@@ -939,7 +939,7 @@ export const CoverAndBackgroundPanel: React.FC<CoverAndBackgroundPanelProps> = (
                 value={fade.outroSignature}
                 onChange={(e) => onPatchFade({ outroSignature: e.target.value })}
                 placeholder="Nordine GB"
-                className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-white/35"
+                className="w-full h-8 px-2.5 rounded-lg border border-white/12 bg-black text-base lg:text-xs text-white placeholder:text-neutral-600 focus:outline-none focus:border-white/35"
               />
             </div>
           </div>

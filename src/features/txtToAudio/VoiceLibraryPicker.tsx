@@ -724,7 +724,7 @@ export function VoiceLibraryPicker({
                 value={featuredQuery}
                 onChange={(e) => setFeaturedQuery(e.target.value)}
                 placeholder="ابحث باسم الصوت أو الطابع (مثل خليجي، Charon، دافئ، وثائقي)..."
-                className="w-full h-9 pr-9 pl-3 rounded-xl bg-black border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white"
+                className="w-full h-9 pr-9 pl-3 rounded-xl bg-black border border-white/15 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white"
               />
             </div>
             <div className="flex flex-wrap items-center gap-1">
@@ -763,7 +763,7 @@ export function VoiceLibraryPicker({
                 value={extSearchInput}
                 onChange={(e) => setExtSearchInput(e.target.value)}
                 placeholder="ابحث بالاسم أو الوصف أو اللهجة..."
-                className="w-full h-9 pr-9 pl-3 rounded-xl bg-black border border-white/15 text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white"
+                className="w-full h-9 pr-9 pl-3 rounded-xl bg-black border border-white/15 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:outline-none focus:border-white"
               />
             </div>
 
@@ -814,7 +814,7 @@ export function VoiceLibraryPicker({
                 aria-label="تصفية حسب اللغة"
                 value={extLanguage}
                 onChange={(e) => setExtLanguage(e.target.value)}
-                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
+                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-base lg:text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
               >
                 {LANGUAGE_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value} className="bg-black text-white">
@@ -827,7 +827,7 @@ export function VoiceLibraryPicker({
                 aria-label="تصفية حسب الجنس"
                 value={extGender}
                 onChange={(e) => setExtGender(e.target.value)}
-                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
+                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-base lg:text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
               >
                 {GENDER_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value} className="bg-black text-white">
@@ -840,7 +840,7 @@ export function VoiceLibraryPicker({
                 aria-label="تصفية حسب طبقة الصوت"
                 value={extPitch}
                 onChange={(e) => setExtPitch(e.target.value)}
-                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
+                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-base lg:text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
               >
                 {PITCH_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value} className="bg-black text-white">
@@ -853,7 +853,7 @@ export function VoiceLibraryPicker({
                 aria-label="تصفية حسب الأسلوب أو السياق"
                 value={extContext}
                 onChange={(e) => setExtContext(e.target.value)}
-                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
+                className="h-8 rounded-lg border border-white/15 bg-black px-2 text-base lg:text-[11px] font-semibold text-white focus:border-white focus:outline-none cursor-pointer"
               >
                 {CONTEXT_FILTER_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value} className="bg-black text-white">
@@ -945,7 +945,7 @@ export function VoiceLibraryPicker({
           value={customVoiceId}
           onChange={(e) => onChangeCustomVoiceId(e.target.value)}
           placeholder="voice_... أو معرّف مباشر"
-          className="flex-1 h-8 px-2.5 rounded-lg bg-black border border-white/15 text-xs font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-white"
+          className="flex-1 h-8 px-2.5 rounded-lg bg-black border border-white/15 text-base lg:text-xs font-mono text-white placeholder:text-zinc-600 focus:outline-none focus:border-white"
         />
       </div>
     </div>

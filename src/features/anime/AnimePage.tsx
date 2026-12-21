@@ -284,7 +284,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
         {/* Top Bossa Nova Lounge Bar */}
-        <header className="bn-lounge-header relative overflow-hidden px-4 sm:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
+        <header className="bn-lounge-header relative overflow-hidden px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] flex flex-wrap items-center justify-between gap-3">
           {!woodTexFailed ? (
             <img
               src={BOSSA_WOOD_TRIM_URL}

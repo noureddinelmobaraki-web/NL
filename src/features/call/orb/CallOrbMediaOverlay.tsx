@@ -339,18 +339,18 @@ export function CallOrbMediaOverlay({
               />
             </div>
 
-            <div className="flex items-center justify-center gap-1.5">
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
               <button
                 type="button"
                 onClick={onToggleAudioPlay}
-                className="px-3 py-1 rounded-full border border-white/20 bg-neutral-950/50 backdrop-blur-md text-[11px] font-medium text-white hover:bg-neutral-900/75 transition cursor-pointer"
+                className="min-h-[40px] px-3 py-1 rounded-full border border-white/20 bg-neutral-950/50 backdrop-blur-md text-[11px] font-medium text-white hover:bg-neutral-900/75 transition cursor-pointer"
               >
                 {isAudioPlaying ? '❚❚ إيقاف' : '▶ تشغيل'}
               </button>
               <button
                 type="button"
                 onClick={onToggleFullListen}
-                className={`px-3 py-1 rounded-full border backdrop-blur-md text-[11px] font-medium transition cursor-pointer ${
+                className={`min-h-[40px] px-3 py-1 rounded-full border backdrop-blur-md text-[11px] font-medium transition cursor-pointer ${
                   fullListenMode
                     ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-100'
                     : isDucking
@@ -368,7 +368,7 @@ export function CallOrbMediaOverlay({
                 type="button"
                 onClick={onCloseMedia}
                 aria-label="إغلاق المشغّل والعودة للكرة الصوتية"
-                className="w-7 h-7 rounded-full border border-white/20 bg-neutral-950/50 backdrop-blur-md text-white inline-flex items-center justify-center hover:bg-neutral-900/75 transition cursor-pointer"
+                className="min-w-[40px] min-h-[40px] rounded-full border border-white/20 bg-neutral-950/50 backdrop-blur-md text-white inline-flex items-center justify-center hover:bg-neutral-900/75 transition cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>

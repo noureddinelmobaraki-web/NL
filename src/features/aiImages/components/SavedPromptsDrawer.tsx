@@ -85,11 +85,11 @@ export function SavedPromptsDrawer({
       aria-modal="true"
       aria-label="Saved Prompts"
       onClick={onClose}
-      className="fixed inset-0 z-[9400] flex items-center justify-end bg-slate-900/50 p-3 sm:p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[9400] flex items-center justify-end bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-4 backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="nl-prism-surface flex h-full max-h-[calc(100vh-5.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl text-slate-900"
+        className="nl-prism-surface flex h-full max-h-full sm:max-h-[calc(100dvh-5.5rem)] w-full max-w-md flex-col overflow-hidden rounded-2xl text-slate-900"
       >
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-slate-900/10 bg-white/55 px-4 py-3.5">
@@ -112,7 +112,7 @@ export function SavedPromptsDrawer({
               disabled={isLoading}
               aria-label="Refresh saved prompts"
               title="Refresh"
-              className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
+              className="nl-prism-btn flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} />
             </button>
@@ -120,7 +120,7 @@ export function SavedPromptsDrawer({
               type="button"
               onClick={onClose}
               aria-label="Close saved prompts"
-              className="nl-prism-btn flex h-9 w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
+              className="nl-prism-btn flex h-11 w-11 sm:h-9 sm:w-9 items-center justify-center rounded-xl text-slate-700 hover:text-slate-900 cursor-pointer"
             >
               <X className="h-4 w-4" />
             </button>

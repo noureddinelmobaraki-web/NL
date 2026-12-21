@@ -235,7 +235,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
             type="button"
             onClick={() => setMediaMode('photo')}
             aria-pressed={mediaMode === 'photo'}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
               mediaMode === 'photo'
                 ? 'bg-[#2563EB] text-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111]'
                 : 'border-2 border-transparent text-[#111111] hover:bg-white'
@@ -248,7 +248,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
             type="button"
             onClick={() => setMediaMode('video')}
             aria-pressed={mediaMode === 'video'}
-            className={`inline-flex min-h-[36px] items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
+            className={`inline-flex min-h-[44px] sm:min-h-[36px] items-center gap-1.5 rounded-[4px] px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
               mediaMode === 'video'
                 ? 'bg-[#2563EB] text-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111]'
                 : 'border-2 border-transparent text-[#111111] hover:bg-white'
@@ -281,7 +281,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
             placeholder="Search stock media (ocean, architecture, neon, desert)..."
-            className="w-full h-10 pl-9 pr-3 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] text-xs font-semibold text-[#111111] placeholder:text-[#44403C] focus:outline-none"
+            className="w-full h-11 sm:h-10 pl-9 pr-3 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] text-base sm:text-xs font-semibold text-[#111111] placeholder:text-[#44403C] focus:outline-none"
           />
         </div>
 
@@ -290,7 +290,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
             aria-label="Filter by color"
             value={colorFilter}
             onChange={(e) => setColorFilter(e.target.value)}
-            className="sm:col-span-2 h-10 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] px-2.5 text-xs font-bold text-[#111111] focus:outline-none cursor-pointer"
+            className="sm:col-span-2 h-11 sm:h-10 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] px-2.5 text-base sm:text-xs font-bold text-[#111111] focus:outline-none cursor-pointer"
           >
             {STOCK_COLOR_OPTIONS.map((opt) => (
               <option key={opt.id || 'all'} value={opt.id} className="bg-white text-[#111111]">
@@ -306,7 +306,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
           onChange={(e) => setOrientation(e.target.value as StockOrientation)}
           className={`${
             mediaMode === 'photo' ? 'sm:col-span-2' : 'sm:col-span-4'
-          } h-10 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] px-2.5 text-xs font-bold text-[#111111] focus:outline-none cursor-pointer`}
+          } h-11 sm:h-10 rounded-[6px] bg-white border-2 border-[#111111] shadow-[2px_2px_0_0_#111111] px-2.5 text-base sm:text-xs font-bold text-[#111111] focus:outline-none cursor-pointer`}
         >
           {STOCK_ORIENTATION_OPTIONS.map((opt) => (
             <option key={opt.id} value={opt.id} className="bg-white text-[#111111]">
@@ -317,7 +317,7 @@ export const StockAndBrollPanel: React.FC<StockAndBrollPanelProps> = ({
 
         <button
           type="submit"
-          className="art-nb-btn art-nb-btn-yellow sm:col-span-2 h-10 text-xs"
+          className="art-nb-btn art-nb-btn-yellow sm:col-span-2 h-11 sm:h-10 text-xs"
         >
           Search
         </button>

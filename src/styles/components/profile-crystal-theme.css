@@ -146,7 +146,7 @@
 /* Reorganized Editorial & Hero Grids */
 .nl-owner-grid {
   display: grid;
-  grid-template-columns: minmax(320px, 380px) minmax(0, 1fr);
+  grid-template-columns: minmax(min(320px, 100%), 380px) minmax(0, 1fr);
   gap: clamp(16px, 2.2vw, 28px);
   align-items: start;
 }
@@ -282,9 +282,10 @@
 
 /* Mobile Breakpoint (<= 767px) — Performance Caps, Compact Hero & Pro-App Grids */
 @media (max-width: 767px) {
+  .nl-owner-grid { grid-template-columns: 1fr; }
   .nl-profile-overlay {
     overscroll-behavior: contain;
-    padding: max(40px, calc(env(safe-area-inset-top) + 34px)) 6px max(24px, env(safe-area-inset-bottom));
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 6px max(24px, env(safe-area-inset-bottom, 0px));
   }
   .nl-crystal-shell {
     max-width: 100%;

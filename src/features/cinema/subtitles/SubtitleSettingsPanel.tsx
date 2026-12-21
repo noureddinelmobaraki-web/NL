@@ -44,7 +44,7 @@ export function SubtitleSettingsPanel(p: SubtitleSettingsPanelProps) {
 
   return (
     <div
-      className="w-[min(360px,92vw)] max-h-[min(70vh,520px)] flex flex-col rounded-2xl border border-white/15 bg-black/55 backdrop-blur-2xl shadow-2xl overflow-hidden"
+      className="w-[min(360px,92vw)] max-h-[min(70dvh,520px)] flex flex-col rounded-2xl border border-white/15 bg-black/55 backdrop-blur-2xl shadow-2xl overflow-hidden"
       onClick={(e) => e.stopPropagation()}
       role="dialog"
       aria-label={t("movies.subs.settings", "Subtitle settings")}
@@ -106,7 +106,7 @@ export function SubtitleSettingsPanel(p: SubtitleSettingsPanelProps) {
             <div className="flex items-center gap-2">{t("movies.subs.color", "Color")}
               {COLORS.map((c) => (
                 <button key={c} type="button" data-compact-touch="true" aria-label={c} onClick={() => setSubtitlePrefs({ textColor: c })}
-                  className={`w-6 h-6 rounded-full border-2 ${prefs.textColor === c ? "border-red-500" : "border-white/30"}`} style={{ background: c }} />
+                  className={`relative w-6 h-6 rounded-full border-2 after:content-[''] after:absolute after:-inset-2.5 ${prefs.textColor === c ? "border-red-500" : "border-white/30"}`} style={{ background: c }} />
               ))}
             </div>
             <label className="flex flex-col gap-1">{t("movies.subs.background", "Background")} ({Math.round(prefs.bgOpacity * 100)}%)

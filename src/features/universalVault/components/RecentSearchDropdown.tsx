@@ -113,7 +113,7 @@ export const RecentSearchDropdown: React.FC<RecentSearchDropdownProps> = ({
   return (
     <div
       dir="rtl"
-      className={`absolute left-0 right-0 top-full z-50 mt-1.5 overflow-hidden rounded-2xl border border-white/14 bg-[#10121b]/95 py-1.5 shadow-2xl backdrop-blur-2xl ${className}`}
+      className={`absolute left-0 right-0 top-full z-50 mt-1.5 max-h-[45dvh] overflow-y-auto overscroll-contain lg:max-h-none lg:overflow-hidden rounded-2xl border border-white/14 bg-[#10121b]/95 py-1.5 shadow-2xl backdrop-blur-2xl ${className}`}
       onMouseDown={(e) => e.preventDefault()}
     >
       <div className="px-3.5 py-1 text-[11px] font-medium text-white/45">
@@ -139,7 +139,7 @@ export const RecentSearchDropdown: React.FC<RecentSearchDropdownProps> = ({
                 e.stopPropagation();
                 void deleteItem(item);
               }}
-              className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-white/40 transition hover:bg-white/10 hover:text-white/85"
+              className="flex h-11 w-11 lg:h-6 lg:w-6 shrink-0 items-center justify-center rounded-md text-white/40 transition hover:bg-white/10 hover:text-white/85"
               title="إزالة من السجل"
               aria-label={`إزالة ${item.title}`}
             >

@@ -170,7 +170,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
             key={t}
             onClick={() => { setTab(t); if (t === 'playlists') exitSelect(); }}
             className={
-              'shrink-0 rounded-full font-bold whitespace-nowrap transition-all duration-300 ease-out transform origin-center ' +
+              'shrink-0 rounded-full font-bold whitespace-nowrap transition-all duration-300 ease-out transform origin-center min-h-[44px] inline-flex items-center justify-center lg:min-h-0 ' +
               (tab === t
                 ? 'bg-[#FF7A1A] text-white shadow-md scale-100 px-4 py-1.5 text-xs sm:text-sm font-extrabold ring-2 ring-[#FF7A1A]/20'
                 : 'bg-white/50 text-slate-700 hover:bg-white/80 border border-white/60 shadow-sm scale-90 px-2.5 py-1 text-[11px] sm:text-xs opacity-70 hover:opacity-100 hover:scale-95')
@@ -199,10 +199,14 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search for a song or artist..."
-                className="w-full bg-white/60 backdrop-blur-sm border border-white/60 rounded-2xl pl-9 pr-9 py-2 text-sm text-slate-800 placeholder-slate-600 outline-none focus:border-[#FF7A1A] transition-all shadow-inner"
+                className="w-full bg-white/60 backdrop-blur-sm border border-white/60 rounded-2xl pl-9 pr-11 lg:pr-9 py-2 text-base lg:text-sm text-slate-800 placeholder-slate-600 outline-none focus:border-[#FF7A1A] transition-all shadow-inner"
               />
               {query && (
-                <button onClick={() => setQuery('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-600 hover:text-slate-800">
+                <button
+                  aria-label="Clear search"
+                  onClick={() => setQuery('')}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center lg:right-3 lg:min-w-0 lg:min-h-0 text-slate-600 hover:text-slate-800"
+                >
                   <X size={16} />
                 </button>
               )}
@@ -210,7 +214,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
             {online && (
               <button
                 onClick={() => setSuggestOpen(true)}
-                className="shrink-0 flex items-center gap-1 px-3 py-2 rounded-2xl border bg-white/60 text-slate-800 border-white/60 hover:bg-white/80 transition-colors text-sm font-bold"
+                className="shrink-0 flex items-center justify-center gap-1 px-3 py-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 rounded-2xl border bg-white/60 text-slate-800 border-white/60 hover:bg-white/80 transition-colors text-sm font-bold"
                 title="Suggest Song"
               >
                 <Lightbulb size={16} className="text-[#FF7A1A]" />
@@ -220,7 +224,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
             <button
               onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
               className={
-                'shrink-0 p-2 rounded-2xl border transition-colors ' +
+                'shrink-0 p-2 min-w-[44px] min-h-[44px] flex items-center justify-center lg:min-w-0 lg:min-h-0 rounded-2xl border transition-colors ' +
                 (selectMode ? 'bg-[#FF7A1A] text-white border-transparent' : 'bg-white/60 text-slate-800 border-white/60 hover:bg-white/80')
               }
               title={selectMode ? 'Cancel selection' : 'Select multiple'}
@@ -266,18 +270,18 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
 
           {/* Selection action bar */}
           {selectMode && selected.size > 0 && (
-            <div className="shrink-0 flex items-center gap-2 p-2 mt-1 rounded-2xl bg-white/80 backdrop-blur-md border border-white/60 shadow-lg">
+            <div className="shrink-0 flex flex-wrap lg:flex-nowrap items-center gap-2 p-2 mt-1 rounded-2xl bg-white/80 backdrop-blur-md border border-white/60 shadow-lg">
               <span className="text-sm font-bold text-slate-800 px-2">{selected.size} selected</span>
               <button
                 onClick={() => setShowAdd(true)}
-                className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#FF7A1A] text-white text-sm font-bold hover:brightness-105"
+                className="ml-auto flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] lg:min-h-0 whitespace-nowrap rounded-full bg-[#FF7A1A] text-white text-sm font-bold hover:brightness-105"
               >
                 <ListPlus size={16} /> Add to playlist
               </button>
               {online && (
                 <button
                   onClick={() => actions.saveManyOffline(selectedTracks)}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#00E676] text-slate-900 text-sm font-bold hover:brightness-105"
+                  className="flex items-center gap-1.5 px-3 py-1.5 min-h-[44px] lg:min-h-0 whitespace-nowrap rounded-full bg-[#00E676] text-slate-900 text-sm font-bold hover:brightness-105"
                   title="Save all selected offline"
                 >
                   <DownloadCloud size={16} /> Save offline

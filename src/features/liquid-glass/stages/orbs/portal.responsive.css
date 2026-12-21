@@ -45,3 +45,12 @@
     opacity: 1;
   }
 }
+
+@media (max-width: 640px) {
+  .lg-album-detail-workspace {
+    padding-top: max(64px, calc(env(safe-area-inset-top, 0px) + 52px));
+  }
+  .lg-ios26-lyrics-stage {
+    padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px));
+  }
+}

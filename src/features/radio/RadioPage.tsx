@@ -184,7 +184,7 @@ const RadioStationCard: React.FC<{
               onClick={() => onTogglePin(station)}
               aria-label={isPinned ? 'إزالة التثبيت من البروفايل' : 'تثبيت في البروفايل'}
               title={isPinned ? 'مثبّت في البروفايل' : 'تثبيت في البروفايل'}
-              className={`w-8 h-8 rounded-lg border flex items-center justify-center transition cursor-pointer ${
+              className={`w-8 h-8 max-sm:w-11 max-sm:h-11 rounded-lg border flex items-center justify-center transition cursor-pointer ${
                 isPinned
                   ? 'bg-sky-400/20 border-sky-300/50 text-sky-200'
                   : 'bg-white/6 border-white/12 text-slate-300 hover:bg-white/14'
@@ -197,7 +197,7 @@ const RadioStationCard: React.FC<{
             type="button"
             onClick={() => onToggleFavorite(station)}
             aria-label={isFavorited ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}
-            className={`w-8 h-8 rounded-lg border flex items-center justify-center transition cursor-pointer ${
+            className={`w-8 h-8 max-sm:w-11 max-sm:h-11 rounded-lg border flex items-center justify-center transition cursor-pointer ${
               isFavorited
                 ? 'bg-amber-400/20 border-amber-300/50 text-amber-200'
                 : 'bg-white/6 border-white/12 text-slate-300 hover:bg-white/14'
@@ -663,18 +663,18 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
       <LiquidGlassBooksBackdrop dimmerOpacity={0.58} />
 
       <div
-        className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-28"
+        className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-28 max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+5rem)]"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {/* Top Glass Header */}
-        <header className="sticky top-0 z-30 px-4 sm:px-8 py-3 bg-slate-950/65 backdrop-blur-2xl border-b border-white/14">
+        <header className="sticky top-0 z-30 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/65 backdrop-blur-2xl border-b border-white/14">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="إغلاق الراديو"
-                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
+                className="w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -711,7 +711,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ابحث عن محطة، نوع موسيقي..."
                   aria-label="البحث في محطات الراديو"
-                  className="w-full h-10 pr-9 pl-3 rounded-xl bg-white/8 border border-white/16 text-xs sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+                  className="w-full h-10 max-sm:h-11 pr-9 pl-3 rounded-xl bg-white/8 border border-white/16 text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
                 />
               </div>
 
@@ -719,7 +719,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                 value={countryFilter}
                 onChange={(e) => setCountryFilter(e.target.value)}
                 aria-label="تصفية حسب الدولة"
-                className="h-10 px-3 rounded-xl bg-slate-900/80 border border-white/16 text-xs font-semibold text-white focus:outline-none focus:border-sky-400 cursor-pointer"
+                className="h-10 max-sm:h-11 px-3 rounded-xl bg-slate-900/80 border border-white/16 text-xs max-sm:text-base font-semibold text-white focus:outline-none focus:border-sky-400 cursor-pointer"
               >
                 {RADIO_QUICK_COUNTRIES.map((c) => (
                   <option key={c.code || 'all'} value={c.code}>
@@ -732,7 +732,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                 type="button"
                 onClick={() => void handleRadioRoulette()}
                 disabled={rouletteLoading}
-                className="h-10 px-3.5 rounded-xl bg-sky-400/20 hover:bg-sky-400/30 border border-sky-300/40 text-xs font-bold text-sky-100 inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
+                className="h-10 max-sm:h-11 px-3.5 rounded-xl bg-sky-400/20 hover:bg-sky-400/30 border border-sky-300/40 text-xs font-bold text-sky-100 inline-flex items-center gap-1.5 transition cursor-pointer shrink-0"
               >
                 {rouletteLoading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -750,7 +750,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                     setSleepTimer(Number(e.target.value) as SleepTimerMinutes)
                   }
                   aria-label="مؤقت النوم"
-                  className="h-10 pr-8 pl-3 rounded-xl bg-slate-900/80 border border-white/16 text-xs font-semibold text-white focus:outline-none focus:border-amber-400 cursor-pointer"
+                  className="h-10 max-sm:h-11 pr-8 pl-3 rounded-xl bg-slate-900/80 border border-white/16 text-xs max-sm:text-base font-semibold text-white focus:outline-none focus:border-amber-400 cursor-pointer"
                 >
                   {SLEEP_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -816,7 +816,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                     setCountryFilter('');
                     setActiveCategory(cat.id);
                   }}
-                  className={`shrink-0 h-9 px-4 rounded-full border text-xs font-bold transition cursor-pointer ${
+                  className={`shrink-0 h-9 max-sm:h-11 px-4 rounded-full border text-xs font-bold transition cursor-pointer ${
                     selected
                       ? 'bg-white text-slate-950 border-white shadow-[0_6px_18px_rgba(255,255,255,0.2)]'
                       : 'bg-slate-900/55 hover:bg-slate-800/75 text-slate-200 border-white/14'
@@ -848,7 +848,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                       key={`recent-${st.stationuuid}`}
                       type="button"
                       onClick={() => handlePlayStation(st)}
-                      className={`shrink-0 px-3.5 py-2 rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
+                      className={`shrink-0 px-3.5 py-2 max-sm:min-h-[44px] rounded-xl border text-xs font-semibold inline-flex items-center gap-2 transition cursor-pointer ${
                         active
                           ? 'bg-sky-400/20 border-sky-300/60 text-sky-100'
                           : 'bg-slate-900/50 hover:bg-slate-800/75 border-white/12 text-slate-200'

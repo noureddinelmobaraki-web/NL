@@ -35,7 +35,7 @@ export const PhotoLabInfoModal: React.FC<PhotoLabInfoModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(17,17,17,0.52)] p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[rgba(17,17,17,0.52)] p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] overflow-y-auto overscroll-contain"
       role="dialog"
       aria-modal="true"
       aria-labelledby="photolab-info-title"
@@ -43,7 +43,7 @@ export const PhotoLabInfoModal: React.FC<PhotoLabInfoModalProps> = ({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="pl-modal-panel w-full max-w-xl p-6 space-y-5">
+      <div className="pl-modal-panel w-full max-w-xl max-h-full overflow-y-auto overscroll-contain p-4 lg:p-6 space-y-5">
         <div className="flex items-start justify-between gap-4 pb-4 pl-hairline-b">
           <div className="space-y-1">
             <p className="pl-grid-label">01 / PHOTOLAB ARCHITECTURE</p>
@@ -54,7 +54,7 @@ export const PhotoLabInfoModal: React.FC<PhotoLabInfoModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="pl-btn-secondary !min-h-[36px] !px-2.5"
+            className="pl-btn-secondary !min-h-[36px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5"
             aria-label={isAr ? 'إغلاق' : 'Close info dialog'}
           >
             <X size={16} />

@@ -274,7 +274,7 @@ export const AdminHfTokenPoolPillImpl: React.FC<AdminHfTokenPoolPillProps> = ({
     isOpen && typeof document !== 'undefined'
       ? createPortal(
           <div
-            className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-3 sm:p-5"
+            className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/55 backdrop-blur-[2px] p-3 sm:p-5 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]"
             dir="rtl"
             role="dialog"
             aria-modal="true"
@@ -285,7 +285,7 @@ export const AdminHfTokenPoolPillImpl: React.FC<AdminHfTokenPoolPillProps> = ({
               }
             }}
           >
-            <div className="w-full max-w-4xl max-h-[88vh] flex flex-col overflow-hidden bg-slate-950/70 backdrop-blur-sm border border-white/15 rounded-2xl text-white shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
+            <div className="w-full max-w-4xl max-h-[88dvh] flex flex-col overflow-hidden bg-slate-950/70 backdrop-blur-sm border border-white/15 rounded-2xl text-white shadow-[0_24px_80px_rgba(0,0,0,0.65)]">
               {/* Modal Header */}
               <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 border-b border-white/10">
                 <div className="flex items-center gap-3 min-w-0">
@@ -312,7 +312,7 @@ export const AdminHfTokenPoolPillImpl: React.FC<AdminHfTokenPoolPillProps> = ({
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="إغلاق نافذة مراقبة المفاتيح"
-                  className="inline-flex items-center justify-center w-9 h-9 rounded-xl border border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/15 hover:text-white transition cursor-pointer"
+                  className="inline-flex items-center justify-center w-11 h-11 lg:w-9 lg:h-9 rounded-xl border border-white/15 bg-white/[0.05] text-slate-200 hover:bg-white/15 hover:text-white transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>

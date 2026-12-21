@@ -37,7 +37,7 @@ export const StudioAdminModelToolbar: React.FC<StudioAdminModelToolbarProps> = (
   return (
     <div className="relative flex flex-col items-end gap-1.5" dir="rtl">
       {/* Compact Frosted-Glass Admin Command Dock */}
-      <div className="inline-flex flex-wrap items-center gap-1 rounded-2xl border border-white/15 bg-black/45 p-1 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
+      <div className="inline-flex max-w-full flex-wrap items-center gap-1 rounded-2xl border border-white/15 bg-black/45 p-1 backdrop-blur-xl shadow-[0_12px_32px_rgba(0,0,0,0.55)]">
         <button
           type="button"
           onClick={() => manager.setIsEditMode((v) => !v)}

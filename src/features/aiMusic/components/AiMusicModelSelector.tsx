@@ -111,7 +111,7 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
             <button
               type="button"
               onClick={onToggleMultiSelectMode}
-              className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
+              className={`inline-flex items-center gap-1.5 h-11 sm:h-7 px-2.5 rounded-lg text-[11px] font-extrabold border transition-all cursor-pointer ${
                 multiSelectMode
                   ? 'border-amber-300 bg-amber-500/30 text-amber-100'
                   : 'border-white/15 bg-black/45 text-amber-200/85 hover:text-white'
@@ -165,13 +165,13 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
                   onChange={(e) => onChangeAdminTempHfKey?.(e.target.value)}
                   placeholder="Optional Admin Backup HF Token (session-only)"
                   autoComplete="off"
-                  className="flex-1 min-w-0 h-7 rounded-lg border border-amber-400/30 bg-black/60 px-2 text-[10px] text-amber-100 placeholder:text-amber-200/40 focus:border-amber-300 focus:outline-none"
+                  className="flex-1 min-w-0 h-11 sm:h-7 rounded-lg border border-amber-400/30 bg-black/60 px-2 text-base sm:text-[10px] text-amber-100 placeholder:text-amber-200/40 focus:border-amber-300 focus:outline-none"
                 />
                 {adminTempHfKey && (
                   <button
                     type="button"
                     onClick={() => onChangeAdminTempHfKey?.('')}
-                    className="h-7 px-2 rounded-lg border border-white/15 bg-black/50 hover:bg-white/15 text-[10px] font-bold text-amber-200 cursor-pointer shrink-0"
+                    className="h-11 sm:h-7 px-2 rounded-lg border border-white/15 bg-black/50 hover:bg-white/15 text-[10px] font-bold text-amber-200 cursor-pointer shrink-0"
                   >
                     مسح
                   </button>
@@ -183,7 +183,7 @@ export const AiMusicModelSelector: React.FC<AiMusicModelSelectorProps> = ({
       )}
 
       {/* Ranked Models List */}
-      <div className="space-y-2 max-h-[640px] overflow-y-auto pr-1 [scrollbar-width:thin]">
+      <div className="space-y-2 max-h-[50dvh] sm:max-h-[640px] overflow-y-auto pr-1 [scrollbar-width:thin]">
         {models.map((m, idx) => {
           const isBatchChecked = isBatchActive && selectedModelIds.includes(m.id);
           const active = isBatchActive ? isBatchChecked : m.id === selectedModelId;

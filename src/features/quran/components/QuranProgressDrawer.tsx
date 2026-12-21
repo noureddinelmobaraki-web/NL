@@ -66,7 +66,7 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
             exit={{ x: '-100%' }}
             transition={{ type: 'spring', stiffness: 300, damping: 30 }}
             onClick={(e) => e.stopPropagation()}
-            className="flex h-full w-full max-w-md flex-col border-l border-amber-300/25 bg-[#120d08]/95 text-amber-50 shadow-2xl backdrop-blur-2xl"
+            className="flex h-full w-full max-w-md flex-col border-l border-amber-300/25 bg-[#120d08]/95 pb-[env(safe-area-inset-bottom,0px)] pt-[env(safe-area-inset-top,0px)] text-amber-50 shadow-2xl backdrop-blur-2xl sm:py-0"
           >
             {/* Header */}
             <div className="flex items-center justify-between border-b border-amber-200/15 px-5 py-4">
@@ -81,7 +81,7 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
               <button
                 type="button"
                 onClick={onClose}
-                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-9 w-9"
+                className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--icon h-11 w-11 sm:h-9 sm:w-9"
                 aria-label="إغلاق لوحة الختمة"
               >
                 <X className="h-4 w-4" />
@@ -277,7 +277,7 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
                         <button
                           type="button"
                           onClick={() => onRemoveBookmark(bm.id)}
-                          className="rounded-lg p-1.5 text-amber-200/50 hover:bg-white/10 hover:text-rose-300"
+                          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-amber-200/50 hover:bg-white/10 hover:text-rose-300 sm:h-auto sm:w-auto sm:p-1.5"
                           aria-label="حذف العلامة"
                         >
                           <Trash2 className="h-3.5 w-3.5" />

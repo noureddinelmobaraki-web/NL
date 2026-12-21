@@ -438,7 +438,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
         {/* Clean Top Floating Liquid Glass Header — Only Search Input & Close Button */}
-        <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 bg-slate-950/45 backdrop-blur-2xl border-b border-white/15 flex items-center justify-end gap-2.5">
+        <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/45 backdrop-blur-2xl border-b border-white/15 flex items-center justify-end gap-2.5">
           <div className="relative flex-1 min-w-0 sm:flex-initial sm:w-80">
             <Search
               size={14}
@@ -546,7 +546,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
             aria-label="قنوات الكرتون"
             className="md:hidden relative z-20 px-4 pt-2 pb-1"
           >
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 min-[380px]:grid-cols-3 gap-2">
               {CARTOON_BRAND_TILES.map((brand) => {
                 const isActive = selectedBrand === brand.id;
                 return (

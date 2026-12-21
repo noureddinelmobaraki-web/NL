@@ -79,7 +79,7 @@ export const CartoonPlayerStage: React.FC<CartoonPlayerStageProps> = ({
   return (
     <div
       className={`flex flex-col gap-3 rounded-2xl bg-slate-950/90 border border-white/12 p-3 sm:p-4 ${
-        isExpanded ? 'fixed inset-2 sm:inset-6 z-[10200] bg-black/95' : ''
+        isExpanded ? 'fixed inset-2 max-sm:pt-[calc(env(safe-area-inset-top,0px)+8px)] max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+8px)] sm:inset-6 z-[10200] bg-black/95' : ''
       }`}
     >
       {/* Top Bar: Sources + Failover + Direct MP4 Save + Advanced Download */}
@@ -90,7 +90,7 @@ export const CartoonPlayerStage: React.FC<CartoonPlayerStageProps> = ({
               key={opt.id}
               type="button"
               onClick={() => onSelectOption(idx)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[38px] ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors cursor-pointer min-h-[44px] sm:min-h-[38px] ${
                 idx === activeOptionIdx
                   ? 'bg-amber-500 text-slate-950'
                   : 'bg-white/5 text-slate-200 hover:bg-white/10'
@@ -106,7 +106,7 @@ export const CartoonPlayerStage: React.FC<CartoonPlayerStageProps> = ({
           <button
             type="button"
             onClick={onFailoverNext}
-            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[38px]"
+            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-slate-200 flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[38px]"
           >
             <RefreshCw size={13} />
             <span>مصدر بديل</span>
@@ -118,7 +118,7 @@ export const CartoonPlayerStage: React.FC<CartoonPlayerStageProps> = ({
               target="_blank"
               rel="noopener noreferrer"
               download
-              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[38px]"
+              className="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold flex items-center gap-1.5 whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[38px]"
             >
               <Download size={14} />
               <span className="tabular-nums">
@@ -130,7 +130,7 @@ export const CartoonPlayerStage: React.FC<CartoonPlayerStageProps> = ({
           <button
             type="button"
             onClick={handleOpenAdvancedDownload}
-            className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[38px]"
+            className="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/40 text-amber-200 text-xs font-bold flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 min-h-[44px] sm:min-h-[38px]"
           >
             <HardDriveDownload size={14} />
             <span>مدير التحميل</span>
@@ -140,7 +140,7 @@ export const CartoonPlayerStage: React.FC<CartoonPlayerStageProps> = ({
             type="button"
             onClick={() => setIsExpanded((v) => !v)}
             aria-label={isExpanded ? 'تصغير' : 'تكبير'}
-            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 cursor-pointer min-h-[38px] min-w-[38px] flex items-center justify-center"
+            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 cursor-pointer min-h-[44px] min-w-[44px] sm:min-h-[38px] sm:min-w-[38px] flex items-center justify-center"
           >
             {isExpanded ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
           </button>

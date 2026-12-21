@@ -300,7 +300,7 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
         className="relative z-10 flex flex-col min-h-[100dvh] w-full max-w-full overflow-x-clip"
       >
         {/* 52px Minimalist Architectural Top Bar */}
-        <header className="pl-surface-bar sticky top-0 z-30 h-[52px] px-3 sm:px-5 flex items-center justify-between gap-2">
+        <header className="pl-surface-bar sticky top-0 z-30 min-h-[52px] pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 lg:pt-0 lg:pb-0 lg:h-[52px] px-3 sm:px-5 flex items-center justify-between gap-2">
           <div className="flex items-center gap-3 min-w-0">
             <div className="flex items-center gap-2">
               <span className="w-7 h-7 bg-[#111111] text-white flex items-center justify-center shrink-0">
@@ -384,7 +384,7 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={() => setLocale((l) => (l === 'en' ? 'ar' : 'en'))}
-              className="pl-btn-secondary !min-h-[36px] !px-2.5 !text-xs pl-mono"
+              className="pl-btn-secondary !min-h-[36px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs pl-mono"
               aria-label={isAr ? 'Switch to English' : 'التبديل للعربية'}
             >
               <Languages size={14} />
@@ -394,7 +394,7 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
             <button
               type="button"
               onClick={() => setInfoOpen(true)}
-              className="pl-btn-secondary !min-h-[36px] !px-2.5 !text-xs"
+              className="pl-btn-secondary !min-h-[36px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs"
               aria-label={isAr ? 'معلومات والتراخيص' : 'Credits and License Info'}
             >
               <Info size={15} />
@@ -404,7 +404,7 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
               <button
                 type="button"
                 onClick={onClose}
-                className="pl-btn-primary !min-h-[36px] !px-2.5 !text-xs"
+                className="pl-btn-primary !min-h-[36px] max-lg:!min-h-[44px] max-lg:!min-w-[44px] !px-2.5 !text-xs"
                 aria-label={isAr ? 'العودة للرئيسية' : 'Close PhotoLab'}
               >
                 <X size={15} />
@@ -421,8 +421,8 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
               onClick={() => setMobilePane('ai')}
               className={
                 mobilePane === 'ai'
-                  ? 'pl-btn-primary !min-h-[42px] !rounded-none !border-0'
-                  : 'pl-btn-ghost !min-h-[42px]'
+                  ? 'pl-btn-primary !min-h-[44px] !rounded-none !border-0'
+                  : 'pl-btn-ghost !min-h-[44px]'
               }
             >
               <SlidersHorizontal size={14} />
@@ -433,8 +433,8 @@ export const PhotoLabPage: React.FC<PhotoLabPageProps> = ({ onClose }) => {
               onClick={() => setMobilePane('canvas')}
               className={
                 mobilePane === 'canvas'
-                  ? 'pl-btn-primary !min-h-[42px] !rounded-none !border-0'
-                  : 'pl-btn-ghost !min-h-[42px]'
+                  ? 'pl-btn-primary !min-h-[44px] !rounded-none !border-0'
+                  : 'pl-btn-ghost !min-h-[44px]'
               }
             >
               <Layers size={14} />

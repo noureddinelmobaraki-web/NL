@@ -155,7 +155,7 @@ export default function MusicPage() {
 
   return (
     <div className={'nl-music-root h-[100dvh] w-full overflow-hidden ' + styles['nlp-root']}>
-      <div className="flex flex-col lg:grid lg:grid-cols-[minmax(360px,1fr)_minmax(380px,520px)] lg:gap-4 h-full p-3 pb-0 lg:p-4">
+      <div className="flex flex-col lg:grid lg:grid-cols-[minmax(360px,1fr)_minmax(380px,520px)] lg:gap-4 h-full p-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[env(safe-area-inset-bottom,0px)] lg:p-4">
         <div className="nl-music-list-panel flex-1 lg:h-full min-h-0 lg:p-3 lg:rounded-3xl overflow-hidden">
           <SongList onOpenPlayer={isMobile ? () => setNowPlayingOpen(true) : undefined} />
         </div>

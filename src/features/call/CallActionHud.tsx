@@ -25,9 +25,9 @@ export function CallActionHud() {
       role="status"
       aria-live="polite"
       data-nl-action-hud={actionHud.status}
-      className="fixed top-5 left-1/2 -translate-x-1/2 z-[9998] pointer-events-none px-4 max-w-[92vw]"
+      className="fixed top-[calc(env(safe-area-inset-top,0px)+64px)] sm:top-5 left-1/2 -translate-x-1/2 z-[9998] pointer-events-none px-4 max-w-[92vw]"
     >
-      <div className="backdrop-blur-xl bg-neutral-950/80 border border-amber-200/20 text-amber-50 rounded-full px-4 py-2 shadow-2xl flex items-center gap-2.5 text-xs font-medium">
+      <div className="bg-neutral-950/82 sm:bg-neutral-950/80 sm:backdrop-blur-xl border border-amber-200/20 text-amber-50 rounded-full px-4 py-2 shadow-2xl flex items-center gap-2.5 text-xs font-medium">
         {actionHud.status === 'running' && (
           <span className="relative flex items-center justify-center shrink-0">
             <Loader2 className="w-3.5 h-3.5 text-amber-300 animate-spin" aria-hidden="true" />

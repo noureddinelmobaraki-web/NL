@@ -241,7 +241,7 @@ export function PublicProfilePanel({
   };
 
   return createPortal(
-    <div className="nl-profile-overlay" onMouseDown={handleClose}>
+    <div className="nl-profile-overlay max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]" onMouseDown={handleClose}>
       <ProfileBackdrop />
 
       <section
@@ -332,7 +332,7 @@ export function PublicProfilePanel({
                       disabled={coverUploading}
                       title="تغيير غلاف البروفايل"
                       aria-label="تغيير غلاف البروفايل"
-                      className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                      className="h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                     >
                       {coverUploading ? <Loader2 className="spin" size={14} /> : <Camera size={14} />}
                     </button>
@@ -342,7 +342,7 @@ export function PublicProfilePanel({
                       disabled={coverUploading}
                       title="إدارة مجموعة الأغلفة والتوقيت"
                       aria-label="إدارة مجموعة الأغلفة والتوقيت"
-                      className="h-8 w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-[#85ced1] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                      className="h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-black/60 hover:bg-black/80 border border-white/25 text-[#85ced1] flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                     >
                       <Layers size={14} />
                     </button>
@@ -353,7 +353,7 @@ export function PublicProfilePanel({
                         disabled={coverUploading}
                         title="إزالة الغلاف"
                         aria-label="إزالة الغلاف"
-                        className="h-8 w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
+                        className="h-11 w-11 lg:h-8 lg:w-8 rounded-full bg-black/60 hover:bg-rose-600/85 border border-white/25 text-white flex items-center justify-center transition cursor-pointer disabled:opacity-50"
                       >
                         <Trash2 size={14} />
                       </button>
@@ -456,7 +456,7 @@ export function PublicProfilePanel({
                           value={bonus}
                           onChange={(e) => setBonus(e.target.value)}
                           placeholder="0"
-                          className="w-16 rounded-lg bg-black/40 border border-white/20 px-2 py-1 text-white text-center outline-none"
+                          className="w-16 min-h-[44px] lg:min-h-0 rounded-lg bg-black/40 border border-white/20 px-2 py-1 text-base lg:text-xs text-white text-center outline-none"
                         />
                         <button
                           type="button"

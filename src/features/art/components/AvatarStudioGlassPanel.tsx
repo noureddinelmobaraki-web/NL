@@ -37,7 +37,7 @@ export const AvatarStudioGlassPanel: React.FC = () => {
               key={st.id}
               type="button"
               onClick={() => setStyleId(st.id)}
-              className={`px-3 py-1.5 rounded-xl text-xs font-bold border transition cursor-pointer ${
+              className={`px-3 py-1.5 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-bold border transition cursor-pointer ${
                 styleId === st.id
                   ? 'bg-sky-500/25 border-sky-300/60 text-white'
                   : 'bg-white/5 border-white/15 text-slate-300 hover:text-white'
@@ -54,12 +54,12 @@ export const AvatarStudioGlassPanel: React.FC = () => {
             value={seed}
             onChange={(e) => setSeed(e.target.value)}
             placeholder="اكتب اسماً أو رمزاً لتوليد الشخصية..."
-            className="flex-1 px-4 py-2 rounded-xl bg-black/50 border border-white/20 text-xs text-white focus:outline-none focus:border-sky-400"
+            className="flex-1 min-h-[44px] sm:min-h-0 px-4 py-2 rounded-xl bg-black/50 border border-white/20 text-base sm:text-xs text-white focus:outline-none focus:border-sky-400"
           />
           <button
             type="button"
             onClick={() => setSeed(`NL_${Math.random().toString(36).slice(2, 7)}`)}
-            className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw size={14} />
             <span>عشوائي</span>
@@ -69,7 +69,7 @@ export const AvatarStudioGlassPanel: React.FC = () => {
             target="_blank"
             rel="noopener noreferrer"
             download={`${seed}-avatar.svg`}
-            className="px-3.5 py-2 rounded-xl bg-sky-500/80 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5"
+            className="min-h-[44px] sm:min-h-0 px-3.5 py-2 rounded-xl bg-sky-500/80 hover:bg-sky-500 text-white text-xs font-bold flex items-center gap-1.5"
           >
             <Download size={14} />
             <span>SVG</span>

@@ -24,6 +24,7 @@ export const ActiveCallPill = memo(function ActiveCallPill() {
       </span>
       <button
         type="button"
+        data-compact-touch="true"
         className="nl-call-pill-btn"
         aria-label={muted ? 'Unmute call' : 'Mute call'}
         onClick={toggleMute}
@@ -32,6 +33,7 @@ export const ActiveCallPill = memo(function ActiveCallPill() {
       </button>
       <button
         type="button"
+        data-compact-touch="true"
         className="nl-call-pill-btn"
         aria-label="Restore call screen"
         onClick={() => {
@@ -43,6 +45,7 @@ export const ActiveCallPill = memo(function ActiveCallPill() {
       </button>
       <button
         type="button"
+        data-compact-touch="true"
         className="nl-call-pill-btn nl-call-pill-btn--end"
         aria-label="End AI call"
         onClick={() => void endCall()}

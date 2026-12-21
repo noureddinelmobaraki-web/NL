@@ -186,7 +186,7 @@ export const AdminSiteControlTab: React.FC<AdminSiteControlTabProps> = ({
                 maintenance_message_ar: e.target.value,
               }))
             }
-            className="w-full rounded-xl border border-white/15 bg-black/50 p-3 text-xs text-white focus:border-sky-400 focus:outline-none"
+            className="w-full rounded-xl border border-white/15 bg-black/50 p-3 text-base lg:text-xs text-white focus:border-sky-400 focus:outline-none"
           />
         </label>
 

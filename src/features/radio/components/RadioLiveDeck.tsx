@@ -237,7 +237,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 onClick={onPrev}
                 disabled={!canSwitchStation}
                 aria-label="المحطة السابقة"
-                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/16 flex items-center justify-center transition cursor-pointer"
+                className="w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/16 flex items-center justify-center transition cursor-pointer"
               >
                 <SkipForward className="w-4 h-4" />
               </button>
@@ -262,7 +262,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 onClick={onNext}
                 disabled={!canSwitchStation}
                 aria-label="المحطة التالية"
-                className="w-10 h-10 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/16 flex items-center justify-center transition cursor-pointer"
+                className="w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-full bg-white/10 hover:bg-white/20 disabled:opacity-40 border border-white/16 flex items-center justify-center transition cursor-pointer"
               >
                 <SkipBack className="w-4 h-4" />
               </button>
@@ -271,7 +271,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 type="button"
                 onClick={onStop}
                 aria-label="إيقاف البث"
-                className="w-10 h-10 rounded-full bg-white/8 hover:bg-rose-500/25 border border-white/14 flex items-center justify-center transition cursor-pointer text-slate-200 hover:text-rose-200"
+                className="w-10 h-10 max-sm:w-11 max-sm:h-11 rounded-full bg-white/8 hover:bg-rose-500/25 border border-white/14 flex items-center justify-center transition cursor-pointer text-slate-200 hover:text-rose-200"
               >
                 <Square className="w-3.5 h-3.5 fill-current" />
               </button>
@@ -283,7 +283,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 type="button"
                 onClick={onToggleMute}
                 aria-label={isMuted ? 'إلغاء كتم الصوت' : 'كتم الصوت'}
-                className="text-slate-200 hover:text-white cursor-pointer"
+                className="text-slate-200 hover:text-white cursor-pointer max-sm:w-11 max-sm:h-11 max-sm:flex max-sm:items-center max-sm:justify-center max-sm:-ms-2"
               >
                 {isMuted || volume === 0 ? (
                   <VolumeX className="w-4 h-4 text-rose-300" />
@@ -299,7 +299,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 value={isMuted ? 0 : volume}
                 onChange={(e) => onVolumeChange(Number(e.target.value))}
                 aria-label="مستوى صوت الراديو"
-                className="w-24 accent-sky-400 cursor-pointer"
+                className="w-24 max-sm:flex-1 max-sm:min-h-[44px] accent-sky-400 cursor-pointer"
               />
             </div>
 
@@ -309,7 +309,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 type="button"
                 onClick={() => onToggleFavorite(station)}
                 aria-label={isFavorited ? 'إزالة من المفضلة' : 'إضافة للمفضلة'}
-                className={`h-10 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                className={`h-10 max-sm:h-11 px-3.5 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                   isFavorited
                     ? 'bg-amber-400/20 border-amber-300/50 text-amber-200'
                     : 'bg-white/10 hover:bg-white/18 border-white/16 text-white'
@@ -324,7 +324,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                   type="button"
                   onClick={() => onTogglePinToProfile(station)}
                   aria-label={isPinnedToProfile ? 'إزالة التثبيت من البروفايل' : 'تثبيت في البروفايل'}
-                  className={`h-10 px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
+                  className={`h-10 max-sm:h-11 max-sm:min-w-[44px] max-sm:justify-center px-3 rounded-xl border text-xs font-bold inline-flex items-center gap-1.5 transition cursor-pointer ${
                     isPinnedToProfile
                       ? 'bg-sky-400/20 border-sky-300/50 text-sky-200'
                       : 'bg-white/10 hover:bg-white/18 border-white/16 text-white/90'
@@ -349,7 +349,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                     setLyricsQuery('');
                   }
                 }}
-                className="h-10 px-3.5 rounded-xl bg-white/10 hover:bg-white/18 border border-white/16 text-xs font-bold text-white inline-flex items-center gap-1.5 transition cursor-pointer"
+                className="h-10 max-sm:h-11 px-3.5 rounded-xl bg-white/10 hover:bg-white/18 border border-white/16 text-xs font-bold text-white inline-flex items-center gap-1.5 transition cursor-pointer"
               >
                 <Music2 className="w-4 h-4 text-sky-300" />
                 ابحث عن الكلمات (LRCLIB)
@@ -362,12 +362,12 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
       {/* Quick LRCLIB Lyrics Modal */}
       {lyricsOpen && (
         <div
-          className="fixed inset-0 z-[10090] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4"
+          className="fixed inset-0 z-[10090] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-sm:pb-[max(16px,env(safe-area-inset-bottom,0px))]"
           dir="rtl"
           onClick={() => setLyricsOpen(false)}
         >
           <div
-            className="w-full max-w-2xl max-h-[85vh] rounded-3xl bg-slate-900/95 border border-white/18 shadow-2xl flex flex-col overflow-hidden"
+            className="w-full max-w-2xl max-h-[85vh] max-sm:max-h-[82dvh] rounded-3xl bg-slate-900/95 border border-white/18 shadow-2xl flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="px-5 py-4 border-b border-white/12 flex items-center justify-between gap-3">
@@ -381,7 +381,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                 type="button"
                 onClick={() => setLyricsOpen(false)}
                 aria-label="إغلاق نافذة الكلمات"
-                className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                className="w-8 h-8 max-sm:w-11 max-sm:h-11 shrink-0 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -399,7 +399,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                   onChange={(e) => setLyricsQuery(e.target.value)}
                   placeholder="اكتب اسم الأغنية أو الفنان الذي تسمعه الآن..."
                   autoFocus
-                  className="w-full h-11 pr-10 pl-3 rounded-xl bg-white/8 border border-white/16 text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+                  className="w-full h-11 pr-10 pl-3 rounded-xl bg-white/8 border border-white/16 text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
                 />
               </div>
               <button
@@ -421,7 +421,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
                         key={match.id}
                         type="button"
                         onClick={() => setSelectedLyrics(match)}
-                        className={`shrink-0 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+                        className={`shrink-0 px-3 py-1.5 max-sm:min-h-[44px] max-sm:inline-flex max-sm:items-center rounded-xl border text-xs font-semibold transition cursor-pointer ${
                           active
                             ? 'bg-sky-400/20 border-sky-300/60 text-sky-200'
                             : 'bg-white/8 border-white/14 text-slate-200 hover:bg-white/14'

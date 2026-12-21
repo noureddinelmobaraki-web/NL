@@ -196,7 +196,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             <div>
               <label className="cf-mono-label" htmlFor="cf-qr-ecc">
                 ECC
@@ -220,7 +220,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
               <input
                 id="cf-qr-fg"
                 type="color"
-                className="cf-input mt-1 !h-10 !p-1"
+                className="cf-input mt-1 !h-11 sm:!h-10 !p-1"
                 value={fgColor}
                 onChange={(e) => setFgColor(e.target.value)}
               />
@@ -232,7 +232,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
               <input
                 id="cf-qr-bg"
                 type="color"
-                className="cf-input mt-1 !h-10 !p-1"
+                className="cf-input mt-1 !h-11 sm:!h-10 !p-1"
                 value={bgColor}
                 onChange={(e) => setBgColor(e.target.value)}
               />

@@ -197,8 +197,10 @@ export const MusicBattlePage: React.FC<MusicBattlePageProps> = ({
     >
       <div
         data-nl-skin="gotico-moderno-arena"
-        className={`nl-mb-root relative w-full min-h-[100dvh] pt-[64px] sm:pt-[68px] ${
-          isIntroLobby ? 'pb-3' : 'pb-6'
+        className={`nl-mb-root relative w-full min-h-[100dvh] pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:pt-[68px] ${
+          isIntroLobby
+            ? 'pb-[calc(1rem+env(safe-area-inset-bottom,0px))] sm:pb-3'
+            : 'pb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] sm:pb-6'
         } ${
           isFullViewportBracket ? 'px-2 sm:px-4' : 'px-3 sm:px-6 lg:px-8'
         }`}

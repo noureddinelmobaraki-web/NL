@@ -18,11 +18,11 @@ export const DownloadCustomInputBar: React.FC<{ ctl: Ctl; isAr: boolean }> = ({ 
               <input type="text" dir="ltr" value={ctl.magnetText} onChange={(e) => ctl.onMagnetTextChange(e.target.value)}
                 aria-invalid={Boolean(ctl.inlineError)}
                 placeholder={isAr ? 'الصق magnet:?xt=urn:btih:... أو InfoHash — أو اسحب ملف .torrent هنا' : 'Paste magnet / InfoHash — or drop a .torrent here'}
-                className="w-full ps-8 pe-3 py-2 rounded-xl bg-white/8 border border-white/18 text-xs placeholder-white/40 focus:outline-none focus:border-sky-400" />
+                className="min-h-[44px] sm:min-h-[36px] w-full ps-8 pe-3 py-2 rounded-xl bg-white/8 border border-white/18 text-base sm:text-xs placeholder-white/40 focus:outline-none focus:border-sky-400" />
             </div>
             <input ref={ctl.fileInputRef} type="file" accept=".torrent,application/x-bittorrent" onChange={ctl.onFileSelected} className="hidden" />
             <button type="button" onClick={ctl.openFilePicker} disabled={ctl.isSubmitting}
-              className="px-3 py-2 rounded-xl bg-emerald-500/25 border border-emerald-300/45 text-xs font-extrabold text-emerald-100 flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+              className="min-h-[44px] sm:min-h-[36px] justify-center px-3 py-2 rounded-xl bg-emerald-500/25 border border-emerald-300/45 text-xs font-extrabold text-emerald-100 flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
               <FileUp size={13} />{isAr ? 'اختيار ملف .torrent' : 'Choose .torrent'}
             </button>
           </form>
@@ -30,7 +30,7 @@ export const DownloadCustomInputBar: React.FC<{ ctl: Ctl; isAr: boolean }> = ({ 
           {ctl.inlineError && <p className="text-[11px] text-rose-300 font-bold">{ctl.inlineError}</p>}
 
           {ctl.preview && (
-            <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/12 flex items-center justify-between gap-3">
+            <div className="p-2.5 rounded-xl bg-white/[0.05] border border-white/12 flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 text-[11px] tabular-nums">
                 <p className="font-extrabold text-white truncate" dir="ltr">
                   {ctl.preview.kind === 'torrent' ? ctl.preview.name : ctl.preview.name ?? (isAr ? 'رابط Magnet' : 'Magnet link')}
@@ -44,9 +44,9 @@ export const DownloadCustomInputBar: React.FC<{ ctl: Ctl; isAr: boolean }> = ({ 
               </div>
               <div className="flex gap-1.5 shrink-0">
                 <button type="button" data-compact-touch="true" onClick={ctl.reset} aria-label={isAr ? 'إلغاء' : 'Cancel'}
-                  className="w-8 h-8 rounded-lg bg-white/8 border border-white/15 flex items-center justify-center cursor-pointer"><X size={13} /></button>
+                  className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-white/8 border border-white/15 flex items-center justify-center cursor-pointer"><X size={13} /></button>
                 <button type="button" onClick={() => void ctl.confirmStart()} disabled={ctl.isSubmitting}
-                  className="px-3.5 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
+                  className="min-h-[44px] sm:min-h-[34px] px-3.5 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-black flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
                   {ctl.isSubmitting ? <Loader2 size={13} className="animate-spin" /> : <Play size={13} />}
                   {isAr ? 'بدء التحميل' : 'Start download'}
                 </button>

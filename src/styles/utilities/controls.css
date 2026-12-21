@@ -227,8 +227,7 @@
   .manga-paper-tab::before,
   .manga-paper-tab::after { display: none !important; }
 
-  /* NowPlayingBar فوق MobileNavBar */
-  .now-playing-bar { bottom: 60px !important; }
+  /* NowPlayingBar positioning is owned by .mid-player-shell (NowPlayingBar.tsx) */
 }
 
 @supports (height: 100dvh) {

@@ -148,3 +148,46 @@
   background:linear-gradient(135deg,#ff7a1a,#00E676); display:inline-flex; align-items:center; justify-content:center; gap:7px; }
 .nl-suggest__send:disabled{ opacity:.5; cursor:default; }
 .nl-suggest__err { color: #ff8f8f; font-size: 12px; margin: 5px 0 0; }
+
+@media (max-width: 767px) {
+  .lyrics-btn {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nl-suggest-overlay {
+    padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+  }
+
+  .nl-suggest {
+    max-height: 88dvh;
+    overflow-y: auto;
+  }
+
+  .nl-suggest header button {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .nl-suggest textarea {
+    font-size: 16px;
+  }
+
+  .nl-suggest__send {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 1023px) {
+  .nl-suggest-fab {
+    min-height: 44px;
+    bottom: calc(var(--mobile-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 12px);
+    inset-inline-end: calc(16px + env(safe-area-inset-right, 0px));
+  }
+
+  body.has-now-playing-bar .nl-suggest-fab {
+    bottom: calc(var(--mobile-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 124px);
+  }
+}

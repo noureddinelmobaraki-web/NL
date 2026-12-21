@@ -305,7 +305,7 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
             value={hairStylePrompt}
             onChange={(e) => onChangeHairStylePrompt(e.target.value)}
             placeholder="مثال: شعر قصير مموج بلون كستنائي دافئ مع لمعان طبيعي..."
-            className="w-full h-10 rounded-xl border border-white/15 bg-black/45 px-3 text-xs text-white focus:border-pink-400 focus:outline-none"
+            className="w-full h-11 sm:h-10 rounded-xl border border-white/15 bg-black/45 px-3 text-base sm:text-xs text-white focus:border-pink-400 focus:outline-none"
           />
         </div>
       )}
@@ -320,7 +320,7 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
             value={makeupPrompt}
             onChange={(e) => onChangeMakeupPrompt(e.target.value)}
             placeholder="مثال: مكياج ناعم مسائي، ظلال برونزية وروج مخملي طبيعي..."
-            className="w-full h-10 rounded-xl border border-white/15 bg-black/45 px-3 text-xs text-white focus:border-pink-400 focus:outline-none"
+            className="w-full h-11 sm:h-10 rounded-xl border border-white/15 bg-black/45 px-3 text-base sm:text-xs text-white focus:border-pink-400 focus:outline-none"
           />
         </div>
       )}
@@ -336,7 +336,7 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
             value={prompt}
             onChange={(e) => onChangePrompt(e.target.value)}
             placeholder="صف تفاصيل الإضاءة أو الوضعية أو المشهد أو الزوايا المطلوبة..."
-            className="w-full rounded-xl border border-white/15 bg-black/45 p-3 text-xs text-white focus:border-pink-400 focus:outline-none resize-none"
+            className="w-full rounded-xl border border-white/15 bg-black/45 p-3 text-base sm:text-xs text-white focus:border-pink-400 focus:outline-none resize-none"
           />
         </div>
 
@@ -351,9 +351,9 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
               value={negativePrompt}
               onChange={(e) => onChangeNegativePrompt(e.target.value)}
               placeholder="البرومبت السلبي: تشوه ملامح، ضبابية، تداخل ألوان..."
-              className="w-full h-9 rounded-lg border border-white/15 bg-black/50 px-3 text-xs text-white focus:border-pink-400 focus:outline-none"
+              className="w-full h-11 sm:h-9 rounded-lg border border-white/15 bg-black/50 px-3 text-base sm:text-xs text-white focus:border-pink-400 focus:outline-none"
             />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <div className="flex justify-between text-[11px] text-white/75 mb-1">
                   <span>خطوات التنعيم</span>
@@ -376,7 +376,7 @@ export const StyleLabWorkspacePanel: React.FC<StyleLabWorkspacePanelProps> = ({
                   value={seedInput}
                   onChange={(e) => onChangeSeedInput(e.target.value)}
                   placeholder="عشوائي"
-                  className="w-full h-8 rounded-lg border border-white/15 bg-black/50 px-2.5 text-xs text-white focus:border-pink-400 focus:outline-none"
+                  className="w-full h-11 sm:h-8 rounded-lg border border-white/15 bg-black/50 px-2.5 text-base sm:text-xs text-white focus:border-pink-400 focus:outline-none"
                 />
               </div>
             </div>

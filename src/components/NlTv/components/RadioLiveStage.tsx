@@ -65,7 +65,7 @@ export const RadioLiveStage: React.FC<RadioLiveStageProps> = ({
           type="button"
           onClick={onTogglePlay}
           disabled={!activeStation}
-          className="px-6 py-2.5 rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg hover:brightness-110 active:scale-95 transition cursor-pointer disabled:opacity-40"
+          className="px-6 py-2.5 max-sm:min-h-[44px] rounded-2xl bg-gradient-to-r from-amber-500 to-rose-500 text-white font-bold text-xs flex items-center gap-2 shadow-lg hover:brightness-110 active:scale-95 transition cursor-pointer disabled:opacity-40"
         >
           {isPlaying ? <Pause size={16} /> : <Play size={16} />}
           <span>{isPlaying ? 'إيقاف البث الإذاعي' : 'تشغيل البث المباشر'}</span>
@@ -93,7 +93,7 @@ export const RadioLiveStage: React.FC<RadioLiveStageProps> = ({
                   key={st.stationuuid}
                   type="button"
                   onClick={() => onSelectStation(st)}
-                  className={`flex items-center justify-between gap-2.5 p-3 rounded-2xl border text-left transition cursor-pointer ${
+                  className={`flex items-center justify-between gap-2.5 p-3 rounded-2xl border text-left max-sm:text-start transition cursor-pointer ${
                     selected
                       ? 'bg-amber-500/15 border-amber-400/50 text-white'
                       : 'bg-white/5 border-white/5 hover:bg-white/10 text-zinc-300'

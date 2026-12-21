@@ -33,7 +33,7 @@ export function StudioModelTrashBinModal<T extends BaseStudioModelLike>({
 
   return (
     <div
-      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/80 p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[130] flex items-center justify-center bg-black/80 p-4 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] backdrop-blur-md"
       role="dialog"
       aria-modal="true"
       aria-label={`سلة الموديلات - ${studioLabelAr}`}
@@ -63,7 +63,7 @@ export function StudioModelTrashBinModal<T extends BaseStudioModelLike>({
           </button>
         </div>
 
-        <div className="mt-4 max-h-[55vh] space-y-2.5 overflow-y-auto pr-1">
+        <div className="mt-4 flex-1 min-h-0 max-h-[55dvh] overscroll-contain lg:flex-none lg:max-h-[55vh] space-y-2.5 overflow-y-auto pr-1">
           {hiddenModels.length === 0 ? (
             <div className="rounded-2xl border border-white/10 bg-white/[0.02] px-4 py-8 text-center">
               <p className="text-sm font-semibold text-zinc-200">

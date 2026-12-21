@@ -1462,49 +1462,53 @@ export function MoviesPage({
               <div className="relative flex items-center">
                 {isTouch ? (
                   <div className="flex items-center">
-                    <m.div
-                      animate={{
-                        width: searchOpen ? (isMobile ? "135px" : "190px") : "0px",
-                        opacity: searchOpen ? 1 : 0,
-                      }}
-                      transition={{ ease: "easeOut", duration: 0.22 }}
-                      className="overflow-hidden"
-                    >
-                      <input
-                        type="search"
-                        data-nl-input="cinema-search"
-                        placeholder={
-                          activeTab === "movies"
-                            ? t("movies.search") || "Search..."
-                            : t("series.search") || "Search..."
-                        }
-                        value={searchQuery}
-                        onFocus={() => setCinemaSearchFocused(true)}
-                        onBlur={() => setCinemaSearchFocused(false)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            const clean = searchQuery.trim();
-                            if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
-                              lastRecordedCinemaSearchRef.current = clean;
-                              recordSearchQuerySilently({ user, tool: "cinema", query: clean });
-                              setCinemaSearchRefreshKey((k) => k + 1);
-                            }
-                            setCinemaSearchFocused(false);
-                          }
+                    {!isMobile && (
+                      <m.div
+                        animate={{
+                          width: searchOpen ? "190px" : "0px",
+                          opacity: searchOpen ? 1 : 0,
                         }}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        dir="auto"
-                        className="w-full px-3 py-1.5 bg-white/10 border border-white/20 text-white placeholder-white/45 rounded-full text-xs focus:outline-none focus:border-white/45 backdrop-blur-md me-1.5"
-                      />
-                    </m.div>
+                        transition={{ ease: "easeOut", duration: 0.22 }}
+                        className="overflow-hidden"
+                      >
+                        <input
+                          type="search"
+                          data-nl-input="cinema-search"
+                          placeholder={
+                            activeTab === "movies"
+                              ? t("movies.search") || "Search..."
+                              : t("series.search") || "Search..."
+                          }
+                          value={searchQuery}
+                          onFocus={() => setCinemaSearchFocused(true)}
+                          onBlur={() => setCinemaSearchFocused(false)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              const clean = searchQuery.trim();
+                              if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
+                                lastRecordedCinemaSearchRef.current = clean;
+                                recordSearchQuerySilently({ user, tool: "cinema", query: clean });
+                                setCinemaSearchRefreshKey((k) => k + 1);
+                              }
+                              setCinemaSearchFocused(false);
+                            }
+                          }}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          dir="auto"
+                          className="w-full px-3 py-1.5 bg-white/10 border border-white/20 text-white placeholder-white/45 rounded-full text-xs focus:outline-none focus:border-white/45 backdrop-blur-md me-1.5"
+                        />
+                      </m.div>
+                    )}
                     <button
                       type="button"
                       data-compact-touch="true"
-                      data-nl-action="cinema.toggle-search"
+                      data-nl-action={isMobile && searchOpen ? undefined : "cinema.toggle-search"}
+                      aria-hidden={isMobile && searchOpen ? true : undefined}
+                      tabIndex={isMobile && searchOpen ? -1 : undefined}
                       onClick={() => setSearchOpen(!searchOpen)}
                       className={`lg-cinema-icon-pill ${
                         searchOpen || searchQuery ? "border-white/40 bg-white/15" : ""
-                      }`}
+                      } ${isMobile && searchOpen ? "invisible pointer-events-none" : ""}`}
                       aria-label={currentLang === "ar" ? "بحث" : "Search"}
                     >
                       <Search size={15} />
@@ -1512,64 +1516,70 @@ export function MoviesPage({
                   </div>
                 ) : (
                   <div className="flex items-center gap-1.5">
-                    <m.div
-                      animate={{
-                        width: searchOpen ? "210px" : "0px",
-                        opacity: searchOpen ? 1 : 0,
-                      }}
-                      transition={{ ease: "easeOut", duration: 0.25 }}
-                      className="overflow-hidden"
-                    >
-                      <input
-                        type="search"
-                        data-nl-input="cinema-search"
-                        placeholder={
-                          activeTab === "movies"
-                            ? t("movies.search") || "Search..."
-                            : t("series.search") || "Search..."
-                        }
-                        value={searchQuery}
-                        onFocus={() => setCinemaSearchFocused(true)}
-                        onBlur={() => setCinemaSearchFocused(false)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") {
-                            const clean = searchQuery.trim();
-                            if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
-                              lastRecordedCinemaSearchRef.current = clean;
-                              recordSearchQuerySilently({ user, tool: "cinema", query: clean });
-                              setCinemaSearchRefreshKey((k) => k + 1);
-                            }
-                            setCinemaSearchFocused(false);
-                          }
+                    {!isMobile && (
+                      <m.div
+                        animate={{
+                          width: searchOpen ? "210px" : "0px",
+                          opacity: searchOpen ? 1 : 0,
                         }}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        className="w-full px-3.5 py-1.5 bg-white/10 border border-white/25 text-white placeholder-white/50 rounded-full text-xs outline-none focus:border-white/50 backdrop-blur-md tracking-tight"
-                      />
-                    </m.div>
+                        transition={{ ease: "easeOut", duration: 0.25 }}
+                        className="overflow-hidden"
+                      >
+                        <input
+                          type="search"
+                          data-nl-input="cinema-search"
+                          placeholder={
+                            activeTab === "movies"
+                              ? t("movies.search") || "Search..."
+                              : t("series.search") || "Search..."
+                          }
+                          value={searchQuery}
+                          onFocus={() => setCinemaSearchFocused(true)}
+                          onBlur={() => setCinemaSearchFocused(false)}
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") {
+                              const clean = searchQuery.trim();
+                              if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
+                                lastRecordedCinemaSearchRef.current = clean;
+                                recordSearchQuerySilently({ user, tool: "cinema", query: clean });
+                                setCinemaSearchRefreshKey((k) => k + 1);
+                              }
+                              setCinemaSearchFocused(false);
+                            }
+                          }}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          className="w-full px-3.5 py-1.5 bg-white/10 border border-white/25 text-white placeholder-white/50 rounded-full text-xs outline-none focus:border-white/50 backdrop-blur-md tracking-tight"
+                        />
+                      </m.div>
+                    )}
                     <button
                       type="button"
-                      data-nl-action="cinema.toggle-search"
+                      data-nl-action={isMobile && searchOpen ? undefined : "cinema.toggle-search"}
+                      aria-hidden={isMobile && searchOpen ? true : undefined}
+                      tabIndex={isMobile && searchOpen ? -1 : undefined}
                       onClick={() => setSearchOpen(!searchOpen)}
                       className={`lg-cinema-icon-pill ${
                         searchOpen || searchQuery ? "border-white/40 bg-white/15" : ""
-                      }`}
+                      } ${isMobile && searchOpen ? "invisible pointer-events-none" : ""}`}
                       aria-label={currentLang === "ar" ? "بحث" : "Search"}
                     >
                       <Search size={15} />
                     </button>
                   </div>
                 )}
-                <RecentSearchDropdown
-                  open={searchOpen && cinemaSearchFocused}
-                  tool="cinema"
-                  currentQuery={searchQuery}
-                  refreshKey={cinemaSearchRefreshKey}
-                  className="min-w-[230px]"
-                  onSelectQuery={(val) => {
-                    setSearchQuery(val);
-                    setCinemaSearchFocused(false);
-                  }}
-                />
+                {!isMobile && (
+                  <RecentSearchDropdown
+                    open={searchOpen && cinemaSearchFocused}
+                    tool="cinema"
+                    currentQuery={searchQuery}
+                    refreshKey={cinemaSearchRefreshKey}
+                    className="min-w-[230px]"
+                    onSelectQuery={(val) => {
+                      setSearchQuery(val);
+                      setCinemaSearchFocused(false);
+                    }}
+                  />
+                )}
               </div>
 
               {user && (
@@ -1638,6 +1648,62 @@ export function MoviesPage({
               </button>
             </div>
           </header>
+
+          {isMobile && searchOpen && (
+            <div className="fixed inset-x-3 top-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] z-[60] flex items-center gap-2 rounded-2xl bg-slate-950/95 border border-white/20 px-3 py-2 shadow-2xl backdrop-blur-2xl">
+              <Search size={16} className="text-white/60 shrink-0" />
+              <input
+                type="search"
+                data-nl-input="cinema-search"
+                autoFocus
+                placeholder={
+                  activeTab === "movies"
+                    ? t("movies.search") || "Search..."
+                    : t("series.search") || "Search..."
+                }
+                value={searchQuery}
+                onFocus={() => setCinemaSearchFocused(true)}
+                onBlur={() => setCinemaSearchFocused(false)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    const clean = searchQuery.trim();
+                    if (clean.length >= 2 && clean !== lastRecordedCinemaSearchRef.current) {
+                      lastRecordedCinemaSearchRef.current = clean;
+                      recordSearchQuerySilently({ user, tool: "cinema", query: clean });
+                      setCinemaSearchRefreshKey((k) => k + 1);
+                    }
+                    setCinemaSearchFocused(false);
+                  }
+                }}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                dir="auto"
+                className="flex-1 min-w-0 bg-transparent text-white placeholder-white/50 text-base focus:outline-none"
+              />
+              <button
+                type="button"
+                data-nl-action="cinema.toggle-search"
+                onClick={() => {
+                  setSearchOpen(false);
+                  setCinemaSearchFocused(false);
+                }}
+                aria-label={currentLang === "ar" ? "إغلاق البحث" : "Close search"}
+                className="min-h-[44px] min-w-[44px] h-11 w-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 cursor-pointer"
+              >
+                <X size={16} />
+              </button>
+              <RecentSearchDropdown
+                open={cinemaSearchFocused}
+                tool="cinema"
+                currentQuery={searchQuery}
+                refreshKey={cinemaSearchRefreshKey}
+                className="w-full"
+                onSelectQuery={(val) => {
+                  setSearchQuery(val);
+                  setCinemaSearchFocused(false);
+                }}
+              />
+            </div>
+          )}
 
           {isMobile && activeGenres.length > 0 && (
             <div

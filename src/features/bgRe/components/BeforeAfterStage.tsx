@@ -512,7 +512,7 @@ export function BeforeAfterStage({
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
         onPointerLeave={() => setHoverPos(null)}
-        className={`relative w-full min-h-[420px] sm:min-h-[520px] max-h-[74vh] rounded-2xl border overflow-hidden flex items-center justify-center select-none touch-none ${
+        className={`relative w-full min-h-[420px] sm:min-h-[520px] max-h-[74dvh] lg:max-h-[74vh] rounded-2xl border overflow-hidden flex items-center justify-center select-none touch-none ${
           isAlabaster ? 'border-slate-300 shadow-inner' : 'border-white/15'
         } ${
           stageView === 'brush'
@@ -542,7 +542,7 @@ export function BeforeAfterStage({
           {/* After / Live Multi-Layer Composite Canvas */}
           <canvas
             ref={compositeCanvasRef}
-            className="max-w-full max-h-[66vh] w-auto h-auto object-contain rounded-lg shadow-2xl block"
+            className="max-w-full max-h-[66dvh] lg:max-h-[66vh] w-auto h-auto object-contain rounded-lg shadow-2xl block"
           />
 
           {/* Before Image Overlay Clipped by Draggable Curtain in Compare Mode */}
@@ -558,7 +558,7 @@ export function BeforeAfterStage({
                 src={originalUrl}
                 alt={t.beforeLabel}
                 draggable={false}
-                className="max-w-full max-h-[66vh] w-auto h-auto object-contain rounded-lg"
+                className="max-w-full max-h-[66dvh] lg:max-h-[66vh] w-auto h-auto object-contain rounded-lg"
               />
             </div>
           )}

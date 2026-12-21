@@ -402,3 +402,27 @@
 .nl-glass-download-icon-capsule:active {
   transform: scale(0.95);
 }
+
+/* 6. Mobile Touch Targets & Floating Pill Bottom Clearance */
+@media (max-width: 767px) {
+  .cd-floating-pill {
+    bottom: calc(var(--mobile-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 12px);
+  }
+
+  body.has-now-playing-bar .cd-floating-pill {
+    bottom: calc(var(--mobile-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 124px);
+  }
+
+  .nl-glass-download-capsule {
+    min-height: 44px;
+    height: auto;
+    padding: 0 16px;
+  }
+
+  .nl-glass-download-icon-capsule {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

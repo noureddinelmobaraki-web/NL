@@ -5,8 +5,8 @@
    ============================================================ */
 .auth-launcher {
   position: fixed;
-  top: max(16px, env(safe-area-inset-top));
-  right: max(64px, calc(env(safe-area-inset-right) + 64px));
+  top: max(16px, calc(env(safe-area-inset-top, 0px) + 12px));
+  right: max(64px, calc(env(safe-area-inset-right, 0px) + 64px));
   z-index: 99990;
   display: inline-flex;
   align-items: center;

@@ -440,3 +440,12 @@
     display: none;
   }
 }
+
+@media (max-width: 640px) {
+  .lg-reader-stage-card {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) - var(--safe-b, env(safe-area-inset-bottom, 0px)) - 1rem);
+  }
+  .lg-epub-surface {
+    padding-bottom: calc(18px + var(--safe-b, env(safe-area-inset-bottom, 0px)));
+  }
+}

@@ -139,7 +139,7 @@ export const AiMusicSettingsPanel: React.FC<AiMusicSettingsPanelProps> = ({
                 }}
               />
 
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => sourceInputRef.current?.click()}
@@ -451,7 +451,7 @@ export const AiMusicSettingsPanel: React.FC<AiMusicSettingsPanelProps> = ({
             <select
               value={settings.musicalKey}
               onChange={(e) => onUpdateSettings({ musicalKey: e.target.value })}
-              className="w-full h-8 px-2.5 rounded-lg bg-black/65 border border-white/15 text-xs font-bold text-white focus:outline-none focus:border-emerald-400 cursor-pointer"
+              className="w-full h-11 sm:h-8 px-2.5 rounded-lg bg-black/65 border border-white/15 text-base sm:text-xs font-bold text-white focus:outline-none focus:border-emerald-400 cursor-pointer"
             >
               {MUSICAL_KEYS.map((k) => (
                 <option key={k} value={k}>

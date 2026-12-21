@@ -58,7 +58,7 @@ export function SongRow({
       }}
       className="px-1 py-0.5"
     >
-      <div className={`group flex items-center h-full gap-4 p-3 rounded-2xl transition-all duration-200 ${styles['nlp-row']} ${
+      <div className={`group flex items-center h-full gap-2 p-2 lg:gap-4 lg:p-3 rounded-2xl transition-all duration-200 ${styles['nlp-row']} ${
         isSelected 
           ? 'bg-white/80 shadow-[0_4px_15px_rgba(52,232,158,0.25)] border border-[#34E89E]/60 scale-[1.02] translate-x-1' 
           : 'hover:bg-white/40 border border-transparent'
@@ -94,20 +94,20 @@ export function SongRow({
           </div>
           <p className={`text-xs truncate ${isSelected ? 'text-slate-700' : 'text-slate-600'}`}>{song.artist}</p>
         </SmartLink>
-        <div className="flex items-center gap-2 pr-2 shrink-0">
+        <div className="flex items-center gap-0.5 pr-0 lg:gap-2 lg:pr-2 shrink-0">
           <button
             type="button"
             aria-label={`Favorite ${song.title}`}
             aria-pressed={isFav}
             onClick={(e) => { e.stopPropagation(); onToggleFav(song.id); }} 
-            className={`p-1.5 rounded-full transition-colors ${isFav ? 'text-red-500 opacity-100' : 'text-slate-400 hover:text-white opacity-85 sm:opacity-60 sm:group-hover:opacity-100'}`}
+            className={`p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center lg:min-w-0 lg:min-h-0 rounded-full transition-colors ${isFav ? 'text-red-500 opacity-100' : 'text-slate-400 hover:text-white opacity-85 sm:opacity-60 sm:group-hover:opacity-100'}`}
           >
             <Heart size={16} fill={isFav ? "currentColor" : "none"} />
           </button>
           <button
             type="button"
             aria-label={isSaved ? `Remove ${song.title} from offline storage` : `Download ${song.title} for offline`}
-            className={`p-1.5 transition-colors disabled:opacity-50 ${isSaved ? 'text-[#00E676] opacity-100' : 'text-slate-400 hover:text-white opacity-85 sm:opacity-60 sm:group-hover:opacity-100 hover:text-[#FF7A1A]'}`}
+            className={`p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center lg:min-w-0 lg:min-h-0 transition-colors disabled:opacity-50 ${isSaved ? 'text-[#00E676] opacity-100' : 'text-slate-400 hover:text-white opacity-85 sm:opacity-60 sm:group-hover:opacity-100 hover:text-[#FF7A1A]'}`}
             title={isSaved ? 'Saved offline — tap to remove' : 'Save offline'}
             disabled={dl === 'start'}
             onClick={(e) => {
@@ -125,7 +125,7 @@ export function SongRow({
             type="button"
             aria-label={`Share ${song.title}`}
             onClick={handleShareClick}
-            className={`p-1.5 transition-colors rounded-full text-slate-400 hover:text-white opacity-85 sm:opacity-60 sm:group-hover:opacity-100 hover:text-[#34E89E] ${
+            className={`p-1.5 min-w-[44px] min-h-[44px] flex items-center justify-center lg:min-w-0 lg:min-h-0 transition-colors rounded-full text-slate-400 hover:text-white opacity-85 sm:opacity-60 sm:group-hover:opacity-100 hover:text-[#34E89E] ${
               shareState !== 'idle' ? 'text-[#00E676] opacity-100 scale-110' : ''
             }`}
             title="Share song"
@@ -136,7 +136,7 @@ export function SongRow({
               <Share2 size={16} />
             )}
           </button>
-          <div className="text-xs font-mono text-slate-600 opacity-80">
+          <div className="hidden sm:block text-xs font-mono text-slate-600 opacity-80">
             {formatTime(song.durationSec)}
           </div>
         </div>

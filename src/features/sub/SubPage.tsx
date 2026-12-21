@@ -1014,7 +1014,7 @@ export function SubPage({ onClose }: SubPageProps) {
         >
           {/* Header Command Deck: 3-track desktop grid leaving a 168px center dead-zone for the NL Dynamic Island */}
           <header className="sw-header sticky top-0 z-30 border-b border-[#00F0FF]/25 bg-[#0A0A2E]/82 backdrop-blur-xl">
-            <div className="max-w-7xl mx-auto px-3 sm:px-6 py-2 lg:py-0 lg:h-16 flex items-center justify-between gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_168px_minmax(0,1fr)] lg:items-center lg:gap-4">
+            <div className="max-w-7xl mx-auto px-3 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 lg:py-0 lg:h-16 flex items-center justify-between gap-2 lg:grid lg:grid-cols-[minmax(0,1fr)_168px_minmax(0,1fr)] lg:items-center lg:gap-4">
               {/* Track 1 (Start): Back button + Studio Title */}
               <div className="flex items-center gap-2.5 sm:gap-3 min-w-0">
                 <button
@@ -1076,7 +1076,7 @@ export function SubPage({ onClose }: SubPageProps) {
             </div>
           </header>
 
-          <main className="relative z-10 max-w-7xl mx-auto px-3 sm:px-6 py-5 pb-24 flex flex-col gap-5">
+          <main className="relative z-10 max-w-7xl mx-auto px-3 sm:px-6 py-5 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] lg:pb-24 flex flex-col gap-5">
             {/* Mode / Tab Switcher Strip: Segmented Tabs + Engine Telemetry Badge + Contextual Editorial CTA */}
             <div className="sw-mode-strip flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
               <div
@@ -1246,7 +1246,7 @@ export function SubPage({ onClose }: SubPageProps) {
                       <select
                         value={language}
                         onChange={(e) => setLanguage(e.target.value as SubLanguage)}
-                        className="flex-1 min-h-[40px] bg-transparent text-xs sm:text-sm text-white focus:outline-none cursor-pointer"
+                        className="flex-1 min-h-[44px] lg:min-h-[40px] bg-transparent text-base lg:text-sm text-white focus:outline-none cursor-pointer"
                       >
                         <option value="auto" className="bg-[#0A0A2E] text-white">
                           تلقائي / ثنائي عربي-إنجليزي
@@ -1322,7 +1322,7 @@ export function SubPage({ onClose }: SubPageProps) {
                             setTranslateTargetLang(e.target.value as LyricsTranslateLang)
                           }
                           aria-label="لغة ترجمة الأسطر"
-                          className="min-h-[36px] sm:min-h-[30px] rounded-md bg-[#070724] px-2 text-xs text-white focus:outline-none cursor-pointer"
+                          className="min-h-[44px] lg:min-h-[30px] rounded-md bg-[#070724] px-2 text-base lg:text-xs text-white focus:outline-none cursor-pointer"
                         >
                           <option value="ar" className="bg-[#0A0A2E] text-white">إلى العربية</option>
                           <option value="en" className="bg-[#0A0A2E] text-white">إلى English</option>
@@ -1332,7 +1332,7 @@ export function SubPage({ onClose }: SubPageProps) {
                           type="button"
                           disabled={mode === 'transcribe' || Boolean(lyricsAssistBusy) || !lyrics.trim()}
                           onClick={() => void handleRunLyricsAssist('translate_lyrics')}
-                          className="inline-flex items-center justify-center gap-1.5 min-h-[36px] sm:min-h-[30px] px-2.5 rounded-md bg-[#00F0FF]/15 hover:bg-[#00F0FF] hover:text-[#0A0A2E] disabled:opacity-40 text-xs font-bold text-white transition-colors cursor-pointer"
+                          className="inline-flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-[30px] px-2.5 rounded-md bg-[#00F0FF]/15 hover:bg-[#00F0FF] hover:text-[#0A0A2E] disabled:opacity-40 text-xs font-bold text-white transition-colors cursor-pointer"
                         >
                           {lyricsAssistBusy === 'translate_lyrics' ? (
                             <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1368,7 +1368,7 @@ export function SubPage({ onClose }: SubPageProps) {
                         ? 'وضع التفريغ التلقائي مفعّل — سيقوم المحرك الصوتي باستخراج الكلمات وتقسيم الأسطر تلقائياً.'
                         : 'الصق كلمات الأغنية أو النص هنا (سطر لكل جملة). يدعم العربية والإنجليزية والتداخل اللغوي، ويقبل أيضاً لصق ملفات .lrc أو .srt...'
                     }
-                    className={`w-full flex-1 min-h-[172px] rounded-xl border border-[#00F0FF]/25 bg-[#070724]/92 p-4 text-sm leading-relaxed text-white placeholder:text-[#8E99C7] shadow-[inset_0_2px_16px_rgba(0,0,0,0.45)] focus:outline-none focus:border-[#00F0FF] focus:ring-2 focus:ring-[#00F0FF]/20 resize-y ${
+                    className={`w-full flex-1 min-h-[172px] rounded-xl border border-[#00F0FF]/25 bg-[#070724]/92 p-4 text-base lg:text-sm leading-relaxed text-white placeholder:text-[#8E99C7] shadow-[inset_0_2px_16px_rgba(0,0,0,0.45)] focus:outline-none focus:border-[#00F0FF] focus:ring-2 focus:ring-[#00F0FF]/20 resize-y ${
                       mode === 'transcribe' ? 'opacity-50 cursor-not-allowed' : ''
                     }`}
                   />

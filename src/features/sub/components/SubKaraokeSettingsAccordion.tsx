@@ -69,7 +69,7 @@ export function SubKaraokeSettingsAccordion({
               <select
                 value={settings.fontName}
                 onChange={(e) => update('fontName', e.target.value)}
-                className="sw-input min-h-[44px] md:h-10 px-3 text-sm"
+                className="sw-input min-h-[44px] md:h-10 px-3 text-base lg:text-sm"
               >
                 {FONT_OPTIONS.map((font) => (
                   <option key={font} value={font} className="bg-[#0A0A2E] text-white">
@@ -157,7 +157,7 @@ export function SubKaraokeSettingsAccordion({
           {/* Row 2: Asymmetric 1.15fr 0.85fr (3-Column Stacked Color Pickers | Offset Nudge) */}
           <div className="sw-accordion-grid-bottom pt-2 border-t border-[#00FFFF]/15">
             {/* Colors: 3-column stacked on mobile, horizontal on sm+ */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
               <label className="flex flex-col sm:flex-row items-center sm:justify-between gap-2 rounded-lg bg-[#080824] border border-[#00FFFF]/20 px-3 py-2.5 text-xs text-slate-200 text-center sm:text-right">
                 <span className="text-[#C0C0C0]">النص الأساسي</span>
                 <input

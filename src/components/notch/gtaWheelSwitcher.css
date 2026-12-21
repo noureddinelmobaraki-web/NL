@@ -17,7 +17,9 @@
   transition: opacity 140ms ease;
 }
 
-.nl-wheel-dock-bar.is-overlay-open {
+.nl-wheel-dock-bar.is-overlay-open,
+body[data-hide-notch='true'] .nl-wheel-dock-bar,
+html.nl-modal-open .nl-wheel-dock-bar {
   z-index: 2147482999;
   opacity: 0;
   pointer-events: none;
@@ -99,6 +101,12 @@
   font-size: 11.5px;
   font-weight: 700;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+@media (max-width: 639px) {
+  .nl-active-call-pill {
+    height: 44px;
+  }
 }
 
 .nl-active-call-dot {
@@ -483,28 +491,32 @@ body > *[data-nl-deep-freeze='true'] {
     right: max(10px, env(safe-area-inset-right));
   }
 
+  .nl-wheel-emergency-close::after {
+    inset: -6px;
+  }
+
   .nl-gta-wheel-overlay .mwh-top-actions {
     gap: 4px;
   }
 
   .nl-gta-wheel-overlay .mwh-top-btn {
-    width: 33px;
-    height: 33px;
+    width: 34px;
+    height: 34px;
   }
 
   .nl-gta-wheel-overlay .mwh-overlay-home-btn,
   .nl-gta-wheel-overlay .mwh-elohim-glass-btn--overlay {
-    width: 33px;
-    height: 33px;
+    width: 34px;
+    height: 34px;
   }
 }
 
-@media (max-width: 390px) {
+@media (max-width: 399px) {
   .nl-gta-wheel-overlay .mwh-top-btn,
   .nl-gta-wheel-overlay .mwh-overlay-home-btn,
   .nl-gta-wheel-overlay .mwh-elohim-glass-btn--overlay {
-    width: 31px;
-    height: 31px;
+    width: 34px;
+    height: 34px;
   }
 }
 

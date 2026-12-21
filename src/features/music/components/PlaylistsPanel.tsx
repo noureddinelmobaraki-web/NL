@@ -75,7 +75,7 @@ export function PlaylistsPanel({ onOpenPlayer, online }: { onOpenPlayer?: () => 
             <ChevronLeft size={20} />
           </button>
           <h3 className="text-base font-extrabold text-slate-900 truncate flex-1">{openPlaylist.name}</h3>
-          <span className="text-xs text-slate-600">{openPlaylist.trackIds.length} songs</span>
+          <span className="text-xs text-slate-600 shrink-0 max-md:whitespace-nowrap">{openPlaylist.trackIds.length} songs</span>
         </div>
         <div className="flex items-center gap-2 px-1 pb-2">
           <button

@@ -334,7 +334,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
       <div
         role="tablist"
         aria-label={isAr ? 'أدوات PhotoLab السبع' : 'PhotoLab 7 AI Tools'}
-        className="grid grid-cols-7 bg-white"
+        className="grid grid-cols-7 max-sm:flex max-sm:overflow-x-auto max-sm:snap-x bg-white"
       >
         {PHOTOLAB_TOOLS.map((tool) => {
           const Icon = TOOL_ICON_MAP[tool.id];
@@ -351,7 +351,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                 setActiveTool(tool.id);
                 setErrorMsg(null);
               }}
-              className="pl-tool-tab"
+              className="pl-tool-tab max-sm:shrink-0 max-sm:min-w-[74px] max-sm:snap-start"
               title={isAr ? tool.labelAr : tool.labelEn}
             >
               <Icon size={15} />
@@ -364,7 +364,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
       </div>
 
       {/* Scrollable Tool Workspace */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-4">
+      <div className="flex-1 overflow-y-auto p-4 pb-[calc(1rem+env(safe-area-inset-bottom,0px))] lg:pb-4 space-y-4">
         {/* Tool Header */}
         <div className="flex items-baseline justify-between gap-2 pb-2 pl-hairline-b">
           <div>
@@ -406,7 +406,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="pl-btn-secondary !min-h-[32px] !px-2.5 !text-xs"
+                    className="pl-btn-secondary !min-h-[32px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
                   >
                     <Upload size={13} />
                     <span>{isAr ? 'تبديل الصورة' : 'Replace Image'}</span>
@@ -754,7 +754,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                     setWebKind('photo');
                     setWebResults([]);
                   }}
-                  className={webKind === 'photo' ? 'pl-btn-primary !min-h-[36px]' : 'pl-btn-secondary !min-h-[36px]'}
+                  className={webKind === 'photo' ? 'pl-btn-primary !min-h-[36px] max-lg:!min-h-[44px]' : 'pl-btn-secondary !min-h-[36px] max-lg:!min-h-[44px]'}
                 >
                   <ImageIcon size={14} />
                   <span>{isAr ? 'صور Openverse' : 'Openverse Photos'}</span>
@@ -765,7 +765,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                     setWebKind('icon');
                     setWebResults([]);
                   }}
-                  className={webKind === 'icon' ? 'pl-btn-primary !min-h-[36px]' : 'pl-btn-secondary !min-h-[36px]'}
+                  className={webKind === 'icon' ? 'pl-btn-primary !min-h-[36px] max-lg:!min-h-[44px]' : 'pl-btn-secondary !min-h-[36px] max-lg:!min-h-[44px]'}
                 >
                   <Layers size={14} />
                   <span>{isAr ? 'أيقونات Iconify' : 'Iconify SVG'}</span>
@@ -825,7 +825,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                         type="color"
                         value={iconColor}
                         onChange={(e) => setIconColor(e.target.value)}
-                        className="w-9 h-9 p-0.5 cursor-pointer"
+                        className="w-9 h-9 max-lg:w-11 max-lg:h-11 p-0.5 cursor-pointer"
                       />
                       <span className="pl-mono text-xs">{iconColor.toUpperCase()}</span>
                     </div>
@@ -917,7 +917,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                           type="button"
                           disabled={isDownloading}
                           onClick={() => void handleDownloadWebItem(item, item.kind === 'photo')}
-                          className="pl-btn-secondary !min-h-[32px] !px-2 !text-[11px] w-full"
+                          className="pl-btn-secondary !min-h-[32px] max-lg:!min-h-[44px] !px-2 !text-[11px] w-full"
                         >
                           <Download size={12} />
                           <span>
@@ -945,7 +945,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                     type="button"
                     disabled={webPage <= 1 || webLoading}
                     onClick={() => void executeWebSearch(webPage - 1)}
-                    className="pl-btn-secondary !min-h-[34px] !px-2.5 !text-xs"
+                    className="pl-btn-secondary !min-h-[34px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
                   >
                     <ChevronLeft size={14} />
                     <span>{isAr ? 'السابق' : 'Prev'}</span>
@@ -957,7 +957,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
                     type="button"
                     disabled={!webHasMore || webLoading}
                     onClick={() => void executeWebSearch(webPage + 1)}
-                    className="pl-btn-secondary !min-h-[34px] !px-2.5 !text-xs"
+                    className="pl-btn-secondary !min-h-[34px] max-lg:!min-h-[44px] !px-2.5 !text-xs"
                   >
                     <span>{isAr ? 'التالي' : 'Next'}</span>
                     <ChevronRight size={14} />

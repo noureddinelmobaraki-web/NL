@@ -423,7 +423,7 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
   return (
     <main
       aria-label="عين الإله — NL Earth"
-      className="fixed inset-0 z-40 h-screen w-screen overflow-hidden bg-[#020612] select-none"
+      className="fixed inset-0 z-40 h-[100dvh] w-full overflow-hidden bg-[#020612] select-none"
     >
       {/* Active 3D Globe Engine — strictly exclusive mount inside crash-proof ErrorBoundary; unmount while A/B compare holds 2 WebGL contexts */}
       {!isHistoricalCompareOpen && (
@@ -453,7 +453,7 @@ export const EarthPage: React.FC<EarthPageProps> = ({ onClose }) => {
       {cameraLock?.mode === 'orbit' && (
         <div
           dir="rtl"
-          className="pointer-events-auto fixed top-[6.5rem] left-1/2 z-30 flex -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-400/35 bg-slate-950/65 px-3.5 py-2 text-xs text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm"
+          className="pointer-events-auto fixed top-[max(14.75rem,calc(env(safe-area-inset-top,0px)+13.75rem))] left-1/2 z-30 flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-emerald-400/35 bg-slate-950/65 px-3.5 py-2 text-xs text-slate-100 shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_12px_30px_rgba(0,0,0,0.5)] backdrop-blur-sm sm:top-[max(6.5rem,calc(env(safe-area-inset-top,0px)+5.5rem))]"
         >
           <Orbit className="h-4 w-4 text-emerald-300" />
           <span className="font-medium">

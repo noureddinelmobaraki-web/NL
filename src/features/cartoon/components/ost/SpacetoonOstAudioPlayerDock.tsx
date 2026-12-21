@@ -61,7 +61,7 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
   };
 
   return (
-    <div className="my-6 rounded-3xl bg-slate-950/85 backdrop-blur-2xl border border-white/25 p-5 shadow-2xl">
+    <div className="my-6 rounded-3xl bg-slate-950/85 backdrop-blur-2xl border border-white/25 p-4 sm:p-5 pb-[calc(env(safe-area-inset-bottom,0px)+1.25rem)] shadow-2xl">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-white/10">
         <div className="flex items-center gap-3">
           <GlassVectorIcon icon={Disc3} theme="emerald" size={20} active />
@@ -74,12 +74,12 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
         </div>
 
         {/* Mode Switcher: Audio-Only vs Video Opening */}
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-2xl bg-white/10 border border-white/20 p-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex flex-wrap rounded-2xl bg-white/10 border border-white/20 p-1">
             <button
               type="button"
               onClick={() => onModeChange('audio')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
+              className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
                 mode === 'audio'
                   ? 'bg-teal-400 text-slate-950 shadow'
                   : 'text-slate-200 hover:text-white'
@@ -91,7 +91,7 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
             <button
               type="button"
               onClick={() => onModeChange('video')}
-              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
+              className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition ${
                 mode === 'video'
                   ? 'bg-indigo-500 text-white shadow'
                   : 'text-slate-200 hover:text-white'
@@ -105,7 +105,7 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full bg-white/10 hover:bg-rose-500/80 text-white border border-white/20 cursor-pointer transition"
+            className="min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px] flex items-center justify-center p-2 rounded-full bg-white/10 hover:bg-rose-500/80 text-white border border-white/20 cursor-pointer transition"
             aria-label="إغلاق المشغل"
           >
             <X size={16} />
@@ -146,7 +146,8 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
               <button
                 type="button"
                 onClick={onPrev}
-                className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
+                aria-label="الشارة السابقة"
                 title="الشارة السابقة"
               >
                 <SkipForward size={16} />
@@ -155,7 +156,7 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
               <button
                 type="button"
                 onClick={toggleAudio}
-                className="px-5 py-2.5 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-500 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg cursor-pointer"
+                className="min-h-[44px] px-5 py-2.5 rounded-2xl bg-gradient-to-r from-teal-400 to-emerald-500 text-slate-950 font-black text-xs flex items-center gap-2 shadow-lg cursor-pointer"
               >
                 {isPlaying ? <Pause size={16} /> : <Play size={16} />}
                 <span>{isPlaying ? 'إيقاف مؤقت' : 'تشغيل الشارة صوتياً'}</span>
@@ -164,7 +165,8 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
               <button
                 type="button"
                 onClick={onNext}
-                className="p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center p-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer"
+                aria-label="الشارة التالية"
                 title="الشارة التالية"
               >
                 <SkipBack size={16} />
@@ -175,7 +177,7 @@ export const SpacetoonOstAudioPlayerDock: React.FC<SpacetoonOstAudioPlayerDockPr
                 target="_blank"
                 rel="noopener noreferrer"
                 download
-                className="px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold flex items-center gap-1.5"
               >
                 <Download size={14} />
                 <span>تحميل MP3</span>

@@ -42,7 +42,7 @@ export function MiniPlayer({ onOpen }: MiniPlayerProps) {
       <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
         <button 
           onClick={actions.prev} 
-          className="w-10 h-10 flex items-center justify-center rounded-full text-slate-700 hover:text-slate-900 active:scale-90 transition-transform"
+          className="w-11 h-11 lg:w-10 lg:h-10 flex items-center justify-center rounded-full text-slate-700 hover:text-slate-900 active:scale-90 transition-transform"
         >
           <SkipBack size={20} fill="currentColor" />
         </button>
@@ -70,7 +70,7 @@ export function MiniPlayer({ onOpen }: MiniPlayerProps) {
         </m.button>
         <button 
           onClick={actions.next} 
-          className="w-10 h-10 flex items-center justify-center rounded-full text-slate-700 hover:text-slate-900 active:scale-90 transition-transform"
+          className="w-11 h-11 lg:w-10 lg:h-10 flex items-center justify-center rounded-full text-slate-700 hover:text-slate-900 active:scale-90 transition-transform"
         >
           <SkipForward size={20} fill="currentColor" />
         </button>

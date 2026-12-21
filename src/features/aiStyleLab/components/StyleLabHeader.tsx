@@ -44,13 +44,13 @@ export const StyleLabHeader: React.FC<StyleLabHeaderProps> = ({
 }) => {
   return (
     <header className="nl-studio-glass-header sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 space-y-2.5">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-3 sm:py-3 space-y-2.5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <ArrowRight className="w-4 h-4" />
               <span>الرئيسية</span>
@@ -71,7 +71,7 @@ export const StyleLabHeader: React.FC<StyleLabHeaderProps> = ({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+          <div className="flex flex-wrap items-center justify-end gap-2 min-w-0 max-w-full sm:shrink-0">
             {hfPoolMonitor}
 
             <StudioAdminModelToolbar
@@ -83,7 +83,7 @@ export const StyleLabHeader: React.FC<StyleLabHeaderProps> = ({
             <button
               type="button"
               onClick={onOpenHistory}
-              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
+              className="nl-studio-glass-btn inline-flex items-center gap-1.5 h-11 sm:h-9 px-3 rounded-xl text-xs font-semibold text-white whitespace-nowrap shrink-0 cursor-pointer"
             >
               <History className="w-3.5 h-3.5" />
               <span>السجل</span>
@@ -109,7 +109,7 @@ export const StyleLabHeader: React.FC<StyleLabHeaderProps> = ({
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => onSelectWindow(tab.id)}
-                className={`inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex flex-1 min-w-[140px] items-center justify-center gap-1.5 h-11 sm:h-9 px-3 rounded-xl text-xs font-bold whitespace-nowrap transition-colors cursor-pointer ${
                   isSelected
                     ? 'nl-studio-glass-btn-primary text-zinc-950 shadow-md'
                     : 'text-white/75 hover:bg-white/[0.06] hover:text-white'

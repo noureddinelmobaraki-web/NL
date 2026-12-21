@@ -83,7 +83,7 @@ export const AdminCommandCenterPage: React.FC<AdminCommandCenterPageProps> = ({
       <div
         data-nl-admin-root="true"
         data-nl-agent-ignore="true"
-        className="mx-auto max-w-[1600px] p-3 sm:p-5 lg:p-6 min-h-dvh"
+        className="mx-auto max-w-[1600px] p-3 sm:p-5 lg:p-6 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))] min-h-dvh"
       >
         <div className="flex flex-col lg:flex-row items-stretch lg:items-start gap-4 lg:gap-5">
           <AdminSidebarNav

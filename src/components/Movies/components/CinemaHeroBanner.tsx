@@ -316,7 +316,7 @@ export function CinemaHeroBanner({
   return (
     <section
       className="lg-cinema-hero-stage relative flex flex-col justify-end w-full pb-12 sm:pb-16 px-6 sm:px-14"
-      style={{ minHeight: isMobile ? "58vh" : "76vh" }}
+      style={{ minHeight: isMobile ? "58svh" : "76svh" }}
     >
       <div className="lg-cinema-hero-backdrop">
         <img
@@ -406,7 +406,7 @@ export function CinemaHeroBanner({
                 referrerPolicy="no-referrer"
                 decoding="async"
                 onError={() => setLogoFailed(true)}
-                className="max-h-full w-auto max-w-[360px] object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
+                className="max-h-full w-auto max-w-full sm:max-w-[360px] object-contain drop-shadow-[0_4px_16px_rgba(0,0,0,0.85)]"
               />
             </button>
           ) : (

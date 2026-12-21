@@ -100,8 +100,9 @@ export const NowPlayingBar = ({
             transformOrigin: "bottom center",
             maxWidth: isMobileOrTablet ? "none" : geometry.maxWidth,
             width: isMobileOrTablet ? "auto" : geometry.width,
-            height: isMobileOrTablet ? "72px" : undefined,
-            minHeight: isHovered && !isMobileOrTablet ? "120px" : (isMobileOrTablet ? "72px" : "64px"),
+            height: isMobileOrTablet ? "auto" : undefined,
+            minHeight: isHovered && !isMobileOrTablet ? "120px" : (isMobileOrTablet ? "auto" : "64px"),
+            boxSizing: "border-box",
             background: isMobileOrTablet
               ? 'linear-gradient(135deg, rgba(var(--bg-page-rgb), 0.82), rgba(var(--bg-page-rgb), 0.92)), var(--bg-glass-strong)'
               : 'linear-gradient(135deg, rgba(var(--bg-page-rgb), 0.7), rgba(var(--bg-page-rgb), 0.8))',
@@ -111,7 +112,7 @@ export const NowPlayingBar = ({
             border: '1px solid var(--border-strong)',
             boxShadow: '0 20px 50px rgba(0,0,0,0.6), inset 0 1px 0 var(--border-subtle)',
             zIndex: 8000,
-            padding: (isMobile || isTablet) ? "6px 12px 10px" : "0 16px",
+            padding: isMobileOrTablet ? "6px 8px" : "0 16px",
             display: "flex",
             flexDirection: "column",
             justifyContent: "center",

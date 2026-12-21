@@ -92,7 +92,7 @@ export const CartoonCard: React.FC<CartoonCardProps> = ({
             }}
             aria-pressed={isWatchlisted}
             aria-label={isWatchlisted ? 'إزالة من قائمة المشاهدة' : 'إضافة لقائمة المشاهدة'}
-            className={`absolute top-2 right-2 z-30 w-7 h-7 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow ${
+            className={`absolute top-2 right-2 z-30 w-7 h-7 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow after:content-[''] after:absolute after:-inset-2 ${
               isWatchlisted
                 ? 'bg-amber-500/80 border-amber-300/75 text-white opacity-100'
                 : 'bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100'
@@ -107,7 +107,7 @@ export const CartoonCard: React.FC<CartoonCardProps> = ({
         )}
 
         {/* Hover Play Trigger */}
-        <div className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-amber-500/95 text-slate-950 flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 transition-all duration-200 shadow-lg">
+        <div className="absolute inset-0 m-auto w-12 h-12 rounded-full bg-amber-500/95 text-slate-950 flex items-center justify-center opacity-0 group-hover:opacity-100 scale-90 group-hover:scale-100 [@media(hover:none)]:opacity-100 [@media(hover:none)]:scale-100 transition-all duration-200 shadow-lg">
           <Play size={18} className="fill-current ml-0.5" />
         </div>
 

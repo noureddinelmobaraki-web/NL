@@ -132,7 +132,7 @@ export const MeBitMainImage = ({
       {/* MOBILE-ONLY Indicator */}
       {(isMobile || isTablet) && (
         <div 
-          className="absolute top-4 right-4 z-50 rounded-full text-[var(--text-inverse)] transition-opacity"
+          className="absolute top-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] right-4 z-50 rounded-full text-[var(--text-inverse)] transition-opacity sm:top-4"
           style={{
             backdropFilter: 'blur(8px)',
             background: 'rgba(0,0,0,0.5)',
@@ -155,7 +155,7 @@ export const MeBitMainImage = ({
             exit={{ opacity: 0, scale: 1.05 }}
             transition={{ type: 'spring', damping: 25, stiffness: 200 }}
             className={`flex items-center justify-center
-              ${(isMobile || isTablet) ? 'w-[100dvw] h-[100dvh] p-0' : 'w-full h-full p-4 sm:p-8 cursor-zoom-in'}`}
+              ${(isMobile || isTablet) ? 'w-full h-full p-0' : 'w-full h-full p-4 sm:p-8 cursor-zoom-in'}`}
           >
             <m.div
               style={{

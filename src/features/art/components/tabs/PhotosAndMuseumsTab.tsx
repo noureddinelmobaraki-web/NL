@@ -70,7 +70,7 @@ export const PhotosAndMuseumsTab: React.FC<PhotosAndMuseumsTabProps> = ({
                 key={src.id}
                 type="button"
                 onClick={() => onSelectSource(src.id)}
-                className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-all ${
+                className={`inline-flex items-center min-h-[44px] sm:min-h-0 gap-2 px-3.5 py-2 rounded-xl text-xs font-bold whitespace-nowrap cursor-pointer transition-all ${
                   active
                     ? 'bg-cyan-500/25 border border-cyan-400/50 text-cyan-200 shadow-lg shadow-cyan-500/10'
                     : 'bg-white/5 border border-white/10 text-slate-300 hover:bg-white/10'
@@ -100,7 +100,7 @@ export const PhotosAndMuseumsTab: React.FC<PhotosAndMuseumsTabProps> = ({
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="ابحث عن لوحة أو فنان (Van Gogh, Monet, Portrait)..."
-            className="w-full pl-9 pr-4 py-2 rounded-xl bg-black/50 border border-white/15 text-xs text-white placeholder:text-slate-400 outline-none focus:border-cyan-400/60"
+            className="w-full min-h-[44px] sm:min-h-0 pl-9 pr-4 py-2 rounded-xl bg-black/50 border border-white/15 text-base sm:text-xs text-white placeholder:text-slate-400 outline-none focus:border-cyan-400/60"
           />
         </div>
       </div>
@@ -127,7 +127,7 @@ export const PhotosAndMuseumsTab: React.FC<PhotosAndMuseumsTabProps> = ({
             <button
               type="button"
               onClick={() => onPicsumGrayscaleChange(!picsumGrayscale)}
-              className={`px-3 py-1.5 rounded-xl font-bold cursor-pointer border ${
+              className={`min-h-[44px] sm:min-h-0 px-3 py-1.5 rounded-xl font-bold cursor-pointer border ${
                 picsumGrayscale
                   ? 'bg-cyan-400 text-slate-950 border-cyan-300'
                   : 'bg-white/10 text-white border-white/15'

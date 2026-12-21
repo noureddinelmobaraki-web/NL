@@ -275,7 +275,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label={artwork.title}
-      className="fixed inset-0 z-[10500] w-screen h-[100dvh] bg-[#111111]/80 p-3 sm:p-5 flex items-center justify-center overflow-hidden select-none"
+      className="fixed inset-0 z-[10500] w-full h-[100dvh] bg-[#111111]/80 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] px-3 sm:p-5 flex items-center justify-center overflow-hidden select-none"
       dir="ltr"
       onClick={() => {
         if (!isDragging) onClose();
@@ -283,7 +283,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="art-nb-scroll w-full max-w-[1280px] max-h-[calc(100vh-3rem)] overflow-y-auto overscroll-contain rounded-[6px] border-[3px] border-[#111111] bg-[#F5F1E6] text-[#111111] shadow-[8px_8px_0_0_#111111] flex flex-col"
+        className="art-nb-scroll w-full max-w-[1280px] max-h-[calc(100dvh-5rem)] sm:max-h-[calc(100dvh-3rem)] overflow-y-auto overscroll-contain rounded-[6px] border-[3px] border-[#111111] bg-[#F5F1E6] text-[#111111] shadow-[8px_8px_0_0_#111111] flex flex-col"
       >
         {/* Top Exhibition Toolbar */}
         <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-2 border-b-[3px] border-[#111111] bg-[#ECE6D6] px-3 sm:px-4 py-2.5">
@@ -368,7 +368,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
                   : 'Mute ambient gallery audio'
               }
               aria-pressed={isAmbientMuted}
-              className={`art-nb-btn min-w-[40px] px-2.5 ${!isAmbientMuted ? 'art-nb-btn-lime' : ''}`}
+              className={`art-nb-btn min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-0 px-2.5 ${!isAmbientMuted ? 'art-nb-btn-lime' : ''}`}
             >
               {isAmbientMuted ? (
                 <SpeakerSlash size={17} weight="duotone" aria-hidden="true" />
@@ -381,7 +381,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
               type="button"
               onClick={() => setZoom((z) => Math.min(4, +(z + 0.35).toFixed(2)))}
               aria-label="Zoom in"
-              className="art-nb-btn min-w-[40px] px-2.5"
+              className="art-nb-btn min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-0 px-2.5"
             >
               <MagnifyingGlassPlus size={17} weight="bold" aria-hidden="true" />
             </button>
@@ -390,7 +390,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
               type="button"
               onClick={() => setZoom((z) => Math.max(1, +(z - 0.35).toFixed(2)))}
               aria-label="Zoom out"
-              className="art-nb-btn min-w-[40px] px-2.5"
+              className="art-nb-btn min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-0 px-2.5"
             >
               <MagnifyingGlassMinus size={17} weight="bold" aria-hidden="true" />
             </button>
@@ -421,7 +421,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label="Museum Source"
-                className="art-nb-btn min-w-[40px] px-2.5 no-underline"
+                className="art-nb-btn min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-0 px-2.5 no-underline"
               >
                 <ArrowSquareOut size={17} weight="bold" aria-hidden="true" />
               </a>
@@ -431,7 +431,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="art-nb-btn art-nb-btn-vermilion min-w-[40px] px-2.5"
+              className="art-nb-btn art-nb-btn-vermilion min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-0 px-2.5"
             >
               <X size={18} weight="bold" aria-hidden="true" />
             </button>
@@ -445,7 +445,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
             onWheel={handleWheel}
             className="lg:col-span-8 relative flex items-center justify-center bg-[#FFFFFF] border-b-[3px] lg:border-b-0 lg:border-r-[3px] border-[#111111] p-4 sm:p-6 min-h-[300px] sm:min-h-[420px] lg:min-h-[540px] overflow-hidden"
           >
-            <div className="relative flex items-center justify-center w-full h-full max-h-[68vh] overflow-hidden rounded-[4px] border-2 border-[#111111] bg-[#ECE6D6]/60 p-2 sm:p-3">
+            <div className="relative flex items-center justify-center w-full h-full max-h-[68dvh] overflow-hidden rounded-[4px] border-2 border-[#111111] bg-[#ECE6D6]/60 p-2 sm:p-3">
               <img
                 src={displaySrc}
                 alt={artwork.title}
@@ -455,7 +455,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
                 onPointerMove={handlePointerMove}
                 onPointerUp={handlePointerUp}
                 onPointerCancel={handlePointerUp}
-                className={`max-w-full max-h-[62vh] w-auto h-auto object-contain ${
+                className={`max-w-full max-h-[62dvh] w-auto h-auto object-contain ${
                   isDragging
                     ? 'cursor-grabbing'
                     : zoom > 1
@@ -468,7 +468,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
               />
             </div>
 
-            <span className="art-nb-mono pointer-events-none absolute bottom-3 left-4 rounded-[4px] border-[1.5px] border-[#111111] bg-[#F5F1E6] px-2 py-0.5 text-[10px] font-bold text-[#111111]">
+            <span className="art-nb-mono pointer-events-none absolute bottom-3 left-4 max-w-[calc(100%-2rem)] truncate rounded-[4px] border-[1.5px] border-[#111111] bg-[#F5F1E6] px-2 py-0.5 text-[10px] font-bold text-[#111111]">
               Scroll or double-click to zoom · Drag to pan
             </span>
           </div>
@@ -549,7 +549,7 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
                         type="button"
                         onClick={() => setHarmonyMode(mode.id)}
                         aria-pressed={active}
-                        className={`art-nb-mono rounded-[4px] border-[1.5px] border-[#111111] px-1.5 py-0.5 text-[10px] font-bold uppercase cursor-pointer transition ${
+                        className={`art-nb-mono min-h-[44px] sm:min-h-0 rounded-[4px] border-[1.5px] border-[#111111] px-2 sm:px-1.5 py-1 sm:py-0.5 text-[10px] font-bold uppercase cursor-pointer transition ${
                           active
                             ? 'bg-[#2563EB] text-white'
                             : 'bg-[#ECE6D6] text-[#111111] hover:bg-[#FFD23F]'

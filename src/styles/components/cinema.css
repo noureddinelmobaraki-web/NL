@@ -640,7 +640,11 @@
 }
 
 @media (max-width: 639px) {
+  .nl-cinema-root {
+    --cinema-header-h: 104px;
+  }
   .nl-cinema-header {
+    padding-top: max(60px, calc(env(safe-area-inset-top, 0px) + 52px));
     padding-inline: 10px !important;
     gap: 6px !important;
   }

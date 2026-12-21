@@ -658,11 +658,11 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
       <LiquidGlassBooksBackdrop dimmerOpacity={0.56} />
 
       <div
-        className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-24"
+        className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(6rem+env(safe-area-inset-bottom,0px))] sm:pb-24"
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {/* Sticky Liquid Glass Top Bar */}
-        <header className="sticky top-0 z-30 px-2.5 sm:px-8 py-2 sm:py-3 bg-slate-950/80 sm:bg-slate-950/60 sm:backdrop-blur-2xl border-b border-white/14">
+        <header className="sticky top-0 z-30 px-2.5 sm:px-8 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 sm:py-3 bg-slate-950/80 sm:bg-slate-950/60 sm:backdrop-blur-2xl border-b border-white/14">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:flex-wrap md:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
@@ -697,14 +697,14 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                   if (activeView === 'favorites') setActiveView('catalog');
                 }}
                 placeholder="ابحث عن مانجا أو مؤلف..."
-                className="w-full pr-8 md:pr-10 pl-7 md:pl-9 py-1.5 md:py-2 rounded-full bg-white/10 border border-white/20 text-xs md:text-sm text-white placeholder:text-slate-300/75 focus:outline-none focus:border-sky-400/70"
+                className="w-full min-h-[44px] md:min-h-0 pr-8 md:pr-10 pl-10 md:pl-9 py-1.5 md:py-2 rounded-full bg-white/10 border border-white/20 text-base md:text-sm text-white placeholder:text-slate-300/75 focus:outline-none focus:border-sky-400/70"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="مسح البحث"
-                  className="absolute left-2 md:left-2.5 top-1/2 -translate-y-1/2 w-5 h-5 md:w-6 md:h-6 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
+                  className="absolute left-1 md:left-2.5 top-1/2 -translate-y-1/2 w-9 h-9 md:w-6 md:h-6 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center cursor-pointer"
                 >
                   <X size={11} />
                 </button>
@@ -717,7 +717,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
               onClick={() => setMobileFiltersOpen((prev) => !prev)}
               aria-expanded={mobileFiltersOpen}
               aria-label="تصفية المكتبة"
-              className={`md:hidden relative inline-flex items-center gap-1 px-2.5 py-1.5 rounded-full border text-[11px] font-bold shrink-0 cursor-pointer transition ${
+              className={`md:hidden relative inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] rounded-full border text-[11px] font-bold shrink-0 cursor-pointer transition ${
                 mobileFiltersOpen ||
                 languageFilter !== 'all' ||
                 genreFilter !== 'all' ||
@@ -797,7 +797,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
 
           {/* Mobile-only Collapsible Filter Panel */}
           {mobileFiltersOpen && (
-            <div className="md:hidden mt-2.5 pt-2.5 border-t border-white/12 space-y-2.5 max-h-[calc(100vh-6rem)] overflow-y-auto overscroll-contain">
+            <div className="md:hidden mt-2.5 pt-2.5 border-t border-white/12 space-y-2.5 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain">
               <div className="flex flex-wrap items-center gap-1.5">
                 <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/8 border border-white/15">
                   {LANGUAGE_PILLS.map((pill) => {
@@ -1184,7 +1184,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
           dir="rtl"
         >
           <aside
-            className="w-full max-w-md h-full bg-slate-950/92 backdrop-blur-2xl border-r border-white/18 p-5 flex flex-col gap-5 overflow-y-auto"
+            className="w-full max-w-md h-full bg-slate-950/92 backdrop-blur-2xl border-r border-white/18 px-5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-5 flex flex-col gap-5 overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/12 pb-3">
@@ -1195,7 +1195,8 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
               <button
                 type="button"
                 onClick={() => setContinueDrawerOpen(false)}
-                className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
+                aria-label="إغلاق سجل المتابعة"
+                className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center cursor-pointer"
               >
                 <X size={16} />
               </button>
@@ -1322,7 +1323,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                 aria-modal="true"
                 aria-label={selectedWork.arabicTitle || selectedWork.title}
               >
-                <header className="px-4 sm:px-6 py-3 bg-slate-950/85 border-b border-white/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <header className="px-4 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-3 sm:py-3 bg-slate-950/85 border-b border-white/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
                   <div className="flex items-center gap-3 min-w-0">
                     <button
                       type="button"
@@ -1331,7 +1332,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                         syncCleanUrl({ page: 'manga' });
                       }}
                       aria-label="إغلاق قارئ الأرشيف"
-                      className="w-9 h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
+                      className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
                     >
                       <X size={16} />
                     </button>
@@ -1387,7 +1388,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
                   </div>
                 </header>
 
-                <div className="flex-1 w-full h-full bg-black relative">
+                <div className="flex-1 w-full h-full bg-black relative pb-[env(safe-area-inset-bottom,0px)]">
                   <iframe
                     src={embedUrl}
                     title={selectedWork.arabicTitle || selectedWork.title}

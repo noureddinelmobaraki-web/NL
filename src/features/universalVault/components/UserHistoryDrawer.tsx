@@ -115,7 +115,7 @@ export const UserHistoryDrawer: React.FC<UserHistoryDrawerProps> = ({
       onClick={onClose}
     >
       <div
-        className="flex h-full w-full max-w-md flex-col border-r border-white/12 bg-[#0d0f16]/95 text-white shadow-2xl backdrop-blur-2xl"
+        className="flex h-[100dvh] lg:h-full w-full max-w-md flex-col max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[env(safe-area-inset-bottom,0px)] border-r border-white/12 bg-[#0d0f16]/95 text-white shadow-2xl backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
@@ -136,7 +136,7 @@ export const UserHistoryDrawer: React.FC<UserHistoryDrawerProps> = ({
               type="button"
               onClick={() => void refresh()}
               disabled={loading}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white disabled:opacity-50"
+              className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white disabled:opacity-50"
               title="تحديث"
               aria-label="تحديث السجل"
             >
@@ -145,7 +145,7 @@ export const UserHistoryDrawer: React.FC<UserHistoryDrawerProps> = ({
             <button
               type="button"
               onClick={onClose}
-              className="flex h-8 w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white"
+              className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/75 transition hover:bg-white/12 hover:text-white"
               title="إغلاق"
               aria-label="إغلاق السجل"
             >

@@ -423,11 +423,30 @@
 
 @media (max-width: 767px) {
   .nl-song-dock__icon-btn {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
   .nl-song-dock__controls {
     gap: 4px;
   }
+}
+
+/* Phase 6 V6 mobile guards */
+@media (max-width: 1023px) {
+  .profile-cam,
+  .icon-btn,
+  .udp-panel .icon-btn { width: 44px; height: 44px; }
+  .profile-theme-edit { min-height: 44px; }
+  .picker-overlay,
+  .udp-overlay {
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 12px max(16px, env(safe-area-inset-bottom, 0px));
+  }
+  .picker-panel,
+  .udp-panel {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) - max(16px, env(safe-area-inset-bottom, 0px)) - 16px);
+  }
+  .udp-controls select,
+  .udp-controls input,
+  .udp-note textarea { font-size: 16px; min-height: 44px; }
 }
 

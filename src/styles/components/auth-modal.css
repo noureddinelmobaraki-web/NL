@@ -354,3 +354,22 @@ body.low-perf .auth-overlay {
 }
   .auth-spin { animation: none; }
 }
+
+/* Phase 6 V6 mobile guards */
+@media (max-width: 767px) {
+  .auth-overlay {
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 16px max(16px, env(safe-area-inset-bottom, 0px));
+    overflow-y: auto;
+  }
+  .auth-modal {
+    max-height: calc(100dvh - max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) - max(16px, env(safe-area-inset-bottom, 0px)) - 8px);
+  }
+  .auth-close { width: 44px; height: 44px; }
+  .auth-form input { font-size: 16px; }
+  .auth-eye { width: 44px; height: 44px; inset-inline-end: 2px; }
+  .auth-field input { padding-inline-end: 48px; }
+  .auth-link { min-height: 44px; display: inline-flex; align-items: center; justify-content: center; }
+}
+@media (max-width: 380px) {
+  .auth-otp { letter-spacing: 0.25em; font-size: 18px; padding-inline-start: 0.25em; }
+}

@@ -98,7 +98,7 @@ export const ArtGlassLargeCard: React.FC<ArtGlassLargeCardProps> = memo(
               }}
               aria-label={isSaved ? 'Remove artwork from saved' : 'Save artwork'}
               aria-pressed={isSaved}
-              className={`absolute top-2 right-2 z-10 h-9 w-9 rounded-[5px] border-2 border-[#111111] flex items-center justify-center shadow-[2px_2px_0_0_#111111] transition-transform duration-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer ${
+              className={`absolute top-2 right-2 z-10 h-11 w-11 sm:h-9 sm:w-9 rounded-[5px] border-2 border-[#111111] flex items-center justify-center shadow-[2px_2px_0_0_#111111] transition-transform duration-100 active:translate-x-[2px] active:translate-y-[2px] active:shadow-none cursor-pointer ${
                 isSaved
                   ? 'bg-[#FFD23F] text-[#111111] opacity-100'
                   : 'bg-white text-[#111111] opacity-95 sm:opacity-0 sm:group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[#FFD23F]'

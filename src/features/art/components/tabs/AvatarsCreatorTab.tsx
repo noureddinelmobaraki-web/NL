@@ -131,7 +131,7 @@ export const AvatarsCreatorTab: React.FC = () => {
                 setConfig((prev) => ({ ...prev, seed: e.target.value }))
               }
               placeholder="اكتب اسمك أو لقبك لتوليد هويتك البصرية..."
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-xs sm:text-sm text-white outline-none focus:border-cyan-400"
+              className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-white/15 text-base sm:text-sm text-white outline-none focus:border-cyan-400"
             />
           </div>
         </div>
@@ -235,7 +235,7 @@ export const AvatarsCreatorTab: React.FC = () => {
                 onClick={() =>
                   setConfig((prev) => ({ ...prev, backgroundColor: hex }))
                 }
-                className={`w-8 h-8 rounded-full border-2 cursor-pointer transition-transform ${
+                className={`w-11 h-11 sm:w-8 sm:h-8 rounded-full border-2 cursor-pointer transition-transform ${
                   config.backgroundColor === hex
                     ? 'scale-110 border-white'
                     : 'border-white/20'
@@ -253,7 +253,7 @@ export const AvatarsCreatorTab: React.FC = () => {
                   backgroundColor: e.target.value,
                 }))
               }
-              className="w-8 h-8 rounded-lg cursor-pointer bg-transparent border-0"
+              className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg cursor-pointer bg-transparent border-0"
             />
           </div>
         </div>

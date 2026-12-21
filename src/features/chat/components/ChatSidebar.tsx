@@ -81,9 +81,9 @@ export function ChatSidebar({
   };
 
   const sidebarBody = (
-    <div className="nl-nb-panel-sidebar flex h-full w-[268px] flex-col">
+    <div className="nl-nb-panel-sidebar flex h-full w-[min(88vw,320px)] md:w-[268px] flex-col">
       {/* Top Action Bar */}
-      <div className="flex items-center justify-between gap-2 border-b-2 border-[#111111] px-3 py-3">
+      <div className="flex items-center justify-between gap-2 border-b-2 border-[#111111] px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-3 md:pt-3">
         <button
           type="button"
           onClick={() => {
@@ -98,7 +98,7 @@ export function ChatSidebar({
         <button
           type="button"
           onClick={onCloseMobile}
-          className="nl-nb-btn-sm h-10 w-10 md:hidden"
+          className="nl-nb-btn-sm h-11 w-11 md:hidden"
           aria-label="Close sidebar"
         >
           <X weight="bold" className="h-4 w-4 text-[#111111]" />

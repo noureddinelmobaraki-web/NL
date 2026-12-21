@@ -134,7 +134,7 @@ export function PlaylistPickerModal({
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="w-[85%] max-w-xs aspect-square bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl p-5 flex flex-col justify-between text-white relative shadow-2xl"
+        className="w-[85%] max-w-xs aspect-square max-md:aspect-auto max-md:min-h-[320px] max-md:max-h-[80dvh] bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl p-5 flex flex-col justify-between text-white relative shadow-2xl"
       >
         <button
           onClick={onCloseModal}
@@ -159,7 +159,7 @@ export function PlaylistPickerModal({
                 onChange={(e) => onChangeNewPlaylistName(e.target.value)}
                 placeholder="Playlist name..."
                 maxLength={32}
-                className="flex-grow bg-transparent text-[11px] px-2 outline-none border-none placeholder-white/40 text-white"
+                className="flex-grow min-w-0 bg-transparent text-[11px] max-md:text-base px-2 outline-none border-none placeholder-white/40 text-white"
               />
               <button
                 type="submit"
@@ -249,7 +249,7 @@ export function SendSongModal({
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="w-[85%] max-w-xs aspect-square bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl p-5 flex flex-col justify-between text-white relative shadow-2xl"
+        className="w-[85%] max-w-xs aspect-square max-md:aspect-auto max-md:min-h-[320px] max-md:max-h-[80dvh] bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl p-5 flex flex-col justify-between text-white relative shadow-2xl"
       >
         <button
           onClick={onCloseModal}
@@ -388,7 +388,7 @@ export function OdesliPlatformsModal({
         initial={{ scale: 0.9, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         exit={{ scale: 0.9, opacity: 0 }}
-        className="w-[88%] max-w-xs bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl p-5 flex flex-col justify-between text-white relative shadow-2xl"
+        className="w-[88%] max-w-xs max-md:max-h-[82dvh] max-md:overflow-y-auto bg-white/10 backdrop-blur-2xl border border-white/20 rounded-3xl p-5 flex flex-col justify-between text-white relative shadow-2xl"
       >
         <button
           onClick={onCloseModal}

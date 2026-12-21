@@ -357,3 +357,23 @@
   backdrop-filter: blur(12px) saturate(150%);
   -webkit-backdrop-filter: blur(12px) saturate(150%);
 }
+
+@media (max-width: 768px) {
+  .nl-studio-mode-embedded {
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .nl-studio-dna-content {
+    width: 100%;
+    min-width: 0;
+  }
+  .nl-studio-glass-btn {
+    min-height: 44px;
+  }
+  .nl-studio-dna-content input:not([type="range"]):not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  .nl-studio-dna-content select,
+  .nl-studio-dna-content textarea {
+    font-size: 16px;
+  }
+}
+

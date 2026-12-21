@@ -417,7 +417,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             />
           </div>
           <div className="flex items-end">
-            <label className="inline-flex min-h-[40px] cursor-pointer items-center gap-2 text-xs text-[#111111]">
+            <label className="inline-flex min-h-[44px] sm:min-h-[40px] cursor-pointer items-center gap-2 text-xs text-[#111111]">
               <input
                 type="checkbox"
                 checked={splitToZip}
@@ -522,7 +522,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
             </div>
           </div>
 
-          <label className="inline-flex min-h-[36px] cursor-pointer items-center gap-2 text-xs text-[#111111]">
+          <label className="inline-flex min-h-[44px] sm:min-h-[36px] cursor-pointer items-center gap-2 text-xs text-[#111111]">
             <input
               type="checkbox"
               checked={stripMeta}

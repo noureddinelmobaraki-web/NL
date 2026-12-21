@@ -561,7 +561,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="بحث بالاسم، البريد، المعرّف..."
-              className="h-9 w-60 rounded-xl border border-white/15 bg-black/45 pr-9 pl-3 text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
+              className="h-11 lg:h-9 w-60 max-w-full rounded-xl border border-white/15 bg-black/45 pr-9 pl-3 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:border-sky-400 focus:outline-none"
             />
           </div>
 
@@ -784,7 +784,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
                   type="button"
                   onClick={closeEditor}
                   aria-label="إغلاق"
-                  className="nl-studio-glass-btn h-8 w-8 inline-flex items-center justify-center rounded-xl cursor-pointer"
+                  className="nl-studio-glass-btn h-11 w-11 lg:h-8 lg:w-8 inline-flex items-center justify-center rounded-xl cursor-pointer"
                 >
                   <X className="h-4 w-4" />
                 </button>

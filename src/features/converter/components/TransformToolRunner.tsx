@@ -123,7 +123,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
               return (
                 <label
                   key={field.key}
-                  className="inline-flex min-h-[38px] cursor-pointer items-center gap-2 text-xs text-[#111111]"
+                  className="inline-flex min-h-[44px] sm:min-h-[38px] cursor-pointer items-center gap-2 text-xs text-[#111111]"
                 >
                   <input
                     type="checkbox"

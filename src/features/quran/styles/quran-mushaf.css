@@ -219,3 +219,14 @@
   padding: 0;
 }
 
+@media (max-width: 767px) {
+  .nl-quran-gold-glass-btn {
+    min-height: 44px;
+  }
+
+  .nl-quran-gold-glass-btn--icon {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+

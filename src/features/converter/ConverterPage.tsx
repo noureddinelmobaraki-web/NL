@@ -1513,7 +1513,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                 )}
 
                 {activeCategory === 'subtitle_data' && (
-                  <div className="nlc-tile-grid grid-cols-4 sm:grid-cols-8">
+                  <div className="nlc-tile-grid grid-cols-3 sm:grid-cols-8">
                     {QUICK_DATA_TARGETS.map((fmt) => (
                       <button
                         key={fmt.id}
@@ -1696,13 +1696,13 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
 
               {smartPasteMatch && (
                 <div
-                  className="mt-5 inline-flex items-center gap-2 rounded-full border border-[#111111] bg-white py-1 pl-3 pr-1.5 text-xs text-[#111111]"
+                  className="mt-5 inline-flex max-w-[calc(100vw-28px)] flex-wrap sm:flex-nowrap items-center gap-2 rounded-full border border-[#111111] bg-white py-1 pl-3 pr-1.5 text-xs text-[#111111]"
                   onClick={(e) => e.stopPropagation()}
                 >
                   <Sparkle size={13} weight="fill" />
                   <button
                     type="button"
-                    className="font-medium hover:underline"
+                    className="min-h-[44px] sm:min-h-0 font-medium hover:underline"
                     onClick={() => {
                       const def = getToolById(smartPasteMatch.match.toolId);
                       if (def) {
@@ -1720,7 +1720,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
                     type="button"
                     onClick={() => setSmartPasteMatch(null)}
                     aria-label="Dismiss pasted content suggestion"
-                    className="inline-flex h-6 w-6 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F5F5F4] hover:text-[#111111]"
+                    className="inline-flex h-11 w-11 -mr-1.5 sm:mr-0 sm:h-6 sm:w-6 items-center justify-center rounded-full text-[#6B7280] hover:bg-[#F5F5F4] hover:text-[#111111]"
                   >
                     <X size={12} weight="bold" />
                   </button>

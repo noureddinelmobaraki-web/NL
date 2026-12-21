@@ -629,7 +629,7 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
           }}
           className="w-full max-w-[680px] h-[380px] cursor-grab active:cursor-grabbing touch-none select-none"
         />
-        <div className="pointer-events-none absolute bottom-3 right-3 rounded-lg border border-white/10 bg-black/75 px-2.5 py-1 text-[11px] text-zinc-400">
+        <div className="pointer-events-none absolute bottom-3 right-3 left-3 sm:left-auto text-center sm:text-right rounded-lg border border-white/10 bg-black/75 px-2.5 py-1 text-[11px] text-zinc-400">
           اسحب بالماوس أو اللمس لتدوير المجسم 360° • عجلة الماوس للتكبير
         </div>
         {promptLabel && (

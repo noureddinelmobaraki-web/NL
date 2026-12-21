@@ -143,7 +143,7 @@ export const ElohimBackdropAdminCard: React.FC<ElohimBackdropAdminCardProps> = (
           value={draftUrl}
           onChange={(e) => handleUrlChange(e.target.value)}
           placeholder="https://example.com/sanctum-backdrop.webp or .mp4"
-          className="flex-1 min-w-0 rounded-xl border border-white/15 bg-black/35 px-3.5 py-2 text-xs text-white placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
+          className="flex-1 min-w-0 min-h-[44px] lg:min-h-0 rounded-xl border border-white/15 bg-black/35 px-3.5 py-2 text-base lg:text-xs text-white placeholder:text-zinc-500 focus:border-emerald-400/60 focus:outline-none"
           aria-label="Elohim backdrop media URL"
         />
         <input

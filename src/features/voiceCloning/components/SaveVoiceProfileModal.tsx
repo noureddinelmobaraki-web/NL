@@ -57,7 +57,7 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
   return (
     <div
       dir="rtl"
-      className="fixed inset-0 z-[9300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl"
+      className="fixed inset-0 z-[9300] flex items-center justify-center p-4 bg-black/80 backdrop-blur-xl max-md:items-start max-md:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-md:pb-[max(1rem,env(safe-area-inset-bottom,0px))] max-md:overflow-y-auto"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isSaving) onClose();
       }}
@@ -83,7 +83,7 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
+            className="w-11 h-11 sm:w-8 sm:h-8 rounded-lg bg-white/10 flex items-center justify-center text-white/75 hover:text-white cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -105,11 +105,11 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="مثال: صوتي الوثائقي، راوي الكتب، مقدم البودكاست..."
-            className="w-full h-10 px-3 rounded-xl border border-white/15 bg-black/50 text-xs text-white focus:border-rose-400 focus:outline-none"
+            className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-black/50 text-base sm:text-xs text-white focus:border-rose-400 focus:outline-none"
           />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div className="space-y-1.5">
             <label className="block text-xs font-bold text-white/85">التصنيف:</label>
             <select
@@ -117,7 +117,7 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
               onChange={(e) =>
                 setCategory(e.target.value as SavedVoiceProfile['category'])
               }
-              className="w-full h-10 px-3 rounded-xl border border-white/15 bg-zinc-900 text-xs text-white focus:border-rose-400 focus:outline-none"
+              className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-zinc-900 text-base sm:text-xs text-white focus:border-rose-400 focus:outline-none"
             >
               <option value="narrator">راوي وثائقي / كتب</option>
               <option value="podcast">مذيع بودكاست</option>
@@ -131,7 +131,7 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
             <select
               value={language}
               onChange={(e) => setLanguage(e.target.value)}
-              className="w-full h-10 px-3 rounded-xl border border-white/15 bg-zinc-900 text-xs text-white focus:border-rose-400 focus:outline-none"
+              className="w-full h-11 sm:h-10 px-3 rounded-xl border border-white/15 bg-zinc-900 text-base sm:text-xs text-white focus:border-rose-400 focus:outline-none"
             >
               <option value="ar">العربية (AR)</option>
               <option value="en">English (EN)</option>
@@ -144,13 +144,13 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
           <label className="block text-xs font-bold text-white/85">
             لون أيقونة الشخصية:
           </label>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {VOICE_PROFILE_AVATAR_COLORS.map((c) => (
               <button
                 key={c}
                 type="button"
                 onClick={() => setColor(c)}
-                className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
+                className={`w-11 h-11 sm:w-7 sm:h-7 rounded-full border-2 transition-transform cursor-pointer ${
                   color === c ? 'border-white scale-110' : 'border-transparent'
                 }`}
                 style={{ backgroundColor: c }}
@@ -168,7 +168,7 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
             placeholder="اكتب ما يُقال في العينة الصوتية المرفوعة..."
-            className="w-full rounded-xl border border-white/15 bg-black/50 p-2.5 text-xs text-white focus:border-rose-400 focus:outline-none"
+            className="w-full rounded-xl border border-white/15 bg-black/50 p-2.5 text-base sm:text-xs text-white focus:border-rose-400 focus:outline-none"
           />
         </div>
 
@@ -176,14 +176,14 @@ export const SaveVoiceProfileModal: React.FC<SaveVoiceProfileModalProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="nl-studio-glass-btn h-9 px-4 rounded-xl text-xs font-bold text-white cursor-pointer"
+            className="nl-studio-glass-btn h-11 sm:h-9 px-4 rounded-xl text-xs font-bold text-white cursor-pointer"
           >
             إلغاء
           </button>
           <button
             type="submit"
             disabled={!hasReferenceAudio || isSaving}
-            className="inline-flex items-center gap-1.5 h-9 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 h-11 sm:h-9 px-5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer disabled:opacity-45"
           >
             <Check className="w-3.5 h-3.5" />
             <span>حفظ الشخصية الصوتية</span>

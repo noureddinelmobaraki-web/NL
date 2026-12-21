@@ -960,7 +960,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onUpdateConfig({ eraPreset: 'all', yearFilter: null })}
-                                    className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
+                                    className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
                                   >
                                     <CalendarRange className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
                                     <span>Widen Era</span>
@@ -970,7 +970,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                                   <button
                                     type="button"
                                     onClick={() => onUpdateConfig({ genreId: 'all' })}
-                                    className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
+                                    className="gm-cta-crimson inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[40px] px-3.5 text-xs font-semibold cursor-pointer"
                                   >
                                     <Layers className="w-3.5 h-3.5" strokeWidth={1.9} aria-hidden="true" />
                                     <span>All Genres in {selectedCountryLabel}</span>

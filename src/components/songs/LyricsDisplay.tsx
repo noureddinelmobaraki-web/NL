@@ -198,6 +198,7 @@ export const LyricsDisplay = ({
         overflowY: 'auto',
         scrollbarWidth: 'none',
         msOverflowStyle: 'none',
+        ...(isMobile ? { overflowX: 'hidden', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' } : {}),
       }}
       className="no-scrollbar"
     >

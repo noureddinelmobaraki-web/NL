@@ -82,7 +82,7 @@ export function PlayerScreen({ onClose }: { onClose?: () => void }) {
       </AnimatePresence>
 
       {/* رأس: Close */}
-      <div className="flex items-center justify-between px-4 pt-3 pb-1 shrink-0">
+      <div className="flex items-center justify-between px-4 pt-3 max-md:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-1 shrink-0">
         {onClose ? (
           <button onClick={onClose} className="p-2 -ml-2 text-slate-600 hover:text-slate-900 transition-colors drop-shadow-sm">
             <ChevronDown size={28} className="drop-shadow-sm" />
@@ -205,7 +205,7 @@ export function PlayerScreen({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* أزرار التحكم الرئيسية */}
-      <div className="flex items-center justify-center gap-7 mt-4 shrink-0">
+      <div className="flex items-center justify-center gap-7 max-sm:gap-4 mt-4 shrink-0">
         <button
           onClick={() => actions.toggleShuffle()}
           className={`transition-all hover:scale-110 drop-shadow-sm ${shuffle ? 'text-[#FF7A1A]' : 'text-slate-700 hover:text-slate-900'}`}
@@ -279,7 +279,7 @@ export function PlayerScreen({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* الصوت */}
-      <div className="flex items-center gap-4 px-8 mt-5 mb-6 shrink-0">
+      <div className="flex items-center gap-4 px-8 mt-5 mb-6 max-md:mb-[calc(1.5rem+env(safe-area-inset-bottom,0px))] shrink-0">
         <button onClick={() => actions.setMuted(!muted)} className="text-slate-700 hover:text-slate-900 transition-colors drop-shadow-sm">
           {muted || volume === 0 ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </button>

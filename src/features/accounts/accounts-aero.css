@@ -388,7 +388,7 @@
 /* الاستجابة: شبكة ثنائية مدمجة على الجوال فقط دون تعديل سطح المكتب */
 @media (max-width: 767px) {
   .nl-accounts {
-    padding: max(42px, calc(env(safe-area-inset-top, 0px) + 38px)) 0.6rem env(safe-area-inset-bottom, 0px) 0.6rem !important;
+    padding: max(60px, calc(env(safe-area-inset-top, 0px) + 52px)) 0.6rem max(12px, env(safe-area-inset-bottom, 0px)) 0.6rem !important;
   }
 
   .nl-accounts__bar {
@@ -407,10 +407,10 @@
 
   .nl-accounts__close {
     order: 2;
-    width: 34px !important;
-    height: 34px !important;
-    min-width: 34px !important;
-    min-height: 34px !important;
+    width: 44px !important;
+    height: 44px !important;
+    min-width: 44px !important;
+    min-height: 44px !important;
   }
 
   .nl-accounts__search {
@@ -428,7 +428,7 @@
     gap: 10px !important;
     align-items: stretch !important;
     align-content: start !important;
-    padding: 8px 2px max(28px, env(safe-area-inset-bottom)) !important;
+    padding: 8px 2px max(28px, env(safe-area-inset-bottom, 0px)) !important;
     overflow-y: auto !important;
     -webkit-overflow-scrolling: touch;
   }
@@ -598,5 +598,17 @@
     margin-top: auto;
     padding-top: 0.5rem;
     flex-shrink: 0;
+  }
+}
+
+/* Phase 6 V6 mobile input guard */
+@media (max-width: 767px) {
+  .nl-accounts__search {
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  .nl-accounts__search input {
+    min-width: 0;
+    font-size: 16px !important;
   }
 }
