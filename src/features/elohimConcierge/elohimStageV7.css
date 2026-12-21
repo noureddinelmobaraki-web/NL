@@ -1,0 +1,823 @@
+/**
+ * Elohim Sanctum V7 — Matrix Digital Thinking Halo, Seamless Multi-Edge Portrait
+ * Dissolve, Pro Volumetric Crown Mist Canopy, Mobile Cloud-Peek Choreography,
+ * Pure Transparent 1px Frameless Media Stage, and Spotify-Style Music Card.
+ * 100% scoped under `@layer features` and `[data-nl-skin="elohim-sanctum"]`.
+ */
+
+@layer features {
+  [data-nl-skin="elohim-sanctum"] .elohim-svg-defs {
+    position: absolute;
+    width: 0;
+    height: 0;
+    pointer-events: none;
+  }
+
+  /* ============================================================
+     1. SCALED-UP 3D MATRIX THINKING HALO (`#00ff88`)
+     ============================================================ */
+  [data-nl-skin="elohim-sanctum"] .elohim-matrix-anchor {
+    grid-row: 1 / -1;
+    grid-column: 1;
+    align-self: end;
+    justify-self: center;
+    margin-inline: auto;
+    position: relative;
+    z-index: 2;
+    height: min(60dvh, 520px);
+    width: auto;
+    max-width: min(86vw, 460px);
+    aspect-ratio: 528 / 640;
+    margin-bottom: clamp(148px, 21dvh, 198px);
+    pointer-events: none;
+    transform-origin: 50% 100%;
+    will-change: transform, opacity;
+    transition: transform 980ms cubic-bezier(0.22, 1, 0.36, 1), opacity 420ms var(--elohim-ease);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-matrix-loader {
+    --halo-w: clamp(540px, 58vw, 840px);
+    --halo-h: clamp(460px, 68vh, 690px);
+    --halo-cols: 10;
+    --halo-font: clamp(18px, 1.9vw, 28px);
+    --halo-top: -36%;
+    position: absolute;
+    left: 50%;
+    top: var(--halo-top);
+    width: var(--halo-w);
+    height: var(--halo-h);
+    padding: 10% 12%;
+    transform: translate3d(-50%, 0, 0) scale(0.92);
+    transform-origin: 50% 55%;
+    perspective: 800px;
+    perspective-origin: 50% 42%;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+    transition: opacity 460ms var(--elohim-ease), transform 640ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-mask-image: radial-gradient(
+      ellipse 46% 44% at 50% 44%,
+      #000 0%,
+      rgba(0, 0, 0, 0.88) 32%,
+      rgba(0, 0, 0, 0.36) 62%,
+      rgba(0, 0, 0, 0.06) 76%,
+      transparent 82%
+    );
+    mask-image: radial-gradient(
+      ellipse 46% 44% at 50% 44%,
+      #000 0%,
+      rgba(0, 0, 0, 0.88) 32%,
+      rgba(0, 0, 0, 0.36) 62%,
+      rgba(0, 0, 0, 0.06) 76%,
+      transparent 82%
+    );
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-matrix-anchor[data-active="true"] .elohim-matrix-loader {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-matrix-glow {
+    position: absolute;
+    inset: -8%;
+    pointer-events: none;
+    background:
+      radial-gradient(ellipse 30% 26% at 50% 46%, rgba(0, 255, 136, 0.28) 0%, rgba(0, 255, 136, 0.11) 42%, transparent 74%),
+      radial-gradient(ellipse 48% 42% at 50% 42%, rgba(14, 168, 102, 0.2) 0%, rgba(6, 62, 42, 0.09) 48%, transparent 78%);
+    animation: elohim-matrix-pulse 3.4s ease-in-out infinite;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-matrix-grid {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: grid;
+    grid-template-columns: repeat(var(--halo-cols), 1fr);
+    align-items: center;
+    gap: clamp(8px, 1.3vw, 18px) clamp(10px, 1.5vw, 24px);
+    transform-style: preserve-3d;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-matrix-digit {
+    color: #00ff88;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    font-size: var(--halo-font);
+    font-weight: 700;
+    text-align: center;
+    text-shadow:
+      0 0 8px rgba(0, 255, 136, 0.9),
+      0 0 22px rgba(0, 255, 136, 0.42),
+      0 0 42px rgba(0, 255, 136, 0.16);
+    opacity: 0;
+    transform: translate3d(0, -64px, var(--z, 0px)) rotateX(80deg);
+    animation:
+      elohim-matrix-fall var(--dur, 2.5s) cubic-bezier(0.32, 0, 0.68, 1) var(--delay, 0s) infinite,
+      elohim-matrix-flicker var(--flick, 1.4s) steps(2, end) var(--delay, 0s) infinite;
+  }
+
+  @keyframes elohim-matrix-fall {
+    0% { transform: translate3d(0, -68px, var(--z, 0px)) rotateX(78deg); opacity: 0; }
+    22% { opacity: var(--peak-alpha, 0.85); }
+    50% { transform: translate3d(0, 0, var(--z, 0px)) rotateX(0deg); opacity: var(--peak-alpha, 0.85); }
+    80% { opacity: calc(var(--peak-alpha, 0.85) * 0.72); }
+    100% { transform: translate3d(0, 68px, var(--z, 0px)) rotateX(-78deg); opacity: 0; }
+  }
+
+  @keyframes elohim-matrix-flicker {
+    0%, 91%, 100% { opacity: 1; }
+    94% { opacity: 0.24; }
+    97% { opacity: 0.78; }
+  }
+
+  @keyframes elohim-matrix-pulse {
+    0%, 100% { opacity: 0.68; transform: scale3d(0.96, 0.96, 1); }
+    50% { opacity: 1; transform: scale3d(1.06, 1.04, 1); }
+  }
+
+  /* ============================================================
+     2. SEAMLESS MULTI-EDGE FEATHERING & RESPONSIVE CHOREOGRAPHY
+     ============================================================ */
+  [data-nl-skin="elohim-sanctum"] .elohim-portrait-stage {
+    transform-origin: 50% 100%;
+    transition: transform 1080ms cubic-bezier(0.22, 1, 0.36, 1), opacity 340ms var(--elohim-ease);
+    -webkit-mask-image:
+      linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.36) 5%, #000 13%, #000 62%, rgba(0, 0, 0, 0.72) 78%, rgba(0, 0, 0, 0.16) 91%, transparent 96%),
+      linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.45) 4%, #000 10%, #000 90%, rgba(0, 0, 0, 0.45) 96%, transparent 100%);
+    mask-image:
+      linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.36) 5%, #000 13%, #000 62%, rgba(0, 0, 0, 0.72) 78%, rgba(0, 0, 0, 0.16) 91%, transparent 96%),
+      linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.45) 4%, #000 10%, #000 90%, rgba(0, 0, 0, 0.45) 96%, transparent 100%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  /* Desktop Presenting: Theatrical Right-Edge Close-Up with Deep Top/Right Dissolve */
+  [data-nl-skin="elohim-sanctum"][data-presenting="true"] .elohim-portrait-stage {
+    transform: translate3d(43vw, 22%, 0) scale(1.72) rotate(-1.5deg);
+    -webkit-mask-image:
+      linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.04) 6%, rgba(0, 0, 0, 0.38) 15%, rgba(0, 0, 0, 0.86) 24%, #000 33%, #000 68%, rgba(0, 0, 0, 0.32) 85%, transparent 100%),
+      linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.68) 6%, #000 15%, #000 54%, rgba(0, 0, 0, 0.28) 78%, transparent 96%);
+    mask-image:
+      linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.04) 6%, rgba(0, 0, 0, 0.38) 15%, rgba(0, 0, 0, 0.86) 24%, #000 33%, #000 68%, rgba(0, 0, 0, 0.32) 85%, transparent 100%),
+      linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.68) 6%, #000 15%, #000 54%, rgba(0, 0, 0, 0.28) 78%, transparent 96%);
+    -webkit-mask-composite: source-in;
+    mask-composite: intersect;
+  }
+
+  [data-nl-skin="elohim-sanctum"][data-presenting="true"] .elohim-matrix-anchor {
+    transform: translate3d(41vw, 16%, 0) scale(1.28);
+    opacity: 0.42;
+  }
+
+  /* ============================================================
+     3. PRO VOLUMETRIC CROWN MIST CANOPY & MOBILE CLOUD DECK
+     ============================================================ */
+  [data-nl-skin="elohim-sanctum"] .elohim-edge-mist-lateral {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 780ms var(--elohim-ease);
+    background:
+      linear-gradient(180deg, rgba(4, 9, 8, 0.98) 0%, rgba(6, 26, 19, 0.66) 12%, rgba(12, 52, 37, 0.22) 24%, transparent 39%),
+      linear-gradient(0deg, rgba(4, 9, 8, 0.96) 0%, rgba(10, 42, 30, 0.54) 18%, transparent 37%),
+      linear-gradient(270deg, rgba(4, 9, 8, 0.96) 0%, rgba(8, 34, 25, 0.64) 12%, rgba(16, 66, 46, 0.18) 26%, transparent 41%),
+      radial-gradient(ellipse 34% 44% at 96% 18%, rgba(0, 255, 136, 0.14) 0%, transparent 72%),
+      radial-gradient(ellipse 34% 36% at 92% 86%, rgba(235, 176, 94, 0.11) 0%, transparent 72%);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-edge-mist-lateral[data-presenting="true"] {
+    opacity: 1;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-edge-blur-veil {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    right: 0;
+    width: 22vw;
+    z-index: 5;
+    pointer-events: none;
+    opacity: 0;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    -webkit-mask-image: linear-gradient(270deg, #000 0%, rgba(0, 0, 0, 0.44) 42%, transparent 100%);
+    mask-image: linear-gradient(270deg, #000 0%, rgba(0, 0, 0, 0.44) 42%, transparent 100%);
+    transition: opacity 780ms var(--elohim-ease);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-edge-blur-veil[data-presenting="true"] {
+    opacity: 1;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-mist-canopy {
+    position: absolute;
+    inset: 0;
+    z-index: 6;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 0.4;
+    transition: opacity 780ms var(--elohim-ease);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-mist-canopy[data-presenting="true"] {
+    opacity: 1;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-blur-curtain {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 28%;
+    backdrop-filter: blur(11px);
+    -webkit-backdrop-filter: blur(11px);
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.72) 28%, rgba(0, 0, 0, 0.16) 64%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.72) 28%, rgba(0, 0, 0, 0.16) 64%, transparent 100%);
+    opacity: 0;
+    transition: opacity 740ms var(--elohim-ease);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-mist-canopy[data-presenting="true"] .elohim-crown-blur-curtain {
+    opacity: 1;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-turbulence-veil {
+    position: absolute;
+    top: -12%;
+    left: -12%;
+    right: -12%;
+    height: 52%;
+    background:
+      radial-gradient(ellipse 46% 58% at 86% 18%, rgba(4, 22, 16, 0.95) 0%, rgba(12, 60, 41, 0.58) 44%, transparent 78%),
+      radial-gradient(ellipse 68% 46% at 52% 4%, rgba(4, 9, 8, 0.92) 0%, rgba(8, 34, 24, 0.4) 52%, transparent 82%),
+      radial-gradient(ellipse 36% 44% at 94% 28%, rgba(0, 255, 136, 0.14) 0%, transparent 72%);
+    filter: url(#elohimVolumetricFogFilter);
+    opacity: 0.76;
+    will-change: transform;
+    animation: elohim-crown-drift 22s ease-in-out infinite alternate;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-plume {
+    position: absolute;
+    top: -14%;
+    left: -18%;
+    right: -18%;
+    height: 46%;
+    will-change: transform;
+    -webkit-mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.85) 36%, rgba(0, 0, 0, 0.22) 72%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 0%, rgba(0, 0, 0, 0.85) 36%, rgba(0, 0, 0, 0.22) 72%, transparent 100%);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-plume--a {
+    background:
+      radial-gradient(38% 58% at 80% 18%, rgba(3, 11, 9, 0.94) 0%, rgba(12, 52, 37, 0.46) 46%, transparent 78%),
+      radial-gradient(46% 52% at 48% 8%, rgba(4, 9, 8, 0.88) 0%, transparent 74%),
+      radial-gradient(32% 46% at 92% 24%, rgba(0, 255, 136, 0.16) 0%, transparent 70%);
+    animation: elohim-plume-a 17s ease-in-out infinite alternate;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-crown-plume--b {
+    background:
+      radial-gradient(34% 56% at 72% 22%, rgba(22, 102, 70, 0.32) 0%, transparent 72%),
+      radial-gradient(38% 52% at 94% 12%, rgba(4, 9, 8, 0.96) 0%, rgba(8, 36, 26, 0.54) 48%, transparent 78%),
+      radial-gradient(28% 40% at 84% 30%, rgba(235, 176, 94, 0.08) 0%, transparent 72%);
+    animation: elohim-plume-b 23s ease-in-out infinite alternate;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-cloud-deck {
+    position: absolute;
+    left: -25%;
+    right: -25%;
+    bottom: -6%;
+    height: 45%;
+    z-index: 6;
+    pointer-events: none;
+    overflow: hidden;
+    opacity: 0;
+    transform: translate3d(0, 18%, 0);
+    transition: opacity 760ms var(--elohim-ease), transform 860ms cubic-bezier(0.22, 1, 0.36, 1);
+    -webkit-mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.45) 26%, #000 58%, #000 100%);
+    mask-image: linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.45) 26%, #000 58%, #000 100%);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-cloud-layer {
+    position: absolute;
+    inset: -10% -20% 0 -20%;
+    will-change: transform;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-cloud-layer--back {
+    background:
+      radial-gradient(28% 58% at 18% 72%, rgba(16, 74, 52, 0.9) 0%, transparent 72%),
+      radial-gradient(34% 62% at 50% 66%, rgba(12, 58, 42, 0.94) 0%, transparent 74%),
+      radial-gradient(30% 56% at 84% 70%, rgba(18, 82, 58, 0.88) 0%, transparent 72%);
+    animation: elohim-cloud-slow 22s ease-in-out infinite alternate;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-cloud-layer--mid {
+    background:
+      radial-gradient(24% 52% at 26% 78%, rgba(34, 134, 96, 0.44) 0%, transparent 70%),
+      radial-gradient(28% 54% at 64% 74%, rgba(24, 106, 74, 0.58) 0%, transparent 72%),
+      radial-gradient(26% 48% at 86% 80%, rgba(8, 36, 26, 0.9) 0%, transparent 74%);
+    animation: elohim-cloud-mid 15s ease-in-out infinite alternate;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-cloud-layer--front {
+    background:
+      radial-gradient(38% 48% at 50% 92%, rgba(4, 14, 10, 0.96) 0%, rgba(10, 42, 30, 0.8) 54%, transparent 82%),
+      radial-gradient(28% 44% at 14% 86%, rgba(14, 56, 40, 0.88) 0%, transparent 74%),
+      radial-gradient(28% 44% at 86% 86%, rgba(14, 56, 40, 0.88) 0%, transparent 74%);
+    animation: elohim-cloud-fast 11s ease-in-out infinite alternate;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-cloud-upglow {
+    position: absolute;
+    left: 15%;
+    right: 15%;
+    bottom: 22%;
+    height: 55%;
+    background: radial-gradient(ellipse 46% 52% at 50% 78%, rgba(0, 255, 136, 0.26) 0%, rgba(235, 176, 94, 0.15) 40%, transparent 76%);
+    animation: elohim-upglow-pulse 4.8s ease-in-out infinite;
+  }
+
+  @keyframes elohim-crown-drift { from { transform: translate3d(-3%, 0, 0) scale(1.02); } to { transform: translate3d(3%, 2%, 0) scale(1.07); } }
+  @keyframes elohim-plume-a { from { transform: translate3d(-4%, 1%, 0) scale(1); } to { transform: translate3d(4%, -2%, 0) scale(1.06); } }
+  @keyframes elohim-plume-b { from { transform: translate3d(5%, -1%, 0) scale(1.05); } to { transform: translate3d(-4%, 2%, 0) scale(0.99); } }
+  @keyframes elohim-cloud-slow { from { transform: translate3d(-4%, 2%, 0) scale(1.02); } to { transform: translate3d(4%, -2%, 0) scale(1.08); } }
+  @keyframes elohim-cloud-mid { from { transform: translate3d(5%, 0, 0) scale(1.05); } to { transform: translate3d(-5%, -3%, 0) scale(1); } }
+  @keyframes elohim-cloud-fast { from { transform: translate3d(-3%, 1%, 0) scale(1); } to { transform: translate3d(3%, -2%, 0) scale(1); } }
+  @keyframes elohim-upglow-pulse { 0%, 100% { opacity: 0.62; transform: scale3d(0.98, 0.94, 1); } 50% { opacity: 1; transform: scale3d(1.04, 1.06, 1); } }
+  @keyframes elohim-corner-breathe { 0%, 100% { opacity: 0.64; } 50% { opacity: 1; } }
+
+  /* ============================================================
+     4. PURE TRANSPARENT 1px FRAMELESS MEDIA STAGE (ZERO BUTTONS)
+     ============================================================ */
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-backdrop-dismiss {
+    position: absolute;
+    inset: 0;
+    z-index: 9;
+    pointer-events: none;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-backdrop-dismiss[data-presenting="true"] {
+    pointer-events: auto;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-stage-wrap {
+    position: absolute;
+    top: 64px;
+    left: clamp(28px, 4.5vw, 68px);
+    width: min(60vw, 840px);
+    bottom: 196px;
+    z-index: 12;
+    pointer-events: none;
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.96);
+    transition: opacity 460ms var(--elohim-ease) 160ms, transform 580ms cubic-bezier(0.22, 1, 0.36, 1) 160ms;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-stage-wrap[data-presenting="true"] {
+    pointer-events: auto;
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card {
+    position: relative;
+    width: 100%;
+    max-height: 100%;
+    background: transparent;
+    border: 1px solid rgba(226, 255, 242, 0.2);
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow:
+      inset 0 0 0 1px rgba(0, 255, 136, 0.05),
+      0 0 46px rgba(0, 255, 136, 0.055);
+    display: flex;
+    flex-direction: column;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card::before,
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card::after {
+    content: "";
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    pointer-events: none;
+    z-index: 3;
+    animation: elohim-corner-breathe 5.4s ease-in-out infinite;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card::before {
+    top: -1px;
+    left: -1px;
+    border-top: 1px solid rgba(0, 255, 136, 0.68);
+    border-left: 1px solid rgba(0, 255, 136, 0.68);
+    border-top-left-radius: 14px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card::after {
+    bottom: -1px;
+    right: -1px;
+    border-bottom: 1px solid rgba(235, 176, 94, 0.6);
+    border-right: 1px solid rgba(235, 176, 94, 0.6);
+    border-bottom-right-radius: 14px;
+    animation-delay: -2.7s;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="audio"] {
+    width: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+    overflow: visible;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="audio"]::before,
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="audio"]::after {
+    display: none;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-body {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: transparent;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-video {
+    width: 100%;
+    max-height: 100%;
+    aspect-ratio: 16 / 9;
+    object-fit: contain;
+    display: block;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-art-img {
+    width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    display: block;
+    cursor: zoom-in;
+    transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-art-img[data-zoomed="true"] {
+    transform: scale(1.14);
+    cursor: zoom-out;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-poetry {
+    padding: clamp(20px, 4vw, 38px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 14px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-poetry-verses {
+    margin: 0;
+    white-space: pre-line;
+    font-family: "Amiri", "Noto Naskh Arabic", Georgia, serif;
+    font-size: clamp(1.1rem, 2.2vw, 1.56rem);
+    line-height: 2.05;
+    color: #fbf4e6;
+    text-shadow: 0 2px 18px rgba(0, 0, 0, 0.8);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-poetry-divider {
+    width: 72px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(235, 176, 94, 0.56), transparent);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-poetry-poet {
+    margin: 0;
+    font-size: 0.84rem;
+    color: var(--elohim-accent);
+  }
+
+  /* ============================================================
+     5. SPOTIFY-STYLE MUSIC PLAYER CARD
+     ============================================================ */
+  [data-nl-skin="elohim-sanctum"] .elohim-spotify-card {
+    direction: ltr;
+    position: relative;
+    width: 296px;
+    height: 146px;
+    background: linear-gradient(155deg, rgba(20, 24, 22, 0.92) 0%, rgba(13, 16, 15, 0.9) 100%);
+    border: 1px solid rgba(29, 185, 84, 0.26);
+    border-radius: 12px;
+    padding: 12px;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.06),
+      0 24px 60px rgba(0, 0, 0, 0.58),
+      0 0 32px rgba(29, 185, 84, 0.09);
+    text-align: left;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-top {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-pfp {
+    position: relative;
+    flex: 0 0 44px;
+    height: 44px;
+    width: 44px;
+    background-color: #ffffff;
+    border-radius: 6px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-texts {
+    min-width: 0;
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-title-1 {
+    margin: 0;
+    color: #ffffff;
+    font-size: 20px;
+    line-height: 1.2;
+    font-weight: 600;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-title-2 {
+    margin: 0;
+    color: #c8d2cc;
+    font-size: 12px;
+    line-height: 1.3;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-controls {
+    gap: 6px;
+    align-items: center;
+    color: #ffffff;
+    display: flex;
+    position: absolute;
+    bottom: 38px;
+    left: 0;
+    width: 100%;
+    justify-content: center;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn {
+    border: 0;
+    background: transparent;
+    color: inherit;
+    padding: 0;
+    border-radius: 999px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: color 140ms ease, transform 140ms ease;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn:hover { color: #23da63; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn:focus-visible { outline: 2px solid rgba(29, 185, 84, 0.78); outline-offset: 2px; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn:active { transform: scale(0.92); }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn[data-liked="true"] { color: #1db954; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-ctrl-btn[data-liked="true"] svg { fill: #1db954; }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-volume-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-volume {
+    height: 14px;
+    width: 44px;
+    margin-right: 2px;
+    opacity: 0;
+    position: relative;
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    transition: opacity 200ms ease;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-volume-wrap:hover .elohim-sp-volume,
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-volume-wrap[data-open="true"] .elohim-sp-volume {
+    opacity: 1;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-slider {
+    height: 4px;
+    background-color: #5e5e5e;
+    width: 100%;
+    border-radius: 2px;
+    position: relative;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-green {
+    background-color: #1db954;
+    height: 100%;
+    border-radius: 3px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-circle {
+    background-color: #ffffff;
+    height: 7px;
+    width: 7px;
+    border-radius: 50%;
+    position: absolute;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-air { width: 44px; height: 100%; }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-time {
+    width: 90%;
+    background-color: #5e5e5e;
+    height: 6px;
+    border-radius: 3px;
+    position: absolute;
+    left: 5%;
+    bottom: 24px;
+    cursor: pointer;
+    overflow: hidden;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-elapsed {
+    background-color: #1db954;
+    height: 100%;
+    border-radius: 3px;
+    transition: width 120ms linear;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-timetext {
+    margin: 0;
+    color: #ffffff;
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+    position: absolute;
+    bottom: 8px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-time-now { left: 15px; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-time-full { right: 15px; }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-playing {
+    display: flex;
+    position: relative;
+    justify-content: center;
+    align-items: flex-end;
+    gap: 2px;
+    width: 30px;
+    height: 20px;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-greenline {
+    background-color: #1db954;
+    height: 20px;
+    width: 2.5px;
+    border-radius: 2px;
+    transform-origin: bottom;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-line-1 { animation: elohim-sp-eq 1s ease-in-out 0.2s infinite; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-line-2 { animation: elohim-sp-eq 1s ease-in-out 0.5s infinite; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-line-3 { animation: elohim-sp-eq 1s ease-in-out 0.6s infinite; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-line-4 { animation: elohim-sp-eq 1s ease-in-out 0s infinite; }
+  [data-nl-skin="elohim-sanctum"] .elohim-sp-line-5 { animation: elohim-sp-eq 1s ease-in-out 0.4s infinite; }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-spotify-card[data-playing="false"] .elohim-sp-greenline {
+    animation-play-state: paused;
+    transform: scaleY(0.18);
+  }
+
+  @keyframes elohim-sp-eq {
+    0% { transform: scaleY(0.12); }
+    33% { transform: scaleY(0.62); }
+    66% { transform: scaleY(0.94); }
+    100% { transform: scaleY(0.12); }
+  }
+
+  /* ============================================================
+     6. MOBILE CHOREOGRAPHY (<= 640px): CLOUD-PEEK ABOVE CLOUDS
+     ============================================================ */
+  @media (max-width: 640px) {
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-anchor {
+      height: min(50dvh, 410px);
+      max-width: 86vw;
+      margin-bottom: clamp(190px, 26dvh, 236px);
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-loader {
+      --halo-w: clamp(248px, 86vw, 340px);
+      --halo-h: clamp(256px, 44dvh, 336px);
+      --halo-cols: 5;
+      --halo-font: clamp(15px, 4.4vw, 19px);
+      --halo-top: -22%;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-digit:nth-child(n + 21) {
+      display: none;
+    }
+
+    [data-nl-skin="elohim-sanctum"][data-presenting="true"] .elohim-portrait-stage {
+      transform: translate3d(0, 74%, 0) scale(1.38);
+      -webkit-mask-image:
+        linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.3) 5%, #000 14%, #000 48%, rgba(0, 0, 0, 0.72) 56%, rgba(0, 0, 0, 0.16) 63%, transparent 68%),
+        linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+      mask-image:
+        linear-gradient(180deg, transparent 0%, rgba(0, 0, 0, 0.3) 5%, #000 14%, #000 48%, rgba(0, 0, 0, 0.72) 56%, rgba(0, 0, 0, 0.16) 63%, transparent 68%),
+        linear-gradient(90deg, transparent 0%, #000 6%, #000 94%, transparent 100%);
+      -webkit-mask-composite: source-in;
+      mask-composite: intersect;
+    }
+
+    [data-nl-skin="elohim-sanctum"][data-presenting="true"] .elohim-matrix-anchor {
+      transform: translate3d(0, 72%, 0) scale(1.12);
+      opacity: 0.52;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-edge-mist-lateral,
+    [data-nl-skin="elohim-sanctum"] .elohim-edge-blur-veil,
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-blur-curtain {
+      display: none;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-turbulence-veil,
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-plume {
+      height: 24%;
+      opacity: 0.46;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-cloud-deck[data-presenting="true"] {
+      opacity: 1;
+      transform: translate3d(0, 0, 0);
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-media-stage-wrap {
+      top: calc(env(safe-area-inset-top, 0px) + 56px);
+      left: 16px;
+      right: 16px;
+      width: auto;
+      bottom: auto;
+      height: 44dvh;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-spotify-card {
+      width: min(286px, 100%);
+      height: 142px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-digit,
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-glow,
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-turbulence-veil,
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-plume,
+    [data-nl-skin="elohim-sanctum"] .elohim-cloud-layer,
+    [data-nl-skin="elohim-sanctum"] .elohim-cloud-upglow,
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card::before,
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card::after,
+    [data-nl-skin="elohim-sanctum"] .elohim-sp-greenline {
+      animation: none !important;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-anchor,
+    [data-nl-skin="elohim-sanctum"] .elohim-matrix-loader,
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-mist-canopy,
+    [data-nl-skin="elohim-sanctum"] .elohim-cloud-deck,
+    [data-nl-skin="elohim-sanctum"] .elohim-media-stage-wrap {
+      transition: none !important;
+    }
+  }
+}

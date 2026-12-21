@@ -53,6 +53,7 @@ import {
 import { playCallSfx } from './sfxPlayer';
 import { CallActionHud } from './CallActionHud';
 import { CallAutoEndToast } from './CallAutoEndToast';
+import { useElohimMediaStageStore } from '../elohimConcierge/elohimMediaStageStore';
 
 function deriveArabicStepLabel(args: ControlNlSiteArgs): string {
   const action = args?.action;
@@ -394,7 +395,10 @@ export const CallEngineHost = memo(function CallEngineHost() {
       const result = await resolveCallMediaContent(args);
       const store = useCallSessionStore.getState();
 
+      const elohimStage = useElohimMediaStageStore.getState();
+
       if (result.mediaType === 'close') {
+        if (elohimStage.isElohimHomeMounted) elohimStage.clearMedia();
         store.clearActiveMedia();
         return {
           ok: true,
@@ -411,9 +415,11 @@ export const CallEngineHost = memo(function CallEngineHost() {
         };
       }
 
-      // If the call is currently minimized/floating or on another page, restore /call to full view
-      // BEFORE setting activeMedia so the presented song, poem, painting, or video is immediately visible.
-      if (!navRef.current.isCallOpen || store.viewMode !== 'full') {
+      // If Elohim Sanctum on `/` is mounted, render media directly inside the Sanctum stage
+      // instead of hijacking the route to `/call`.
+      if (elohimStage.isElohimHomeMounted) {
+        elohimStage.presentMedia(result.payload);
+      } else if (!navRef.current.isCallOpen || store.viewMode !== 'full') {
         if (!navRef.current.isCallOpen) {
           pendingCallRestoreRef.current = true;
           if (typeof window !== 'undefined') {
@@ -430,7 +436,7 @@ export const CallEngineHost = memo(function CallEngineHost() {
         store.setViewMode('full');
       }
 
-      store.setActiveMedia(result.payload);
+      if (!elohimStage.isElohimHomeMounted) store.setActiveMedia(result.payload);
 
       let fullListenEndedCall = false;
       if (result.fullListenAndEndCall && result.payload.kind === 'audio') {

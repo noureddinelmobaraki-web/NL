@@ -92,6 +92,8 @@ export const ELOHIM_SPRITE_LAYERS: readonly SpriteLayerSpec[] = [
   { id: 'pose_head_tilt_right', file: 'pose_head_tilt_right.webp', group: 'pose', ...POSE_BOX },
   { id: 'pose_head_turn_voice', file: 'pose_head_turn_voice.webp', group: 'pose', ...POSE_BOX },
   { id: 'pose_head_nod_down', file: 'pose_head_nod_down.webp', group: 'pose', ...POSE_BOX },
+  { id: 'pose_stage_side', file: 'pose_stage_side.webp', group: 'pose', ...POSE_BOX },
+  { id: 'pose_stage_up', file: 'pose_stage_up.webp', group: 'pose', ...POSE_BOX },
 ] as const;
 
 export const ELOHIM_HAIR_ASSETS = {

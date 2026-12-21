@@ -49,7 +49,9 @@ export type ElohimPoseLayer =
   | 'pose_head_tilt_left'
   | 'pose_head_tilt_right'
   | 'pose_head_turn_voice'
-  | 'pose_head_nod_down';
+  | 'pose_head_nod_down'
+  | 'pose_stage_side'
+  | 'pose_stage_up';
 
 export type ElohimRecoilDir = 'none' | 'left' | 'right' | 'up' | 'down' | 'squint';
 

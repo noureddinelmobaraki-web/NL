@@ -31,11 +31,17 @@ export const ELOHIM_ANIM_IDS = [
   'crazy_dramatic_gasp',
   'crazy_tongue_blep',
   'crazy_glitch_stare',
+  'stage_side_enter',
+  'stage_side_loop',
+  'stage_side_exit',
+  'stage_up_enter',
+  'stage_up_loop',
+  'stage_up_exit',
 ] as const;
 
 export type ElohimAnimId = (typeof ELOHIM_ANIM_IDS)[number];
 
-export type ElohimAnimCategory = 'core' | 'ui' | 'idle' | 'crazy';
+export type ElohimAnimCategory = 'core' | 'ui' | 'idle' | 'crazy' | 'stage';
 
 export type ElohimAnimPriority =
   | 'long_idle'
@@ -43,7 +49,8 @@ export type ElohimAnimPriority =
   | 'post_speech_model'
   | 'call_explicit'
   | 'sfx'
-  | 'easter_egg';
+  | 'easter_egg'
+  | 'stage';
 
 export interface ElohimAnimSpec {
   readonly id: ElohimAnimId;
@@ -92,6 +99,12 @@ export const ELOHIM_ANIMATIONS: Readonly<Record<ElohimAnimId, ElohimAnimSpec>> =
   crazy_dramatic_gasp: makeSpec('crazy_dramatic_gasp', 'crazy', 4875),
   crazy_tongue_blep: makeSpec('crazy_tongue_blep', 'crazy', 4458),
   crazy_glitch_stare: makeSpec('crazy_glitch_stare', 'crazy', 4792),
+  stage_side_enter: makeSpec('stage_side_enter', 'stage', 3010),
+  stage_side_loop: makeSpec('stage_side_loop', 'stage', 5010),
+  stage_side_exit: makeSpec('stage_side_exit', 'stage', 3010),
+  stage_up_enter: makeSpec('stage_up_enter', 'stage', 3400),
+  stage_up_loop: makeSpec('stage_up_loop', 'stage', 5200),
+  stage_up_exit: makeSpec('stage_up_exit', 'stage', 3400),
 };
 
 export const SFX_TO_ANIM_MAP: Readonly<Record<CallSfxId, ElohimAnimId>> = {

@@ -26,7 +26,8 @@ export type NlAgentActionType =
   | 'page_command'
   | 'get_page_capabilities'
   | 'read_state'
-  | 'execute_command';
+  | 'execute_command'
+  | 'present_media';
 
 export type AgentScrollDirection = 'up' | 'down' | 'top' | 'bottom';
 

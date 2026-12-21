@@ -8,6 +8,8 @@
  */
 
 import type { PageId } from '../../context/navigationController';
+import { resolveCallMediaContent, type PresentNlContentArgs } from '../call/callMediaCatalog';
+import { useElohimMediaStageStore } from './elohimMediaStageStore';
 import {
   AgentActionDispatcher,
   closeGlobalSearch,
@@ -136,6 +138,23 @@ export async function runElohimActions(
 
   for (const action of actions) {
     if (dispatchSignal?.aborted) break;
+    if (action.action === 'present_media') {
+      const params = (action.params ?? {}) as PresentNlContentArgs;
+      const mediaRes = await resolveCallMediaContent(params);
+      const stageStore = useElohimMediaStageStore.getState();
+      if (mediaRes.mediaType === 'close') {
+        stageStore.clearMedia();
+        results.push({ ok: true, action: 'present_media', message: mediaRes.message || 'Closed media stage.' });
+        anyOk = true;
+      } else if (mediaRes.ok && mediaRes.payload) {
+        stageStore.presentMedia(mediaRes.payload);
+        results.push({ ok: true, action: 'present_media', message: mediaRes.title || 'Presented media.' });
+        anyOk = true;
+      } else {
+        results.push({ ok: false, action: 'present_media', message: mediaRes.message || 'Media not found.' });
+      }
+      continue;
+    }
     const res = await dispatcher.dispatch(action, dispatchSignal);
     results.push(res);
     if (res.ok) anyOk = true;

@@ -44,6 +44,7 @@ const ALLOWED_ACTIONS: ReadonlySet<string> = new Set<NlAgentActionType>([
   'get_page_capabilities',
   'read_state',
   'execute_command',
+  'present_media',
 ]);
 
 export function findPotentialIndex(text: string, target: string): number {

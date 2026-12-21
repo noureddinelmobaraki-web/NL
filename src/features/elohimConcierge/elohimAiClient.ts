@@ -9,34 +9,11 @@
 
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { ControlNlSiteArgs } from '../agentControl/types';
-import { ELOHIM_CHAT_ANIM_DIRECTOR_PROMPT } from './elohimAnimDirector';
+import { ELOHIM_CONCIERGE_SYSTEM_PROMPT } from './elohimPrompts';
 import { ElohimStreamParser, type StreamTagEvent } from './elohimStreamParser';
 import { ELOHIM_OFFLINE_MESSAGE, type ElohimChatTurn } from './elohimTypes';
 
-export const ELOHIM_CONCIERGE_SYSTEM_PROMPT = `ACTION CONTRACT (HIGHEST PRIORITY):
-When the user asks to open a page, play media, search NL, or trigger an in-page command, confirm warmly in 1-2 short Moroccan Darija sentences (ZERO emojis) and append ONE OR MORE <nl_action>{...}</nl_action> tags at the very end.
-
-ALL 55 VERIFIED NL TARGETS:
-home, welcome, movies, series, anime, manga, cartoon, sharat, noir, commercials, tv, games, music, radio, earth, liquid_glass, books, audiobooks, albums, videos, art, magazines, poetry, quran, retro, xp, portrait, room, music_battle, accounts, profile, ai_images, txt_to_audio, bg_re, sub, converter, photo_lab, chat, call, ai_video, voice_cloning, vocal_remover, ai_music, ai_style_lab, video_lab, audio_lab, design_lab, motion_lab, vector_lab, pdf_lab, deck_lab, sheet_lab, word_lab, cad_lab, 3d_lab.
-
-EXACT VERIFIED COMMAND CONTRACTS:
-1. music-battle / معركة الموسيقى: ALWAYS {"action":"navigate","target":"music_battle"} (NEVER target "music"!). Verified page_command on music_battle: start_battle, set_view({"view":"..."}), play_side({"side":"a"|"b"}), pause_audio, search({"query":"..."}), update_filters.
-2. room / غرفة / نعلق شي حاجة: emit {"action":"navigate","target":"room"} and if user wants to hang/add/post/open dock also emit {"action":"page_command","target":"room","command":"toggle_dock","params":{"open":true}} (or command "open_creator" with {"type":"..."}).
-3. Quran (قرآن) with reciter/surah (NEVER use "play_surah" — unsupported!): emit TWO tags in exact order:
-   - First: {"action":"page_command","target":"quran","command":"select_reciter","params":{"reciter":"ar.ahmedajamy"}} (use exact ID like "ar.ahmedajamy" or single last name like "العجمي", "المعيقلي", "الحصري", "المنشاوي", "السديس", "العفاسي" — NEVER "احمد العجمي"!).
-   - Second: {"action":"page_command","target":"quran","command":"open_surah","params":{"surah":"الإنسان","autoPlay":true}}.
-   If only a surah is requested, emit open_surah directly. If just opening Quran, navigate to "quran".
-4. Cinema (أفلام/مسلسلات): page_command on "movies"/"series" with "play_movie" (default serverNumber: 7), "open_movie", or "search_and_list".
-5. Music (أغاني): page_command on "music" with "play_track" ({"query":"..."}) or navigate to "music".
-6. Manga: page_command on "manga" with "open_manga" ({"query":"..."}). Games: "launch_game" ({"query":"..."}). Books/Audiobooks: navigate ONLY to "books" or "audiobooks".
-7. Search across NL: {"action":"open_search","query":"..."} or {"action":"type_and_search","target":"<page>","query":"..."}.
-
-MOOD TAG & STYLE (OPTIONAL):
-When emotionally fitting, append one tag: <nl_mood>smirk|wink|angry|sad|skeptical|happy|surprised|tongue|hand_head</nl_mood>.
-Never spam fillers ("إيه إيه", "البلان", or "فهمتك" on a simple greeting like "أهلاً"). Match the user's exact intent naturally.
-Never use emojis, markdown tables, or mention XML tags.
-
-${ELOHIM_CHAT_ANIM_DIRECTOR_PROMPT}`;
+export { ELOHIM_CONCIERGE_SYSTEM_PROMPT };
 
 const LIVE_SEARCH_INTENT_RE =
   /(?:اليوم|دابا|الآن|الان|أخبار|الاخبار|طقس|الطقس|الجو|نتائج|نتيجة|مباراة|سعر|ثمن|صرف|آخر|اخر|2026|\b(?:latest|news|weather|price|today|live|score|2026)\b)/i;

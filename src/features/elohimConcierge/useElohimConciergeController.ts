@@ -225,7 +225,7 @@ export function useElohimConciergeController({
   });
 
   return {
-    ...ui, activeSpriteAnim, touchEyeOverride, blushActive, recoilEvent,
+    ...ui, activeSpriteAnim, triggerAnim, cancelAnim, touchEyeOverride, blushActive, recoilEvent,
     effectiveMouth, effectiveVisibleText, speechWords, revealedWordCount, effectiveStageState,
     isLiveCallActive: isLive, liveMuted: liveCall.liveMuted,
     visibleText, isTyping, inputValue, isInputFocused, ghostIndex, soundMuted, alwaysSkip, setIsInputFocused, onInputFocus,
