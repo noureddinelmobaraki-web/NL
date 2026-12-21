@@ -2,9 +2,9 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Layered 528x640 portrait sprite rig for Elohim Concierge V5.5.
- * Direct-child z-index stack: base(1) < mouth(2) < eyes(3) < face+blush(4)
- * < WebGL/fallback hair(5) < pose(6) < Tier2 sprite(7) < negative trail(8) < hitboxes(9).
+ * Layered 528x640 portrait sprite rig for Elohim Concierge V6.0.
+ * Direct-child z-index stack: base/plate(1) < mouth(2) < eyes(3) < face+blush(4)
+ * < WebGL/fallback natural black hair(5) < pose(6) < Tier2 sprite(7) < hitboxes(9).
  */
 
 import { memo, type CSSProperties, useEffect, useRef } from 'react';
@@ -16,7 +16,6 @@ import type {
 } from './elohimTypes';
 import { useElohimHairRig } from './useElohimHairRig';
 import { useElohimHairWebGL } from './useElohimHairWebGL';
-import { useElohimNegativeTrail } from './useElohimNegativeTrail';
 import {
   applyRecoilImpulse, createRecoilPhysics, type ElohimRecoilPhysics,
   useElohimBlink, useElohimBreathingAndGaze, useElohimIdleTilt,
@@ -31,15 +30,10 @@ interface IdleCallbackWindow {
 }
 
 export interface ElohimPortraitRigProps {
-  eyes: ElohimEyeLayer;
-  mouth: ElohimMouthLayer;
-  faceOverride: ElohimFaceOverride;
-  pose: ElohimPoseLayer;
-  stageState: ElohimStageState;
-  activeSpriteAnim?: ActiveElohimSpriteAnim | null;
-  touchEyeOverride?: ElohimEyeLayer;
-  blushActive?: boolean;
-  recoilEvent?: ElohimRecoilEvent;
+  eyes: ElohimEyeLayer; mouth: ElohimMouthLayer; faceOverride: ElohimFaceOverride;
+  pose: ElohimPoseLayer; stageState: ElohimStageState;
+  activeSpriteAnim?: ActiveElohimSpriteAnim | null; touchEyeOverride?: ElohimEyeLayer;
+  blushActive?: boolean; recoilEvent?: ElohimRecoilEvent; fogLightWrap?: number;
 }
 
 const ASSET_BASE = `${import.meta.env.BASE_URL}assets/elohim/`;
@@ -49,17 +43,13 @@ const NON_MOUTH_POKE_FACES: ReadonlySet<ElohimFaceOverride> = new Set([
 
 export const ElohimPortraitRig = memo(function ElohimPortraitRig({
   eyes, mouth, faceOverride, pose, stageState, activeSpriteAnim = null,
-  touchEyeOverride = 'none', blushActive = false, recoilEvent,
+  touchEyeOverride = 'none', blushActive = false, recoilEvent, fogLightWrap,
 }: ElohimPortraitRigProps) {
   const rigRef = useRef<HTMLDivElement | null>(null);
-  const baseImgRef = useRef<HTMLImageElement | null>(null);
-  const baldImgRef = useRef<HTMLImageElement | null>(null);
   const hairElRef = useRef<HTMLImageElement | null>(null);
   const hairCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const trailCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const layerRefs = useRef<Array<HTMLImageElement | null>>([]);
   const recoilRef = useRef<ElohimRecoilPhysics>(createRecoilPhysics());
-  const prevHairModeRef = useRef<string | null>(null);
 
   const prefersReducedMotion = usePrefersReducedMotion();
   const isSpriteVisible = Boolean(activeSpriteAnim && activeSpriteAnim.isDecoded);
@@ -88,18 +78,11 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
     return () => { cancelled = true; window.clearTimeout(timerId); };
   }, []);
 
-  const hair = useElohimHairRig(ASSET_BASE, isSpriteVisible);
-  const { isWebGLActive: isHairWebGLActive, triggerGust } = useElohimHairWebGL({
-    canvasRef: hairCanvasRef, assetBase: ASSET_BASE, hairMode: hair.hairMode,
-    hairStackReady: hair.hairStackReady, isSpriteVisible, isBaldActive: hair.isBaldActive, prefersReducedMotion,
+  const hair = useElohimHairRig(ASSET_BASE);
+  const { isWebGLActive: isHairWebGLActive } = useElohimHairWebGL({
+    canvasRef: hairCanvasRef, rigRef, assetBase: ASSET_BASE,
+    hairStackReady: hair.hairStackReady, isSpriteVisible, prefersReducedMotion, fogLightWrap,
   });
-
-  useEffect(() => {
-    if (prevHairModeRef.current !== null && prevHairModeRef.current !== hair.hairMode) {
-      triggerGust(1.1);
-    }
-    prevHairModeRef.current = hair.hairMode;
-  }, [hair.hairMode, triggerGust]);
 
   const idleTilt = useElohimIdleTilt(
     !isSpriteVisible && stageState === 'idle' && pose === 'none' && faceOverride === 'none' && touchEyeOverride === 'none' && !prefersReducedMotion,
@@ -110,12 +93,6 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
   const { settleMouth, welcomeBlink } = useElohimPresenceReflex(stageState, faceOverride, isSpriteVisible, prefersReducedMotion);
 
   useElohimBreathingAndGaze(rigRef, hairElRef, recoilRef, prefersReducedMotion, isSpriteVisible, isHairWebGLActive);
-  const isTouchReactionActive = touchEyeOverride !== 'none' || faceOverride !== 'none' || blushActive;
-  const { suppressTrail } = useElohimNegativeTrail({
-    canvasRef: trailCanvasRef, rigRef, baseImgRef, baldImgRef, hairImgRef: hairElRef, hairCanvasRef,
-    hairStackReady: hair.hairStackReady, isHairWebGLActive,
-    isBaldActive: hair.isBaldActive, isTouchReactionActive, enabled: !isSpriteVisible && !prefersReducedMotion,
-  });
 
   const activePose: ElohimPoseLayer = pose !== 'none' ? pose : idleTilt;
   const hasPose = activePose !== 'none';
@@ -124,7 +101,6 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
   const effectiveEyes: ElohimEyeLayer =
     touchEyeOverride !== 'none' ? touchEyeOverride : welcomeBlink !== 'none' ? welcomeBlink : blinkEye !== 'none' ? blinkEye : eyes;
   const effectiveMouth: ElohimMouthLayer = mouth !== 'none' ? mouth : settleMouth;
-  const bounceAttr = hair.bounceNonce === 0 ? 'none' : hair.bounceNonce % 2 === 0 ? 'even' : 'odd';
 
   let spriteAnimStyle: CSSProperties | undefined;
   if (isSpriteVisible && activeSpriteAnim) {
@@ -142,15 +118,15 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
     <div className="elohim-portrait-stage" data-stage-state={stageState}>
       <div ref={rigRef} className="elohim-portrait-rig" data-sprite-playing={isSpriteVisible ? 'true' : 'false'}>
         <img
-          ref={baseImgRef} src={`${ASSET_BASE}base_idle.webp`} alt="NL" width={528} height={640}
+          src={`${ASSET_BASE}base_idle.webp`} alt="NL" width={528} height={640}
           loading="eager" decoding="sync" fetchPriority="high" draggable={false}
           data-swapped={hair.hairStackReady ? 'true' : 'false'} className="elohim-base-img"
         />
         {hair.hairStackReady && (
           <img
-            ref={baldImgRef} src={hair.baldSrc} alt="" aria-hidden="true" width={528} height={640}
+            src={hair.basePlateSrc} alt="" aria-hidden="true" width={528} height={640}
             loading="eager" decoding="sync" draggable={false}
-            data-ready="true" className="elohim-base-img elohim-base-bald"
+            data-ready="true" className="elohim-base-img elohim-base-plate"
           />
         )}
         {ELOHIM_SPRITE_LAYERS.map((layer, index) => {
@@ -175,38 +151,25 @@ export const ElohimPortraitRig = memo(function ElohimPortraitRig({
         {hair.hairStackReady && !prefersReducedMotion && (
           <canvas
             ref={hairCanvasRef} width={528} height={640} aria-hidden="true"
-            data-ready={isHairWebGLActive ? 'true' : 'false'} data-pop-phase={hair.popPhase} data-bounce={bounceAttr}
-            className="elohim-hair-layer"
+            data-ready={isHairWebGLActive ? 'true' : 'false'} className="elohim-hair-layer"
           />
         )}
         {hair.hairStackReady && !isHairWebGLActive && (
           <img
             ref={hairElRef} src={hair.hairSrc} alt="" aria-hidden="true" width={528} height={640}
             loading="eager" decoding="sync" draggable={false}
-            data-ready="true" data-pop-phase={hair.popPhase} data-bounce={bounceAttr}
-            className="elohim-hair-layer" style={hair.hairFilter ? { filter: hair.hairFilter } : undefined}
+            data-ready="true" className="elohim-hair-layer"
           />
         )}
         {spriteAnimStyle && <div className="elohim-sprite-anim" style={spriteAnimStyle} aria-hidden="true" />}
-        <canvas ref={trailCanvasRef} width={264} height={320} className="elohim-negative-trail" aria-hidden="true" />
         <div className="elohim-hit-layer">
           {ELOHIM_ANATOMY_ZONES.map((zone) => (
             <button
               key={zone.id} type="button" className="elohim-hit-zone" tabIndex={-1} aria-hidden="true"
               style={{ left: zone.left, top: zone.top, width: zone.width, height: zone.height }}
-              onPointerDown={(e) => {
-                suppressTrail(450);
-                if (zone.id === 'crown_hair') hair.onCrownPointerDown(e);
-              }}
-              onPointerMove={zone.id === 'crown_hair' ? hair.onCrownPointerMove : undefined}
-              onPointerUp={zone.id === 'crown_hair' ? hair.onCrownPointerUp : undefined}
-              onPointerCancel={zone.id === 'crown_hair' ? hair.onCrownPointerCancel : undefined}
-              onPointerLeave={zone.id === 'crown_hair' ? hair.onCrownPointerCancel : undefined}
               onClick={(e) => {
                 e.stopPropagation();
-                suppressTrail(450);
-                if (zone.id === 'crown_hair') { hair.onCrownClick(); triggerGust(1.0); }
-                else { triggerAnatomyZoneTap(zone.id); if (zone.id === 'shoulders') triggerGust(0.75); }
+                if (zone.id !== 'crown_hair') triggerAnatomyZoneTap(zone.id);
               }}
             />
           ))}

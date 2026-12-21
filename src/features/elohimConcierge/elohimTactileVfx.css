@@ -1,5 +1,5 @@
 /**
- * Elohim Concierge V5.5 — Tactile VFX, Unified Z-Index Stack, WebGL/Fallback Hair & Blush.
+ * Elohim Concierge V6.0 — Tactile VFX, Unified Z-Index Stack, Natural Hair & Blush.
  * Strictly isolated under `[data-nl-skin="elohim-sanctum"]` inside `@layer features`.
  */
 
@@ -7,8 +7,8 @@
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig { isolation: isolate; }
   [data-nl-skin="elohim-sanctum"] .elohim-base-img { position: relative; z-index: 1; }
   [data-nl-skin="elohim-sanctum"] .elohim-base-img[data-swapped="true"] { opacity: 0; visibility: hidden; }
-  [data-nl-skin="elohim-sanctum"] .elohim-base-bald { position: absolute; inset: 0; z-index: 1; opacity: 0; visibility: hidden; }
-  [data-nl-skin="elohim-sanctum"] .elohim-base-bald[data-ready="true"] { opacity: 1; visibility: visible; }
+  [data-nl-skin="elohim-sanctum"] .elohim-base-plate { position: absolute; inset: 0; z-index: 1; opacity: 0; visibility: hidden; }
+  [data-nl-skin="elohim-sanctum"] .elohim-base-plate[data-ready="true"] { opacity: 1; visibility: visible; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-group="mouth"] { z-index: 2; }
   [data-nl-skin="elohim-sanctum"] .elohim-sprite-layer[data-group="eyes"] { z-index: 3; }
@@ -22,8 +22,8 @@
     position: absolute; inset: 0; z-index: 4; pointer-events: none; opacity: 0; visibility: hidden;
     transition: opacity 260ms ease-out, visibility 0s linear 260ms;
     background:
-      radial-gradient(9.5% 5.5% at 33% 41%, rgba(242, 118, 128, 0.38) 0%, rgba(242, 118, 128, 0.14) 55%, transparent 100%),
-      radial-gradient(9.5% 5.5% at 67% 41%, rgba(242, 118, 128, 0.38) 0%, rgba(242, 118, 128, 0.14) 55%, transparent 100%);
+      radial-gradient(6.2% 3.8% at 39% 37%, rgba(242, 118, 128, 0.36) 0%, rgba(242, 118, 128, 0.12) 55%, transparent 100%),
+      radial-gradient(6.2% 3.8% at 60.5% 37%, rgba(242, 118, 128, 0.36) 0%, rgba(242, 118, 128, 0.12) 55%, transparent 100%);
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-blush-layer[data-active="true"] {
@@ -33,75 +33,21 @@
   [data-nl-skin="elohim-sanctum"] .elohim-hair-layer {
     position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain;
     z-index: 5; pointer-events: none; opacity: 0; visibility: hidden; transform-origin: 50% 18%;
-  }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-ready="true"] { opacity: 1; visibility: visible; }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-pop-phase="seated"] {
     transform: translate3d(var(--hair-sway-x, 0px), 0, 0) rotate(var(--hair-sway-rot, 0deg));
     transition: opacity 180ms ease-out;
   }
 
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-pop-phase="launching"] {
-    will-change: transform, opacity;
-    transform: translate3d(0, -54px, 0) rotate(-7deg) scale(1.03);
-    opacity: 0;
-    transition: transform 380ms cubic-bezier(0.2, 0.9, 0.25, 1), opacity 340ms ease-in;
-  }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-pop-phase="bald_hold"] {
-    transform: translate3d(0, -54px, 0) rotate(-7deg) scale(1.03);
-    opacity: 0; visibility: hidden; transition: none;
-  }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-pop-phase="dropping"] {
-    will-change: transform, opacity;
-    transform: translate3d(0, 0, 0) rotate(0deg) scale(1);
-    opacity: 1; visibility: visible;
-    transition: transform 420ms cubic-bezier(0.34, 1.56, 0.64, 1), opacity 180ms ease-out;
-  }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-pop-phase="seated"][data-bounce="odd"] {
-    will-change: transform;
-    animation: elohim-hair-bounce 380ms cubic-bezier(0.22, 1.4, 0.36, 1);
-  }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-pop-phase="seated"][data-bounce="even"] {
-    will-change: transform;
-    animation: elohim-hair-bounce-alt 380ms cubic-bezier(0.22, 1.4, 0.36, 1);
-  }
-
-  [data-nl-skin="elohim-sanctum"] .elohim-negative-trail {
-    position: absolute; inset: 0; width: 100%; height: 100%; z-index: 8; pointer-events: none; mix-blend-mode: difference;
-  }
+  [data-nl-skin="elohim-sanctum"] .elohim-hair-layer[data-ready="true"] { opacity: 1; visibility: visible; }
 
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-base-img,
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-sprite-layer,
   [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-hair-layer,
-  [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-blush-layer,
-  [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-negative-trail {
-    opacity: 0;
-    visibility: hidden;
-    transition: none;
-  }
-
-  @keyframes elohim-hair-bounce {
-    0% { transform: translate3d(var(--hair-sway-x, 0px), 0, 0) scale(1, 1); }
-    28% { transform: translate3d(var(--hair-sway-x, 0px), 3px, 0) scale(1.03, 0.96); }
-    64% { transform: translate3d(var(--hair-sway-x, 0px), -5px, 0) scale(0.99, 1.03); }
-    100% { transform: translate3d(var(--hair-sway-x, 0px), 0, 0) rotate(var(--hair-sway-rot, 0deg)); }
-  }
-
-  @keyframes elohim-hair-bounce-alt {
-    0% { transform: translate3d(var(--hair-sway-x, 0px), 0, 0) scale(1, 1); }
-    28% { transform: translate3d(var(--hair-sway-x, 0px), 3px, 0) scale(1.03, 0.96); }
-    64% { transform: translate3d(var(--hair-sway-x, 0px), -5px, 0) scale(0.99, 1.03); }
-    100% { transform: translate3d(var(--hair-sway-x, 0px), 0, 0) rotate(var(--hair-sway-rot, 0deg)); }
+  [data-nl-skin="elohim-sanctum"] .elohim-portrait-rig[data-sprite-playing="true"] .elohim-blush-layer {
+    opacity: 0; visibility: hidden; transition: none;
   }
 
   @media (prefers-reduced-motion: reduce) {
-    [data-nl-skin="elohim-sanctum"] .elohim-negative-trail { display: none; }
-    [data-nl-skin="elohim-sanctum"] .elohim-hair-layer { animation: none !important; transition: none !important; transform: none !important; }
+    [data-nl-skin="elohim-sanctum"] .elohim-hair-layer { transition: none !important; transform: none !important; }
     [data-nl-skin="elohim-sanctum"] .elohim-blush-layer { transition: none !important; }
   }
 }

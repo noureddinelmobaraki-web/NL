@@ -41,6 +41,7 @@ import {
   CRAFT_APP_BY_SLUG,
   type CraftSuiteSlug,
 } from '../../../craftSuite/craftSuiteRegistry';
+import { ElohimBackdropAdminCard } from '../ElohimBackdropAdminCard';
 
 export interface AdminPageBackgroundsTabProps {
   adminEmail: string;
@@ -243,6 +244,8 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
           <span>Refresh</span>
         </button>
       </div>
+
+      <ElohimBackdropAdminCard adminEmail={adminEmail} />
 
       {/* Status / Error Alerts */}
       {errorMessage && (

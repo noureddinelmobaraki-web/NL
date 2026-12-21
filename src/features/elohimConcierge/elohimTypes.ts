@@ -51,8 +51,6 @@ export type ElohimPoseLayer =
   | 'pose_head_turn_voice'
   | 'pose_head_nod_down';
 
-export type ElohimHairMode = 'black' | 'white' | 'neon_gold' | 'crimson';
-export type ElohimHairPopPhase = 'seated' | 'launching' | 'bald_hold' | 'dropping';
 export type ElohimRecoilDir = 'none' | 'left' | 'right' | 'up' | 'down' | 'squint';
 
 export type ElohimSpotlightTarget = 'none' | 'input' | 'voice';

@@ -8,8 +8,13 @@
 import { Fragment, type KeyboardEvent, type ReactNode, useCallback, useRef } from 'react';
 import { ArrowUpLeft, Send } from 'lucide-react';
 import './elohimSanctum.css';
+import './elohimFogLayer.css';
+import { ElohimBackdropMedia } from './ElohimBackdropMedia';
 import { ElohimTopbar, ElohimVoiceControls } from './ElohimChromeControls';
 import { ElohimPortraitRig } from './ElohimPortraitRig';
+import { ElohimVolumetricFog } from './ElohimVolumetricFog';
+import { useElohimBackdropConfig } from './elohimBackdropConfig';
+import { ELOHIM_FOG_DEFAULT, FOG_STATE_MODIFIERS } from './elohimFogShaders';
 import { ELOHIM_GHOST_EXAMPLES, ELOHIM_QUICK_PROMPTS } from './elohimTypes';
 import { useElohimConciergeController } from './useElohimConciergeController';
 import { useElohimVisualViewport } from './useElohimVisualViewport';
@@ -69,6 +74,8 @@ export function ElohimConciergeScreen({
     [ctrl],
   );
 
+  const { backdrop } = useElohimBackdropConfig();
+  const hasCustomBackdrop = Boolean(backdrop?.url);
   const showGhost = ctrl.inputValue.length === 0 && !ctrl.isInputFocused;
 
   return (
@@ -81,9 +88,11 @@ export function ElohimConciergeScreen({
       onPointerDown={ctrl.unlockAudio}
       onKeyDown={handleStageKeyDown}
     >
+      <ElohimBackdropMedia />
       <div className="elohim-aura-primary" aria-hidden="true" />
       <div className="elohim-aura-secondary" aria-hidden="true" />
       <div className="elohim-vignette" aria-hidden="true" />
+      <ElohimVolumetricFog stageState={ctrl.effectiveStageState} hasCustomBackdrop={hasCustomBackdrop} />
       <div className="elohim-grain" aria-hidden="true" />
       <div
         className="elohim-spotlight-dim"
@@ -109,6 +118,7 @@ export function ElohimConciergeScreen({
         touchEyeOverride={ctrl.touchEyeOverride}
         blushActive={ctrl.blushActive}
         recoilEvent={ctrl.recoilEvent}
+        fogLightWrap={ELOHIM_FOG_DEFAULT.lightWrap * FOG_STATE_MODIFIERS[ctrl.effectiveStageState].lightWrapMul}
       />
 
       <section className="elohim-dialogue-mist">
