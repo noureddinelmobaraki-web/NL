@@ -64,7 +64,7 @@
 
   /* Subtle emerald atmospheric diffusion on portrait base layers */
   [data-nl-skin="elohim-sanctum"] .elohim-base-img,
-  [data-nl-skin="elohim-sanctum"] .elohim-base-plate {
+  [data-nl-skin="elohim-sanctum"] .elohim-portrait-canvas {
     filter: drop-shadow(0 0 8px rgba(42, 168, 118, 0.24));
   }
 

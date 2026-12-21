@@ -95,8 +95,8 @@ export const ELOHIM_SPRITE_LAYERS: readonly SpriteLayerSpec[] = [
 ] as const;
 
 export const ELOHIM_HAIR_ASSETS = {
-  basePlate: 'base_bald-1.webp',
-  hairBlack: 'hair_black-1.webp',
+  baseIdle: 'base_idle.webp',
+  hairMask: 'hair_mask.webp',
 } as const;
 
 export interface ResolvedElohimMood {
