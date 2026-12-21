@@ -39,6 +39,7 @@ import {
   persistAlwaysSkipPreference,
   shouldBypassElohimEntry,
 } from './features/elohimConcierge/elohimTypes';
+import { useElohimMediaStageStore } from './features/elohimConcierge/elohimMediaStageStore';
 
 const LazyCinemaDownloadHost = lazy(() =>
   import('./features/cinemaDownload').then((m) => ({
@@ -262,11 +263,20 @@ function AppStageRouter() {
   }, [auth?.user]);
 
   const [elohimDismissed, setElohimDismissed] = useState<boolean>(() => shouldBypassElohimEntry());
+  const openSanctumNonce = useElohimMediaStageStore((s) => s.openSanctumNonce);
   useEffect(() => {
     if (!elohimDismissed && activePage !== 'home') {
       setElohimDismissed(true);
     }
   }, [elohimDismissed, activePage]);
+
+  useEffect(() => {
+    if (openSanctumNonce <= 0) return;
+    if (activePage !== 'home') {
+      navigateTo('home');
+    }
+    setElohimDismissed(false);
+  }, [openSanctumNonce, activePage, navigateTo]);
 
   const [callHostMounted, setCallHostMounted] = useState(false);
   useEffect(() => {

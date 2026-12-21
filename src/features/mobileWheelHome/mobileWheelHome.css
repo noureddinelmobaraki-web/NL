@@ -1174,6 +1174,89 @@
   }
 }
 
+/* ── Light Frosted-Glass Elohim Quick-Access Button ── */
+
+.mwh-elohim-glass-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.44);
+  background:
+    radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.56) 0%, rgba(226, 255, 242, 0.24) 48%, rgba(16, 46, 36, 0.34) 100%);
+  box-shadow:
+    inset 0 1px 1px rgba(255, 255, 255, 0.65),
+    inset 0 -2px 6px rgba(0, 255, 136, 0.16),
+    0 4px 16px rgba(0, 0, 0, 0.32),
+    0 0 18px rgba(0, 255, 136, 0.16);
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  overflow: hidden;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: transform 160ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.mwh-elohim-glass-btn::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 999px;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.04) 42%, transparent 66%);
+  pointer-events: none;
+}
+
+.mwh-elohim-glass-btn--overlay {
+  width: 38px;
+  height: 38px;
+}
+
+.mwh-root.mwh-desktop .mwh-elohim-glass-btn {
+  width: 44px;
+  height: 44px;
+}
+
+.mwh-root.mwh-desktop .mwh-elohim-glass-btn--overlay {
+  width: 40px;
+  height: 40px;
+}
+
+.mwh-elohim-glass-avatar {
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  object-fit: cover;
+  object-position: 50% 18%;
+  display: block;
+  pointer-events: none;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.38));
+}
+
+@media (hover: hover) {
+  .mwh-elohim-glass-btn:hover {
+    transform: translateY(-1px) scale(1.04);
+    border-color: rgba(167, 243, 208, 0.85);
+    box-shadow:
+      inset 0 1px 1px rgba(255, 255, 255, 0.8),
+      inset 0 -2px 8px rgba(0, 255, 136, 0.28),
+      0 6px 20px rgba(0, 0, 0, 0.42),
+      0 0 24px rgba(0, 255, 136, 0.34);
+  }
+}
+
+.mwh-elohim-glass-btn:active {
+  transform: scale(0.93);
+}
+
+.mwh-elohim-glass-btn:focus-visible {
+  outline: 2px solid rgba(0, 255, 136, 0.85);
+  outline-offset: 2px;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mwh-overlay,
   .mwh-sheet,
@@ -1183,6 +1266,7 @@
 
   .mwh-top-btn,
   .mwh-top-pill-btn,
+  .mwh-elohim-glass-btn,
   .mwh-wedge-path,
   .mwh-wedge-dry,
   .mwh-wedge-speck,

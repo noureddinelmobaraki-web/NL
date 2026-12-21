@@ -308,21 +308,32 @@ export function buildLiveSetupPayload(config: LiveSessionConfig): { setup: Recor
         {
           name: 'present_nl_content',
           description:
-            'Present a specific NL item directly on the live call stage without navigating away: a personal song (my_song), a music library track (music_song), Arabic poetry verses (poem), a museum painting (art), a random fast X video (x_video), or close the active media presentation (close). Use this whenever the user asks for a song, poem, painting, or random X video; ONLY use control_nl_site(navigate) if they explicitly ask to open a full page or browse the full library. NEVER use for movies/series.',
+            'Present a specific NL item directly on the live call/Sanctum stage without navigating away: a personal song (my_song), a music library track with automatic iTunes fallback (music_song), a worldwide 30s iTunes preview (itunes_song), Arabic poetry verses (poem), a museum painting (art), a multi-source random video (x_video), an instant Server 7 movie (movie), a retro TV commercial (commercial), a live IPTV broadcast channel (tv), or close the active media presentation (close). ONLY use control_nl_site(navigate) if they explicitly ask to open a full page, browse/compare cinema catalogs, or watch a TV series.',
           behavior: 'NON_BLOCKING',
           parameters: {
             type: 'OBJECT',
             properties: {
               mediaType: {
                 type: 'STRING',
-                enum: ['my_song', 'music_song', 'poem', 'art', 'x_video', 'close'],
+                enum: [
+                  'my_song',
+                  'music_song',
+                  'itunes_song',
+                  'poem',
+                  'art',
+                  'x_video',
+                  'movie',
+                  'commercial',
+                  'tv',
+                  'close',
+                ],
                 description:
-                  'Target media item to present directly on the live call stage, or "close" to close the presentation and return to the clean call view.',
+                  'Target media item to present directly on the live stage, or "close" to dismiss the presentation and return to the clean view.',
               },
               query: {
                 type: 'STRING',
                 description:
-                  'Optional song title, artist, poet name, or art topic; omit for a curated random pick.',
+                  'Optional song title, artist, movie title, commercial keyword, TV country/channel, poet name, or art topic; omit for a curated random pick.',
               },
               fullListenAndEndCall: {
                 type: 'BOOLEAN',
@@ -476,8 +487,11 @@ export type CallOrbEntityMode = 'orb' | 'video' | 'audio' | 'poetry' | 'art';
 export interface CallOrbVideoPayload {
   kind: 'video';
   url: string;
-  streamType?: 'hls' | 'mp4';
+  streamType?: 'hls' | 'mp4' | 'iframe';
   title?: string;
+  tmdbId?: number;
+  imdbId?: string;
+  year?: string;
   aspectRatio?: number; // Optional override; auto-detected from videoWidth / videoHeight
 }
 

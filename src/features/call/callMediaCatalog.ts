@@ -16,6 +16,12 @@
 import { LIQUID_GLASS_ALL_HLS_VIDEOS } from '../liquid-glass/albumsData';
 import { fetchUnifiedArtGallery } from '../art/services/artMuseumService';
 import { CURATED_CLASSICAL_VERSES, POETRY_API_BASE } from '../poetry/services/poetryApiClient';
+import {
+  resolveCinemaMovie,
+  resolveLiveTvChannel,
+  resolveVintageCommercial,
+} from './callCinemaAndTvResolvers';
+import { resolveItunesSong } from './callItunesResolver';
 import type {
   CallOrbArtPayload,
   CallOrbAudioPayload,
@@ -27,9 +33,13 @@ import type {
 export type PresentNlMediaType =
   | 'my_song'
   | 'music_song'
+  | 'itunes_song'
   | 'poem'
   | 'art'
   | 'x_video'
+  | 'movie'
+  | 'commercial'
+  | 'tv'
   | 'close';
 
 export interface PresentNlContentArgs {
@@ -478,6 +488,13 @@ async function resolveMusicSong(
     }
   }
 
+  if (!picked && queryNorm) {
+    const itunesFallback = await resolveItunesSong(query, false, fullListenAndEndCall);
+    if (itunesFallback.ok && itunesFallback.payload) {
+      return itunesFallback;
+    }
+  }
+
   if (!picked) {
     picked = pickRandomAvoidingRepeat(tracks, 'music_song', (t) => t.url || String(t.title));
   } else {
@@ -503,6 +520,20 @@ async function resolveMusicSong(
 }
 
 async function resolveXVideo(index?: number): Promise<ResolvedCallMediaResult> {
+  if (index === undefined) {
+    const roll = Math.random();
+    if (roll < 0.28) {
+      const comm = await resolveVintageCommercial(undefined, true);
+      if (comm.ok && comm.payload) return comm;
+    } else if (roll < 0.44) {
+      const liveTv = await resolveLiveTvChannel(undefined, true);
+      if (liveTv.ok && liveTv.payload) return liveTv;
+    } else if (roll < 0.56) {
+      const cinema = await resolveCinemaMovie(undefined, true);
+      if (cinema.ok && cinema.payload) return cinema;
+    }
+  }
+
   const drawings = await loadDrawingVideos();
 
   const pool: NormalizedVideoEntry[] = [
@@ -704,8 +735,16 @@ export async function resolveCallMediaContent(
       return resolvePersonalSong(args.query, args.random, args.fullListenAndEndCall);
     case 'music_song':
       return resolveMusicSong(args.query, args.random, args.fullListenAndEndCall);
+    case 'itunes_song':
+      return resolveItunesSong(args.query, args.random, args.fullListenAndEndCall);
     case 'x_video':
       return resolveXVideo(args.index);
+    case 'movie':
+      return resolveCinemaMovie(args.query, args.random);
+    case 'commercial':
+      return resolveVintageCommercial(args.query, args.random);
+    case 'tv':
+      return resolveLiveTvChannel(args.query, args.random);
     case 'poem':
       return resolvePoem(args.query, args.random);
     case 'art':

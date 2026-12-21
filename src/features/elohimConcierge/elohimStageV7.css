@@ -367,10 +367,10 @@
 
   [data-nl-skin="elohim-sanctum"] .elohim-media-stage-wrap {
     position: absolute;
-    top: 64px;
-    left: clamp(28px, 4.5vw, 68px);
-    width: min(60vw, 840px);
-    bottom: 196px;
+    top: 56px;
+    left: clamp(24px, 3.8vw, 58px);
+    width: min(65vw, 960px);
+    bottom: 184px;
     z-index: 12;
     pointer-events: none;
     opacity: 0;
@@ -390,10 +390,11 @@
 
   [data-nl-skin="elohim-sanctum"] .elohim-media-card {
     position: relative;
-    width: 100%;
-    max-height: 100%;
+    width: auto;
+    max-width: 100%;
+    max-height: min(64vh, 600px);
     background: transparent;
-    border: 1px solid rgba(226, 255, 242, 0.2);
+    border: 1px solid rgba(226, 255, 242, 0.22);
     border-radius: 14px;
     overflow: hidden;
     box-shadow:
@@ -401,6 +402,31 @@
       0 0 46px rgba(0, 255, 136, 0.055);
     display: flex;
     flex-direction: column;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="video"] {
+    height: min(64vh, 600px);
+    width: auto;
+    max-width: 100%;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="video"][data-embed="true"] {
+    width: min(64vw, 920px);
+    max-width: 100%;
+    height: auto;
+    max-height: min(64vh, 600px);
+    aspect-ratio: 16 / 9;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="art"] {
+    height: min(64vh, 600px);
+    width: auto;
+    max-width: 100%;
+  }
+
+  [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="poetry"] {
+    width: min(100%, 640px);
+    max-height: min(62vh, 560px);
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-media-card::before,
@@ -447,6 +473,8 @@
   [data-nl-skin="elohim-sanctum"] .elohim-media-body {
     position: relative;
     flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
     min-height: 0;
     display: flex;
     align-items: center;
@@ -456,17 +484,24 @@
 
   [data-nl-skin="elohim-sanctum"] .elohim-stage-video {
     width: 100%;
-    max-height: 100%;
-    aspect-ratio: 16 / 9;
+    height: 100%;
     object-fit: contain;
     display: block;
     background: transparent;
     cursor: pointer;
   }
 
+  [data-nl-skin="elohim-sanctum"] .elohim-stage-iframe {
+    width: 100%;
+    height: 100%;
+    border: 0;
+    display: block;
+    background: #000000;
+  }
+
   [data-nl-skin="elohim-sanctum"] .elohim-stage-art-img {
     width: 100%;
-    max-height: 100%;
+    height: 100%;
     object-fit: contain;
     display: block;
     cursor: zoom-in;
@@ -791,6 +826,20 @@
       width: auto;
       bottom: auto;
       height: 44dvh;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="video"],
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="art"] {
+      height: auto;
+      max-height: 44dvh;
+      max-width: 100%;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-media-card[data-kind="video"][data-embed="true"] {
+      width: 100%;
+      height: auto;
+      max-height: 44dvh;
+      aspect-ratio: 16 / 9;
     }
 
     [data-nl-skin="elohim-sanctum"] .elohim-spotify-card {

@@ -302,12 +302,15 @@ describe('Gemini Live Tool Declarations, Blocking Synchronous SFX & Pro Persona 
     expect(mediaParams.properties.mediaType.enum).toEqual([
       'my_song',
       'music_song',
+      'itunes_song',
       'poem',
       'art',
       'x_video',
+      'movie',
+      'commercial',
+      'tv',
       'close',
     ]);
-    expect(mediaParams.properties.mediaType.enum).not.toContain('movie');
     expect(mediaParams.required).toEqual(['mediaType']);
 
     const sfxParams = byName.play_sound_effect?.parameters as {

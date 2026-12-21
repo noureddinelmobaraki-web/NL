@@ -9,11 +9,14 @@
 
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type { ControlNlSiteArgs } from '../agentControl/types';
-import { ELOHIM_CONCIERGE_SYSTEM_PROMPT } from './elohimPrompts';
+import {
+  ELOHIM_CONCIERGE_SYSTEM_PROMPT,
+  buildElohimLiveSystemPrompt,
+} from './elohimPrompts';
 import { ElohimStreamParser, type StreamTagEvent } from './elohimStreamParser';
 import { ELOHIM_OFFLINE_MESSAGE, type ElohimChatTurn } from './elohimTypes';
 
-export { ELOHIM_CONCIERGE_SYSTEM_PROMPT };
+export { ELOHIM_CONCIERGE_SYSTEM_PROMPT, buildElohimLiveSystemPrompt };
 
 const LIVE_SEARCH_INTENT_RE =
   /(?:اليوم|دابا|الآن|الان|أخبار|الاخبار|طقس|الطقس|الجو|نتائج|نتيجة|مباراة|سعر|ثمن|صرف|آخر|اخر|2026|\b(?:latest|news|weather|price|today|live|score|2026)\b)/i;
@@ -63,11 +66,12 @@ async function runSingleAttempt(params: {
   signal?: AbortSignal;
   callbacks?: ElohimStreamCallbacks;
 }): Promise<ElohimStreamResult> {
+  const liveSystemPrompt = buildElohimLiveSystemPrompt();
   const payload = params.googleSearch
     ? {
         model: params.model,
         googleSearch: true,
-        systemPrompt: ELOHIM_CONCIERGE_SYSTEM_PROMPT,
+        systemPrompt: liveSystemPrompt,
         messages: params.messages,
         stream: true,
         temperature: 0.45,
@@ -75,7 +79,7 @@ async function runSingleAttempt(params: {
     : {
         model: params.model,
         thinkingMode: false,
-        systemPrompt: ELOHIM_CONCIERGE_SYSTEM_PROMPT,
+        systemPrompt: liveSystemPrompt,
         messages: params.messages,
         stream: true,
         temperature: 0.6,

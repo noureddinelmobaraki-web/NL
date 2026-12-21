@@ -52,6 +52,7 @@ import {
   registerPageCommandHandler,
   registerPageStateReader,
 } from '../agentControl/pageCapabilityRegistry';
+import { useElohimMediaStageStore } from '../elohimConcierge/elohimMediaStageStore';
 
 const WHEEL_VIEW_HALF = 170;
 const WHEEL_VIEW_SIZE = WHEEL_VIEW_HALF * 2;
@@ -669,6 +670,17 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     app.openMainHome();
   }, [app, onCloseOverlay]);
 
+  const handleOpenElohimSanctum = useCallback(() => {
+    onCloseOverlay?.({ navigated: true });
+    playLaunchChord(soundEnabledRef.current);
+    try {
+      introAudioController.fadeOut(450);
+    } catch {
+      /* never block navigation */
+    }
+    useElohimMediaStageStore.getState().requestOpenSanctum();
+  }, [onCloseOverlay]);
+
   const handleAccountsClick = useCallback(
     (e: MouseEvent<HTMLButtonElement>) => {
       onCloseOverlay?.({ navigated: true });
@@ -769,6 +781,20 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
               <Home size={15} strokeWidth={2.3} aria-hidden="true" />
               <span className="mwh-brand-mark">NL</span>
             </button>
+            <button
+              type="button"
+              className="mwh-elohim-glass-btn mwh-elohim-glass-btn--overlay"
+              aria-label="Open Elohim Concierge"
+              title="Elohim Concierge"
+              onClick={handleOpenElohimSanctum}
+            >
+              <img
+                src="/assets/elohim/base_idle.webp"
+                alt=""
+                className="mwh-elohim-glass-avatar"
+                draggable={false}
+              />
+            </button>
             <span className="mwh-overlay-paused-pill">PAUSED · SWITCH WORLD</span>
           </div>
         ) : (
@@ -858,6 +884,21 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                 onClick={handleOpenClassicHome}
               >
                 <Home size={18} strokeWidth={2.2} aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                className="mwh-top-btn mwh-elohim-glass-btn"
+                aria-label="Open Elohim Concierge"
+                title="Elohim Concierge"
+                onClick={handleOpenElohimSanctum}
+              >
+                <img
+                  src="/assets/elohim/base_idle.webp"
+                  alt=""
+                  className="mwh-elohim-glass-avatar"
+                  draggable={false}
+                />
               </button>
 
               <button
