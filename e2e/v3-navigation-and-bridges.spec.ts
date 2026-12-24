@@ -1,13 +1,19 @@
-import { expect, test } from '@playwright/test';
+import { test, expect } from './test-base';
 
 test.describe('NL v3 Navigation, Command Palette, Orbital Wheel & Back-to-Close', () => {
   test('opens GlobalCommandPalette via Ctrl+K, filters, navigates, and closes on Escape', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 800 });
     await page.goto('./home');
+    await expect(page.locator('html')).toHaveAttribute('data-active-page', 'home', {
+      timeout: 30000,
+    });
+    await expect(page.locator('html')).toHaveAttribute('data-nl-hotkeys-ready', 'true', {
+      timeout: 15000,
+    });
 
     await page.keyboard.press('Control+k');
     const dialog = page.locator('div[data-nl-command-palette="true"][role="dialog"]');
-    await expect(dialog).toBeVisible();
+    await expect(dialog).toBeVisible({ timeout: 15000 });
 
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

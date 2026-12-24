@@ -25,9 +25,11 @@ export const AnimeSpiritCard = React.memo<SpiritCardArtworkProps>(({ hovered, ac
         <path d="M114 58 Q119 54 122 59 Q117 62 114 58 Z" fill="#F43F5E" />
         <path d="M132 70 Q136 67 139 71 Q135 74 132 70 Z" fill="#FAF4EC" opacity=".75" />
       </g>
-      <g className="nl-sp-pulse" transform="translate(152 24)">
-        <polygon points="0,-13 2.8,-2.8 13,0 2.8,2.8 0,13 -2.8,2.8 -13,0 -2.8,-2.8" fill="#F43F5E" opacity=".92" />
-        <polygon points="0,-7 1.6,-1.6 7,0 1.6,1.6 0,7 -1.6,1.6 -7,0 -1.6,-1.6" fill="#FAF4EC" />
+      <g transform="translate(152 24)">
+        <g className="nl-sp-pulse">
+          <polygon points="0,-13 2.8,-2.8 13,0 2.8,2.8 0,13 -2.8,2.8 -13,0 -2.8,-2.8" fill="#F43F5E" opacity=".92" />
+          <polygon points="0,-7 1.6,-1.6 7,0 1.6,1.6 0,7 -1.6,1.6 -7,0 -1.6,-1.6" fill="#FAF4EC" />
+        </g>
       </g>
     </svg>
   );

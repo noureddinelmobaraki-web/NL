@@ -18,10 +18,12 @@ export const MoviesSpiritCard = React.memo<SpiritCardArtworkProps>(({ hovered, a
         <circle cx="20" cy="48" r="6" fill="none" stroke="#FFFBEB" strokeWidth="1.2" opacity=".78" />
         <circle cx="20" cy="48" r="2.2" fill={c} />
       </g>
-      <g className="nl-sp-float" transform="rotate(-8 134 48)">
-        <rect x="92" y="28" width="80" height="40" rx="3" fill={c} fillOpacity=".07" stroke={c} strokeWidth="1.5" />
-        <path d="M92 35h80M92 61h80M118 35v26M146 35v26" stroke="#FFFBEB" strokeWidth=".8" opacity=".52" />
-        <path d="M98 30h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zM98 63h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5z" fill={c} opacity=".88" />
+      <g transform="rotate(-8 134 48)">
+        <g className="nl-sp-float">
+          <rect x="92" y="28" width="80" height="40" rx="3" fill={c} fillOpacity=".07" stroke={c} strokeWidth="1.5" />
+          <path d="M92 35h80M92 61h80M118 35v26M146 35v26" stroke="#FFFBEB" strokeWidth=".8" opacity=".52" />
+          <path d="M98 30h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zM98 63h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5zm13 0h5v3h-5z" fill={c} opacity=".88" />
+        </g>
       </g>
       <g fill="#FFFBEB" opacity={hovered ? 0.7 : 0.36}>
         <circle cx="76" cy="36" r="1.2" />

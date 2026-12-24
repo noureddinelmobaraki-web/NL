@@ -44,40 +44,45 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
     // Compact Dynamic Island displays only the World Wheel pill (no redundant Quick Home button)
     await expect(page.locator('button[aria-label="Go to Classic Home"]')).toHaveCount(0);
 
-    // Rapidly spam toggle 10 times (5 opens + 5 closes -> ends closed)
+    // Rapidly spam toggle 10 times directly on the pill (avoids coordinate collision
+    // with the overlay's top-center All Worlds button while the dock is pointer-events:none)
     for (let i = 0; i < 10; i++) {
-      await pill.click({ force: true });
+      await pill.dispatchEvent('click');
       await page.waitForTimeout(35);
     }
 
-    // Ensure if an animation left it open, Escape closes it cleanly
-    const isFrozenAfterSpam = await page.evaluate(() =>
-      document.documentElement.hasAttribute('data-nl-time-freeze'),
-    );
-    if (isFrozenAfterSpam) {
+    // Bounded Escape loop cleanly dismisses any open sub-sheet + overlay
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const isFrozenAfterSpam = await page.evaluate(() =>
+        document.documentElement.hasAttribute('data-nl-time-freeze'),
+      );
+      if (!isFrozenAfterSpam) break;
       await page.keyboard.press('Escape');
+      await page.waitForTimeout(100);
     }
 
-    await page.waitForTimeout(260);
-
-    const freezeState = await page.evaluate(() => {
-      const stage = document.querySelector<HTMLElement & { inert?: boolean }>(
-        '.nl-time-freeze-stage',
-      );
-      return {
-        rootFreeze: document.documentElement.hasAttribute('data-nl-time-freeze'),
-        rootDeepFreeze: document.documentElement.hasAttribute('data-nl-deep-freeze'),
-        stageInert: Boolean(stage?.inert),
-        stageDeepFreeze: Boolean(stage?.hasAttribute('data-nl-deep-freeze')),
-      };
-    });
-
-    expect(freezeState).toEqual({
-      rootFreeze: false,
-      rootDeepFreeze: false,
-      stageInert: false,
-      stageDeepFreeze: false,
-    });
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const stage = document.querySelector<HTMLElement & { inert?: boolean }>(
+              '.nl-time-freeze-stage',
+            );
+            return {
+              rootFreeze: document.documentElement.hasAttribute('data-nl-time-freeze'),
+              rootDeepFreeze: document.documentElement.hasAttribute('data-nl-deep-freeze'),
+              stageInert: Boolean(stage?.inert),
+              stageDeepFreeze: Boolean(stage?.hasAttribute('data-nl-deep-freeze')),
+            };
+          }),
+        { timeout: 3000 },
+      )
+      .toEqual({
+        rootFreeze: false,
+        rootDeepFreeze: false,
+        stageInert: false,
+        stageDeepFreeze: false,
+      });
 
     // Classic Home remains accessible inside the opened Dynamic Island World Wheel overlay
     await pill.click();

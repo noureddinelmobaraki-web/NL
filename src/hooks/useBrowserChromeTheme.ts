@@ -4,7 +4,7 @@
  *
  * Dynamically synchronizes mobile browser chrome (Android Chrome/Brave/Edge/Samsung
  * Internet, iOS Safari 15-18 & Safari 26+ edge sampling, PWA standalone) via
- * <meta name="theme-color"> (dual light/dark + base tags), <meta name="color-scheme">,
+ * <meta name="theme-color"> (single authoritative unscoped tag), <meta name="color-scheme">,
  * and html/body background-color without touching CSP-hash-locked inline scripts.
  */
 
@@ -43,11 +43,6 @@ const WORLD_CHROME_THEMES: Readonly<Record<string, BrowserChromeThemeSpec>> = {
   earth: ELOHIM_SANCTUM,
 };
 
-const THEME_COLOR_MEDIA_VALUES = [
-  '(prefers-color-scheme: light)',
-  '(prefers-color-scheme: dark)',
-] as const;
-
 export function resolveBrowserChromeTheme(
   activePageKey: string,
   options?: { showElohimEntry?: boolean; isSeriesOpen?: boolean; liquidGlassMode?: LiquidMode },
@@ -58,43 +53,24 @@ export function resolveBrowserChromeTheme(
   return WORLD_CHROME_THEMES[activePageKey] ?? DEFAULT_OBSIDIAN;
 }
 
-function upsertThemeColorMetas(color: string): void {
+function upsertThemeColorMeta(color: string): void {
   const existing = Array.from(
     document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
   );
-
-  // Keep both media-scoped tags synced so Android Chromium in Light Mode
-  // never ignores a dark-only theme-color tag.
-  for (const media of THEME_COLOR_MEDIA_VALUES) {
-    let tag = existing.find((el) => el.getAttribute('media') === media);
-    if (!tag) {
-      tag = document.createElement('meta');
-      tag.setAttribute('name', 'theme-color');
-      tag.setAttribute('media', media);
-      document.head.appendChild(tag);
-    }
-    if (tag.getAttribute('content') !== color) {
-      tag.setAttribute('content', color);
-    }
+  let primary = existing[0];
+  if (!primary) {
+    primary = document.createElement('meta');
+    primary.setAttribute('name', 'theme-color');
+    document.head.appendChild(primary);
   }
-
-  // Keep a single unscoped fallback tag synced for legacy browsers and iOS Safari 15-18.
-  const unscoped = existing.filter((el) => !el.hasAttribute('media'));
-  if (unscoped.length === 0) {
-    const fallback = document.createElement('meta');
-    fallback.setAttribute('name', 'theme-color');
-    fallback.setAttribute('content', color);
-    document.head.appendChild(fallback);
-  } else {
-    unscoped.forEach((el, idx) => {
-      if (idx === 0) {
-        if (el.getAttribute('content') !== color) {
-          el.setAttribute('content', color);
-        }
-      } else {
-        el.remove();
-      }
-    });
+  if (primary.hasAttribute('media')) {
+    primary.removeAttribute('media');
+  }
+  if (primary.getAttribute('content') !== color) {
+    primary.setAttribute('content', color);
+  }
+  for (let i = 1; i < existing.length; i += 1) {
+    existing[i].remove();
   }
 }
 
@@ -126,7 +102,7 @@ export function useBrowserChromeTheme(
       liquidGlassMode,
     });
 
-    upsertThemeColorMetas(spec.themeColor);
+    upsertThemeColorMeta(spec.themeColor);
     upsertColorSchemeMeta(spec.colorScheme);
 
     const html = document.documentElement;

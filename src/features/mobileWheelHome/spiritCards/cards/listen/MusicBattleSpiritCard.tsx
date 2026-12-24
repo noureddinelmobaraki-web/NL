@@ -25,9 +25,11 @@ export const MusicBattleSpiritCard = React.memo<SpiritCardArtworkProps>(({ hover
       </g>
       <path className="nl-sp-dash" d="M68 48 L82 48 89 34 97 62 105 42 114 48" fill="none" stroke={c} strokeWidth="1.6" strokeDasharray="72" strokeLinejoin="round" />
       <path className="nl-sp-dash" d="M176 48 L166 48 160 36 153 60 146 44 140 48" fill="none" stroke="#F43F5E" strokeWidth="1.6" strokeDasharray="72" strokeLinejoin="round" />
-      <g className="nl-sp-pulse" transform="translate(136 48)">
-        <polygon points="0,-13 9,0 0,13 -9,0" fill="#F43F5E" opacity=".35" />
-        <polygon points="0,-9 6,0 0,9 -6,0" fill="#F0F9FF" stroke={c} strokeWidth="1.2" />
+      <g transform="translate(136 48)">
+        <g className="nl-sp-pulse">
+          <polygon points="0,-13 9,0 0,13 -9,0" fill="#F43F5E" opacity=".35" />
+          <polygon points="0,-9 6,0 0,9 -6,0" fill="#F0F9FF" stroke={c} strokeWidth="1.2" />
+        </g>
       </g>
     </svg>
   );

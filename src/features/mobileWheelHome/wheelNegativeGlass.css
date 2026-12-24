@@ -1,34 +1,40 @@
 /* ============================================================================
-   NL World Wheel — Real-Time Chromatic Inversion ("Negative Optical Glass")
+   NL World Wheel — Dual-Layer Real-Time Chromatic Inversion ("Negative Optical Glass")
    Applies strictly to .mwh-optic-invert HUD controls:
      Profile (when no user photo avatar), Accounts, Home, Search,
      All Worlds, Mute/Play, and Hotline.
    Strictly excludes Elohim (.mwh-elohim-glass-btn), signed-in Profile photo
-   (.mwh-profile-avatar-btn), and Admin chip (.mwh-admin-quick-btn).
+   (.mwh-profile-avatar-btn), Admin chip (.mwh-admin-quick-btn), and the
+   crimson All Worlds count badge (.mwh-top-pill-count).
 
-   Performance & Compositor Contract:
-   - Uses blur-free `backdrop-filter: invert(1) contrast(1.08)` (1-pass per-pixel
-     color matrix op; ZERO Gaussian blur convolution kernel -> 60fps on weak GPUs).
-   - Explicitly clears `clip-path` and `-webkit-mask-image` (which create Backdrop
-     Roots / offscreen mask buffers that break backdrop-filter in Chromium/WebKit)
-     and uses pure `border-radius: 999px` circular/pill optical lenses.
-   - Foreground SVG icons and All Worlds text use `mix-blend-mode: difference`
-     against `#ffffff` so they stay razor-sharp on BOTH dark and bright inverted
-     video/image regions, while `.mwh-top-pill-count` isolates its crimson badge.
+   Dual-Layer Compositor Contract (Fixes White-on-White Backdrop Root Trap):
+   - Never place `backdrop-filter` directly on `<button>` when children use
+     `mix-blend-mode: difference`; doing so isolates the button into a Backdrop
+     Root so child icons blend against transparent pixels instead of the
+     inverted backdrop, rendering white-on-white over dark video.
+   - Instead, `::before` (`z-index: 0`) owns `backdrop-filter: invert(1) contrast(1.12)`
+     (blur-free 1-pass color matrix -> 60fps on weak GPUs), while sibling
+     foreground icons/text (`z-index: 1`) use `#ffffff` + `mix-blend-mode: difference`
+     against `::before`, guaranteeing crisp dark icons on bright inverted glass
+     and bright icons on dark inverted glass in real time.
    ============================================================================ */
 
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+  position: relative;
+  z-index: auto;
+  isolation: auto;
+  overflow: hidden;
   background: transparent;
   background-color: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.34);
+  border: 1px solid rgba(255, 255, 255, 0.36);
   border-radius: 999px;
   clip-path: none;
   -webkit-mask-image: none;
   mask-image: none;
   backface-visibility: visible;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  -webkit-backdrop-filter: invert(1) contrast(1.08);
-  backdrop-filter: invert(1) contrast(1.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
   color: #ffffff;
   transition:
     border-color 0.16s ease,
@@ -37,14 +43,29 @@
     opacity 0.14s ease;
 }
 
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  -webkit-backdrop-filter: invert(1) contrast(1.12);
+  backdrop-filter: invert(1) contrast(1.12);
+}
+
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+  position: relative;
+  z-index: 1;
   color: #ffffff;
   mix-blend-mode: difference;
 }
 
 /* Preserve vivid crimson badge inside All Worlds pill */
-.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert .mwh-top-pill-count {
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-count {
+  position: relative;
+  z-index: 2;
   isolation: isolate;
   mix-blend-mode: normal;
   background: rgba(220, 31, 26, 0.94);
@@ -56,17 +77,17 @@
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover {
   background: transparent;
   background-color: transparent;
-  border-color: rgba(255, 255, 255, 0.62);
+  border-color: rgba(255, 255, 255, 0.68);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.4),
-    0 0 0 1px rgba(255, 255, 255, 0.18);
+    inset 0 1px 0 rgba(255, 255, 255, 0.44),
+    0 0 0 1px rgba(255, 255, 255, 0.2);
   color: #ffffff;
 }
 
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert:focus-visible {
   background: transparent;
   background-color: transparent;
-  border-color: rgba(255, 255, 255, 0.78);
+  border-color: rgba(255, 255, 255, 0.84);
 }
 
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert.is-muted > svg {
@@ -80,6 +101,10 @@
     border-color: rgba(255, 255, 255, 0.24);
   }
 
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
+    display: none;
+  }
+
   .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
   .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
     mix-blend-mode: normal;
@@ -90,10 +115,14 @@
 /* Accessibility: respect reduced-transparency preference */
 @media (prefers-reduced-transparency: reduce) {
   .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
     background: rgba(10, 12, 20, 0.88);
     border-color: rgba(255, 255, 255, 0.34);
+  }
+
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    display: none;
   }
 
   .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,

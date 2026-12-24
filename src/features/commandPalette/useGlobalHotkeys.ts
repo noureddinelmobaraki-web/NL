@@ -87,6 +87,10 @@ export function useGlobalHotkeys(options?: {
     };
 
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    document.documentElement.setAttribute('data-nl-hotkeys-ready', 'true');
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      document.documentElement.removeAttribute('data-nl-hotkeys-ready');
+    };
   }, [enabled, onNavigateBack]);
 }

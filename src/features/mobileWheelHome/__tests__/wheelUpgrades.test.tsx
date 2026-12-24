@@ -75,22 +75,25 @@ describe('World Wheel v3 Upgrades (Multi-Tab Cards, Arrow Removal & Browser Chro
     expect(onLaunch).toHaveBeenCalledTimes(1);
   });
 
-  it('synchronizes dual light/dark theme-color metas, color-scheme, and html/body backgrounds', () => {
+  it('synchronizes a single authoritative theme-color meta, color-scheme, and html/body backgrounds', () => {
     const { rerender } = render(<ChromeThemeHarness pageKey="welcome" />);
     const metas = Array.from(
       document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
     );
-    expect(metas.length).toBe(3);
-    expect(metas.every((m) => m.getAttribute('content') === '#050507')).toBe(true);
+    expect(metas.length).toBe(1);
+    expect(metas[0]?.getAttribute('content')).toBe('#050507');
+    expect(metas[0]?.hasAttribute('media')).toBe(false);
     expect(document.head.querySelector('meta[name="color-scheme"]')?.getAttribute('content')).toBe(
       'dark',
     );
+    expect(document.documentElement.style.colorScheme).toBe('dark');
     expect(resolveBrowserChromeTheme('home').themeColor).toBe('#180206');
 
     rerender(<ChromeThemeHarness pageKey="welcome" elohim />);
     const elohimMetas = Array.from(
       document.head.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]'),
     );
-    expect(elohimMetas.every((m) => m.getAttribute('content') === '#050508')).toBe(true);
+    expect(elohimMetas.length).toBe(1);
+    expect(elohimMetas[0]?.getAttribute('content')).toBe('#050508');
   });
 });

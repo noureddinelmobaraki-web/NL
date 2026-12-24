@@ -704,7 +704,7 @@ function AppStageRouter() {
           <LazyCallEngineHost />
         </Suspense>
       )}
-      {paletteMounted && !showGlobalMaintenance && (
+      {(paletteOpen || paletteMounted) && !showGlobalMaintenance && (
         <Suspense fallback={null}>
           <LazyGlobalCommandPalette />
         </Suspense>

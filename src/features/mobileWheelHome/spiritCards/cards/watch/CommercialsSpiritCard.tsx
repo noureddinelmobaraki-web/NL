@@ -22,9 +22,11 @@ export const CommercialsSpiritCard = React.memo<SpiritCardArtworkProps>(({ hover
         <circle cx="118" cy="54" r="10" fill="none" stroke={c} strokeWidth="1.4" />
         <line x1="118" y1="45" x2="118" y2="54" stroke="#FEFCE8" strokeWidth="2" strokeLinecap="round" />
       </g>
-      <g className="nl-sp-pulse" transform="translate(152 30)">
-        <path d="M0-16 L2.6-3.8 14-8 4.2-1 16,3 3.6,3.6 9,15 0,5.2 -9,15 -3.6,3.6 -16,3 -4.2-1 -14-8 -2.6-3.8 Z" fill={c} opacity={hovered ? 0.96 : 0.78} />
-        <circle cx="0" cy="0" r="2.6" fill="#FEFCE8" />
+      <g transform="translate(152 30)">
+        <g className="nl-sp-pulse">
+          <path d="M0-16 L2.6-3.8 14-8 4.2-1 16,3 3.6,3.6 9,15 0,5.2 -9,15 -3.6,3.6 -16,3 -4.2-1 -14-8 -2.6-3.8 Z" fill={c} opacity={hovered ? 0.96 : 0.78} />
+          <circle cx="0" cy="0" r="2.6" fill="#FEFCE8" />
+        </g>
       </g>
       <g fill="#FEFCE8" opacity={hovered ? 0.9 : 0.6}>
         <circle cx="96" cy="24" r="1.8" />
