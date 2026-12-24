@@ -34,7 +34,7 @@ export const RadioLiveStage: React.FC<RadioLiveStageProps> = ({
       />
 
       {/* Active Radio Deck Card */}
-      <div className="w-full lg:w-5/12 rounded-3xl bg-neutral-950/75 backdrop-blur-xl border border-white/15 p-6 shadow-2xl flex flex-col items-center text-center gap-4">
+      <div className="w-full lg:w-5/12 rounded-3xl bg-neutral-950/75 sm:backdrop-blur-xl border border-white/15 p-6 shadow-2xl flex flex-col items-center text-center gap-4">
         <div className="relative w-24 h-24 rounded-full bg-white/5 border border-white/20 flex items-center justify-center shadow-inner">
           <GlassVectorIcon icon={Radio} theme="comedy" size={34} active={isPlaying} />
           {isPlaying && (
@@ -73,7 +73,7 @@ export const RadioLiveStage: React.FC<RadioLiveStageProps> = ({
       </div>
 
       {/* Stations List */}
-      <div className="w-full lg:w-7/12 rounded-3xl bg-neutral-950/70 backdrop-blur-xl border border-white/15 p-4 shadow-2xl max-h-[340px] overflow-y-auto custom-scrollbar">
+      <div className="w-full lg:w-7/12 rounded-3xl bg-neutral-950/70 sm:backdrop-blur-xl border border-white/15 p-4 shadow-2xl max-h-[340px] overflow-y-auto custom-scrollbar">
         <div className="flex items-center justify-between px-2 pb-3 border-b border-white/10 mb-3">
           <span className="text-xs font-extrabold text-white tracking-wide">
             Global & Arabic Radio Stations ({stations.length})

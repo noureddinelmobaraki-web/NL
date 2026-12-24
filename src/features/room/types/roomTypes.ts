@@ -151,6 +151,8 @@ export interface RoomItem {
   isHidden?: boolean;
   mediaUrls: string[];
   posterUrl?: string;
+  posterThumbhash?: string;
+  mediaThumbhashes?: string[];
   youtubeId?: string;
   youtubeMeta?: RoomYouTubeMeta;
   songMeta?: RoomSongMeta;

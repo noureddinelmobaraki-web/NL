@@ -42,6 +42,7 @@ import {
   type CraftSuiteSlug,
 } from '../../../craftSuite/craftSuiteRegistry';
 import { ElohimBackdropAdminCard } from '../ElohimBackdropAdminCard';
+import { isR2MediaUrl } from '../../../../services/r2DirectUploadService';
 
 export interface AdminPageBackgroundsTabProps {
   adminEmail: string;
@@ -61,6 +62,7 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
   const [draftUrl, setDraftUrl] = useState<string>('');
   const [draftMediaType, setDraftMediaType] = useState<PageBackgroundMediaType>('image');
   const [draftVeilOpacity, setDraftVeilOpacity] = useState<number>(0.42);
+  const [draftThumbhash, setDraftThumbhash] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
@@ -76,9 +78,11 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
       setDraftUrl(existing.url);
       setDraftMediaType(existing.mediaType);
       setDraftVeilOpacity(clampVeilOpacity(existing.veilOpacity));
+      setDraftThumbhash(existing.thumbhash ?? null);
     } else {
       setDraftUrl('');
       setDraftMediaType('image');
+      setDraftThumbhash(null);
       setDraftVeilOpacity(
         pageId === 'converter'
           ? 0.84
@@ -140,8 +144,10 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
       });
       setDraftUrl(uploaded.url);
       setDraftMediaType(uploaded.mediaType);
+      setDraftThumbhash(uploaded.thumbhash ?? null);
+      const storageLabel = isR2MediaUrl(uploaded.url) ? 'Cloudflare R2 CDN' : 'Hugging Face';
       setStatusMessage(
-        `Uploaded ${uploaded.filename} (${Math.max(1, Math.round(uploaded.size / 1024))} KB) to Hugging Face. Click Save to publish.`,
+        `Uploaded ${uploaded.filename} (${Math.max(1, Math.round(uploaded.size / 1024))} KB) to ${storageLabel}. Click Save to publish.`,
       );
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : 'Upload failed.');
@@ -166,6 +172,8 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
         mediaType: draftMediaType,
         veilOpacity: draftVeilOpacity,
         adminEmail,
+        previousUrl: registry[selectedPageId]?.url ?? null,
+        thumbhash: draftThumbhash,
       });
       setRegistry(res.pages);
       syncDraftForPage(selectedPageId, res.pages);
@@ -182,7 +190,8 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
     setErrorMessage(null);
     setStatusMessage(null);
     try {
-      const next = await clearSiteBackground(selectedPageId, adminEmail);
+      const prevUrl = registry[selectedPageId]?.url ?? null;
+      const next = await clearSiteBackground(selectedPageId, adminEmail, prevUrl);
       setRegistry(next);
       syncDraftForPage(selectedPageId, next);
       setStatusMessage(`Reset "${selectedPageId}" back to the default optical backdrop.`);
@@ -208,8 +217,9 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
       mediaType: draftMediaType,
       veilOpacity: clampVeilOpacity(draftVeilOpacity),
       updatedAt: new Date().toISOString(),
+      ...(draftThumbhash ? { thumbhash: draftThumbhash } : {}),
     };
-  }, [draftUrl, draftMediaType, draftVeilOpacity]);
+  }, [draftUrl, draftMediaType, draftVeilOpacity, draftThumbhash]);
 
   const savedEntry = registry[selectedPageId] ?? null;
   const veilPercent = Math.round(clampVeilOpacity(draftVeilOpacity) * 100);
@@ -405,6 +415,7 @@ export const AdminPageBackgroundsTab: React.FC<AdminPageBackgroundsTabProps> = (
                 onChange={(e) => {
                   const val = e.target.value;
                   setDraftUrl(val);
+                  setDraftThumbhash(null);
                   if (val.trim()) {
                     setDraftMediaType(detectMediaTypeFromUrl(val));
                   }

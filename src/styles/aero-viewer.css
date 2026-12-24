@@ -344,3 +344,23 @@ body.nlav-open .fab-slot-bottom-right {
     transition: none;
   }
 }
+
+@media (max-width: 767px) {
+  .nlav-veil,
+  .nlav-frame,
+  .nlav-btn,
+  .nlav-counter,
+  .nlav-zoombar {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+}
+
+:root[data-nl-glass-tier="lite"] .nlav-veil,
+:root[data-nl-glass-tier="lite"] .nlav-frame,
+:root[data-nl-glass-tier="lite"] .nlav-btn,
+:root[data-nl-glass-tier="lite"] .nlav-counter,
+:root[data-nl-glass-tier="lite"] .nlav-zoombar {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}

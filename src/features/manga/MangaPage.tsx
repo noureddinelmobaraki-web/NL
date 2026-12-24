@@ -9,8 +9,7 @@
  * - Pro Fullscreen Reader + Supabase User Library & Hugging Face Archive sync
  */
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import '../../styles/components/manga.css';
+import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   Bookmark,
@@ -35,6 +34,7 @@ import {
 } from '../../context/profileDeepLinkBus';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { useUserLibrary, type UserLibraryItem } from '../account/useUserLibrary';
 import { LiquidGlassBooksBackdrop } from '../liquid-glass/shared/LiquidGlassBooksBackdrop';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
@@ -55,8 +55,6 @@ import {
   useMangaProgressStore,
 } from './services/mangaProgressAndArchiveService';
 import { MangaCoverArtwork } from './components/MangaCoverArtwork';
-import { MangaDetailModal } from './components/MangaDetailModal';
-import { MangaFullscreenReader } from './components/MangaFullscreenReader';
 import type {
   MangaAnimeAdaptation,
   MangaChapter,
@@ -68,6 +66,18 @@ import {
   registerPageCommandHandler,
   registerPageStateReader,
 } from '../agentControl/pageCapabilityRegistry';
+
+const MangaDetailModal = lazyWithRetry(
+  () => import('./components/MangaDetailModal').then((m) => ({ default: m.MangaDetailModal })),
+  'MangaDetailModal',
+);
+const MangaFullscreenReader = lazyWithRetry(
+  () =>
+    import('./components/MangaFullscreenReader').then((m) => ({
+      default: m.MangaFullscreenReader,
+    })),
+  'MangaFullscreenReader',
+);
 
 export interface MangaPageProps {
   onClose?: () => void;
@@ -662,7 +672,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {/* Sticky Liquid Glass Top Bar */}
-        <header className="sticky top-0 z-30 px-2.5 sm:px-8 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 sm:py-3 bg-slate-950/80 sm:bg-slate-950/60 sm:backdrop-blur-2xl border-b border-white/14">
+        <header className="sticky top-0 z-30 px-2.5 sm:px-8 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 sm:py-3 bg-slate-950/80 sm:bg-slate-950/60 nl-manga-glass-window border-b border-white/14">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:flex-wrap md:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
@@ -985,7 +995,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
             <>
               {/* Hero Showcase Banner */}
               {heroWork && (
-                <section className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 bg-slate-950/65 sm:backdrop-blur-xl shadow-2xl p-3.5 sm:p-8">
+                <section className="relative rounded-2xl sm:rounded-3xl overflow-hidden border border-white/20 bg-slate-950/65 nl-manga-glass-sm shadow-2xl p-3.5 sm:p-8">
                   <div className="flex flex-col md:flex-row items-center md:items-stretch gap-3.5 sm:gap-6">
                     <div className="w-28 sm:w-48 shrink-0 aspect-[2/3] rounded-xl sm:rounded-2xl overflow-hidden border border-white/25 shadow-2xl">
                       <MangaCoverArtwork
@@ -1179,12 +1189,12 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
       {/* Continue Reading & Bookmarks Quick Drawer */}
       {continueDrawerOpen && (
         <div
-          className="fixed inset-0 z-[10085] bg-slate-950/65 backdrop-blur-sm flex justify-end"
+          className="fixed inset-0 z-[10085] bg-slate-950/65 nl-manga-glass-sm flex justify-end"
           onClick={() => setContinueDrawerOpen(false)}
           dir="rtl"
         >
           <aside
-            className="w-full max-w-md h-full bg-slate-950/92 backdrop-blur-2xl border-r border-white/18 px-5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-5 flex flex-col gap-5 overflow-y-auto"
+            className="w-full max-w-md h-full bg-slate-950/92 nl-manga-glass-window border-r border-white/18 px-5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-5 flex flex-col gap-5 overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/12 pb-3">
@@ -1317,7 +1327,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
 
             return (
               <div
-                className="fixed inset-0 z-[10095] bg-slate-950/90 backdrop-blur-xl flex flex-col"
+                className="fixed inset-0 z-[10095] bg-slate-950/90 nl-manga-glass-window flex flex-col"
                 dir="rtl"
                 role="dialog"
                 aria-modal="true"
@@ -1402,36 +1412,40 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
             );
           })()
         ) : (
-          <MangaDetailModal
-            work={selectedWork}
-            progress={progressMap[selectedWork.mangadexId] || null}
-            readChapterIds={readChaptersByManga[selectedWork.mangadexId] || []}
-            isFavorited={hasLibraryItem('manga', selectedWork.mangadexId)}
-            isPinnedToProfile={Boolean(
-              favoriteMangaItems.find((i) => i.item_id === selectedWork.mangadexId)
-                ?.is_featured_on_profile,
-            )}
-            onClose={() => {
-              setSelectedWork(null);
-              syncCleanUrl({ page: 'manga' });
-            }}
-            onToggleFavorite={handleToggleFavorite}
-            onTogglePinToProfile={(w) => void handleTogglePinToProfile(w)}
-            onStartReading={(w, ch, list, idx = 0) => launchReader(w, ch, list, idx)}
-            onOpenAnimeAdaptation={handleOpenAnimeAdaptation}
-          />
+          <Suspense fallback={null}>
+            <MangaDetailModal
+              work={selectedWork}
+              progress={progressMap[selectedWork.mangadexId] || null}
+              readChapterIds={readChaptersByManga[selectedWork.mangadexId] || []}
+              isFavorited={hasLibraryItem('manga', selectedWork.mangadexId)}
+              isPinnedToProfile={Boolean(
+                favoriteMangaItems.find((i) => i.item_id === selectedWork.mangadexId)
+                  ?.is_featured_on_profile,
+              )}
+              onClose={() => {
+                setSelectedWork(null);
+                syncCleanUrl({ page: 'manga' });
+              }}
+              onToggleFavorite={handleToggleFavorite}
+              onTogglePinToProfile={(w) => void handleTogglePinToProfile(w)}
+              onStartReading={(w, ch, list, idx = 0) => launchReader(w, ch, list, idx)}
+              onOpenAnimeAdaptation={handleOpenAnimeAdaptation}
+            />
+          </Suspense>
         ))}
 
       {/* Fullscreen Reader */}
       {readerState && (
-        <MangaFullscreenReader
-          work={readerState.work}
-          initialChapter={readerState.chapter}
-          chapters={readerState.chapters}
-          initialPageIndex={readerState.initialPageIndex}
-          user={user}
-          onClose={() => setReaderState(null)}
-        />
+        <Suspense fallback={null}>
+          <MangaFullscreenReader
+            work={readerState.work}
+            initialChapter={readerState.chapter}
+            chapters={readerState.chapters}
+            initialPageIndex={readerState.initialPageIndex}
+            user={user}
+            onClose={() => setReaderState(null)}
+          />
+        </Suspense>
       )}
     </div>
   );

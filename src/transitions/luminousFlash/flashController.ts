@@ -1,4 +1,5 @@
 import { getRecentGenieOrigin } from '../genieOrigin';
+import { getGlassTier } from '../../core/glassTier';
 
 export type LuminousFlashPhase = 'idle' | 'in' | 'out';
 
@@ -152,7 +153,7 @@ class LuminousFlashController {
   public trigger(options?: TriggerLuminousFlashOptions): boolean {
     if (typeof window === 'undefined') return false;
 
-    if (isReducedMotionPreferred()) {
+    if (isReducedMotionPreferred() || getGlassTier() === 'lite') {
       if (this.state.phase !== 'idle') {
         this.cancel();
       }

@@ -50,7 +50,9 @@ export interface UpsertMediaReviewInput {
 }
 
 const TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 100;
 const bundleCache = new Map<string, { data: MediaReviewsBundle; ts: number }>();
+const inFlightBundles = new Map<string, Promise<MediaReviewsBundle>>();
 
 const EMPTY_BUNDLE: MediaReviewsBundle = {
   stats: {
@@ -201,25 +203,41 @@ export async function fetchReviewsBundle(
     return cached.data;
   }
 
-  try {
-    const { data, error } = await supabase.rpc('get_media_reviews_bundle', {
-      p_hub: hub,
-      p_item_id: String(itemId),
-      p_media_type: mediaType,
-      p_limit: limit,
-      p_offset: offset,
-    });
-
-    if (error) {
-      throw translateReviewError(error, 'Failed to load reviews');
-    }
-
-    const normalized = normalizeBundle(data);
-    bundleCache.set(key, { data: normalized, ts: Date.now() });
-    return normalized;
-  } catch (err) {
-    throw translateReviewError(err, 'Failed to load reviews');
+  const existing = inFlightBundles.get(key);
+  if (!options?.force && existing) {
+    return existing;
   }
+
+  const task = (async (): Promise<MediaReviewsBundle> => {
+    try {
+      const { data, error } = await supabase.rpc('get_media_reviews_bundle', {
+        p_hub: hub,
+        p_item_id: String(itemId),
+        p_media_type: mediaType,
+        p_limit: limit,
+        p_offset: offset,
+      });
+
+      if (error) {
+        throw translateReviewError(error, 'Failed to load reviews');
+      }
+
+      const normalized = normalizeBundle(data);
+      bundleCache.set(key, { data: normalized, ts: Date.now() });
+      if (bundleCache.size > MAX_CACHE_ENTRIES) {
+        const oldest = bundleCache.keys().next().value;
+        if (oldest !== undefined) bundleCache.delete(oldest);
+      }
+      return normalized;
+    } catch (err) {
+      throw translateReviewError(err, 'Failed to load reviews');
+    } finally {
+      inFlightBundles.delete(key);
+    }
+  })();
+
+  inFlightBundles.set(key, task);
+  return task;
 }
 
 export async function upsertReview(

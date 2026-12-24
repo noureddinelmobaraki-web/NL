@@ -1,7 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { StyleId, StyleRendererPlugin } from '../types/editorial.types';
-import { ensureAllStylesRegistered } from '../styles/registerAllStyles';
-import { listStyles } from '../styles/styleRegistry';
+import { STYLE_MODE_CATALOG } from '../styles/registerAllStyles';
 
 export interface StyleModeSelectorProps {
   activeStyleId: StyleId;
@@ -24,15 +23,10 @@ export const StyleModeSelector: React.FC<StyleModeSelectorProps> = ({
 }) => {
   const [category, setCategory] = useState<CategoryFilter>('all');
 
-  const allStyles = useMemo(() => {
-    ensureAllStylesRegistered();
-    return listStyles();
-  }, []);
-
   const visibleStyles = useMemo(() => {
-    if (category === 'all') return allStyles;
-    return allStyles.filter((s) => s.category === category);
-  }, [allStyles, category]);
+    if (category === 'all') return STYLE_MODE_CATALOG;
+    return STYLE_MODE_CATALOG.filter((s) => s.category === category);
+  }, [category]);
 
   return (
     <section className="space-y-2.5">
@@ -63,7 +57,7 @@ export const StyleModeSelector: React.FC<StyleModeSelectorProps> = ({
 
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-1.5">
         {visibleStyles.map((style) => {
-          const idx = allStyles.findIndex((s) => s.id === style.id) + 1;
+          const idx = STYLE_MODE_CATALOG.findIndex((s) => s.id === style.id) + 1;
           const isActive = style.id === activeStyleId;
           return (
             <button

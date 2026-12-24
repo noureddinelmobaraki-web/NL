@@ -32,6 +32,7 @@ export interface NowPlayingBarDesktopProps {
   onShuffleToggle: () => void;
   onRepeatToggle: () => void;
   onToggleQueue: () => void;
+  onOpenOwner?: () => void;
   onClose: () => void;
 }
 
@@ -54,6 +55,7 @@ export const NowPlayingBarDesktop = ({
   onShuffleToggle,
   onRepeatToggle,
   onToggleQueue,
+  onOpenOwner,
   onClose,
 }: NowPlayingBarDesktopProps) => {
   return (
@@ -70,7 +72,7 @@ export const NowPlayingBarDesktop = ({
               alt={`${activeSong?.title ?? 'Song'} cover art`} 
               width={44}
               height={44}
-              className={`w-full h-full rounded-full object-cover shadow-[0_4px_12px_rgba(0,0,0,0.3)] ${isPlaying ? "animate-[spin_12s_linear_infinite]" : ""}`}
+              className={`w-full h-full rounded-full object-cover shadow-[0_4px_12px_rgba(0,0,0,0.3)] ${isPlaying ? "animate-[np-spin_12s_linear_infinite]" : ""}`}
             />
           ) : (
             <div className="w-full h-full rounded-full bg-gradient-to-br from-neutral-700 to-neutral-500 flex items-center justify-center" />
@@ -79,9 +81,15 @@ export const NowPlayingBarDesktop = ({
 
         {/* Center: Info */}
         <div className="flex-1 min-w-0 flex flex-col">
-          <span className="text-[var(--text-primary)] text-sm font-bold truncate tracking-[-0.01em]">
+          <button
+            type="button"
+            onClick={onOpenOwner}
+            disabled={!onOpenOwner}
+            aria-label={`Open source for ${activeSong.title}`}
+            className="text-start bg-transparent border-0 p-0 text-[var(--text-primary)] text-sm font-bold truncate tracking-[-0.01em] hover:underline focus-visible:ring-2 focus-visible:ring-white/40 focus-visible:outline-none rounded-sm disabled:cursor-default cursor-pointer"
+          >
             {activeSong.title}
-          </span>
+          </button>
           <span className="text-[8px] text-[var(--text-muted)] font-bold tracking-[0.15em] mt-[1px]">
             NOW PLAYING
           </span>

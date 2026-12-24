@@ -11,6 +11,21 @@
 import { useEffect, useState } from 'react';
 import { isAdmin } from '../../config/admin';
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
+import { fetchPublicBootstrap } from '../../core/bootstrapClient';
+import {
+  canUploadFileDirectToR2,
+  isR2DirectUploadEnabled,
+  isR2MediaUrl,
+  purgeEdgeCacheTags,
+  releaseR2Media,
+  uploadMediaDirectToR2,
+} from '../../services/r2DirectUploadService';
+import {
+  broadcastNlEvent,
+  evictMediaUrlFromSw,
+  evictMediaUrlsFromSw,
+  subscribeNlEvents,
+} from '../../utils/nlBroadcastSync';
 import { CRAFT_SUITE_APPS } from '../craftSuite/craftSuiteRegistry';
 
 export type PageBackgroundMediaType = 'image' | 'video';
@@ -20,6 +35,7 @@ export interface PageBackgroundEntry {
   mediaType: PageBackgroundMediaType;
   veilOpacity: number;
   updatedAt: string;
+  thumbhash?: string;
 }
 
 export type PageBackgroundsRegistry = Record<string, PageBackgroundEntry>;
@@ -167,9 +183,27 @@ export const SITE_BACKGROUND_ALLOWED_MIMES = new Set([
 ]);
 
 const SAFE_PAGE_ID_RE = /^[a-z0-9][a-z0-9_-]{1,40}$/;
+const SITE_BG_FRESH_TTL_MS = 10 * 60 * 1000; // 10-minute fresh TTL
+const SITE_BG_STALE_TTL_MS = 24 * 60 * 60 * 1000; // 24-hour stale-while-revalidate window
+
+interface CachedBackgroundsEnvelope {
+  data: PageBackgroundsRegistry;
+  cachedAt: number;
+}
+
+interface SharedInFlightState {
+  promise: Promise<PageBackgroundsRegistry>;
+  controller: AbortController;
+  activeCallers: number;
+}
 
 let memoryRegistry: PageBackgroundsRegistry | null = null;
-let inFlightFetch: Promise<PageBackgroundsRegistry> | null = null;
+let memoryCachedAt = 0;
+let sharedInFlight: SharedInFlightState | null = null;
+
+function createAbortError(): DOMException {
+  return new DOMException('The operation was aborted.', 'AbortError');
+}
 
 export function clampVeilOpacity(raw: unknown): number {
   const num = Number(raw);
@@ -230,31 +264,87 @@ export function sanitizePageBackgroundsRegistry(raw: unknown): PageBackgroundsRe
         typeof rec.updatedAt === 'string' && rec.updatedAt.trim()
           ? rec.updatedAt.trim()
           : new Date().toISOString(),
+      ...(typeof rec.thumbhash === 'string' && rec.thumbhash.trim()
+        ? { thumbhash: rec.thumbhash.trim() }
+        : {}),
     };
   }
   return out;
 }
 
-export function loadCachedSiteBackgrounds(): PageBackgroundsRegistry {
-  if (memoryRegistry) return memoryRegistry;
+function readStoredEnvelope(): CachedBackgroundsEnvelope | null {
   try {
-    if (typeof localStorage === 'undefined') return {};
+    if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(SITE_BACKGROUNDS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = sanitizePageBackgroundsRegistry(JSON.parse(raw));
-    memoryRegistry = parsed;
-    return parsed;
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+
+    const record = parsed as Record<string, unknown>;
+    if (
+      'data' in record &&
+      typeof record.cachedAt === 'number' &&
+      Number.isFinite(record.cachedAt)
+    ) {
+      const age = Date.now() - record.cachedAt;
+      if (age > SITE_BG_STALE_TTL_MS) {
+        return null;
+      }
+      return {
+        data: sanitizePageBackgroundsRegistry(record.data),
+        cachedAt: record.cachedAt,
+      };
+    }
+
+    // Legacy raw registry format without TTL envelope: hydrate immediately & treat as stale
+    return {
+      data: sanitizePageBackgroundsRegistry(record),
+      cachedAt: 0,
+    };
   } catch {
-    return {};
+    return null;
+  }
+}
+
+export function loadCachedSiteBackgrounds(): PageBackgroundsRegistry {
+  if (memoryRegistry) {
+    if (memoryCachedAt === 0 || Date.now() - memoryCachedAt <= SITE_BG_STALE_TTL_MS) {
+      return memoryRegistry;
+    }
+  }
+  const stored = readStoredEnvelope();
+  if (stored) {
+    memoryRegistry = stored.data;
+    memoryCachedAt = stored.cachedAt;
+    return stored.data;
+  }
+  return {};
+}
+
+export function clearSiteBackgroundsCache(): void {
+  memoryRegistry = null;
+  memoryCachedAt = 0;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(SITE_BACKGROUNDS_STORAGE_KEY);
+    }
+  } catch {
+    /* ignore storage errors */
   }
 }
 
 function persistSiteBackgroundsCache(registry: PageBackgroundsRegistry): void {
   const sanitized = sanitizePageBackgroundsRegistry(registry);
+  const now = Date.now();
   memoryRegistry = sanitized;
+  memoryCachedAt = now;
   try {
     if (typeof localStorage !== 'undefined') {
-      localStorage.setItem(SITE_BACKGROUNDS_STORAGE_KEY, JSON.stringify(sanitized));
+      const envelope: CachedBackgroundsEnvelope = {
+        data: sanitized,
+        cachedAt: now,
+      };
+      localStorage.setItem(SITE_BACKGROUNDS_STORAGE_KEY, JSON.stringify(envelope));
     }
   } catch {
     /* ignore storage quota errors */
@@ -268,47 +358,149 @@ function persistSiteBackgroundsCache(registry: PageBackgroundsRegistry): void {
   }
 }
 
-export async function fetchSiteBackgrounds(
-  options: { fresh?: boolean; signal?: AbortSignal } = {},
+async function fetchSiteBackgroundsNetwork(
+  fresh: boolean,
+  signal: AbortSignal,
 ): Promise<PageBackgroundsRegistry> {
-  const fresh = Boolean(options.fresh);
-  if (!fresh && inFlightFetch) {
-    return inFlightFetch;
-  }
-
-  const run = async (): Promise<PageBackgroundsRegistry> => {
-    try {
-      const qs = fresh ? '?fresh=1' : '';
-      const res = await fetch(`${WORKER_STUDIO_BASE}/api/site-backgrounds${qs}`, {
-        method: 'GET',
-        cache: fresh ? 'no-store' : 'default',
-        headers: { Accept: 'application/json' },
-        signal: options.signal,
-      });
-      if (!res.ok) {
-        return loadCachedSiteBackgrounds();
-      }
-      const data = (await res.json()) as { ok?: boolean; pages?: unknown };
-      const next = sanitizePageBackgroundsRegistry(data?.pages ?? {});
+  if (!fresh) {
+    const bootstrap = await fetchPublicBootstrap({ signal });
+    if (signal.aborted) {
+      throw createAbortError();
+    }
+    if (bootstrap?.backgrounds && typeof bootstrap.backgrounds === 'object') {
+      const next = sanitizePageBackgroundsRegistry(bootstrap.backgrounds);
       persistSiteBackgroundsCache(next);
       return next;
-    } catch (err) {
-      if (err instanceof DOMException && err.name === 'AbortError') {
-        throw err;
-      }
+    }
+  }
+
+  try {
+    const qs = fresh ? '?fresh=1' : '';
+    const res = await fetch(`${WORKER_STUDIO_BASE}/api/site-backgrounds${qs}`, {
+      method: 'GET',
+      cache: fresh ? 'no-store' : 'default',
+      headers: { Accept: 'application/json' },
+      signal,
+    });
+    if (!res.ok) {
       return loadCachedSiteBackgrounds();
-    } finally {
-      if (!fresh) {
-        inFlightFetch = null;
+    }
+    const data = (await res.json()) as { ok?: boolean; pages?: unknown };
+    const next = sanitizePageBackgroundsRegistry(data?.pages ?? {});
+    persistSiteBackgroundsCache(next);
+    return next;
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    return loadCachedSiteBackgrounds();
+  }
+}
+
+function startOrJoinSharedBackgroundsFetch(signal?: AbortSignal): Promise<PageBackgroundsRegistry> {
+  if (signal?.aborted) {
+    return Promise.reject(createAbortError());
+  }
+
+  if (!sharedInFlight) {
+    const controller = new AbortController();
+    const state: SharedInFlightState = {
+      controller,
+      activeCallers: 0,
+      promise: Promise.resolve({}),
+    };
+    state.promise = fetchSiteBackgroundsNetwork(false, controller.signal).finally(() => {
+      if (sharedInFlight === state) {
+        sharedInFlight = null;
+      }
+    });
+    sharedInFlight = state;
+  }
+
+  const flight = sharedInFlight;
+  flight.activeCallers += 1;
+
+  let released = false;
+  const releaseCaller = (fromAbort: boolean) => {
+    if (released) return;
+    released = true;
+    flight.activeCallers = Math.max(0, flight.activeCallers - 1);
+    if (fromAbort && flight.activeCallers === 0) {
+      // Only abort underlying network request if ZERO active callers remain
+      flight.controller.abort();
+      if (sharedInFlight === flight) {
+        sharedInFlight = null;
       }
     }
   };
 
-  if (fresh) {
-    return run();
+  if (!signal) {
+    return flight.promise.finally(() => releaseCaller(false));
   }
-  inFlightFetch = run();
-  return inFlightFetch;
+
+  return new Promise<PageBackgroundsRegistry>((resolve, reject) => {
+    const onAbort = () => {
+      releaseCaller(true);
+      reject(createAbortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    flight.promise.then(
+      (res) => {
+        signal.removeEventListener('abort', onAbort);
+        releaseCaller(false);
+        resolve(res);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        releaseCaller(false);
+        reject(err);
+      },
+    );
+  });
+}
+
+export async function fetchSiteBackgrounds(
+  options: { fresh?: boolean; signal?: AbortSignal } = {},
+): Promise<PageBackgroundsRegistry> {
+  const fresh = Boolean(options.fresh);
+  if (options.signal?.aborted) {
+    throw createAbortError();
+  }
+
+  if (fresh) {
+    const controller = new AbortController();
+    const onCallerAbort = () => controller.abort();
+    options.signal?.addEventListener('abort', onCallerAbort, { once: true });
+    try {
+      return await fetchSiteBackgroundsNetwork(true, controller.signal);
+    } finally {
+      options.signal?.removeEventListener('abort', onCallerAbort);
+    }
+  }
+
+  // Hydrate from memory / localStorage envelope if not yet loaded
+  if (!memoryRegistry) {
+    const stored = readStoredEnvelope();
+    if (stored) {
+      memoryRegistry = stored.data;
+      memoryCachedAt = stored.cachedAt;
+    }
+  }
+
+  if (memoryRegistry) {
+    const age = Date.now() - memoryCachedAt;
+    if (memoryCachedAt > 0 && age < SITE_BG_FRESH_TTL_MS) {
+      return memoryRegistry;
+    }
+    if (memoryCachedAt === 0 || age <= SITE_BG_STALE_TTL_MS) {
+      // Stale-while-revalidate: return cached registry instantaneously and refresh in background
+      void startOrJoinSharedBackgroundsFetch().catch(() => {});
+      return memoryRegistry;
+    }
+  }
+
+  return startOrJoinSharedBackgroundsFetch(options.signal);
 }
 
 async function buildAdminAuthHeaders(adminEmail: string): Promise<Record<string, string>> {
@@ -343,12 +535,22 @@ async function buildAdminAuthHeaders(adminEmail: string): Promise<Record<string,
   return headers;
 }
 
+function extractBearerFromHeaders(headers: Record<string, string>): string | null {
+  const auth = headers.Authorization || '';
+  if (/^Bearer\s+/i.test(auth)) {
+    return auth.replace(/^Bearer\s+/i, '').trim() || null;
+  }
+  return null;
+}
+
 export async function saveSiteBackground(input: {
   pageId: string;
   url: string;
   mediaType: PageBackgroundMediaType;
   veilOpacity: number;
   adminEmail: string;
+  previousUrl?: string | null;
+  thumbhash?: string | null;
 }): Promise<{ pages: PageBackgroundsRegistry; entry: PageBackgroundEntry | null }> {
   const pageId = input.pageId.trim().toLowerCase();
   if (!SAFE_PAGE_ID_RE.test(pageId)) {
@@ -359,8 +561,18 @@ export async function saveSiteBackground(input: {
     throw new Error('Please enter a valid https:// background media URL.');
   }
 
+  const prevUrl =
+    input.previousUrl !== undefined
+      ? input.previousUrl
+      : loadCachedSiteBackgrounds()[pageId]?.url ?? null;
+
   const headers = await buildAdminAuthHeaders(input.adminEmail);
+  const authToken = extractBearerFromHeaders(headers);
   headers['Content-Type'] = 'application/json';
+  const cleanThumbhash =
+    typeof input.thumbhash === 'string' && input.thumbhash.trim()
+      ? input.thumbhash.trim()
+      : undefined;
 
   const res = await fetch(`${WORKER_STUDIO_BASE}/api/site-backgrounds`, {
     method: 'PUT',
@@ -371,6 +583,7 @@ export async function saveSiteBackground(input: {
       url: cleanUrl,
       mediaType: input.mediaType,
       veilOpacity: clampVeilOpacity(input.veilOpacity),
+      ...(cleanThumbhash ? { thumbhash: cleanThumbhash } : {}),
     }),
   });
 
@@ -384,20 +597,41 @@ export async function saveSiteBackground(input: {
   }
 
   const next = sanitizePageBackgroundsRegistry(data.pages ?? {});
+  if (cleanThumbhash && next[pageId] && !next[pageId].thumbhash) {
+    next[pageId] = { ...next[pageId], thumbhash: cleanThumbhash };
+  }
   persistSiteBackgroundsCache(next);
+
+  if (prevUrl && prevUrl !== cleanUrl && isR2MediaUrl(prevUrl)) {
+    void releaseR2Media({ url: prevUrl, authToken, isAdminPurge: true });
+    evictMediaUrlFromSw(prevUrl);
+  }
+  void purgeEdgeCacheTags(['site-control'], authToken);
+  broadcastNlEvent({
+    type: 'SITE_BACKGROUNDS_UPDATED',
+    ...(prevUrl && prevUrl !== cleanUrl ? { evictedUrls: [prevUrl] } : {}),
+  });
+
   return { pages: next, entry: next[pageId] ?? null };
 }
 
 export async function clearSiteBackground(
   pageId: string,
   adminEmail: string,
+  previousUrl?: string | null,
 ): Promise<PageBackgroundsRegistry> {
   const cleanPageId = pageId.trim().toLowerCase();
   if (!SAFE_PAGE_ID_RE.test(cleanPageId)) {
     throw new Error('Invalid page identifier.');
   }
 
+  const prevUrl =
+    previousUrl !== undefined
+      ? previousUrl
+      : loadCachedSiteBackgrounds()[cleanPageId]?.url ?? null;
+
   const headers = await buildAdminAuthHeaders(adminEmail);
+  const authToken = extractBearerFromHeaders(headers);
   headers['Content-Type'] = 'application/json';
 
   const res = await fetch(`${WORKER_STUDIO_BASE}/api/site-backgrounds`, {
@@ -421,6 +655,17 @@ export async function clearSiteBackground(
 
   const next = sanitizePageBackgroundsRegistry(data.pages ?? {});
   persistSiteBackgroundsCache(next);
+
+  if (prevUrl && isR2MediaUrl(prevUrl)) {
+    void releaseR2Media({ url: prevUrl, authToken, isAdminPurge: true });
+    evictMediaUrlFromSw(prevUrl);
+  }
+  void purgeEdgeCacheTags(['site-control'], authToken);
+  broadcastNlEvent({
+    type: 'SITE_BACKGROUNDS_UPDATED',
+    ...(prevUrl ? { evictedUrls: [prevUrl] } : {}),
+  });
+
   return next;
 }
 
@@ -428,7 +673,13 @@ export async function uploadSiteBackgroundMedia(input: {
   pageId: string;
   file: File;
   adminEmail: string;
-}): Promise<{ url: string; mediaType: PageBackgroundMediaType; filename: string; size: number }> {
+}): Promise<{
+  url: string;
+  mediaType: PageBackgroundMediaType;
+  filename: string;
+  size: number;
+  thumbhash?: string | null;
+}> {
   const pageId = input.pageId.trim().toLowerCase();
   if (!SAFE_PAGE_ID_RE.test(pageId)) {
     throw new Error('Invalid page identifier.');
@@ -445,6 +696,23 @@ export async function uploadSiteBackgroundMedia(input: {
   }
 
   const headers = await buildAdminAuthHeaders(input.adminEmail);
+  const authToken = extractBearerFromHeaders(headers);
+
+  if (isR2DirectUploadEnabled() && authToken && canUploadFileDirectToR2(file, 'background')) {
+    const uploaded = await uploadMediaDirectToR2({
+      file,
+      category: 'background',
+      authToken,
+    });
+    return {
+      url: sanitizePageBackgroundUrl(uploaded.publicUrl),
+      mediaType: uploaded.contentType.startsWith('video/') ? 'video' : 'image',
+      filename: file.name,
+      size: uploaded.sizeBytes,
+      thumbhash: uploaded.thumbhash,
+    };
+  }
+
   const form = new FormData();
   form.append('pageId', pageId);
   form.append('file', file, file.name);
@@ -473,6 +741,7 @@ export async function uploadSiteBackgroundMedia(input: {
     mediaType: data.mediaType === 'video' ? 'video' : 'image',
     filename: data.filename || file.name,
     size: typeof data.size === 'number' ? data.size : file.size,
+    thumbhash: null,
   };
 }
 
@@ -513,10 +782,27 @@ export function usePageSkinBackground(pageId: string): {
     };
     window.addEventListener(SITE_BACKGROUNDS_UPDATED_EVENT, onUpdated);
 
+    const unsubscribeSync = subscribeNlEvents((syncEvent) => {
+      if (syncEvent.type !== 'SITE_BACKGROUNDS_UPDATED') return;
+      if (syncEvent.evictedUrls && syncEvent.evictedUrls.length > 0) {
+        evictMediaUrlsFromSw(syncEvent.evictedUrls);
+      }
+      clearSiteBackgroundsCache();
+      void fetchSiteBackgrounds({ fresh: true, signal: controller.signal })
+        .then((registry) => {
+          if (!active) return;
+          setBackground(registry[cleanId] ?? null);
+        })
+        .catch(() => {
+          // Ignore abort or transient network errors during background re-sync
+        });
+    });
+
     return () => {
       active = false;
       controller.abort();
       window.removeEventListener(SITE_BACKGROUNDS_UPDATED_EVENT, onUpdated);
+      unsubscribeSync();
     };
   }, [cleanId]);
 

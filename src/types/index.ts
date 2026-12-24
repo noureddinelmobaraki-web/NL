@@ -14,6 +14,7 @@ export interface ActiveSong {
   onPrev: () => void;
   onDismiss: () => void;
   suppressMiniBar?: boolean;
+  source?: 'radio' | 'music' | 'songs';
   isShuffle: boolean;
   onShuffleToggle: () => void;
   repeatMode: 'off' | 'all' | 'one';

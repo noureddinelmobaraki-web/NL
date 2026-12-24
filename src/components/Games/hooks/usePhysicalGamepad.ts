@@ -115,11 +115,16 @@ export function usePhysicalGamepad(
 
   useEffect(() => {
     if (!enabled || timeFrozen || !gamepadConnected || typeof navigator.getGamepads !== 'function') {
-      return;
+      return undefined;
     }
 
     let rafId = 0;
     const poll = () => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
+
       const pads = navigator.getGamepads();
       const pad = pads?.[0] || pads?.[1] || pads?.[2] || pads?.[3];
 
@@ -162,11 +167,32 @@ export function usePhysicalGamepad(
         }
       }
 
-      rafId = requestAnimationFrame(poll);
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(poll);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = requestAnimationFrame(poll);
-    return () => cancelAnimationFrame(rafId);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(poll);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(poll);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [enabled, timeFrozen, gamepadConnected]);
 
   return {

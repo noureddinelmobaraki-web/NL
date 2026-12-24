@@ -9,6 +9,18 @@
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
+import {
+  canUploadFileDirectToR2,
+  isR2DirectUploadEnabled,
+  isR2MediaUrl,
+  purgeEdgeCacheTags,
+  releaseR2Media,
+  uploadMediaDirectToR2,
+} from '../../../services/r2DirectUploadService';
+import {
+  broadcastNlEvent,
+  evictMediaUrlFromSw,
+} from '../../../utils/nlBroadcastSync';
 import { compressCoverImageToWebp } from './coverImageCompress';
 import {
   inferCoverMediaType,
@@ -42,6 +54,8 @@ export interface AvatarHistoryEntry {
 export interface UploadedAvatarResult {
   publicUrl: string;
   archivePath: string;
+  thumbhash?: string | null;
+  r2Key?: string | null;
   uploadedAt?: number;
   uploadedBy?: 'user' | 'admin';
 }
@@ -84,6 +98,53 @@ function isRetryableStatus(status: number): boolean {
   return status === 429 || status === 502 || status === 503 || status === 504;
 }
 
+const R2_BLOB_KEY_PATTERN = /^blobs\/[a-f0-9]{64}\.[a-z0-9]{2,5}$/i;
+
+function extractR2KeyFromInput(raw: string | null | undefined): string | null {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return null;
+  const rel = trimmed.replace(/^\/+/, '');
+  if (R2_BLOB_KEY_PATTERN.test(rel)) return rel.toLowerCase();
+  if (!isR2MediaUrl(trimmed)) return null;
+  try {
+    const parsed = new URL(trimmed);
+    const pathPart = decodeURIComponent(parsed.pathname || '').replace(/^\/+/, '');
+    if (R2_BLOB_KEY_PATTERN.test(pathPart)) return pathPart.toLowerCase();
+    const idx = pathPart.indexOf('blobs/');
+    if (idx >= 0) {
+      const candidate = pathPart.slice(idx);
+      if (R2_BLOB_KEY_PATTERN.test(candidate)) return candidate.toLowerCase();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function updateProfileThumbhashSafe(
+  userId: string,
+  patch: { avatar_thumbhash?: string | null; cover_thumbhash?: string | null },
+): Promise<void> {
+  try {
+    await supabase.from('profiles').update(patch).eq('id', userId);
+  } catch {
+    // Non-fatal: gracefully skip if column is unavailable or RLS rejects
+  }
+}
+
+async function fetchCurrentProfileCoverUrl(userId: string): Promise<string | null> {
+  try {
+    const { data } = await supabase
+      .from('profiles')
+      .select('cover_url')
+      .eq('id', userId)
+      .maybeSingle<{ cover_url: string | null }>();
+    return typeof data?.cover_url === 'string' ? data.cover_url : null;
+  } catch {
+    return null;
+  }
+}
+
 export function extractCoverArchivePath(
   itemOrUrl:
     | { archivePath?: string | null; url?: string | null }
@@ -94,6 +155,8 @@ export function extractCoverArchivePath(
   if (!itemOrUrl) return null;
   if (typeof itemOrUrl !== 'string') {
     const rawArchive = typeof itemOrUrl.archivePath === 'string' ? itemOrUrl.archivePath.trim() : '';
+    const r2FromArchive = extractR2KeyFromInput(rawArchive);
+    if (r2FromArchive) return r2FromArchive;
     if (
       rawArchive &&
       !rawArchive.includes('..') &&
@@ -108,6 +171,8 @@ export function extractCoverArchivePath(
 
   const trimmed = itemOrUrl.trim();
   if (!trimmed) return null;
+  const r2Key = extractR2KeyFromInput(trimmed);
+  if (r2Key) return r2Key;
   try {
     const parsed = new URL(trimmed, 'https://nl.local');
     const pathParam = parsed.searchParams.get('path');
@@ -130,14 +195,29 @@ export function extractCoverArchivePath(
 }
 
 /**
- * Uploads a WebP/PNG/JPEG avatar Blob to Hugging Face (`profiles/{userId}/avatars/{ts}.webp`)
- * through the Cloudflare Worker and returns `{ publicUrl, archivePath }`.
+ * Uploads an avatar Blob directly to Cloudflare R2 (when `VITE_ENABLE_R2_DIRECT_UPLOAD === "true"`)
+ * or falls back to Hugging Face (`profiles/{userId}/avatars/{ts}.webp`) via Cloudflare Worker.
  */
 export async function uploadAvatarBlob(
   userId: string,
   blob: Blob,
   options?: UploadAvatarOptions,
 ): Promise<UploadedAvatarResult> {
+  if (isR2DirectUploadEnabled() && canUploadFileDirectToR2(blob, 'avatar')) {
+    const uploaded = await uploadMediaDirectToR2({
+      file: blob,
+      category: 'avatar',
+    });
+    return {
+      publicUrl: uploaded.publicUrl,
+      archivePath: uploaded.r2Key,
+      thumbhash: uploaded.thumbhash,
+      r2Key: uploaded.r2Key,
+      uploadedAt: Date.now(),
+      uploadedBy: options?.adminEmail ? 'admin' : 'user',
+    };
+  }
+
   const form = new FormData();
   const ext =
     blob.type === 'image/png' ? 'png' : blob.type === 'image/jpeg' ? 'jpg' : 'webp';
@@ -182,20 +262,22 @@ export async function uploadAvatarBlob(
   return {
     publicUrl: data.publicUrl,
     archivePath: data.archivePath,
+    thumbhash: null,
     uploadedAt: data.uploadedAt,
     uploadedBy: data.uploadedBy,
   };
 }
 
 /**
- * Admin-only: uploads a sharp full-bleed profile cover to Hugging Face
- * (`profiles/{targetUserId}/covers/{ts}.{ext}`) and saves metadata via `admin_set_profile_cover`.
+ * Admin-only: uploads a sharp full-bleed profile cover directly to Cloudflare R2
+ * (or legacy Hugging Face when flag is off / format is GIF or MOV) and saves metadata via `admin_set_profile_cover`.
  */
 export async function uploadProfileCoverFile(
   targetUserId: string,
   file: File,
   adminEmail: string,
-): Promise<{ publicUrl: string; archivePath: string }> {
+  previousCoverUrl?: string | null,
+): Promise<{ publicUrl: string; archivePath: string; thumbhash?: string | null }> {
   if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
     throw new Error('صيغة الملف غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF أو فيديو MP4, WebM, MOV).');
   }
@@ -203,67 +285,105 @@ export async function uploadProfileCoverFile(
     throw new Error('الحد الأقصى لحجم الغلاف 20 ميجابايت.');
   }
 
-  const form = new FormData();
-  form.append('file', file, file.name || 'cover');
-  form.append('targetUserId', targetUserId);
-  form.append('kind', 'cover');
+  const prevCover =
+    previousCoverUrl !== undefined
+      ? previousCoverUrl
+      : await fetchCurrentProfileCoverUrl(targetUserId);
 
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
-    method: 'POST',
-    headers: {
-      'X-NL-Admin-Email': adminEmail,
-    },
-    body: form,
-  });
+  let publicUrl = '';
+  let archivePath = '';
+  let coverThumbhash: string | null = null;
 
-  const data = (await res.json().catch(() => null)) as {
-    ok?: boolean;
-    error?: string;
-    publicUrl?: string;
-    archivePath?: string;
-  } | null;
+  if (
+    isR2DirectUploadEnabled() &&
+    (canUploadFileDirectToR2(file, 'cover') || canUploadFileDirectToR2(file, 'admin'))
+  ) {
+    const r2Category = canUploadFileDirectToR2(file, 'cover') ? 'cover' : 'admin';
+    const uploaded = await uploadMediaDirectToR2({
+      file,
+      category: r2Category,
+    });
+    publicUrl = uploaded.publicUrl;
+    archivePath = uploaded.r2Key;
+    coverThumbhash = uploaded.thumbhash;
+  } else {
+    const form = new FormData();
+    form.append('file', file, file.name || 'cover');
+    form.append('targetUserId', targetUserId);
+    form.append('kind', 'cover');
 
-  if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
-    throw new Error(data?.error || `Cover upload failed (${res.status})`);
+    const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
+      method: 'POST',
+      headers: {
+        'X-NL-Admin-Email': adminEmail,
+      },
+      body: form,
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      publicUrl?: string;
+      archivePath?: string;
+    } | null;
+
+    if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
+      throw new Error(data?.error || `Cover upload failed (${res.status})`);
+    }
+    publicUrl = data.publicUrl;
+    archivePath = data.archivePath;
   }
 
   const { error: rpcError } = await supabase.rpc('admin_set_profile_cover', {
     target: targetUserId,
-    p_cover_url: data.publicUrl,
-    p_cover_archive_path: data.archivePath,
+    p_cover_url: publicUrl,
+    p_cover_archive_path: archivePath,
     p_clear_cover: false,
   });
   if (rpcError) {
     throw new Error(rpcError.message || 'Failed to save profile cover metadata');
   }
 
+  await updateProfileThumbhashSafe(targetUserId, { cover_thumbhash: coverThumbhash });
+  if (prevCover && prevCover !== publicUrl && isR2MediaUrl(prevCover)) {
+    void releaseR2Media({ url: prevCover, isAdminPurge: true });
+    evictMediaUrlFromSw(prevCover);
+  }
+  void purgeEdgeCacheTags(['accounts', `profile:${targetUserId}`]);
   invalidateProfile(targetUserId);
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId: targetUserId,
+    patch: {
+      cover_url: publicUrl,
+      cover_thumbhash: coverThumbhash,
+      cover_playlist: null,
+    },
+  });
 
   return {
-    publicUrl: data.publicUrl,
-    archivePath: data.archivePath,
+    publicUrl,
+    archivePath,
+    thumbhash: coverThumbhash,
   };
 }
 
 /**
  * Regular user (or Admin on own profile): uploads a single photo or video profile cover
- * to Hugging Face (`profiles/{userId}/covers/{photos|videos}/{ts}.{ext}`) and saves metadata
- * via `set_my_profile_cover` (or `admin_set_profile_cover` if adminEmail is provided).
+ * via R2 direct upload (when enabled) or legacy Hugging Face, and saves metadata via RPC.
  */
 export async function uploadMyProfileCoverFile(
   userId: string,
   file: File,
   adminEmail?: string | null,
-): Promise<{ publicUrl: string; archivePath: string }> {
+  previousCoverUrl?: string | null,
+): Promise<{ publicUrl: string; archivePath: string; thumbhash?: string | null }> {
   if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
     throw new Error('صيغة الملف غير مدعومة (يُسمح بـ WebP, PNG, JPG, AVIF, GIF أو فيديو MP4, WebM, MOV).');
   }
   if (file.size > COVER_MAX_BYTES) {
     throw new Error('الحد الأقصى لحجم الغلاف 20 ميجابايت.');
   }
-
-  const compressed = await compressCoverImageToWebp(file);
-  const uploadFile = compressed.file;
 
   const {
     data: { session },
@@ -273,45 +393,77 @@ export async function uploadMyProfileCoverFile(
     throw new Error('يرجى تسجيل الدخول لرفع غلاف البروفايل.');
   }
 
-  const form = new FormData();
-  form.append('file', uploadFile, uploadFile.name || 'cover');
-  form.append('targetUserId', userId);
-  form.append('kind', 'cover');
+  const prevCover =
+    previousCoverUrl !== undefined
+      ? previousCoverUrl
+      : await fetchCurrentProfileCoverUrl(userId);
 
-  const headers: Record<string, string> = {
-    'X-NL-User-Id': userId,
-    'X-NL-Supabase-Url': import.meta.env.VITE_SUPABASE_URL || '',
-    'X-NL-Supabase-Anon-Key': import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-  };
-  if (accessToken) {
-    headers['Authorization'] = `Bearer ${accessToken}`;
-  }
-  if (adminEmail) {
-    headers['X-NL-Admin-Email'] = adminEmail;
-  }
+  let publicUrl = '';
+  let archivePath = '';
+  let coverThumbhash: string | null = null;
 
-  const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
-    method: 'POST',
-    headers,
-    body: form,
-  });
+  const r2CoverEligible =
+    isR2DirectUploadEnabled() &&
+    Boolean(accessToken) &&
+    (canUploadFileDirectToR2(file, 'cover') ||
+      (Boolean(adminEmail) && canUploadFileDirectToR2(file, 'admin')));
 
-  const data = (await res.json().catch(() => null)) as {
-    ok?: boolean;
-    error?: string;
-    publicUrl?: string;
-    archivePath?: string;
-  } | null;
+  if (r2CoverEligible) {
+    const r2Category = canUploadFileDirectToR2(file, 'cover') ? 'cover' : 'admin';
+    const uploaded = await uploadMediaDirectToR2({
+      file,
+      category: r2Category,
+      authToken: accessToken,
+    });
+    publicUrl = uploaded.publicUrl;
+    archivePath = uploaded.r2Key;
+    coverThumbhash = uploaded.thumbhash;
+  } else {
+    const compressed = await compressCoverImageToWebp(file);
+    const uploadFile = compressed.file;
 
-  if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
-    throw new Error(data?.error || `Cover upload failed (${res.status})`);
+    const form = new FormData();
+    form.append('file', uploadFile, uploadFile.name || 'cover');
+    form.append('targetUserId', userId);
+    form.append('kind', 'cover');
+
+    const headers: Record<string, string> = {
+      'X-NL-User-Id': userId,
+      'X-NL-Supabase-Url': import.meta.env.VITE_SUPABASE_URL || '',
+      'X-NL-Supabase-Anon-Key': import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+    };
+    if (accessToken) {
+      headers['Authorization'] = `Bearer ${accessToken}`;
+    }
+    if (adminEmail) {
+      headers['X-NL-Admin-Email'] = adminEmail;
+    }
+
+    const res = await fetch(`${WORKER_STUDIO_BASE}/studio/avatars/upload`, {
+      method: 'POST',
+      headers,
+      body: form,
+    });
+
+    const data = (await res.json().catch(() => null)) as {
+      ok?: boolean;
+      error?: string;
+      publicUrl?: string;
+      archivePath?: string;
+    } | null;
+
+    if (!res.ok || !data?.ok || !data.publicUrl || !data.archivePath) {
+      throw new Error(data?.error || `Cover upload failed (${res.status})`);
+    }
+    publicUrl = data.publicUrl;
+    archivePath = data.archivePath;
   }
 
   if (adminEmail) {
     const { error: rpcError } = await supabase.rpc('admin_set_profile_cover', {
       target: userId,
-      p_cover_url: data.publicUrl,
-      p_cover_archive_path: data.archivePath,
+      p_cover_url: publicUrl,
+      p_cover_archive_path: archivePath,
       p_clear_cover: false,
     });
     if (rpcError) {
@@ -319,8 +471,8 @@ export async function uploadMyProfileCoverFile(
     }
   } else {
     const { error: rpcError } = await supabase.rpc('set_my_profile_cover', {
-      p_cover_url: data.publicUrl,
-      p_cover_archive_path: data.archivePath,
+      p_cover_url: publicUrl,
+      p_cover_archive_path: archivePath,
       p_clear_cover: false,
     });
     if (rpcError) {
@@ -328,18 +480,46 @@ export async function uploadMyProfileCoverFile(
     }
   }
 
+  await updateProfileThumbhashSafe(userId, { cover_thumbhash: coverThumbhash });
+  if (prevCover && prevCover !== publicUrl && isR2MediaUrl(prevCover)) {
+    void releaseR2Media({
+      url: prevCover,
+      authToken: accessToken || null,
+      isAdminPurge: Boolean(adminEmail),
+    });
+    evictMediaUrlFromSw(prevCover);
+  }
+  void purgeEdgeCacheTags(['accounts', `profile:${userId}`], accessToken || null);
   invalidateProfile(userId);
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId,
+    patch: {
+      cover_url: publicUrl,
+      cover_thumbhash: coverThumbhash,
+      cover_playlist: null,
+    },
+  });
 
   return {
-    publicUrl: data.publicUrl,
-    archivePath: data.archivePath,
+    publicUrl,
+    archivePath,
+    thumbhash: coverThumbhash,
   };
 }
 
 /**
- * Regular user: clears their own profile cover metadata in Supabase without deleting the file from HF archive.
+ * Regular user: clears their own profile cover metadata in Supabase and releases any R2 cover blob.
  */
-export async function clearMyProfileCover(userId: string): Promise<void> {
+export async function clearMyProfileCover(
+  userId: string,
+  previousCoverUrl?: string | null,
+): Promise<void> {
+  const prevCover =
+    previousCoverUrl !== undefined
+      ? previousCoverUrl
+      : await fetchCurrentProfileCoverUrl(userId);
+
   const { error: rpcError } = await supabase.rpc('set_my_profile_cover', {
     p_cover_url: null,
     p_cover_archive_path: null,
@@ -348,13 +528,37 @@ export async function clearMyProfileCover(userId: string): Promise<void> {
   if (rpcError) {
     throw new Error(rpcError.message || 'Failed to clear profile cover');
   }
+
+  await updateProfileThumbhashSafe(userId, { cover_thumbhash: null });
+  if (prevCover && isR2MediaUrl(prevCover)) {
+    void releaseR2Media({ url: prevCover });
+    evictMediaUrlFromSw(prevCover);
+  }
+  void purgeEdgeCacheTags(['accounts', `profile:${userId}`]);
   invalidateProfile(userId);
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId,
+    patch: {
+      cover_url: null,
+      cover_thumbhash: null,
+      cover_playlist: null,
+    },
+  });
 }
 
 /**
- * Admin-only: clears a user's profile cover metadata in Supabase.
+ * Admin-only: clears a user's profile cover metadata in Supabase and purges any R2 cover blob.
  */
-export async function clearProfileCover(targetUserId: string): Promise<void> {
+export async function clearProfileCover(
+  targetUserId: string,
+  previousCoverUrl?: string | null,
+): Promise<void> {
+  const prevCover =
+    previousCoverUrl !== undefined
+      ? previousCoverUrl
+      : await fetchCurrentProfileCoverUrl(targetUserId);
+
   const { error: rpcError } = await supabase.rpc('admin_set_profile_cover', {
     target: targetUserId,
     p_cover_url: null,
@@ -364,12 +568,28 @@ export async function clearProfileCover(targetUserId: string): Promise<void> {
   if (rpcError) {
     throw new Error(rpcError.message || 'Failed to clear profile cover');
   }
+
+  await updateProfileThumbhashSafe(targetUserId, { cover_thumbhash: null });
+  if (prevCover && isR2MediaUrl(prevCover)) {
+    void releaseR2Media({ url: prevCover, isAdminPurge: true });
+    evictMediaUrlFromSw(prevCover);
+  }
+  void purgeEdgeCacheTags(['accounts', `profile:${targetUserId}`]);
   invalidateProfile(targetUserId);
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId: targetUserId,
+    patch: {
+      cover_url: null,
+      cover_thumbhash: null,
+      cover_playlist: null,
+    },
+  });
 }
 
 /**
  * Admin-only: uploads a single image, animated GIF/WebP/APNG, or MP4/WebM/MOV video cover asset
- * to Hugging Face without overwriting `cover_playlist` metadata.
+ * via R2 direct upload (when enabled & eligible) or legacy Hugging Face without overwriting `cover_playlist`.
  */
 export async function uploadProfileCoverAssetOnly(
   targetUserId: string,
@@ -383,6 +603,22 @@ export async function uploadProfileCoverAssetOnly(
   }
   if (file.size > COVER_MAX_BYTES) {
     throw new Error('الحد الأقصى لحجم الغلاف 20 ميجابايت.');
+  }
+
+  if (
+    isR2DirectUploadEnabled() &&
+    (canUploadFileDirectToR2(file, 'cover') || canUploadFileDirectToR2(file, 'admin'))
+  ) {
+    const r2Category = canUploadFileDirectToR2(file, 'cover') ? 'cover' : 'admin';
+    const uploaded = await uploadMediaDirectToR2({
+      file,
+      category: r2Category,
+    });
+    return {
+      publicUrl: uploaded.publicUrl,
+      archivePath: uploaded.r2Key,
+      mediaType: inferCoverMediaType(uploaded.publicUrl, uploaded.contentType || file.type),
+    };
   }
 
   const form = new FormData();
@@ -439,6 +675,8 @@ export async function uploadProfileCoversBatch(
   }
 
   const prepared: { original: File; uploadFile: File }[] = [];
+  const r2Eligible: File[] = [];
+
   for (let i = 0; i < files.length; i++) {
     const file = files[i];
     if (!COVER_TYPES.includes(file.type as (typeof COVER_TYPES)[number])) {
@@ -456,6 +694,14 @@ export async function uploadProfileCoversBatch(
       continue;
     }
 
+    if (
+      isR2DirectUploadEnabled() &&
+      (canUploadFileDirectToR2(file, 'cover') || canUploadFileDirectToR2(file, 'admin'))
+    ) {
+      r2Eligible.push(file);
+      continue;
+    }
+
     onProgress?.({
       phase: 'compressing',
       batchIndex: 0,
@@ -470,7 +716,51 @@ export async function uploadProfileCoversBatch(
     prepared.push({ original: file, uploadFile: compressed.file });
   }
 
+  if (r2Eligible.length > 0) {
+    for (let i = 0; i < r2Eligible.length; i++) {
+      const file = r2Eligible[i];
+      onProgress?.({
+        phase: 'uploading',
+        batchIndex: 1,
+        totalBatches: prepared.length > 0 ? 2 : 1,
+        uploadedCount: uploadedItems.length,
+        totalCount: r2Eligible.length + prepared.length,
+        savedBytes: totalSavedBytes,
+      });
+      try {
+        const r2Category = canUploadFileDirectToR2(file, 'cover') ? 'cover' : 'admin';
+        const uploaded = await uploadMediaDirectToR2({
+          file,
+          category: r2Category,
+        });
+        if (file.size > uploaded.sizeBytes) {
+          totalSavedBytes += file.size - uploaded.sizeBytes;
+        }
+        uploadedItems.push({
+          archivePath: uploaded.r2Key,
+          publicUrl: uploaded.publicUrl,
+          mediaType: inferCoverMediaType(uploaded.publicUrl, uploaded.contentType || file.type),
+          sizeBytes: uploaded.sizeBytes,
+          originalName: file.name,
+        });
+      } catch (err) {
+        failedFiles.push({
+          file,
+          reason: err instanceof Error ? err.message : 'تعذر رفع الملف إلى R2',
+        });
+      }
+    }
+  }
+
   if (prepared.length === 0) {
+    onProgress?.({
+      phase: 'uploading',
+      batchIndex: 1,
+      totalBatches: 1,
+      uploadedCount: uploadedItems.length,
+      totalCount: r2Eligible.length,
+      savedBytes: totalSavedBytes,
+    });
     return { uploadedItems, failedFiles, totalSavedBytes };
   }
 
@@ -666,7 +956,7 @@ export async function uploadProfileCoversBatch(
 }
 
 /**
- * Admin-only: permanently deletes profile cover files from Hugging Face and purges edge cache.
+ * Admin-only: permanently deletes profile cover files from R2 and/or Hugging Face and purges edge cache.
  */
 export async function deleteAdminCoverFilesBatch(
   targetUserId: string,
@@ -674,19 +964,32 @@ export async function deleteAdminCoverFilesBatch(
   adminEmail: string,
 ): Promise<{ deletedCount: number; deletedPaths: string[] }> {
   const safePrefix = `profiles/${targetUserId.toLowerCase()}/covers/`;
-  const cleanPaths = Array.from(
-    new Set(
-      archivePaths
-        .map((p) => (typeof p === 'string' ? p.trim() : ''))
-        .filter((p) => p.length > 0 && p.toLowerCase().startsWith(safePrefix)),
-    ),
-  );
+  const r2Keys: string[] = [];
+  const cleanPathsSet = new Set<string>();
 
-  if (cleanPaths.length === 0) {
-    return { deletedCount: 0, deletedPaths: [] };
+  for (const raw of archivePaths) {
+    const trimmed = typeof raw === 'string' ? raw.trim() : '';
+    if (!trimmed) continue;
+    const r2Key = extractR2KeyFromInput(trimmed);
+    if (r2Key) {
+      if (!r2Keys.includes(r2Key)) r2Keys.push(r2Key);
+      continue;
+    }
+    if (trimmed.toLowerCase().startsWith(safePrefix)) {
+      cleanPathsSet.add(trimmed);
+    }
   }
 
+  const cleanPaths = Array.from(cleanPathsSet);
   const deletedPaths: string[] = [];
+
+  if (r2Keys.length > 0) {
+    await Promise.allSettled(
+      r2Keys.map((r2Key) => releaseR2Media({ r2Key, isAdminPurge: true })),
+    );
+    deletedPaths.push(...r2Keys);
+  }
+
   for (let i = 0; i < cleanPaths.length; i += 60) {
     const slice = cleanPaths.slice(i, i + 60);
     const res = await fetch(`${WORKER_STUDIO_BASE}/studio/admin/covers/delete-batch`, {
@@ -711,6 +1014,10 @@ export async function deleteAdminCoverFilesBatch(
     if (Array.isArray(data.deletedPaths)) {
       deletedPaths.push(...data.deletedPaths);
     }
+  }
+
+  if (deletedPaths.length > 0) {
+    void purgeEdgeCacheTags(['accounts', `profile:${targetUserId}`]);
   }
 
   return {
@@ -743,16 +1050,39 @@ export async function saveProfileCoverPlaylist(
     throw new Error(rpcError.message || 'Failed to save cover playlist');
   }
 
+  if (!playlist || playlist.items.length === 0) {
+    await updateProfileThumbhashSafe(targetUserId, { cover_thumbhash: null });
+  }
+  void purgeEdgeCacheTags(['accounts', `profile:${targetUserId}`]);
   invalidateProfile(targetUserId);
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId: targetUserId,
+    patch: {
+      cover_url: activeCoverUrl,
+      cover_playlist: playlist,
+      ...(!playlist || playlist.items.length === 0 ? { cover_thumbhash: null } : {}),
+    },
+  });
   return { activeCoverUrl };
 }
 
 /**
- * Regular users never destroy previous avatars — old avatars remain preserved
- * in the Admin-only Hugging Face archive (`profiles/{userId}/avatar-history.json`).
+ * Releases an old avatar from Cloudflare R2 when replaced/removed.
+ * Legacy Hugging Face archived avatars remain untouched in the Admin-only HF archive.
  */
-export async function deleteOldAvatarIfOwned(_oldUrl: string | null | undefined): Promise<void> {
-  return;
+export async function deleteOldAvatarIfOwned(
+  oldUrl: string | null | undefined,
+  options?: { isAdminPurge?: boolean },
+): Promise<void> {
+  if (!oldUrl || !isR2MediaUrl(oldUrl)) {
+    return;
+  }
+  evictMediaUrlFromSw(oldUrl);
+  await releaseR2Media({
+    url: oldUrl,
+    isAdminPurge: Boolean(options?.isAdminPurge),
+  });
 }
 
 /**

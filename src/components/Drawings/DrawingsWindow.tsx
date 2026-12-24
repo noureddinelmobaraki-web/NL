@@ -139,8 +139,8 @@ export const DrawingsWindow = ({ onOpen }: DrawingsWindowProps) => {
                 <span>Open gallery</span>
               </div>
 
-              {/* Expensive SVG glass filter is only mounted once it is in view */}
-              {seen && (
+              {/* Expensive SVG glass filter is only mounted on desktop non-lite once in view */}
+              {seen && typeof window !== 'undefined' && window.innerWidth > 767 && document.documentElement?.getAttribute('data-nl-glass-tier') !== 'lite' && (
                 <svg className="nld-window-svg" aria-hidden="true" focusable="false">
                   <filter id="nld-glass-refract" x="-20%" y="-20%" width="140%" height="140%">
                     <feTurbulence type="fractalNoise" baseFrequency="0.012 0.02" numOctaves="2" seed="7" result="noise" />

@@ -14,6 +14,7 @@ import { isAdmin } from '../../../config/admin';
 import { useAuthSessionOptional } from '../../../context/AuthContext';
 import type { RoomAudioPlayerState } from '../hooks/useRoomAudioPlayer';
 import type { RoomItem } from '../types/roomTypes';
+import { SendToToolMenu, type SendToPayloadDescriptor } from '../../sendTo/SendToToolMenu';
 import { AudioArtifact } from './artifacts/AudioArtifact';
 import { CatalogPosterArtifact } from './artifacts/CatalogPosterArtifact';
 import { CollectorCardArtifact } from './artifacts/CollectorCardArtifact';
@@ -120,6 +121,87 @@ interface FocusActionBarProps {
   onDelete: () => void;
 }
 
+function buildRoomSendToPayload(
+  item: RoomItem,
+  slideIndex: number,
+): SendToPayloadDescriptor | null {
+  switch (item.type) {
+    case 'photo':
+    case 'photos': {
+      const validUrls = item.mediaUrls.filter((u) => Boolean(u && u.trim()));
+      const url = validUrls[slideIndex] || validUrls[0] || item.posterUrl;
+      if (!url) return null;
+      return {
+        kind: 'image',
+        url,
+        title: item.title || item.caption || 'Room photo',
+        filename: `room_${item.id}.jpg`,
+      };
+    }
+    case 'card': {
+      const url = item.mediaUrls[0] || item.posterUrl;
+      if (!url) return null;
+      return {
+        kind: 'image',
+        url,
+        title: item.title || 'Collector card',
+        filename: `room_${item.id}.png`,
+      };
+    }
+    case 'video': {
+      const url = item.mediaUrls[0];
+      if (!url) return null;
+      return {
+        kind: 'video',
+        url,
+        title: item.title || 'Room video',
+        filename: `room_${item.id}.mp4`,
+      };
+    }
+    case 'voice':
+    case 'audio':
+    case 'song': {
+      const url = item.songMeta?.url || item.mediaUrls[0];
+      if (!url) return null;
+      return {
+        kind: 'audio',
+        url,
+        title: item.songMeta?.title || item.title || 'Room audio',
+        filename: `room_${item.id}.mp3`,
+      };
+    }
+    case 'note': {
+      const text = (item.body || item.caption || item.title || '').trim();
+      if (!text) return null;
+      return {
+        kind: 'text',
+        text,
+        title: item.title || 'Room note',
+      };
+    }
+    case 'art':
+    case 'movie':
+    case 'series':
+    case 'anime':
+    case 'manga': {
+      const url =
+        item.catalogMeta?.backdropUrl ||
+        item.catalogMeta?.posterUrl ||
+        item.posterUrl;
+      if (!url) return null;
+      return {
+        kind: 'image',
+        url,
+        title: item.catalogMeta?.title || item.title || 'Room poster',
+        filename: `room_${item.id}.jpg`,
+      };
+    }
+    case 'youtube':
+    default:
+      return null;
+  }
+}
+
 function FocusActionBar({
   item,
   slideIndex,
@@ -141,6 +223,9 @@ function FocusActionBar({
   const isPhotosStack = item.type === 'photos' && slideCount > 1;
   const isAudioItem =
     item.type === 'audio' || item.type === 'voice' || item.type === 'song';
+  const sendToPayload = item.isPendingUpload
+    ? null
+    : buildRoomSendToPayload(item, slideIndex);
 
   return (
     <div
@@ -187,6 +272,15 @@ function FocusActionBar({
         </span>
       ) : (
         <>
+          {sendToPayload && (
+            <SendToToolMenu
+              payload={sendToPayload}
+              isRtl={false}
+              excludePages={['room']}
+              buttonClassName="nl-bar-pill"
+            />
+          )}
+
           {!userIsAdmin && (
             <button type="button" className="nl-bar-pill" onClick={onToggleReport}>
               <Flag size={16} />

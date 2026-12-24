@@ -21,6 +21,7 @@ import { registerAppNavActions } from './profileDeepLinkBus';
 import { triggerLuminousFlash } from '../transitions/luminousFlash';
 import { trackVaultActivity } from '../features/universalVault/vaultActivityQueue';
 import { subscribeAdminCommandCenter } from '../features/admin/adminCommandCenterBus';
+import { recordNavEntry, updateCurrentScrollY } from '../core/navigationHistoryStack';
 
 const VALID_LIQUID_MODES = ['orbs', 'video', 'sun', 'books', 'audiobooks'] as const;
 export type LiquidMode = (typeof VALID_LIQUID_MODES)[number];
@@ -522,8 +523,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
       } else {
         musicBattleLeagueSlugRef.current = undefined;
       }
-      dispatch({ type: 'NAVIGATE', page, cinemaTab });
-
       const nextRoute: Partial<ParsedNlRoute> = {
         page,
         explicitHome: page === 'home' ? nextExplicitHome : undefined,
@@ -532,6 +531,24 @@ export function AppProvider({ children }: { children: ReactNode }) {
         artTab: page === 'art' ? nextArtTab : undefined,
         leagueSlug: page === 'musicBattle' ? nextLeagueSlug : undefined,
       };
+
+      if (
+        !isPopStateNavRef.current &&
+        (isPageChanged ||
+          isCinemaTabChanged ||
+          isLiquidModeChanged ||
+          isArtTabChanged ||
+          isEnteringFromWelcome)
+      ) {
+        updateCurrentScrollY();
+        recordNavEntry({
+          page,
+          url: buildNlUrl(nextRoute),
+          cinemaTab: page === 'cinema' ? nextCinemaTab : undefined,
+        });
+      }
+
+      dispatch({ type: 'NAVIGATE', page, cinemaTab });
       pushRouteUrl(nextRoute);
     },
     [pushRouteUrl, setLoaded],

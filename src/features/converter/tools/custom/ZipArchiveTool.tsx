@@ -8,6 +8,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { SegmentedLedMeter } from '../../components/CassetteHardwareMotifs';
+import { downloadBlobSafe } from '../../utils/downloadBlobSafe';
 import type { CustomToolPanelProps } from '../toolTypes';
 
 interface ZipEntrySummary {
@@ -175,12 +176,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
     const fileObj = zip.file(entryPath);
     if (!fileObj) return;
     const blob = await fileObj.async('blob');
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = entryPath.split('/').pop() || 'extracted-file';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlobSafe(blob, entryPath.split('/').pop() || 'extracted-file');
   };
 
   const handlePreviewEntry = async (entry: ZipEntrySummary) => {
@@ -418,12 +414,7 @@ const ZipArchiveTool: React.FC<CustomToolPanelProps> = ({
                 type="button"
                 className="cf-keycap"
                 onClick={() => {
-                  const url = URL.createObjectURL(createdZip.blob);
-                  const a = document.createElement('a');
-                  a.href = url;
-                  a.download = createdZip.name;
-                  a.click();
-                  URL.revokeObjectURL(url);
+                  downloadBlobSafe(createdZip.blob, createdZip.name);
                 }}
               >
                 <DownloadSimple size={15} weight="bold" />

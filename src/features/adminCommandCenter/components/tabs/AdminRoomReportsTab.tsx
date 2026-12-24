@@ -5,7 +5,7 @@
  * Room Wall Reports Tab for the `/admin` Command Center.
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   CheckCircle2,
@@ -46,6 +46,14 @@ export interface RoomWallReportRecord {
 export interface AdminRoomReportsTabProps {
   onOpenCountChange?: (count: number) => void;
 }
+
+const REPORTS_PAGE_LIMIT = 150;
+
+const ROOM_REPORTS_SELECT =
+  'id, item_id, reason, status, reporter_user_id, created_at, item:room_wall_items(id, type, style, title, subtitle, badge, body, caption, artist, duration, aspect_ratio, is_hidden, media_urls, poster_url, poster_thumbhash, media_thumbhashes, youtube_id, youtube_meta, song_meta, signature, catalog_meta, hf_paths, author_user_id, created_at)';
+
+const ROOM_REPORTS_FALLBACK_SELECT =
+  'id, item_id, reason, status, reporter_user_id, created_at, item:room_wall_items(id, type, style, title, subtitle, badge, body, caption, artist, duration, aspect_ratio, is_hidden, media_urls, poster_url, youtube_id, youtube_meta, song_meta, signature, catalog_meta, hf_paths, author_user_id, created_at)';
 
 const FILTER_PILLS: ReadonlyArray<{ id: RoomReportFilter; label: string }> = [
   { id: 'open', label: 'Open' },
@@ -145,45 +153,116 @@ export const AdminRoomReportsTab: React.FC<AdminRoomReportsTabProps> = ({
   const [reports, setReports] = useState<RoomWallReportRecord[]>([]);
   const [filter, setFilter] = useState<RoomReportFilter>('open');
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [hasMore, setHasMore] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
-  const loadReports = useCallback(async () => {
-    if (!isSupabaseConfigured) {
-      setReports([]);
-      onOpenCountChange?.(0);
-      return;
-    }
+  const abortRef = useRef<AbortController | null>(null);
+  const nextOffsetRef = useRef<number>(0);
 
-    setLoading(true);
-    setError(null);
-    try {
-      const { data, error: fetchErr } = await supabase
-        .from('room_wall_reports')
-        .select('*, item:room_wall_items(*)')
-        .order('created_at', { ascending: false });
-
-      if (fetchErr) {
-        throw new Error(fetchErr.message || 'Failed to fetch room reports.');
+  const loadReports = useCallback(
+    async (options?: { append?: boolean }) => {
+      const append = Boolean(options?.append);
+      if (!isSupabaseConfigured) {
+        setReports([]);
+        setHasMore(false);
+        nextOffsetRef.current = 0;
+        onOpenCountChange?.(0);
+        return;
       }
 
-      const parsed = (Array.isArray(data) ? data : []).map((r) =>
-        parseReportRow(r as Record<string, unknown>),
-      );
-      setReports(parsed);
-      const openCount = parsed.filter((r) => r.status === 'open').length;
-      onOpenCountChange?.(openCount);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'تعذر تحميل بلاغات الغرفة.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [onOpenCountChange]);
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      const offset = append ? nextOffsetRef.current : 0;
+      if (append) {
+        setLoadingMore(true);
+      } else {
+        setLoading(true);
+        nextOffsetRef.current = 0;
+      }
+      setError(null);
+
+      try {
+        const rangeEnd = offset + REPORTS_PAGE_LIMIT - 1;
+        let { data, error: fetchErr } = await supabase
+          .from('room_wall_reports')
+          .select(ROOM_REPORTS_SELECT)
+          .order('created_at', { ascending: false })
+          .range(offset, rangeEnd)
+          .limit(REPORTS_PAGE_LIMIT);
+
+        if (
+          fetchErr &&
+          (fetchErr.code === 'PGRST204' ||
+            fetchErr.code === '42703' ||
+            /poster_thumbhash|media_thumbhashes/i.test(fetchErr.message || ''))
+        ) {
+          const fallbackRes = await supabase
+            .from('room_wall_reports')
+            .select(ROOM_REPORTS_FALLBACK_SELECT)
+            .order('created_at', { ascending: false })
+            .range(offset, rangeEnd)
+            .limit(REPORTS_PAGE_LIMIT);
+          data = fallbackRes.data;
+          fetchErr = fallbackRes.error;
+        }
+
+        if (controller.signal.aborted) return;
+
+        if (fetchErr) {
+          throw new Error(fetchErr.message || 'Failed to fetch room reports.');
+        }
+
+        const parsed = (Array.isArray(data) ? data : []).map((r) =>
+          parseReportRow(r as Record<string, unknown>),
+        );
+
+        nextOffsetRef.current = offset + parsed.length;
+        setHasMore(parsed.length === REPORTS_PAGE_LIMIT);
+
+        if (append) {
+          setReports((prev) => {
+            const seen = new Set(prev.map((r) => r.id));
+            const merged = [...prev, ...parsed.filter((r) => !seen.has(r.id))];
+            const openCount = merged.filter((r) => r.status === 'open').length;
+            onOpenCountChange?.(openCount);
+            return merged;
+          });
+        } else {
+          setReports(parsed);
+          const openCount = parsed.filter((r) => r.status === 'open').length;
+          onOpenCountChange?.(openCount);
+        }
+      } catch (err) {
+        if (controller.signal.aborted) return;
+        setError(
+          err instanceof Error ? err.message : 'تعذر تحميل بلاغات الغرفة.',
+        );
+      } finally {
+        if (abortRef.current === controller) {
+          abortRef.current = null;
+        }
+        if (!controller.signal.aborted) {
+          if (append) {
+            setLoadingMore(false);
+          } else {
+            setLoading(false);
+          }
+        }
+      }
+    },
+    [onOpenCountChange],
+  );
 
   useEffect(() => {
     void loadReports();
+    return () => {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    };
   }, [loadReports]);
 
   const syncOpenCount = useCallback(
@@ -229,12 +308,25 @@ export const AdminRoomReportsTab: React.FC<AdminRoomReportsTabProps> = ({
     setBusyId(`del:${report.id}`);
     setError(null);
     try {
+      const deletedItemId = report.item.id;
       await adminDeleteRoomItem(report.item);
       await supabase
         .from('room_wall_reports')
         .update({ status: 'reviewed' })
         .eq('id', report.id);
-      await loadReports();
+      setReports((prev) => {
+        const next = prev.map((r) => {
+          if (r.id === report.id) {
+            return { ...r, status: 'reviewed' as RoomReportStatus, item: null };
+          }
+          if (r.item?.id === deletedItemId) {
+            return { ...r, item: null };
+          }
+          return r;
+        });
+        syncOpenCount(next);
+        return next;
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Failed to delete reported item.',
@@ -397,7 +489,7 @@ export const AdminRoomReportsTab: React.FC<AdminRoomReportsTabProps> = ({
                       ) : isVideoFile ? (
                         <video
                           src={item.mediaUrls[0]}
-                          preload="metadata"
+                          preload="none"
                           muted
                           playsInline
                           className="h-20 w-24 rounded-xl object-cover shrink-0 border border-white/10 bg-black/40"
@@ -469,6 +561,20 @@ export const AdminRoomReportsTab: React.FC<AdminRoomReportsTabProps> = ({
               </article>
             );
           })}
+        </div>
+      )}
+
+      {!loading && hasMore && (
+        <div className="flex justify-center pt-2">
+          <button
+            type="button"
+            disabled={loadingMore}
+            onClick={() => void loadReports({ append: true })}
+            className="nl-studio-glass-btn inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-50"
+          >
+            {loadingMore && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>{loadingMore ? 'Loading more...' : 'Load more reports'}</span>
+          </button>
         </div>
       )}
     </div>

@@ -186,10 +186,17 @@ self.onmessage = async (event: MessageEvent<WorkerRunMessage>) => {
     });
 
     const sourceBlob = new Blob([imageBuffer], { type: mimeType || 'image/png' });
-    const rawImage =
-      typeof RawImage.fromBlob === 'function'
-        ? await RawImage.fromBlob(sourceBlob)
-        : await RawImage.fromURL(URL.createObjectURL(sourceBlob));
+    let rawImage: any;
+    if (typeof RawImage.fromBlob === 'function') {
+      rawImage = await RawImage.fromBlob(sourceBlob);
+    } else {
+      const tempUrl = URL.createObjectURL(sourceBlob);
+      try {
+        rawImage = await RawImage.fromURL(tempUrl);
+      } finally {
+        URL.revokeObjectURL(tempUrl);
+      }
+    }
 
     const origW = rawImage.width || 512;
     const origH = rawImage.height || 512;

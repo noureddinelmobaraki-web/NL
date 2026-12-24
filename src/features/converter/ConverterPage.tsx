@@ -104,6 +104,8 @@ import { SegmentedLedMeter } from './components/CassetteHardwareMotifs';
 import { ConverterAgentBar } from './components/ConverterAgentBar';
 import { BrowseToolsModal, renderConverterToolIcon } from './components/BrowseToolsModal';
 import { TransformToolRunner } from './components/TransformToolRunner';
+import { downloadBlobSafe } from './utils/downloadBlobSafe';
+import { SendToToolMenu } from '../sendTo/SendToToolMenu';
 import {
   useBilingualTypewriter,
   type BilingualPhrase,
@@ -345,18 +347,6 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       agentAbortRef.current?.abort();
       void wakeLockRef.current?.release();
     };
-  }, []);
-
-  // Global Ctrl+K / Cmd+K shortcut for View All Tools
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setBrowseOpen((prev) => !prev);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
   }, []);
 
   // Smart Paste Auto-Detection when not typing inside an input/textarea
@@ -759,12 +749,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
 
     if (doneItems.length === 1) {
       const single = doneItems[0];
-      const url = URL.createObjectURL(single.outputBlob!);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = single.outputFilename!;
-      a.click();
-      URL.revokeObjectURL(url);
+      downloadBlobSafe(single.outputBlob!, single.outputFilename!);
       return;
     }
 
@@ -776,12 +761,7 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
       });
     }
     const zipBlob = buildZipBlob(entries);
-    const url = URL.createObjectURL(zipBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'nl-converted-batch.zip';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlobSafe(zipBlob, 'nl-converted-batch.zip');
   }, [queue]);
 
   // Full 7-Action AI Agent Dispatcher
@@ -1561,21 +1541,31 @@ export function ConverterPage({ onClose }: ConverterPageProps) {
 
                   <div className="flex items-center gap-2">
                     {item.status === 'done' && item.outputBlob && item.outputFilename && (
-                      <button
-                        type="button"
-                        className="cf-keycap cf-keycap--dark cf-keycap--sm"
-                        onClick={() => {
-                          const url = URL.createObjectURL(item.outputBlob!);
-                          const a = document.createElement('a');
-                          a.href = url;
-                          a.download = item.outputFilename!;
-                          a.click();
-                          URL.revokeObjectURL(url);
-                        }}
-                      >
-                        <DownloadSimple size={14} weight="bold" />
-                        <span>Save</span>
-                      </button>
+                      <>
+                        <button
+                          type="button"
+                          className="cf-keycap cf-keycap--dark cf-keycap--sm"
+                          onClick={() => downloadBlobSafe(item.outputBlob!, item.outputFilename!)}
+                        >
+                          <DownloadSimple size={14} weight="bold" />
+                          <span>Save</span>
+                        </button>
+                        <SendToToolMenu
+                          payload={{
+                            kind:
+                              item.category === 'image' ||
+                              item.category === 'audio' ||
+                              item.category === 'video'
+                                ? item.category
+                                : 'subtitle',
+                            blob: item.outputBlob,
+                            filename: item.outputFilename,
+                            mimeType: item.outputBlob.type,
+                          }}
+                          isRtl={false}
+                          buttonClassName="cf-keycap cf-keycap--sm inline-flex items-center gap-1 cursor-pointer"
+                        />
+                      </>
                     )}
 
                     {item.status === 'done' && (

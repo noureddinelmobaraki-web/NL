@@ -670,6 +670,8 @@
     border: none;
     border-bottom: 1.5px solid var(--mr-rule-strong);
     color: var(--mr-ink);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 }
 

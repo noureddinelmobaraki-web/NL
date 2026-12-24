@@ -18,7 +18,7 @@ export const NlTvModeSwitcher: React.FC<NlTvModeSwitcherProps> = ({ mode, onChan
 
   return (
     <div
-      className="pointer-events-auto inline-flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-2xl bg-neutral-950/75 backdrop-blur-xl border border-white/15 shadow-2xl max-w-full overflow-x-auto no-scrollbar"
+      className="pointer-events-auto inline-flex items-center gap-1 sm:gap-1.5 p-1 sm:p-1.5 rounded-2xl bg-neutral-950/75 sm:backdrop-blur-xl border border-white/15 shadow-2xl max-w-full overflow-x-auto no-scrollbar"
       role="tablist"
       aria-label="Broadcast Mode"
     >

@@ -87,8 +87,8 @@
     0 14px 32px rgba(0, 0, 0, 0.48),
     inset 0 2px 5px rgba(255, 255, 255, 0.65),
     inset 0 -6px 14px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(14px) saturate(165%);
-  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  backdrop-filter: var(--nl-glass-blur-sm);
+  -webkit-backdrop-filter: var(--nl-glass-blur-sm);
   transition: border-color 0.35s ease, box-shadow 0.35s ease;
 }
 
@@ -133,7 +133,6 @@
   animation: stPlanetSphereSpin var(--st-rot-duration, 24s) linear infinite;
   overflow: hidden;
   z-index: 2;
-  will-change: background-position;
 }
 
 .st-planet-sphere__shading {
@@ -215,9 +214,9 @@
   background: linear-gradient(145deg, rgba(255, 255, 255, 0.16), rgba(15, 23, 42, 0.55));
   border: 1px solid rgba(255, 255, 255, 0.25);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.32), inset 0 1px 1px rgba(255, 255, 255, 0.35);
-  backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
-  transition: all 0.3s ease;
+  backdrop-filter: var(--nl-glass-blur-sm);
+  -webkit-backdrop-filter: var(--nl-glass-blur-sm);
+  transition: background-color 0.3s ease, border-color 0.3s ease;
 }
 
 .st-planet-orb-trigger.is-active .st-planet-banner {
@@ -258,9 +257,10 @@
   background: rgba(15, 23, 42, 0.72);
   border: 1px solid rgba(255, 255, 255, 0.32);
   box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(12px);
+  backdrop-filter: var(--nl-glass-blur-sm);
+  -webkit-backdrop-filter: var(--nl-glass-blur-sm);
   cursor: pointer;
-  transition: all 0.25s ease;
+  transition: background-color 0.25s ease, transform 0.25s ease;
 }
 @media (hover: hover) {
   .st-orbs-nav-btn:hover {
@@ -302,5 +302,13 @@
   }
   .st-planet-banner__sub {
     display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-planet-sphere,
+  .st-planet-sphere__clouds,
+  .lg-curved-corner-star {
+    animation: none;
   }
 }

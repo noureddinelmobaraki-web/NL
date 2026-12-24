@@ -47,7 +47,7 @@ export default function MusicPage() {
     apply();
     mq.addEventListener('change', apply);
     return () => mq.removeEventListener('change', apply);
-  }, [allTracks]); // Re-run when allTracks arrive
+  }, []);
 
   useEffect(() => {
     let cancelled = false;

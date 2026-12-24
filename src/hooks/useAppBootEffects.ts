@@ -7,24 +7,14 @@ import { useEffect, useCallback } from 'react';
 import { trackVisit } from '../utils/userPrefs';
 import { isLowEndDevice, prefersReducedMotion } from '../utils/perf';
 
-export function useAppBootEffects(isMobile: boolean) {
+export function useAppBootEffects(_isMobile: boolean) {
   useEffect(() => {
     trackVisit();
     if (isLowEndDevice() || prefersReducedMotion()) {
       document.body.classList.add('low-perf');
     }
-
-    if (!isMobile) return;
-
-    let lastTouch = 0;
-    const handler = (e: TouchEvent) => {
-      const now = Date.now();
-      if (now - lastTouch <= 300) e.preventDefault();
-      lastTouch = now;
-    };
-    document.addEventListener('touchend', handler, { passive: false });
-    return () => document.removeEventListener('touchend', handler);
-  }, [isMobile]);
+    // P1B-1: Removed global non-passive touchend listener (rely on CSS touch-action: manipulation)
+  }, []);
 
   useEffect(() => {
     // PWA Standalone app mode detection

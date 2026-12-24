@@ -1,6 +1,6 @@
 import { memo } from 'react';
 import { Maximize2, Mic, MicOff, PhoneOff } from 'lucide-react';
-import { isCallPhaseActive, useCallSessionStore } from './callSessionStore';
+import { isCallPhaseActive, useCallSessionStore } from './callSessionLite';
 import { useAppActions, useAppNavigation } from '../../context/AppContext';
 
 export const ActiveCallPill = memo(function ActiveCallPill() {

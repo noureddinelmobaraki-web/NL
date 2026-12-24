@@ -52,6 +52,33 @@ let cachedSmartPipeline: CachedSmartPipeline | null = null;
 let smartPipelineLoadingPromise: Promise<CachedSmartPipeline> | null = null;
 let sharedBgWorker: Worker | null = null;
 let workerJobSeq = 0;
+let activeWorkerJobs = 0;
+let workerIdleTimer: ReturnType<typeof setTimeout> | null = null;
+let engineDisposedEpoch = 0;
+
+function clearWorkerIdleTimer(): void {
+  if (workerIdleTimer !== null) {
+    clearTimeout(workerIdleTimer);
+    workerIdleTimer = null;
+  }
+}
+
+/** Terminates the idle local-matting Web Worker after a quiet period to reclaim WASM memory. */
+export function scheduleBgWorkerIdleTermination(delayMs = 60_000): void {
+  clearWorkerIdleTimer();
+  if (!sharedBgWorker || activeWorkerJobs > 0) return;
+  workerIdleTimer = setTimeout(() => {
+    workerIdleTimer = null;
+    if (activeWorkerJobs === 0 && sharedBgWorker) {
+      try {
+        sharedBgWorker.terminate();
+      } catch {
+        /* ignore */
+      }
+      sharedBgWorker = null;
+    }
+  }, delayMs);
+}
 
 function yieldToMainThread(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0));
@@ -72,8 +99,15 @@ function getOrCreateBgWorker(): Worker | null {
   }
 }
 
-/** Resets cached pipelines and terminates any active worker (useful in unit tests). */
+/** Resets cached pipelines and terminates any active worker (useful on unmount and in unit tests). */
 export function resetAiBgEngineCache(): void {
+  engineDisposedEpoch += 1;
+  clearWorkerIdleTimer();
+  try {
+    cachedSmartPipeline?.model?.dispose?.();
+  } catch {
+    /* ignore */
+  }
   cachedSmartPipeline = null;
   smartPipelineLoadingPromise = null;
   if (sharedBgWorker) {
@@ -500,11 +534,17 @@ async function runSmartLocalEngine(
   onProgress?: (progress: BgRemovalProgress) => void,
   fallbackFrom?: BgEngineId,
 ): Promise<BgRemovalResult> {
+  const startEpoch = engineDisposedEpoch;
   const worker = getOrCreateBgWorker();
   if (worker) {
+    clearWorkerIdleTimer();
+    activeWorkerJobs += 1;
     try {
       return await runSmartLocalInWorker(worker, sourceBlob, onProgress, fallbackFrom);
-    } catch {
+    } catch (err) {
+      if (startEpoch !== engineDisposedEpoch) {
+        throw err;
+      }
       // Terminate broken worker instance and fall back cleanly to main-thread pipeline
       try {
         worker.terminate();
@@ -513,6 +553,11 @@ async function runSmartLocalEngine(
       }
       if (sharedBgWorker === worker) {
         sharedBgWorker = null;
+      }
+    } finally {
+      activeWorkerJobs = Math.max(0, activeWorkerJobs - 1);
+      if (activeWorkerJobs === 0 && sharedBgWorker) {
+        scheduleBgWorkerIdleTermination(60_000);
       }
     }
   }

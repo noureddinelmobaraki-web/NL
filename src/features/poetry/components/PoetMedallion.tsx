@@ -215,12 +215,12 @@ export function PoetMedallion({
           <img
             src={portraitUrl!}
             alt={name}
-            loading="eager"
+            loading="lazy"
             decoding="async"
             referrerPolicy="no-referrer"
             onLoad={handleImageLoad}
             onError={() => setImgFailed(true)}
-            className={`absolute inset-0 z-10 h-full w-full object-cover object-top transition-all duration-500 group-hover:scale-105 ${
+            className={`absolute inset-0 z-10 h-full w-full object-cover object-top transition-[opacity,transform] duration-500 group-hover:scale-105 ${
               imgLoaded ? 'opacity-100' : 'opacity-0'
             }`}
           />

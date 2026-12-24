@@ -31,7 +31,6 @@ import { AppMobileNav } from './AppMobileNav';
 import { LAUNCHER_ENABLED } from '../launcher/launcher.config';
 import { useDeviceType } from '../../hooks/useDeviceType';
 import { useKeyboardDetection } from '../../hooks/useKeyboardDetection';
-import { useParallax } from '../../hooks/useParallax';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { useGalleryState } from '../../hooks/useGalleryState';
 import { useAudioController } from '../../hooks/useAudioController';
@@ -122,7 +121,6 @@ export function MainHomeScreen() {
   const closeTube = useTubeStore((s) => s.closeTube);
 
   const resolvedTheme = useResolvedTheme();
-  const parallaxRef = useParallax(isMobile ? 0 : 20);
 
   const songsRef = useFadeInOnView<HTMLElement>();
   const contactRef = useFadeInOnView<HTMLElement>();
@@ -279,7 +277,6 @@ export function MainHomeScreen() {
       <AppBackgroundFx
         resolvedTheme={resolvedTheme}
         ambientColor={ambientColor}
-        parallaxRef={parallaxRef}
         heroBgUrl={getThemedImage('heroBg', resolvedTheme)}
       />
 
@@ -482,7 +479,6 @@ export function MainHomeScreen() {
                           id="contact-section"
                           ref={contactRef}
                           className="fade-in-section"
-                          style={{ contentVisibility: 'auto', containIntrinsicSize: '0 500px' }}
                           aria-label="Contact Me"
                         >
                           <SectionErrorBoundary sectionName="ContactForm">

@@ -7,8 +7,6 @@
   display: flex;
   flex-direction: column;
   gap: 9px;
-  animation: lgCardStaggerIn 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
-  animation-delay: calc(min(var(--card-idx, 0), 12) * 45ms);
   will-change: auto;
   content-visibility: auto;
   contain-intrinsic-size: auto 320px;
@@ -302,8 +300,8 @@
   display: flex;
   flex-direction: column;
   background: rgba(8, 12, 22, 0.32);
-  -webkit-backdrop-filter: blur(18px) saturate(165%);
-  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: var(--nl-glass-blur-card);
+  backdrop-filter: var(--nl-glass-blur-card);
   box-shadow:
     0 28px 68px rgba(0, 0, 0, 0.52),
     inset 0 2px 3px rgba(255, 255, 255, 0.85);
@@ -411,9 +409,9 @@
     gap: 4px;
     padding: calc(var(--safe-t) + 6px) 8px 6px !important;
     border-radius: 0 !important;
-    background: rgba(14, 18, 30, 0.92);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
+    background: rgba(14, 18, 30, 0.96);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
   }
 
   .lg-reader-toolbar__title {

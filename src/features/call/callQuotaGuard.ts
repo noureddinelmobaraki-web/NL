@@ -15,7 +15,7 @@ import {
   resumeActiveCallAudioContexts,
   useCallSessionStore,
   type CallViewMode,
-} from './callSessionStore';
+} from './callSessionLite';
 
 export const SILENCE_WARNING_AFTER_MS = 100_000;
 export const SILENCE_TIMEOUT_MS = 120_000;
@@ -135,7 +135,18 @@ export function startCallQuotaGuard(): () => void {
     }
   };
 
-  const silenceTimerId = window.setInterval(checkSilence, 1000);
+  let silenceTimerId: number | null = null;
+  const syncSilenceTimer = () => {
+    const active = isCallPhaseActive(useCallSessionStore.getState().phase);
+    if (active && silenceTimerId === null) {
+      silenceTimerId = window.setInterval(checkSilence, 1000);
+    } else if (!active && silenceTimerId !== null) {
+      window.clearInterval(silenceTimerId);
+      silenceTimerId = null;
+    }
+  };
+  syncSilenceTimer();
+  const unsubCallPhase = useCallSessionStore.subscribe(syncSilenceTimer);
 
   const onVisibilityChange = () => {
     if (document.visibilityState === 'visible') {
@@ -182,7 +193,11 @@ export function startCallQuotaGuard(): () => void {
   document.addEventListener('play', onMediaPlayCapture, true);
 
   return () => {
-    window.clearInterval(silenceTimerId);
+    unsubCallPhase();
+    if (silenceTimerId !== null) {
+      window.clearInterval(silenceTimerId);
+      silenceTimerId = null;
+    }
     document.removeEventListener('visibilitychange', onVisibilityChange);
     unsubAudio();
     unsubMusic();

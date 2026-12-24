@@ -15,7 +15,8 @@ import type { Theme } from '../../utils/userPrefs';
 import { applyDirection } from '../../i18n';
 
 const SUBTITLE_PREF_KEY = 'nl_cinema_subtitle_prefs_v1';
-const DEBOUNCE_MS = 1500;
+const DEBOUNCE_MS = 2500;
+const hydratedPrefsCache = new Map<string, CloudUserPreferences | null>();
 
 export interface CloudUserPreferences {
   theme?: Theme;
@@ -55,6 +56,50 @@ export function useCloudPrefsSync(): void {
     }
     if (hydratedUserRef.current === userId) return;
 
+    const currentLangAtBoot = i18n.resolvedLanguage || i18n.language || 'en';
+    const setBaselineSig = (prefs: CloudUserPreferences | null) => {
+      lastPushedSignatureRef.current = JSON.stringify({
+        theme: prefs?.theme ?? theme,
+        language: prefs?.language ?? currentLangAtBoot,
+        subtitle: prefs?.subtitle ?? readLocalSubtitlePrefs() ?? null,
+      });
+    };
+
+    const applyCloudPrefs = (prefs: CloudUserPreferences | null) => {
+      if (!prefs || typeof prefs !== 'object') {
+        setBaselineSig(null);
+        return;
+      }
+      applyingCloudRef.current = true;
+      if (
+        typeof prefs.language === 'string' &&
+        prefs.language.trim() &&
+        prefs.language !== (i18n.resolvedLanguage || i18n.language)
+      ) {
+        void i18n.changeLanguage(prefs.language);
+        applyDirection(prefs.language);
+      }
+
+      if (prefs.subtitle && typeof prefs.subtitle === 'object') {
+        try {
+          localStorage.setItem(SUBTITLE_PREF_KEY, JSON.stringify(prefs.subtitle));
+        } catch {
+          // ignore storage errors
+        }
+      }
+
+      setBaselineSig(prefs);
+      window.setTimeout(() => {
+        applyingCloudRef.current = false;
+      }, 0);
+    };
+
+    if (hydratedPrefsCache.has(userId)) {
+      hydratedUserRef.current = userId;
+      applyCloudPrefs(hydratedPrefsCache.get(userId) ?? null);
+      return;
+    }
+
     let cancelled = false;
     void (async () => {
       try {
@@ -69,41 +114,17 @@ export function useCloudPrefsSync(): void {
         if (cancelled) return;
         hydratedUserRef.current = userId;
 
-        if (error || !data?.preferences || typeof data.preferences !== 'object') {
-          return;
+        const prefs =
+          !error && data?.preferences && typeof data.preferences === 'object'
+            ? data.preferences
+            : null;
+        if (!error) {
+          hydratedPrefsCache.set(userId, prefs);
         }
-
-        const prefs = data.preferences;
-        applyingCloudRef.current = true;
-
-        if (
-          typeof prefs.language === 'string' &&
-          prefs.language.trim() &&
-          prefs.language !== (i18n.resolvedLanguage || i18n.language)
-        ) {
-          void i18n.changeLanguage(prefs.language);
-          applyDirection(prefs.language);
-        }
-
-        if (prefs.subtitle && typeof prefs.subtitle === 'object') {
-          try {
-            localStorage.setItem(SUBTITLE_PREF_KEY, JSON.stringify(prefs.subtitle));
-          } catch {
-            // ignore storage errors
-          }
-        }
-
-        lastPushedSignatureRef.current = JSON.stringify({
-          theme: 'midnight',
-          language: prefs.language ?? (i18n.resolvedLanguage || i18n.language || 'en'),
-          subtitle: prefs.subtitle ?? readLocalSubtitlePrefs() ?? null,
-        });
+        applyCloudPrefs(prefs);
       } catch {
         hydratedUserRef.current = userId;
-      } finally {
-        window.setTimeout(() => {
-          applyingCloudRef.current = false;
-        }, 0);
+        setBaselineSig(null);
       }
     })();
 
@@ -141,6 +162,7 @@ export function useCloudPrefsSync(): void {
     debounceTimerRef.current = setTimeout(() => {
       debounceTimerRef.current = null;
       lastPushedSignatureRef.current = sig;
+      hydratedPrefsCache.set(userId, payload);
       void import('../../config/supabase').then(({ supabase }) =>
         supabase
           .from('profiles')

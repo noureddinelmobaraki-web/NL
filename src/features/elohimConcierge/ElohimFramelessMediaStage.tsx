@@ -10,7 +10,6 @@
 
 import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import type Hls from 'hls.js';
-import { resolveCallMediaContent } from '../call/callMediaCatalog';
 import type { CallOrbVideoPayload } from '../call/callTypes';
 import { ElohimSpotifyMusicCard } from './ElohimSpotifyMusicCard';
 import { useElohimMediaStageStore } from './elohimMediaStageStore';
@@ -156,17 +155,19 @@ export const ElohimFramelessMediaStage = memo(function ElohimFramelessMediaStage
   const cycleRandomTrack = useCallback(() => {
     const source = AUDIO_CYCLE_SOURCES[audioCycleIdxRef.current % AUDIO_CYCLE_SOURCES.length];
     audioCycleIdxRef.current += 1;
-    void resolveCallMediaContent({ mediaType: source, random: true }).then((res) => {
-      if (res.ok && res.payload) {
-        presentMedia(res.payload);
-        return;
-      }
-      if (source !== 'music_song') {
-        void resolveCallMediaContent({ mediaType: 'music_song', random: true }).then((fb) => {
-          if (fb.ok && fb.payload) presentMedia(fb.payload);
-        });
-      }
-    });
+    void import('../call/callMediaCatalog').then(({ resolveCallMediaContent }) =>
+      resolveCallMediaContent({ mediaType: source, random: true }).then((res) => {
+        if (res.ok && res.payload) {
+          presentMedia(res.payload);
+          return;
+        }
+        if (source !== 'music_song') {
+          void resolveCallMediaContent({ mediaType: 'music_song', random: true }).then((fb) => {
+            if (fb.ok && fb.payload) presentMedia(fb.payload);
+          });
+        }
+      }),
+    );
   }, [presentMedia]);
 
   const isOpen = Boolean(activeMedia);

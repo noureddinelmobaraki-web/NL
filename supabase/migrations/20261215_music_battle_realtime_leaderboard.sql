@@ -184,11 +184,7 @@ BEGIN
     v_winner_country,
     v_winner_genre
   )
-  ON CONFLICT (competitor_id) DO UPDATE SET
-    title = EXCLUDED.title,
-    artist_name = EXCLUDED.artist_name,
-    cover_url = coalesce(EXCLUDED.cover_url, public.music_battle_competitor_ratings.cover_url),
-    updated_at = now();
+  ON CONFLICT (competitor_id) DO NOTHING;
 
   INSERT INTO public.music_battle_competitor_ratings (
     competitor_id, competitor_type, title, artist_name, cover_url, country_code, primary_genre
@@ -202,11 +198,7 @@ BEGIN
     v_loser_country,
     v_loser_genre
   )
-  ON CONFLICT (competitor_id) DO UPDATE SET
-    title = EXCLUDED.title,
-    artist_name = EXCLUDED.artist_name,
-    cover_url = coalesce(EXCLUDED.cover_url, public.music_battle_competitor_ratings.cover_url),
-    updated_at = now();
+  ON CONFLICT (competitor_id) DO NOTHING;
 
   SELECT elo_rating INTO v_winner_elo
     FROM public.music_battle_competitor_ratings
@@ -223,6 +215,9 @@ BEGIN
 
   UPDATE public.music_battle_competitor_ratings
   SET
+    title = left(coalesce(nullif(trim(p_winner_title), ''), title), 180),
+    artist_name = left(coalesce(nullif(trim(p_winner_artist), ''), artist_name), 180),
+    cover_url = coalesce(v_winner_cover, cover_url),
     elo_rating = round((elo_rating + v_delta)::numeric, 2),
     wins = wins + 1,
     matches_played = matches_played + 1,
@@ -231,6 +226,9 @@ BEGIN
 
   UPDATE public.music_battle_competitor_ratings
   SET
+    title = left(coalesce(nullif(trim(p_loser_title), ''), title), 180),
+    artist_name = left(coalesce(nullif(trim(p_loser_artist), ''), artist_name), 180),
+    cover_url = coalesce(v_loser_cover, cover_url),
     elo_rating = greatest(800, round((elo_rating - v_delta)::numeric, 2)),
     losses = losses + 1,
     matches_played = matches_played + 1,
@@ -517,26 +515,5 @@ GRANT EXECUTE ON FUNCTION public.complete_atlas_championship_run(
 GRANT EXECUTE ON FUNCTION public.admin_music_battle_adjust_player(uuid, integer, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.admin_music_battle_reset_season(text) TO authenticated;
 
--- 9. Enable Supabase Realtime publications idempotently
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_publication_tables
-      WHERE pubname = 'supabase_realtime'
-        AND schemaname = 'public'
-        AND tablename = 'music_battle_player_profiles'
-    ) THEN
-      ALTER PUBLICATION supabase_realtime ADD TABLE public.music_battle_player_profiles;
-    END IF;
-
-    IF NOT EXISTS (
-      SELECT 1 FROM pg_publication_tables
-      WHERE pubname = 'supabase_realtime'
-        AND schemaname = 'public'
-        AND tablename = 'music_battle_competitor_ratings'
-    ) THEN
-      ALTER PUBLICATION supabase_realtime ADD TABLE public.music_battle_competitor_ratings;
-    END IF;
-  END IF;
-END $$;
+-- 9. Supabase Realtime publications intentionally disabled to prevent WAL/Realtime broadcast storms.
+-- Clients fetch leaderboards and standings on-demand with short TTL caching.

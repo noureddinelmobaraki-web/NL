@@ -14,6 +14,7 @@ import type { AudiobookChapter, AudiobookItem } from '../../../booksAudioService
 import type { useAudiobookPlayer } from '../hooks/useAudiobookPlayer';
 import { ChapterList } from './ChapterList';
 import { MiniPlayer } from './MiniPlayer';
+import { getGlassTier } from '../../../../../core/glassTier';
 
 export interface AudiobookDetailViewProps {
   selectedBook: AudiobookItem;
@@ -55,10 +56,14 @@ export const AudiobookDetailView: React.FC<AudiobookDetailViewProps> = ({
   const ascendedCoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    if (lowPower) return undefined;
+    if (lowPower || getGlassTier() !== 'liquid') return undefined;
     let rafId = 0;
     const t0 = performance.now();
     const animateDroplet = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       const elapsed = (now - t0) * 0.001;
       if (ascendedCoverRef.current) {
         const r1 = 28 + Math.sin(elapsed * 1.45) * 6 + Math.cos(elapsed * 0.75) * 2.5;
@@ -73,8 +78,24 @@ export const AudiobookDetailView: React.FC<AudiobookDetailViewProps> = ({
       }
       rafId = requestAnimationFrame(animateDroplet);
     };
-    rafId = requestAnimationFrame(animateDroplet);
-    return () => cancelAnimationFrame(rafId);
+    const syncVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(animateDroplet);
+      }
+    };
+    document.addEventListener('visibilitychange', syncVisibility);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(animateDroplet);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [lowPower]);
 
   return (

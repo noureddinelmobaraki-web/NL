@@ -216,7 +216,7 @@ const ContenderArtworkStage: React.FC<{
 
       {/* Country Badge */}
       {!blindMode ? (
-        <span className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 z-10 inline-flex items-center gap-1 sm:gap-1.5 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md bg-[#101013]/82 border border-[#C0C0C0]/24 text-[9px] sm:text-[11px] font-mono font-semibold text-[#F5F5F5] backdrop-blur-sm">
+        <span className="absolute top-1.5 right-1.5 sm:top-3 sm:right-3 z-10 inline-flex items-center gap-1 sm:gap-1.5 px-1.5 py-0.5 sm:px-2 sm:py-1 rounded-md bg-[#101013]/82 border border-[#C0C0C0]/24 text-[9px] sm:text-[11px] font-mono font-semibold text-[#F5F5F5] md:backdrop-blur-sm">
           <CountryFlagBadge code={competitor.countryCode} size="sm" />
           <span>{competitor.countryCode}</span>
         </span>

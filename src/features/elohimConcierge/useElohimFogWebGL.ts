@@ -94,6 +94,7 @@ function disposeFogPass(pass: FogPassResources | null): void {
   if (!pass || pass.gl.isContextLost()) return;
   pass.gl.deleteBuffer(pass.vbo);
   pass.gl.deleteProgram(pass.program);
+  pass.gl.getExtension('WEBGL_lose_context')?.loseContext();
 }
 
 const expLerp = (cur: number, target: number, alpha: number): number => cur + (target - cur) * alpha;

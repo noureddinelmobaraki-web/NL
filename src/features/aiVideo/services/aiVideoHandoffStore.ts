@@ -1,17 +1,27 @@
 /**
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
- *
- * Cross-Studio Handoff Store for AI Video Studio (`/ai-video`).
- * Allows `/ai-images`, `/voice-cloning`, and `/txt-to-audio` to hand off
- * start frames, portraits, or driving audio directly into `/ai-video`.
  */
+
+/**
+ * Backward-compatible @deprecated shim over src/core/intentHandoffBus.ts.
+ * Preserves all 16 PendingAiVideoHandoff fields and all 6 exported functions/aliases.
+ */
+
+import {
+  clearExpiredHandoffs,
+  consumeHandoff,
+  peekHandoff,
+  stageHandoff,
+} from '../../../core/intentHandoffBus';
 
 export type AiVideoHandoffTargetMode = 't2v' | 'i2v' | 'first_last' | 'lipsync' | 'upscale';
 
 export interface PendingAiVideoHandoff {
   file?: File;
   imageUrl?: string;
+  prompt?: string;
+  targetMode: AiVideoHandoffTargetMode;
   sourceStudio?: string;
   sourceImageBlob?: Blob;
   sourceImageUrl?: string;
@@ -22,26 +32,34 @@ export interface PendingAiVideoHandoff {
   drivingAudioBlob?: Blob;
   drivingAudioUrl?: string;
   drivingAudioBase64?: string;
-  prompt?: string;
-  targetMode: AiVideoHandoffTargetMode;
   preferredModelId?: string;
   stem?: string;
 }
 
-let pendingAiVideoHandoff: PendingAiVideoHandoff | null = null;
-
+/** @deprecated Prefer stageHandoff('aiVideo', payload) from src/core/intentHandoffBus.ts */
 export function setPendingAiVideoHandoff(payload: PendingAiVideoHandoff | null): void {
-  pendingAiVideoHandoff = payload;
+  if (!payload) {
+    consumeHandoff('aiVideo');
+    clearExpiredHandoffs();
+    return;
+  }
+  const primaryBlob = payload.file ?? payload.sourceImageBlob ?? payload.drivingAudioBlob;
+  stageHandoff('aiVideo', payload, {
+    kind: payload.targetMode === 'lipsync' ? 'audio' : 'image',
+    blob: primaryBlob,
+    blobName: payload.file?.name,
+    sourcePage: payload.sourceStudio,
+  });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingAiVideoHandoff>('aiVideo') from src/core/intentHandoffBus.ts */
 export function consumePendingAiVideoHandoff(): PendingAiVideoHandoff | null {
-  const current = pendingAiVideoHandoff;
-  pendingAiVideoHandoff = null;
-  return current;
+  return consumeHandoff<PendingAiVideoHandoff>('aiVideo')?.payload ?? null;
 }
 
+/** @deprecated Prefer peekHandoff<PendingAiVideoHandoff>('aiVideo') from src/core/intentHandoffBus.ts */
 export function peekPendingAiVideoHandoff(): PendingAiVideoHandoff | null {
-  return pendingAiVideoHandoff;
+  return peekHandoff<PendingAiVideoHandoff>('aiVideo')?.payload ?? null;
 }
 
 export const stageAiVideoHandoff = setPendingAiVideoHandoff;

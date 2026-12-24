@@ -10,6 +10,7 @@ export interface LyricsDisplayProps {
   currentTime: number;
   theme?: string;
   karaokeMode?: boolean;
+  isPlaying?: boolean;
   onSeek?: (time: number) => void;
 }
 
@@ -24,6 +25,7 @@ export const LyricsDisplay = ({
   currentTime,
   theme,
   karaokeMode = false,
+  isPlaying = true,
   onSeek,
 }: LyricsDisplayProps) => {
   const [lyricsState, setLyricsState] = useState<LyricsState>({ status: 'idle' });
@@ -207,6 +209,7 @@ export const LyricsDisplay = ({
         onSeek={onSeek || (() => {})}
         lyrics={lyrics}
         isMobilePlayer={true}
+        isPlaying={isPlaying}
       />
     </div>
   );

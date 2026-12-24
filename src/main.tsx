@@ -12,6 +12,7 @@ import './index.css';
 import { registerServiceWorker } from './utils/registerSW';
 import { isAutomatedEnv } from './utils/env';
 import { initSentry } from './utils/sentry';
+import { bootstrapClient } from './core/bootstrapClient';
 import i18n, { applyDirection } from './i18n';
 import { restoreSpaRedirectFromQuery } from './utils/nlRouter';
 
@@ -128,6 +129,10 @@ try {
 
 initSentry();
 applyDirection(i18n.resolvedLanguage || i18n.language || 'en');
+const disposeBootstrap = bootstrapClient();
+if (import.meta.hot) {
+  import.meta.hot.dispose(disposeBootstrap);
+}
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
@@ -155,6 +160,47 @@ if (!isAutomatedMain) {
   const swCleanup = registerServiceWorker();
   if (import.meta.hot) {
     import.meta.hot.dispose(swCleanup);
+  }
+  if (import.meta.env.PROD && typeof window !== 'undefined' && 'serviceWorker' in navigator) {
+    const registerMediaSw = () => {
+      try {
+        const base = import.meta.env.BASE_URL || '/';
+        const normalizedBase = base.endsWith('/') ? base : `${base}/`;
+        void navigator.serviceWorker
+          .getRegistrations()
+          .then((regs) => {
+            // Never overwrite or conflict with torrent-stream-sw.js or root sw.js
+            const hasRootWorker = regs.some((reg) => {
+              const worker = reg.active || reg.waiting || reg.installing;
+              const scriptUrl = worker?.scriptURL || '';
+              return (
+                scriptUrl.endsWith('/torrent-stream-sw.js') ||
+                scriptUrl.endsWith('/sw.js')
+              );
+            });
+            if (hasRootWorker) return;
+            const hasMediaWorker = regs.some((reg) => {
+              const worker = reg.active || reg.waiting || reg.installing;
+              return Boolean(worker?.scriptURL?.endsWith('/nl-media-sw.js'));
+            });
+            if (hasMediaWorker) return;
+            return navigator.serviceWorker
+              .register(`${normalizedBase}nl-media-sw.js`, {
+                scope: normalizedBase,
+                updateViaCache: 'none',
+              })
+              .catch(() => {});
+          })
+          .catch(() => {});
+      } catch {
+        // Graceful no-op in restricted/private browser contexts
+      }
+    };
+    if (document.readyState === 'complete') {
+      registerMediaSw();
+    } else {
+      window.addEventListener('load', registerMediaSw, { once: true });
+    }
   }
   const scheduleVitals = () => {
     void import('./utils/vitals').then((m) => m.reportWebVitals()).catch(() => {});

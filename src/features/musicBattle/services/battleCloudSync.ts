@@ -212,6 +212,24 @@ export async function syncRunToSupabaseIfEligible(
   }
 }
 
+const BATTLE_CLOUD_CACHE_TTL_MS = 30_000;
+
+interface TimedCacheEntry<T> {
+  data: T;
+  fetchedAt: number;
+}
+
+const leaderboardCache = new Map<number, TimedCacheEntry<MusicBattlePlayerProfileRow[]>>();
+const leaderboardInFlight = new Map<number, Promise<MusicBattlePlayerProfileRow[]>>();
+
+const standingsCache = new Map<string, TimedCacheEntry<MusicBattleCompetitorRatingRow[]>>();
+const standingsInFlight = new Map<string, Promise<MusicBattleCompetitorRatingRow[]>>();
+
+function clearBattleCloudCaches(): void {
+  leaderboardCache.clear();
+  standingsCache.clear();
+}
+
 export async function fetchMyBattleProfile(
   userId: string,
 ): Promise<MusicBattlePlayerProfileRow | null> {
@@ -238,66 +256,127 @@ export async function fetchMyBattleProfile(
 
 export async function fetchLivePlayerLeaderboard(
   limit = 25,
+  force = false,
 ): Promise<MusicBattlePlayerProfileRow[]> {
   if (!isSupabaseConfigured) return [];
-  try {
-    const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
-    const { data, error } = await supabase
-      .from('music_battle_player_profiles')
-      .select(
-        'user_id, display_name, avatar_url, battle_xp, rank_tier, total_duels, championships_completed, blind_duels, upset_picks, current_streak, best_streak, recent_runs, updated_at',
-      )
-      .order('battle_xp', { ascending: false })
-      .order('total_duels', { ascending: false })
-      .limit(safeLimit);
-
-    if (error || !Array.isArray(data)) return [];
-    return (data as MusicBattlePlayerProfileRow[]).map((row) => ({
-      ...row,
-      recent_runs: Array.isArray(row.recent_runs) ? row.recent_runs : [],
-    }));
-  } catch {
-    return [];
+  const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
+  const now = Date.now();
+  const cached = leaderboardCache.get(safeLimit);
+  if (!force && cached && now - cached.fetchedAt < BATTLE_CLOUD_CACHE_TTL_MS) {
+    return cached.data;
   }
+
+  const existing = leaderboardInFlight.get(safeLimit);
+  if (existing) return existing;
+
+  const task = (async (): Promise<MusicBattlePlayerProfileRow[]> => {
+    try {
+      const { data, error } = await supabase
+        .from('music_battle_player_profiles')
+        .select(
+          'user_id, display_name, avatar_url, battle_xp, rank_tier, total_duels, championships_completed',
+        )
+        .order('battle_xp', { ascending: false })
+        .order('total_duels', { ascending: false })
+        .limit(safeLimit);
+
+      if (error || !Array.isArray(data)) return cached?.data ?? [];
+      const rows = (data as Partial<MusicBattlePlayerProfileRow>[]).map((row) => ({
+        user_id: row.user_id ?? '',
+        display_name: row.display_name ?? 'Challenger',
+        avatar_url: row.avatar_url ?? null,
+        battle_xp: Number(row.battle_xp) || 0,
+        rank_tier: row.rank_tier ?? 'Contender',
+        total_duels: Number(row.total_duels) || 0,
+        championships_completed: Number(row.championships_completed) || 0,
+        blind_duels: Number(row.blind_duels) || 0,
+        upset_picks: Number(row.upset_picks) || 0,
+        current_streak: Number(row.current_streak) || 0,
+        best_streak: Number(row.best_streak) || 0,
+        recent_runs: [],
+        updated_at: row.updated_at ?? '',
+      }));
+      leaderboardCache.set(safeLimit, { data: rows, fetchedAt: Date.now() });
+      return rows;
+    } catch {
+      return cached?.data ?? [];
+    } finally {
+      leaderboardInFlight.delete(safeLimit);
+    }
+  })();
+
+  leaderboardInFlight.set(safeLimit, task);
+  return task;
 }
 
 export async function fetchLiveCompetitorStandings(
   scope?: BattleCompetitorScope | 'all',
   countryCode?: string,
   genreId?: string,
-  limit = 40,
+  limit = 30,
+  force = false,
 ): Promise<MusicBattleCompetitorRatingRow[]> {
   if (!isSupabaseConfigured) return [];
-  try {
-    const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
-    let query = supabase
-      .from('music_battle_competitor_ratings')
-      .select(
-        'competitor_id, competitor_type, title, artist_name, cover_url, country_code, primary_genre, elo_rating, wins, losses, matches_played, championships_won, updated_at',
-      )
-      .order('elo_rating', { ascending: false })
-      .order('wins', { ascending: false })
-      .limit(safeLimit);
-
-    if (scope && scope !== 'all') {
-      query = query.eq('competitor_type', scope);
-    }
-    if (countryCode && countryCode !== 'ALL') {
-      query = query.eq('country_code', countryCode);
-    }
-    if (genreId && genreId !== 'all') {
-      query = query.eq('primary_genre', genreId);
-    }
-
-    const { data, error } = await query;
-    if (error || !Array.isArray(data)) return [];
-    return (data as MusicBattleCompetitorRatingRow[]).map((row) => ({
-      ...row,
-      elo_rating: Number(row.elo_rating) || 1500,
-    }));
-  } catch {
-    return [];
+  const safeLimit = Math.max(1, Math.min(100, Math.round(limit)));
+  const cacheKey = `${scope ?? 'all'}|${countryCode ?? 'ALL'}|${genreId ?? 'all'}|${safeLimit}`;
+  const now = Date.now();
+  const cached = standingsCache.get(cacheKey);
+  if (!force && cached && now - cached.fetchedAt < BATTLE_CLOUD_CACHE_TTL_MS) {
+    return cached.data;
   }
+
+  const existing = standingsInFlight.get(cacheKey);
+  if (existing) return existing;
+
+  const task = (async (): Promise<MusicBattleCompetitorRatingRow[]> => {
+    try {
+      let query = supabase
+        .from('music_battle_competitor_ratings')
+        .select(
+          'competitor_id, competitor_type, title, artist_name, cover_url, country_code, primary_genre, elo_rating, wins, losses, matches_played, championships_won',
+        )
+        .order('elo_rating', { ascending: false })
+        .order('wins', { ascending: false })
+        .limit(safeLimit);
+
+      if (scope && scope !== 'all') {
+        query = query.eq('competitor_type', scope);
+      }
+      if (countryCode && countryCode !== 'ALL') {
+        query = query.eq('country_code', countryCode);
+      }
+      if (genreId && genreId !== 'all') {
+        query = query.eq('primary_genre', genreId);
+      }
+
+      const { data, error } = await query;
+      if (error || !Array.isArray(data)) return cached?.data ?? [];
+      const rows = (data as Partial<MusicBattleCompetitorRatingRow>[]).map((row) => ({
+        competitor_id: row.competitor_id ?? '',
+        competitor_type: (row.competitor_type ?? 'track') as BattleCompetitorScope,
+        title: row.title ?? '',
+        artist_name: row.artist_name ?? '',
+        cover_url: row.cover_url ?? null,
+        country_code: row.country_code ?? 'ALL',
+        primary_genre: row.primary_genre ?? 'all',
+        elo_rating: Number(row.elo_rating) || 1500,
+        wins: Number(row.wins) || 0,
+        losses: Number(row.losses) || 0,
+        matches_played: Number(row.matches_played) || 0,
+        championships_won: Number(row.championships_won) || 0,
+        updated_at: row.updated_at ?? '',
+      }));
+      standingsCache.set(cacheKey, { data: rows, fetchedAt: Date.now() });
+      return rows;
+    } catch {
+      return cached?.data ?? [];
+    } finally {
+      standingsInFlight.delete(cacheKey);
+    }
+  })();
+
+  standingsInFlight.set(cacheKey, task);
+  return task;
 }
 
 export async function adminAdjustMusicBattlePlayer(
@@ -311,6 +390,7 @@ export async function adminAdjustMusicBattlePlayer(
     p_delta_xp: Math.round(deltaXp),
     p_rank_tier: rankTier?.trim() || null,
   });
+  if (!error) clearBattleCloudCaches();
   return error ? { ok: false, error: error.message } : { ok: true };
 }
 
@@ -321,5 +401,6 @@ export async function adminResetMusicBattleSeason(
   const { error } = await supabase.rpc('admin_music_battle_reset_season', {
     p_confirm_phrase: confirmPhrase,
   });
+  if (!error) clearBattleCloudCaches();
   return error ? { ok: false, error: error.message } : { ok: true };
 }

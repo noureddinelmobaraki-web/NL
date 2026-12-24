@@ -24,10 +24,18 @@ export const ISOLATION_USER_SPEECH_THRESHOLD = 0.10;
 const originalVolumes = new WeakMap<HTMLMediaElement, number>();
 const trackedElements = new Set<HTMLMediaElement>();
 
-let coordinatorRafId = 0;
+const CANDIDATE_CACHE_TTL_MS = 1000;
+
 let coordinatorIntervalId: ReturnType<typeof setInterval> | null = null;
 let lastFrameMs = 0;
 let isCoordinatorRunning = false;
+let cachedCandidateElements: HTMLMediaElement[] = [];
+let lastCandidateRefreshMs = 0;
+let candidateListenersAttached = false;
+
+const invalidateCandidateCache = (): void => {
+  lastCandidateRefreshMs = 0;
+};
 
 export interface AudioIsolationStateInput {
   isCallActive: boolean;
@@ -70,6 +78,14 @@ function collectCandidateMediaElements(): HTMLMediaElement[] {
     pushIfValid(el);
   }
   return list;
+}
+
+function getCachedCandidateMediaElements(nowMs: number): HTMLMediaElement[] {
+  if (lastCandidateRefreshMs === 0 || nowMs - lastCandidateRefreshMs >= CANDIDATE_CACHE_TTL_MS) {
+    cachedCandidateElements = collectCandidateMediaElements();
+    lastCandidateRefreshMs = nowMs;
+  }
+  return cachedCandidateElements;
 }
 
 /**
@@ -140,6 +156,7 @@ export function applySiteMediaDuckingStep(
   state: AudioIsolationStateInput,
   dtSeconds = 0.016,
   immediate = false,
+  cachedElements?: HTMLMediaElement[],
 ): void {
   if (!state.isCallActive || state.fullListenMode || !state.smartAudioIsolation) {
     if (trackedElements.size > 0) {
@@ -148,7 +165,7 @@ export function applySiteMediaDuckingStep(
     return;
   }
 
-  const elements = collectCandidateMediaElements();
+  const elements = cachedElements ?? collectCandidateMediaElements();
   const activeSet = new Set<HTMLMediaElement>();
 
   for (const el of elements) {
@@ -202,26 +219,31 @@ export function startCallAudioIsolationCoordinator(
   }
   isCoordinatorRunning = true;
   lastFrameMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  lastCandidateRefreshMs = 0;
 
-  const tick = (nowMs: number) => {
-    if (!isCoordinatorRunning) return;
-    const dt = Math.min(0.06, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
-    lastFrameMs = nowMs;
-    applySiteMediaDuckingStep(getState(), dt, false);
-
-    if (typeof requestAnimationFrame === 'function') {
-      coordinatorRafId = requestAnimationFrame(tick);
-    }
-  };
-
-  if (typeof requestAnimationFrame === 'function') {
-    coordinatorRafId = requestAnimationFrame(tick);
-  } else {
-    coordinatorIntervalId = setInterval(() => {
-      if (!isCoordinatorRunning) return;
-      applySiteMediaDuckingStep(getState(), 0.05, false);
-    }, 50);
+  if (typeof document !== 'undefined' && !candidateListenersAttached) {
+    document.addEventListener('play', invalidateCandidateCache, true);
+    document.addEventListener('pause', invalidateCandidateCache, true);
+    document.addEventListener('ended', invalidateCandidateCache, true);
+    candidateListenersAttached = true;
   }
+
+  coordinatorIntervalId = setInterval(() => {
+    if (!isCoordinatorRunning) return;
+    const nowMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const dt = Math.min(0.1, Math.max(0.001, (nowMs - lastFrameMs) / 1000));
+    lastFrameMs = nowMs;
+
+    const state = getState();
+    if (!state.isCallActive || state.fullListenMode || !state.smartAudioIsolation) {
+      if (trackedElements.size > 0) {
+        restoreAllDuckedSiteMedia();
+      }
+      return;
+    }
+
+    applySiteMediaDuckingStep(state, dt, false, getCachedCandidateMediaElements(nowMs));
+  }, 100);
 
   return () => {
     stopCallAudioIsolationCoordinator();
@@ -230,13 +252,17 @@ export function startCallAudioIsolationCoordinator(
 
 export function stopCallAudioIsolationCoordinator(): void {
   isCoordinatorRunning = false;
-  if (coordinatorRafId && typeof cancelAnimationFrame === 'function') {
-    cancelAnimationFrame(coordinatorRafId);
-  }
-  coordinatorRafId = 0;
   if (coordinatorIntervalId !== null) {
     clearInterval(coordinatorIntervalId);
     coordinatorIntervalId = null;
   }
+  if (typeof document !== 'undefined' && candidateListenersAttached) {
+    document.removeEventListener('play', invalidateCandidateCache, true);
+    document.removeEventListener('pause', invalidateCandidateCache, true);
+    document.removeEventListener('ended', invalidateCandidateCache, true);
+    candidateListenersAttached = false;
+  }
+  cachedCandidateElements = [];
+  lastCandidateRefreshMs = 0;
   restoreAllDuckedSiteMedia();
 }

@@ -17,7 +17,7 @@ import { trackVaultActivity } from '../universalVault/vaultActivityQueue'
 const wrap: React.CSSProperties = {
   position: 'fixed',
   inset: 0,
-  zIndex: 2147483640,
+  zIndex: 'var(--nl-z-search-overlay, 2147483630)' as unknown as number,
   background: '#080a14',
   color: '#e8eaf0',
   overflowY: 'auto',
@@ -124,7 +124,8 @@ export default function SearchOverlay({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && onClose) {
-        e.stopPropagation()
+        e.preventDefault()
+        e.stopImmediatePropagation()
         onClose()
       }
     }

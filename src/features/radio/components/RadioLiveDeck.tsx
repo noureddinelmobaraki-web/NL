@@ -362,7 +362,7 @@ export const RadioLiveDeck: React.FC<RadioLiveDeckProps> = ({
       {/* Quick LRCLIB Lyrics Modal */}
       {lyricsOpen && (
         <div
-          className="fixed inset-0 z-[10090] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-4 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-sm:pb-[max(16px,env(safe-area-inset-bottom,0px))]"
+          className="fixed inset-0 z-[10090] bg-slate-950/75 nl-radio-lyrics-backdrop flex items-center justify-center p-4 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-sm:pb-[max(16px,env(safe-area-inset-bottom,0px))]"
           dir="rtl"
           onClick={() => setLyricsOpen(false)}
         >

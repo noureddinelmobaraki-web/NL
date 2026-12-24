@@ -199,6 +199,11 @@ export function SongListLite(props: SongListProps) {
           role="region"
           aria-label={`Songs ${pageStart + 1} to ${pageStart + visibleSongs.length} of ${filteredSongs.length}`}
           aria-busy={phase !== 'idle'}
+          style={
+            {
+              '--nl-rung-control-reveal-delay': `${SONG_LADDER_MOTION.controlRevealDelayMs}ms`,
+            } as CSSProperties
+          }
         >
           <div className="nl-song-ladder__hook" aria-hidden="true">
             <span className="nl-song-ladder__hook-pin" />

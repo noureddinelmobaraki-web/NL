@@ -438,7 +438,13 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
         {/* Clean Top Floating Liquid Glass Header — Only Search Input & Close Button */}
-        <header className="sticky top-0 z-40 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/45 backdrop-blur-2xl border-b border-white/15 flex items-center justify-end gap-2.5">
+        <header
+          className="sticky top-0 z-40 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/75 border-b border-white/15 flex items-center justify-end gap-2.5"
+          style={{
+            backdropFilter: 'var(--nl-glass-blur-md)',
+            WebkitBackdropFilter: 'var(--nl-glass-blur-md)',
+          }}
+        >
           <div className="relative flex-1 min-w-0 sm:flex-initial sm:w-80">
             <Search
               size={14}
@@ -462,7 +468,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
               }}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث (كونان، القناص، يوغي يو، سبونج بوب، افتح يا سمسم)..."
-              className="w-full pr-9 pl-7 py-2 rounded-2xl bg-white/12 border border-white/25 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-sky-400 backdrop-blur-md"
+              className="w-full pr-9 pl-7 py-2 rounded-2xl bg-white/12 border border-white/25 text-xs text-white placeholder:text-slate-300 focus:outline-none focus:border-sky-400"
             />
             {searchQuery && (
               <button
@@ -494,7 +500,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
               aria-pressed={showWatchlist}
               aria-label="مكتبتي"
               title="مكتبتي"
-              className={`relative px-3 py-2 rounded-2xl text-xs font-extrabold border transition cursor-pointer shrink-0 backdrop-blur-md inline-flex items-center gap-1.5 ${
+              className={`relative px-3 py-2 rounded-2xl text-xs font-extrabold border transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5 ${
                 showWatchlist
                   ? 'bg-amber-500/35 border-amber-300/60 text-amber-100 shadow-md'
                   : 'bg-white/12 hover:bg-white/22 border-white/25 text-slate-200 hover:text-white'
@@ -515,7 +521,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
               type="button"
               onClick={onClose}
               aria-label="إغلاق"
-              className="p-2 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/25 text-slate-200 hover:text-white transition cursor-pointer shrink-0 backdrop-blur-md"
+              className="p-2 rounded-2xl bg-white/12 hover:bg-white/22 border border-white/25 text-slate-200 hover:text-white transition-colors cursor-pointer shrink-0"
             >
               <X size={16} />
             </button>
@@ -554,7 +560,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                     key={brand.id}
                     type="button"
                     onClick={() => void handleSelectBrand(brand.id)}
-                    className={`relative rounded-2xl px-2 py-2.5 text-center backdrop-blur-xl bg-gradient-to-br border transition-all cursor-pointer active:scale-[0.97] shadow-[0_8px_22px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.28)] ${
+                    className={`relative rounded-2xl px-2 py-2.5 text-center bg-gradient-to-br border transition-transform cursor-pointer active:scale-[0.97] shadow-[0_8px_22px_rgba(0,0,0,0.35),inset_0_1px_0_rgba(255,255,255,0.28)] ${
                       brand.accent
                     } ${
                       isActive
@@ -582,7 +588,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                   type="button"
                   data-compact-touch="true"
                   onClick={() => setSelectedBrand(null)}
-                  className="px-3 py-1.5 rounded-full text-[11px] font-black bg-white/15 hover:bg-white/25 border border-white/30 text-white backdrop-blur-md flex items-center gap-1 cursor-pointer shrink-0"
+                  className="px-3 py-1.5 rounded-full text-[11px] font-black bg-white/15 hover:bg-white/25 border border-white/30 text-white flex items-center gap-1 cursor-pointer shrink-0"
                 >
                   <X size={12} />
                   <span>عرض الكل</span>
@@ -649,7 +655,7 @@ export const CartoonPage: React.FC<CartoonPageProps> = ({ onClose }) => {
                   {Array.from({ length: 6 }).map((_, idx) => (
                     <div
                       key={idx}
-                      className="aspect-[2/3] rounded-2xl bg-white/10 border border-white/15 animate-pulse backdrop-blur-md"
+                      className="aspect-[2/3] rounded-2xl bg-white/10 border border-white/15 animate-pulse"
                     />
                   ))}
                 </div>

@@ -3,6 +3,7 @@
    Responsive: auto-fit grid, locked 16:9 thumbs, no distortion
    ============================================================ */
 
+@layer features {
 .nl-tube-overlay,
 .nl-tube-backdrop {
   position: fixed;
@@ -737,4 +738,5 @@
 @media (max-width: 560px) {
   .nl-tube-ctl { width: 42px; height: 42px; }
   .nl-tube-stage { min-height: 200px; }
+}
 }

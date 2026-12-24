@@ -832,9 +832,6 @@
     position: fixed;
     inset: 0;
     z-index: 0;
-    transform: translate3d(0, 0, 0);
-    backface-visibility: hidden;
-    will-change: transform;
   }
 
   [data-nl-skin="prism-crystal-light"] .nl-prism-surface,
@@ -849,7 +846,6 @@
     -webkit-backdrop-filter: none !important;
     background: rgba(255, 255, 255, 0.94) !important;
     border: 1px solid rgba(15, 23, 42, 0.12) !important;
-    transform: translateZ(0);
   }
 
   [data-nl-skin="prism-crystal-light"] .nl-prism-header {
@@ -910,4 +906,19 @@
     background-position: center;
   }
 }
+
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-prism-surface,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-prism-surface-muted,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-prism-dock,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-prism-header,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-prism-tabs,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-prism-btn,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-studio-glass-panel,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="prism-crystal-light"] .nl-studio-glass-surface {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid rgba(15, 23, 42, 0.12) !important;
+}
+
 

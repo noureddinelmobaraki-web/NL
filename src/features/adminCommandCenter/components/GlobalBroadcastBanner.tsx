@@ -7,7 +7,8 @@
  * the current signed-in user) and supports clean per-session dismissal.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertOctagon,
   AlertTriangle,
@@ -49,18 +50,80 @@ function normalizeAnnouncementRow(raw: Record<string, unknown>): SiteAnnouncemen
   };
 }
 
+const ANNOUNCEMENTS_CACHE_TTL_MS = 10 * 60 * 1000;
+const ANNOUNCEMENTS_COLUMNS =
+  'id,title_ar,body_ar,severity,cta_label_ar,cta_url,target_user_id,is_active,dismissible,starts_at,ends_at,created_at,updated_at';
+
+function getAnnouncementsCacheKey(userId: string | null): string {
+  return `nl_announcements_v1_${userId ?? 'anon'}`;
+}
+
+function filterValidAnnouncements(
+  rows: SiteAnnouncement[],
+  userId: string | null,
+): SiteAnnouncement[] {
+  const now = Date.now();
+  return rows.filter((row) => {
+    if (!row.is_active) return false;
+    if (row.target_user_id && row.target_user_id !== userId) return false;
+    if (row.starts_at) {
+      const startsAtMs = Date.parse(row.starts_at);
+      if (Number.isFinite(startsAtMs) && startsAtMs > now) return false;
+    }
+    if (row.ends_at) {
+      const endsAtMs = Date.parse(row.ends_at);
+      if (Number.isFinite(endsAtMs) && endsAtMs < now) return false;
+    }
+    return Boolean((row.title_ar || '').trim() || (row.body_ar || '').trim());
+  });
+}
+
+function loadCachedAnnouncements(userId: string | null): SiteAnnouncement[] | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(getAnnouncementsCacheKey(userId));
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { fetchedAt?: number; data?: SiteAnnouncement[] };
+    if (
+      typeof parsed?.fetchedAt !== 'number' ||
+      Date.now() - parsed.fetchedAt >= ANNOUNCEMENTS_CACHE_TTL_MS ||
+      !Array.isArray(parsed.data)
+    ) {
+      return null;
+    }
+    return filterValidAnnouncements(parsed.data, userId);
+  } catch {
+    return null;
+  }
+}
+
+function saveCachedAnnouncements(userId: string | null, rows: SiteAnnouncement[]): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(
+      getAnnouncementsCacheKey(userId),
+      JSON.stringify({ fetchedAt: Date.now(), data: rows }),
+    );
+  } catch {
+    /* ignore quota */
+  }
+}
+
 async function fetchActiveAnnouncementsDirect(
   userId: string | null,
   accessToken: string | null,
   signal?: AbortSignal,
 ): Promise<SiteAnnouncement[]> {
   if (import.meta.env.MODE === 'test') return [];
+  const cached = loadCachedAnnouncements(userId);
+  if (cached !== null) return cached;
+
   const rawUrl = (import.meta.env.VITE_SUPABASE_URL || '').trim();
   const supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY || '').trim();
   if (!rawUrl || !supabaseAnonKey) return [];
 
   const base = rawUrl.replace(/\/+$/, '');
-  const endpoint = `${base}/rest/v1/nl_site_announcements?is_active=eq.true&order=created_at.desc&limit=20&select=*`;
+  const endpoint = `${base}/rest/v1/nl_site_announcements?is_active=eq.true&order=created_at.desc&limit=5&select=${ANNOUNCEMENTS_COLUMNS}`;
 
   try {
     const response = await fetch(endpoint, {
@@ -76,23 +139,13 @@ async function fetchActiveAnnouncementsDirect(
     const payload = (await response.json()) as unknown;
     if (!Array.isArray(payload)) return [];
 
-    const now = Date.now();
-    return payload
+    const normalized = payload
       .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === 'object'))
-      .map((item) => normalizeAnnouncementRow(item))
-      .filter((row) => {
-        if (!row.is_active) return false;
-        if (row.target_user_id && row.target_user_id !== userId) return false;
-        if (row.starts_at) {
-          const startsAtMs = Date.parse(row.starts_at);
-          if (Number.isFinite(startsAtMs) && startsAtMs > now) return false;
-        }
-        if (row.ends_at) {
-          const endsAtMs = Date.parse(row.ends_at);
-          if (Number.isFinite(endsAtMs) && endsAtMs < now) return false;
-        }
-        return Boolean((row.title_ar || '').trim() || (row.body_ar || '').trim());
-      });
+      .map((item) => normalizeAnnouncementRow(item));
+
+    const valid = filterValidAnnouncements(normalized, userId);
+    saveCachedAnnouncements(userId, valid);
+    return valid;
   } catch {
     return [];
   }
@@ -154,29 +207,36 @@ const SEVERITY_STYLES: Record<
 
 export const GlobalBroadcastBanner: React.FC = () => {
   const auth = useAuthSessionOptional();
+  const authLoading = Boolean(auth?.loading);
   const userId = auth?.user?.id ?? null;
   const accessToken = auth?.session?.access_token ?? null;
+
+  const accessTokenRef = useRef<string | null>(accessToken);
+  accessTokenRef.current = accessToken;
 
   const [announcements, setAnnouncements] = useState<SiteAnnouncement[]>([]);
   const [dismissedIds, setDismissedIds] = useState<Set<string>>(() => loadDismissedIds());
 
   useEffect(() => {
+    if (authLoading) return;
     let mounted = true;
     const controller = new AbortController();
-    void fetchActiveAnnouncementsDirect(userId, accessToken, controller.signal).then((rows) => {
-      if (mounted) setAnnouncements(rows);
-    });
+    void fetchActiveAnnouncementsDirect(userId, accessTokenRef.current, controller.signal).then(
+      (rows) => {
+        if (mounted) setAnnouncements(rows);
+      },
+    );
     return () => {
       mounted = false;
       controller.abort();
     };
-  }, [userId, accessToken]);
+  }, [authLoading, userId]);
 
   const activeItem = useMemo(() => {
     return announcements.find((a) => !dismissedIds.has(a.id)) ?? null;
   }, [announcements, dismissedIds]);
 
-  if (!activeItem) return null;
+  if (!activeItem || typeof document === 'undefined') return null;
 
   const styleDef = SEVERITY_STYLES[activeItem.severity] ?? SEVERITY_STYLES.info;
   const Icon = styleDef.Icon;
@@ -189,12 +249,13 @@ export const GlobalBroadcastBanner: React.FC = () => {
     saveDismissedIds(next);
   };
 
-  return (
+  return createPortal(
     <div
       dir="rtl"
       role="status"
       aria-live="polite"
-      className="fixed top-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] lg:top-3 inset-x-3 z-[9200] flex justify-center pointer-events-none"
+      data-nl-agent-ignore="true"
+      className="fixed top-[calc(max(10px,env(safe-area-inset-top,0px))+56px)] inset-x-3 z-[var(--nl-z-banner,10690)] flex justify-center pointer-events-none"
     >
       <div
         className={`pointer-events-auto w-full max-w-3xl rounded-2xl border px-4 py-2.5 backdrop-blur-xl transition-all ${styleDef.wrapper}`}
@@ -241,6 +302,7 @@ export const GlobalBroadcastBanner: React.FC = () => {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 };

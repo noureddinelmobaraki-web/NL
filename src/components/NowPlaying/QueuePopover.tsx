@@ -12,6 +12,7 @@ export const QueuePopover = ({ nextSongs, isMobile, onClose }: QueuePopoverProps
 
   return (
     <m.div
+      className="z-[var(--nl-z-now-playing-queue,10062)]"
       initial={{ opacity: 0, y: 10, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
       exit={{ opacity: 0, y: 10, scale: 0.95 }}
@@ -21,12 +22,12 @@ export const QueuePopover = ({ nextSongs, isMobile, onClose }: QueuePopoverProps
         right: '16px',
         width: '240px',
         background: 'var(--bg-elevated)',
-        backdropFilter: 'blur(16px)',
+        backdropFilter: 'var(--nl-glass-blur-md, blur(22px) saturate(180%))',
+        WebkitBackdropFilter: 'var(--nl-glass-blur-md, blur(22px) saturate(180%))',
         borderRadius: '20px',
         border: '1px solid var(--border-subtle)',
         padding: '16px',
-        boxShadow: '0 20px 50px rgba(0,0,0,0.5)',
-        zIndex: 8001
+        boxShadow: '0 20px 50px rgba(0,0,0,0.5)'
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>

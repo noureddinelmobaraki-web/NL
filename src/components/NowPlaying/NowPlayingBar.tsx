@@ -2,11 +2,13 @@ import { useState, useEffect } from "react";
 import { m, AnimatePresence } from "framer-motion";
 import { ActiveSong } from "../../types";
 import { useDeviceType } from "../../hooks/useDeviceType";
+import { useAppActions } from "../../context/AppContext";
 import { formatTime } from "../../utils/formatTime";
 import type { BarGeometry } from "../../hooks/useBarOrchestrator";
 import { NowPlayingBarDesktop } from "./NowPlayingBarDesktop";
 import { NowPlayingBarMobile } from "./NowPlayingBarMobile";
 import { QueuePopover } from "./QueuePopover";
+import "./now-playing-bar.css";
 
 export interface NowPlayingBarProps {
   activeSong: ActiveSong | null;
@@ -22,8 +24,18 @@ export const NowPlayingBar = ({
   onClose,
 }: NowPlayingBarProps) => {
   const { isMobile, isTablet } = useDeviceType();
+  const { navigateTo } = useAppActions();
   const [isHovered, setIsHovered] = useState(false);
   const [showQueue, setShowQueue] = useState(false);
+
+  const handleOpenOwner = () => {
+    if (!activeSong) return;
+    const owner =
+      activeSong.source === "radio" || activeSong.id === -9001
+        ? "radio"
+        : "music";
+    navigateTo(owner);
+  };
 
   const progress = (activeSong?.duration || 0) > 0 
     ? ((activeSong?.currentTime || 0) / (activeSong?.duration || 0)) * 100 
@@ -64,7 +76,7 @@ export const NowPlayingBar = ({
       {activeSong && (
         <m.div
           key="now-playing-bar"
-          className="mid-player-shell"
+          className="mid-player-shell z-[var(--nl-z-now-playing,10060)]"
           data-mobile-bottom-bar={isMobileOrTablet && !isActuallyHidden ? "true" : undefined}
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => {
@@ -88,7 +100,7 @@ export const NowPlayingBar = ({
           }}
           style={{
             position: "fixed",
-            bottom: isMobileOrTablet ? "calc(var(--mobile-nav-height, 64px) + env(safe-area-inset-bottom, 0px) + 8px)" : geometry.bottom,
+            bottom: isMobileOrTablet ? "calc(var(--mobile-nav-height, 76px) + env(safe-area-inset-bottom, 0px) + 8px)" : geometry.bottom,
             left: isMobileOrTablet ? "8px" : geometry.left,
             right: isMobileOrTablet ? "8px" : geometry.right,
             transform: isMobileOrTablet 
@@ -106,12 +118,15 @@ export const NowPlayingBar = ({
             background: isMobileOrTablet
               ? 'linear-gradient(135deg, rgba(var(--bg-page-rgb), 0.82), rgba(var(--bg-page-rgb), 0.92)), var(--bg-glass-strong)'
               : 'linear-gradient(135deg, rgba(var(--bg-page-rgb), 0.7), rgba(var(--bg-page-rgb), 0.8))',
-            backdropFilter: isMobileOrTablet ? 'blur(28px) saturate(180%)' : 'blur(32px) saturate(180%)',
-            WebkitBackdropFilter: isMobileOrTablet ? 'blur(28px) saturate(180%)' : 'blur(32px) saturate(180%)',
+            backdropFilter: isMobileOrTablet
+              ? 'var(--nl-glass-blur-md, blur(22px) saturate(180%))'
+              : 'var(--nl-glass-blur-lg, blur(36px) saturate(190%))',
+            WebkitBackdropFilter: isMobileOrTablet
+              ? 'var(--nl-glass-blur-md, blur(22px) saturate(180%))'
+              : 'var(--nl-glass-blur-lg, blur(36px) saturate(190%))',
             borderRadius: isMobileOrTablet ? "16px" : geometry.borderRadius,
             border: '1px solid var(--border-strong)',
             boxShadow: '0 20px 50px rgba(0,0,0,0.6), inset 0 1px 0 var(--border-subtle)',
-            zIndex: 8000,
             padding: isMobileOrTablet ? "6px 8px" : "0 16px",
             display: "flex",
             flexDirection: "column",
@@ -150,6 +165,7 @@ export const NowPlayingBar = ({
           onPlayPause={() => activeSong.onPlayPause()}
           onShuffleToggle={() => activeSong.onShuffleToggle()}
           onRepeatToggle={() => activeSong.onRepeatToggle()}
+          onOpenOwner={handleOpenOwner}
           onClose={onClose}
         />
       ) : (
@@ -172,42 +188,10 @@ export const NowPlayingBar = ({
           onShuffleToggle={() => activeSong.onShuffleToggle()}
           onRepeatToggle={() => activeSong.onRepeatToggle()}
           onToggleQueue={() => setShowQueue(prev => !prev)}
+          onOpenOwner={handleOpenOwner}
           onClose={onClose}
         />
       )}
-
-      {/* Styling elements */}
-      <style>{`
-        @keyframes spin {
-          from { transform: rotate(0deg); }
-          to { transform: rotate(360deg); }
-        }
-        .seek-bar::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: white;
-          cursor: pointer;
-          box-shadow: 0 0 8px rgba(0,0,0,0.5);
-          border: 2px solid var(--text-primary);
-        }
-        .seek-bar::-moz-range-thumb {
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: white;
-          border: 2px solid var(--text-primary);
-          cursor: pointer;
-        }
-        .volume-slider::-webkit-slider-thumb {
-           -webkit-appearance: none;
-           width: 10px;
-           height: 10px;
-           background: var(--text-primary);
-           border-radius: 50%;
-        }
-      `}</style>
         </m.div>
       )}
     </AnimatePresence>

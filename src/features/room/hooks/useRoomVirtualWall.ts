@@ -168,6 +168,7 @@ export function useRoomVirtualWall({
   const visibleTorchesKeyRef = useRef<string>('');
   const nearBottomCallbackRef = useRef<(() => void) | undefined>(onNearContentBottom);
   const nearBottomTriggeredMaxYRef = useRef<number>(-1);
+  const lastNearBottomTriggerAtRef = useRef<number>(0);
   const rafPendingRef = useRef<boolean>(false);
 
   layoutRef.current = layout;
@@ -193,11 +194,14 @@ export function useRoomVirtualWall({
     }
 
     if (
+      sy > 80 &&
       currentLayout.contentMaxY > 0 &&
-      sy + vh > currentLayout.contentMaxY - 900 &&
-      nearBottomTriggeredMaxYRef.current !== currentLayout.contentMaxY
+      sy + vh > currentLayout.contentMaxY - 450 &&
+      nearBottomTriggeredMaxYRef.current !== currentLayout.contentMaxY &&
+      Date.now() - lastNearBottomTriggerAtRef.current >= 1000
     ) {
       nearBottomTriggeredMaxYRef.current = currentLayout.contentMaxY;
+      lastNearBottomTriggerAtRef.current = Date.now();
       nearBottomCallbackRef.current?.();
     }
 

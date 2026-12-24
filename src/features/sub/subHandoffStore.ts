@@ -1,11 +1,15 @@
 /**
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
- *
- * In-memory handoff channel from `Txt to Audio` Studio to `Sub` Studio.
- * Strictly transient in JS heap memory — never persisted to localStorage,
- * IndexedDB, or any server storage.
  */
+
+/**
+ * Backward-compatible @deprecated shim over src/core/intentHandoffBus.ts.
+ * Preserves all 6 channels, exact TypeScript interfaces, synchronous consume
+ * semantics, and exact File object identity for existing studios & tests.
+ */
+
+import { consumeHandoff, stageHandoff } from '../../core/intentHandoffBus';
 
 export interface PendingSubHandoff {
   file: File;
@@ -42,69 +46,76 @@ export interface PendingAudioLabHandoff {
   source?: string;
 }
 
-let pendingHandoff: PendingSubHandoff | null = null;
-let pendingBgReHandoff: PendingBgReHandoff | null = null;
-let pendingEditorialCoverHandoff: PendingEditorialCoverHandoff | null = null;
-let pendingDesignImageHandoff: PendingDesignImageHandoff | null = null;
-let pendingVoiceCloningHandoff: PendingVoiceCloningHandoff | null = null;
-let pendingAudioLabHandoff: PendingAudioLabHandoff | null = null;
-
+/** @deprecated Prefer stageHandoff('sub', payload) from src/core/intentHandoffBus.ts */
 export function setPendingSubHandoff(payload: PendingSubHandoff): void {
-  pendingHandoff = payload;
+  stageHandoff('sub', payload, { kind: 'audio', blob: payload.file, blobName: payload.file.name });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingSubHandoff>('sub') from src/core/intentHandoffBus.ts */
 export function consumePendingSubHandoff(): PendingSubHandoff | null {
-  const current = pendingHandoff;
-  pendingHandoff = null;
-  return current;
+  return consumeHandoff<PendingSubHandoff>('sub')?.payload ?? null;
 }
 
+/** @deprecated Prefer stageHandoff('bgRe', payload) from src/core/intentHandoffBus.ts */
 export function setPendingBgReHandoff(payload: PendingBgReHandoff): void {
-  pendingBgReHandoff = payload;
+  stageHandoff('bgRe', payload, { kind: 'image', blob: payload.file, blobName: payload.file.name });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingBgReHandoff>('bgRe') from src/core/intentHandoffBus.ts */
 export function consumePendingBgReHandoff(): PendingBgReHandoff | null {
-  const current = pendingBgReHandoff;
-  pendingBgReHandoff = null;
-  return current;
+  return consumeHandoff<PendingBgReHandoff>('bgRe')?.payload ?? null;
 }
 
+/** @deprecated Prefer stageHandoff('editorialCover', payload) from src/core/intentHandoffBus.ts */
 export function setPendingEditorialCoverHandoff(payload: PendingEditorialCoverHandoff): void {
-  pendingEditorialCoverHandoff = payload;
+  stageHandoff('editorialCover', payload, {
+    kind: 'image',
+    blob: payload.file,
+    blobName: payload.file.name,
+  });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingEditorialCoverHandoff>('editorialCover') from src/core/intentHandoffBus.ts */
 export function consumePendingEditorialCoverHandoff(): PendingEditorialCoverHandoff | null {
-  const current = pendingEditorialCoverHandoff;
-  pendingEditorialCoverHandoff = null;
-  return current;
+  return consumeHandoff<PendingEditorialCoverHandoff>('editorialCover')?.payload ?? null;
 }
 
+/** @deprecated Prefer stageHandoff('designImage', payload) from src/core/intentHandoffBus.ts */
 export function setPendingDesignImageHandoff(payload: PendingDesignImageHandoff): void {
-  pendingDesignImageHandoff = payload;
+  stageHandoff('designImage', payload, { kind: 'image' });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingDesignImageHandoff>('designImage') from src/core/intentHandoffBus.ts */
 export function consumePendingDesignImageHandoff(): PendingDesignImageHandoff | null {
-  const current = pendingDesignImageHandoff;
-  pendingDesignImageHandoff = null;
-  return current;
+  return consumeHandoff<PendingDesignImageHandoff>('designImage')?.payload ?? null;
 }
 
+/** @deprecated Prefer stageHandoff('voiceCloning', payload) from src/core/intentHandoffBus.ts */
 export function setPendingVoiceCloningHandoff(payload: PendingVoiceCloningHandoff): void {
-  pendingVoiceCloningHandoff = payload;
+  stageHandoff('voiceCloning', payload, {
+    kind: 'audio',
+    blob: payload.file,
+    blobName: payload.file.name,
+    sourcePage: payload.source,
+  });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingVoiceCloningHandoff>('voiceCloning') from src/core/intentHandoffBus.ts */
 export function consumePendingVoiceCloningHandoff(): PendingVoiceCloningHandoff | null {
-  const current = pendingVoiceCloningHandoff;
-  pendingVoiceCloningHandoff = null;
-  return current;
+  return consumeHandoff<PendingVoiceCloningHandoff>('voiceCloning')?.payload ?? null;
 }
 
+/** @deprecated Prefer stageHandoff('audioLab', payload) from src/core/intentHandoffBus.ts */
 export function setPendingAudioLabHandoff(payload: PendingAudioLabHandoff): void {
-  pendingAudioLabHandoff = payload;
+  stageHandoff('audioLab', payload, {
+    kind: 'audio',
+    blob: payload.file,
+    blobName: payload.file.name,
+    sourcePage: payload.source,
+  });
 }
 
+/** @deprecated Prefer consumeHandoff<PendingAudioLabHandoff>('audioLab') from src/core/intentHandoffBus.ts */
 export function consumePendingAudioLabHandoff(): PendingAudioLabHandoff | null {
-  const current = pendingAudioLabHandoff;
-  pendingAudioLabHandoff = null;
-  return current;
+  return consumeHandoff<PendingAudioLabHandoff>('audioLab')?.payload ?? null;
 }

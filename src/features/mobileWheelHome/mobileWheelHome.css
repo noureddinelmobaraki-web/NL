@@ -735,7 +735,7 @@
   border-radius: 13px;
   background: transparent;
   color: #0a0a0f;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   outline: none;
   contain: layout style;
@@ -947,8 +947,6 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.035);
   contain: layout style;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 180px;
 }
 
 .mwh-allworlds-group-head {
@@ -1004,7 +1002,7 @@
   border: 1px solid rgba(255, 255, 255, 0.08);
   background: rgba(255, 255, 255, 0.045);
   color: #f8fafc;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease;
 }
@@ -1013,6 +1011,9 @@
   background: rgba(255, 255, 255, 0.12);
   border-color: rgba(248, 113, 113, 0.45);
   transform: translateX(2px);
+}
+  [dir="rtl"] .mwh-allworlds-card:hover {
+  transform: translateX(-2px);
 }
 }
 
@@ -1263,8 +1264,8 @@
     inset 0 -2px 6px rgba(0, 255, 136, 0.16),
     0 4px 16px rgba(0, 0, 0, 0.32),
     0 0 18px rgba(0, 255, 136, 0.16);
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  backdrop-filter: blur(var(--nl-glass-blur-sm, 10px));
+  -webkit-backdrop-filter: blur(var(--nl-glass-blur-sm, 10px));
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;

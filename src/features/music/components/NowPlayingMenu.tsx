@@ -21,6 +21,9 @@ interface NowPlayingMenuProps {
   onClose: () => void;
 }
 
+const SEND_PROFILES_TTL_MS = 60_000;
+const sendProfilesCache = new Map<string, { rows: any[]; ts: number }>();
+
 const containerVariants = {
   hidden: { opacity: 0 },
   show: {
@@ -111,19 +114,36 @@ export function NowPlayingMenu({ track, onClose }: NowPlayingMenuProps) {
     showSuccess('Created playlist and added song!');
   };
 
+  const currentUserId = user?.id ?? null;
+
   useEffect(() => {
     if (activeModal !== 'send') return;
+    const query = userSearch.trim();
+    const cacheKey = query.toLowerCase();
+    const cached = sendProfilesCache.get(cacheKey);
+    if (cached && Date.now() - cached.ts < SEND_PROFILES_TTL_MS) {
+      setUsers(cached.rows.filter((u: any) => u.id !== currentUserId));
+      setLoadingUsers(false);
+      return;
+    }
+
     let cancelled = false;
     const fetchUsers = async () => {
       setLoadingUsers(true);
       try {
         const { data, error } = await supabase.rpc('list_profiles', {
-          p_search: userSearch.trim() || null,
-          p_limit: 20,
+          p_search: query || null,
+          p_limit: 15,
           p_offset: 0
         });
         if (!cancelled && !error) {
-          const filtered = (data ?? []).filter((u: any) => u.id !== user?.id);
+          const rows = data ?? [];
+          sendProfilesCache.set(cacheKey, { rows, ts: Date.now() });
+          if (sendProfilesCache.size > 40) {
+            const oldest = sendProfilesCache.keys().next().value;
+            if (oldest !== undefined) sendProfilesCache.delete(oldest);
+          }
+          const filtered = rows.filter((u: any) => u.id !== currentUserId);
           setUsers(filtered);
         }
       } catch (err) {
@@ -133,12 +153,12 @@ export function NowPlayingMenu({ track, onClose }: NowPlayingMenuProps) {
       }
     };
 
-    const t = setTimeout(fetchUsers, 250);
+    const t = setTimeout(fetchUsers, 450);
     return () => {
       cancelled = true;
       clearTimeout(t);
     };
-  }, [userSearch, activeModal, user]);
+  }, [userSearch, activeModal, currentUserId]);
 
   useEffect(() => {
     if (activeModal !== 'odesli') return;

@@ -1,10 +1,13 @@
-import { memo, useEffect, useRef, useState, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Play } from 'lucide-react';
+import { thumbHashToDataURL } from '../../../../utils/thumbhash';
 import type { RoomItem, VideoFrameStyle } from '../../types/roomTypes';
 
 export interface VideoArtifactProps {
   item: RoomItem;
   isFocus?: boolean;
+  /** Optional explicit Base64 ThumbHash override (falls back to item.posterThumbhash). */
+  thumbhash?: string | null;
 }
 
 const YOUTUBE_HOVER_INTENT_MS = 260;
@@ -290,17 +293,56 @@ export function VideoFrameShell({
 export const VideoArtifact = memo(function VideoArtifact({
   item,
   isFocus = false,
+  thumbhash,
 }: VideoArtifactProps) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const posterImgRef = useRef<HTMLImageElement | null>(null);
   const ytHoverTimerRef = useRef<number | null>(null);
   const [isHovered, setIsHovered] = useState(false);
   const frameStyle = resolveVideoFrameStyle(item.style);
+
+  const effectiveThumbhash = thumbhash ?? item.posterThumbhash;
+  const thumbhashPoster = useMemo(
+    () => thumbHashToDataURL(effectiveThumbhash),
+    [effectiveThumbhash],
+  );
+  const effectivePoster = item.posterUrl || thumbhashPoster || undefined;
+  const hasPosterFade = Boolean(
+    item.posterUrl &&
+      thumbhashPoster &&
+      !item.posterUrl.startsWith('blob:') &&
+      !item.posterUrl.startsWith('data:'),
+  );
+  const [posterLoaded, setPosterLoaded] = useState<boolean>(() => !hasPosterFade);
+
+  useEffect(() => {
+    if (!hasPosterFade) {
+      setPosterLoaded(true);
+      return;
+    }
+    const el = posterImgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setPosterLoaded(true);
+    } else {
+      setPosterLoaded(false);
+    }
+  }, [effectivePoster, hasPosterFade]);
 
   useEffect(() => {
     return () => {
       if (ytHoverTimerRef.current !== null) {
         window.clearTimeout(ytHoverTimerRef.current);
         ytHoverTimerRef.current = null;
+      }
+      const vid = videoRef.current;
+      if (vid) {
+        try {
+          vid.pause();
+          vid.removeAttribute('src');
+          vid.load();
+        } catch {
+          // ignore media cleanup error
+        }
       }
     };
   }, []);
@@ -399,56 +441,58 @@ export const VideoArtifact = memo(function VideoArtifact({
     return (
       <div className="nl-focus-frameless-player">
         <video
+          ref={videoRef}
           src={videoUrl}
-          poster={item.posterUrl}
+          poster={effectivePoster}
           controls
           autoPlay
           playsInline
+          preload="metadata"
           className="card-video-el"
         />
       </div>
     );
   }
 
-  const handleMouseEnter = () => {
-    setIsHovered(true);
-    const vid = videoRef.current;
-    if (!vid || isFocus) return;
-    vid.muted = false;
-    vid.play().catch(() => {
-      if (!videoRef.current) return;
-      videoRef.current.muted = true;
-      videoRef.current.play().catch(() => {});
-    });
-  };
-
-  const handleMouseLeave = () => {
-    setIsHovered(false);
-    const vid = videoRef.current;
-    if (!vid || isFocus) return;
-    vid.pause();
-  };
+  const posterPlaceholderStyle =
+    item.posterUrl && thumbhashPoster
+      ? {
+          backgroundImage: `url("${thumbhashPoster}")`,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center',
+        }
+      : undefined;
 
   const mediaSlot = (
-    <div className="card-video-frame">
-      {videoUrl ? (
-        <video
-          ref={videoRef}
-          src={videoUrl}
-          poster={item.posterUrl}
-          loop
-          playsInline
-          preload="metadata"
-          className="card-video-el"
-        />
-      ) : item.posterUrl ? (
+    <div className="card-video-frame" style={posterPlaceholderStyle}>
+      {effectivePoster ? (
         <img
-          src={item.posterUrl}
+          ref={posterImgRef}
+          src={effectivePoster}
           alt={title}
           className="card-video-poster"
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
+          onLoad={() => setPosterLoaded(true)}
+          onError={() => setPosterLoaded(true)}
+          style={
+            hasPosterFade
+              ? {
+                  opacity: posterLoaded ? 1 : 0,
+                  transition: 'opacity 150ms ease-out',
+                }
+              : undefined
+          }
+        />
+      ) : videoUrl ? (
+        <video
+          ref={videoRef}
+          src={videoUrl}
+          muted
+          playsInline
+          preload="none"
+          className="card-video-el"
         />
       ) : null}
       <div className="card-video-play is-amber" aria-hidden="true">
@@ -472,9 +516,7 @@ export const VideoArtifact = memo(function VideoArtifact({
       style={frameStyle}
       mediaSlot={mediaSlot}
       metaSlot={metaSlot}
-      isPlaying={isHovered}
-      onMouseEnter={videoUrl ? handleMouseEnter : undefined}
-      onMouseLeave={videoUrl ? handleMouseLeave : undefined}
+      isPlaying={false}
     />
   );
 });

@@ -19,6 +19,8 @@ type ItemKey = string; // ${tmdb_id}::${media_type}::${status}
 
 type HubListener = (records: MovieItemRecord[]) => void;
 
+const MOVIE_ITEMS_TTL_MS = 5 * 60 * 1000;
+const hubItemsCache = new Map<string, { records: MovieItemRecord[]; fetchedAt: number }>();
 const inFlightRequests = new Map<string, Promise<MovieItemRecord[]>>();
 const hubListeners = new Map<string, Set<HubListener>>();
 
@@ -78,6 +80,10 @@ function normalizeRows(rows: unknown, hub: CinemaHubId): MovieItemRecord[] {
 
 function fetchHubItemsOnce(userId: string, hub: CinemaHubId): Promise<MovieItemRecord[]> {
   const key = makeHubChannelKey(userId, hub);
+  const cached = hubItemsCache.get(key);
+  if (cached && Date.now() - cached.fetchedAt < MOVIE_ITEMS_TTL_MS) {
+    return Promise.resolve(cached.records);
+  }
   const existing = inFlightRequests.get(key);
   if (existing) return existing;
 
@@ -86,10 +92,17 @@ function fetchHubItemsOnce(userId: string, hub: CinemaHubId): Promise<MovieItemR
       .from('movie_items')
       .select('tmdb_id, media_type, status, title, poster_path, hub')
       .eq('user_id', userId)
-      .eq('hub', hub),
+      .eq('hub', hub)
+      .limit(500),
   )
-    .then(({ data }) => normalizeRows(data, hub))
-    .catch(() => [] as MovieItemRecord[])
+    .then(({ data, error }) => {
+      const normalized = normalizeRows(data, hub);
+      if (!error) {
+        hubItemsCache.set(key, { records: normalized, fetchedAt: Date.now() });
+      }
+      return normalized;
+    })
+    .catch(() => cached?.records ?? ([] as MovieItemRecord[]))
     .finally(() => {
       inFlightRequests.delete(key);
     });
@@ -101,7 +114,11 @@ function fetchHubItemsOnce(userId: string, hub: CinemaHubId): Promise<MovieItemR
 export function useMovieItems(hub: CinemaHubId = 'movies') {
   const { user } = useAuthSession();
   const userId = user?.id ?? null;
-  const [items, setItems] = useState<MovieItemRecord[]>([]);
+  const [items, setItems] = useState<MovieItemRecord[]>(() => {
+    if (!userId) return [];
+    const cached = hubItemsCache.get(makeHubChannelKey(userId, hub));
+    return cached && Date.now() - cached.fetchedAt < MOVIE_ITEMS_TTL_MS ? cached.records : [];
+  });
   const [loading, setLoading] = useState(false);
 
   const itemsRef = useRef<MovieItemRecord[]>(items);
@@ -162,6 +179,7 @@ export function useMovieItems(hub: CinemaHubId = 'movies') {
       const channelKey = makeHubChannelKey(userId, hub);
       itemsRef.current = nextSnapshot;
       setItems(nextSnapshot);
+      hubItemsCache.set(channelKey, { records: nextSnapshot, fetchedAt: Date.now() });
       broadcastHubUpdates(
         channelKey,
         nextSnapshot,
@@ -171,6 +189,7 @@ export function useMovieItems(hub: CinemaHubId = 'movies') {
       const rollback = () => {
         itemsRef.current = prev;
         setItems(prev);
+        hubItemsCache.set(channelKey, { records: prev, fetchedAt: Date.now() });
         broadcastHubUpdates(channelKey, prev, listenerRef.current ?? undefined);
       };
 
@@ -240,16 +259,23 @@ export function useMovieItems(hub: CinemaHubId = 'movies') {
     listenerRef.current = onHubUpdate;
     const unsubscribe = subscribeHubUpdates(channelKey, onHubUpdate);
 
-    setLoading(true);
-    void fetchHubItemsOnce(userId, hub).then((records) => {
-      if (!cancelled) {
-        if (!hasMutatedRef.current) {
-          itemsRef.current = records;
-          setItems(records);
+    const cached = hubItemsCache.get(channelKey);
+    if (cached && Date.now() - cached.fetchedAt < MOVIE_ITEMS_TTL_MS) {
+      itemsRef.current = cached.records;
+      setItems(cached.records);
+      setLoading(false);
+    } else {
+      setLoading(true);
+      void fetchHubItemsOnce(userId, hub).then((records) => {
+        if (!cancelled) {
+          if (!hasMutatedRef.current) {
+            itemsRef.current = records;
+            setItems(records);
+          }
+          setLoading(false);
         }
-        setLoading(false);
-      }
-    });
+      });
+    }
 
     return () => {
       cancelled = true;

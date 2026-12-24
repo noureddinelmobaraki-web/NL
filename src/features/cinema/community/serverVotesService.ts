@@ -20,7 +20,9 @@ export interface CastServerVoteInput {
 }
 
 const TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 100;
 const summaryCache = new Map<string, { data: ServerVotesMap; ts: number }>();
+const inFlightSummaries = new Map<string, Promise<ServerVotesMap>>();
 
 function makeCacheKey(hub: CinemaHubId, itemId: string | number): string {
   return `${hub}::${String(itemId)}`;
@@ -98,18 +100,38 @@ export async function fetchServerVotesSummary(
     return cached.data;
   }
 
-  const { data, error } = await supabase.rpc('get_server_votes_summary', {
-    p_hub: hub,
-    p_item_id: String(itemId),
-  });
-
-  if (error) {
-    return cached?.data ?? {};
+  const existing = inFlightSummaries.get(key);
+  if (!options?.force && existing) {
+    return existing;
   }
 
-  const normalized = normalizeSummaryPayload(data);
-  summaryCache.set(key, { data: normalized, ts: Date.now() });
-  return normalized;
+  const task = (async (): Promise<ServerVotesMap> => {
+    try {
+      const { data, error } = await supabase.rpc('get_server_votes_summary', {
+        p_hub: hub,
+        p_item_id: String(itemId),
+      });
+
+      if (error) {
+        return cached?.data ?? {};
+      }
+
+      const normalized = normalizeSummaryPayload(data);
+      summaryCache.set(key, { data: normalized, ts: Date.now() });
+      if (summaryCache.size > MAX_CACHE_ENTRIES) {
+        const oldest = summaryCache.keys().next().value;
+        if (oldest !== undefined) summaryCache.delete(oldest);
+      }
+      return normalized;
+    } catch {
+      return cached?.data ?? {};
+    } finally {
+      inFlightSummaries.delete(key);
+    }
+  })();
+
+  inFlightSummaries.set(key, task);
+  return task;
 }
 
 export async function castServerVote(input: CastServerVoteInput): Promise<void> {

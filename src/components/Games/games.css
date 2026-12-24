@@ -33,7 +33,7 @@
 .nl-games-sidebar{width:256px;flex:0 0 auto;display:flex;flex-direction:column;border-radius:14px;background:linear-gradient(180deg,rgba(10,14,22,.62),rgba(8,10,16,.72));border:1px solid rgba(255,255,255,.10);box-shadow:inset 0 1px 0 rgba(255,255,255,.10);overflow:hidden;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .nl-sidebar-heading{padding:11px 13px;font-size:.7rem;letter-spacing:.18em;text-transform:uppercase;color:#a9bdda;border-bottom:1px solid rgba(255,255,255,.07)}
 .nl-game-list{list-style:none;margin:0;padding:6px;overflow-y:auto;flex:1;display:flex;flex-direction:column;gap:4px}
-.nl-game-item{display:flex;align-items:center;gap:10px;width:100%;padding:7px 9px;border-radius:10px;cursor:pointer;text-align:left;color:#dbe6f6;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);transition:transform .12s ease,box-shadow .18s ease,background .18s ease}
+.nl-game-item{content-visibility:auto;contain-intrinsic-size:auto 56px;display:flex;align-items:center;gap:10px;width:100%;padding:7px 9px;border-radius:10px;cursor:pointer;text-align:left;color:#dbe6f6;background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.02));border:1px solid rgba(255,255,255,.08);box-shadow:inset 0 1px 0 rgba(255,255,255,.12);transition:transform .12s ease,box-shadow .18s ease,background .18s ease}
 @media (hover: hover) {
   .nl-game-item:hover{background:linear-gradient(180deg,rgba(120,180,255,.18),rgba(120,180,255,.05));box-shadow:0 0 14px rgba(110,170,255,.35),inset 0 1px 0 rgba(255,255,255,.25)}
 }
@@ -105,7 +105,7 @@
 @media (max-width:767px) and (orientation:portrait){
   .nl-screen-wrap.is-touch.has-touch-controls{background:#070a14}
   .nl-screen-wrap.is-touch.has-touch-controls .nl-screen{flex:0 0 auto;width:100%;aspect-ratio:4 / 3;max-height:52dvh;margin-top:calc(44px + env(safe-area-inset-top));border-radius:14px;border:1px solid rgba(255,255,255,.14)}
-  .nl-screen-wrap.is-touch.has-touch-controls .nl-touch{position:relative;inset:auto;flex:1 1 auto;min-height:0;align-items:center;justify-content:space-between;padding:12px 14px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(14,20,34,.72),rgba(7,10,18,.94));border-top:1px solid rgba(255,255,255,.16);backdrop-filter:blur(20px) saturate(160%);-webkit-backdrop-filter:blur(20px) saturate(160%);pointer-events:auto}
+  .nl-screen-wrap.is-touch.has-touch-controls .nl-touch{position:relative;inset:auto;flex:1 1 auto;min-height:0;align-items:center;justify-content:space-between;padding:12px 14px calc(18px + env(safe-area-inset-bottom));background:linear-gradient(180deg,rgba(14,20,34,.92),rgba(7,10,18,.97));border-top:1px solid rgba(255,255,255,.16);pointer-events:auto}
 }
 
 @media (prefers-reduced-motion:reduce){
@@ -361,5 +361,16 @@
   }
 }
 
-
-
+:root[data-nl-glass-tier="lite"] .nl-games-window,
+:root[data-nl-glass-tier="lite"] .nl-games-sidebar,
+:root[data-nl-glass-tier="lite"] .nl-screen-overlay,
+:root[data-nl-glass-tier="lite"] .nl-touch-btn,
+:root[data-nl-glass-tier="lite"] .nl-screen-bar.is-floating,
+:root[data-nl-glass-tier="lite"] .nl-touch-meta-btn,
+:root[data-nl-glass-tier="lite"] .nl-pc-pill-btn,
+:root[data-nl-glass-tier="lite"] .nl-pc-controls-bar,
+:root[data-nl-glass-tier="lite"] .nl-pc-external-card,
+:root[data-nl-glass-tier="lite"] .nl-pc-modal-backdrop {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}

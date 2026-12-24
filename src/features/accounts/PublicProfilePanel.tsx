@@ -5,7 +5,7 @@ import { supabase } from '../../config/supabase';
 import { useAuthActions, useAuthSession } from '../../context/AuthContext';
 import { isAdmin } from '../../config/admin';
 import { buildNlUrl } from '../../utils/nlRouter';
-import { AvatarFrame } from '../account/components/AvatarFrame';
+import { AvatarFrame, SmoothAvatarImg } from '../account/components/AvatarFrame';
 import { ProfileBackdrop } from '../account/components/ProfileBackdrop';
 import { RoleBadgeChips } from '../account/roleBadge';
 import { useProfileRating } from './useProfileRating';
@@ -16,12 +16,24 @@ import {
   uploadProfileCoverFile,
   clearProfileCover,
   saveProfileCoverPlaylist,
+  deleteOldAvatarIfOwned,
 } from '../account/utils/avatarStorage';
 import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
 import { useCoverPlaylistRotator } from '../account/hooks/useCoverPlaylistRotator';
 import { acquireProfileFullscreenLock } from '../account/utils/fullscreenLayerLock';
 import type { ProfileCoverPlaylist } from '../account/utils/coverPlaylistTypes';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
+import {
+  isR2MediaUrl,
+  purgeEdgeCacheTags,
+  releaseR2Media,
+} from '../../services/r2DirectUploadService';
+import {
+  broadcastNlEvent,
+  evictMediaUrlFromSw,
+  evictMediaUrlsFromSw,
+  subscribeNlEvents,
+} from '../../utils/nlBroadcastSync';
 import '../../styles/components/profile-page.css';
 import '../../styles/components/mobile-modals.css';
 import '../../styles/components/profile-mobile-fit.css';
@@ -37,7 +49,9 @@ interface PubProfile {
   username_slug?: string | null;
   display_name: string | null;
   avatar_url: string | null;
+  avatar_thumbhash?: string | null;
   cover_url?: string | null;
+  cover_thumbhash?: string | null;
   cover_playlist?: ProfileCoverPlaylist | null;
   bio: string | null;
   frame: string | null;
@@ -91,11 +105,65 @@ export function PublicProfilePanel({
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverError, setCoverError] = useState<string | null>(null);
   const [coverPlaylistOpen, setCoverPlaylistOpen] = useState(false);
+  const [optimisticCoverMediaType, setOptimisticCoverMediaType] = useState<
+    'image' | 'gif' | 'video' | null
+  >(null);
   const coverFileRef = useRef<HTMLInputElement | null>(null);
+  const activeObjectUrlsRef = useRef<Set<string>>(new Set());
   const coverRotator = useCoverPlaylistRotator(
     data?.profile?.cover_url,
     data?.profile?.cover_playlist,
   );
+
+  // Guarantee zero object URL memory leaks if panel closes during an in-flight cover upload
+  useEffect(() => {
+    const registry = activeObjectUrlsRef.current;
+    return () => {
+      registry.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke error
+        }
+      });
+      registry.clear();
+    };
+  }, []);
+
+  // Zero-network cross-tab sync for open public profile
+  useEffect(() => {
+    return subscribeNlEvents((event) => {
+      if (event.type !== 'PROFILE_UPDATED' || event.userId !== id) return;
+      const patch = event.patch;
+      setData((prev) => {
+        if (!prev?.profile) return prev;
+        return {
+          ...prev,
+          profile: {
+            ...prev.profile,
+            ...(patch.display_name !== undefined ? { display_name: patch.display_name } : {}),
+            ...(patch.bio !== undefined ? { bio: patch.bio } : {}),
+            ...(patch.avatar_url !== undefined ? { avatar_url: patch.avatar_url } : {}),
+            ...(patch.avatar_thumbhash !== undefined
+              ? { avatar_thumbhash: patch.avatar_thumbhash }
+              : {}),
+            ...(patch.cover_url !== undefined ? { cover_url: patch.cover_url } : {}),
+            ...(patch.cover_thumbhash !== undefined
+              ? { cover_thumbhash: patch.cover_thumbhash }
+              : {}),
+            ...(patch.cover_playlist !== undefined ? { cover_playlist: patch.cover_playlist } : {}),
+            ...(patch.frame !== undefined ? { frame: patch.frame } : {}),
+            ...(patch.role !== undefined ? { role: patch.role } : {}),
+            ...(patch.badge !== undefined ? { badge: patch.badge } : {}),
+            ...(patch.star_count !== undefined ? { star_count: patch.star_count } : {}),
+            ...(patch.starred_by_me !== undefined ? { starred_by_me: patch.starred_by_me } : {}),
+          },
+        };
+      });
+      if (patch.star_count !== undefined) setCount(patch.star_count);
+      if (patch.starred_by_me !== undefined) setMine(patch.starred_by_me);
+    });
+  }, [id]);
 
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
@@ -107,9 +175,10 @@ export function PublicProfilePanel({
   }, []);
 
   const fetchProfile = useCallback(
-    async (force = false) => {
+    async (force = false, signal?: AbortSignal) => {
       try {
-        const d = await fetchPublicProfile(id, { force });
+        const d = await fetchPublicProfile(id, { force, signal });
+        if (signal?.aborted) return;
         if (d) {
           const parsed = d as Pub;
           setData(parsed);
@@ -120,6 +189,13 @@ export function PublicProfilePanel({
           }
         }
       } catch (err) {
+        if (
+          signal?.aborted ||
+          (err instanceof DOMException && err.name === 'AbortError') ||
+          (err instanceof Error && err.name === 'AbortError')
+        ) {
+          return;
+        }
         console.error('[PublicProfilePanel] fetch failed', err);
       }
     },
@@ -127,7 +203,11 @@ export function PublicProfilePanel({
   );
 
   useEffect(() => {
-    void fetchProfile();
+    const controller = new AbortController();
+    void fetchProfile(false, controller.signal);
+    return () => {
+      controller.abort();
+    };
   }, [fetchProfile]);
 
   const onStar = async () => {
@@ -137,7 +217,19 @@ export function PublicProfilePanel({
       const r = await toggle(id);
       setCount(r.star_count);
       setMine(r.starred_by_me);
-      await fetchProfile(true);
+      setData((prev) =>
+        prev?.profile
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                star_count: r.star_count,
+                starred_by_me: r.starred_by_me,
+              },
+            }
+          : prev,
+      );
+      invalidateProfile(id);
       onChanged?.();
     } finally {
       setBusy(false);
@@ -166,13 +258,32 @@ export function PublicProfilePanel({
     if (clearingAvatar) return;
     setClearingAvatar(true);
     try {
+      const prevAvatarUrl = data?.profile?.avatar_url ?? null;
       const { error } = await supabase.rpc('admin_clear_avatar', { target: id });
       if (error) {
         console.error('[admin_clear_avatar] failed', error);
         return;
       }
       setConfirmClearAvatar(false);
+      try {
+        await supabase
+          .from('profiles')
+          .update({ avatar_thumbhash: null })
+          .eq('id', id);
+      } catch {
+        // Non-fatal if column is unavailable
+      }
+      if (prevAvatarUrl) {
+        evictMediaUrlFromSw(prevAvatarUrl);
+        void deleteOldAvatarIfOwned(prevAvatarUrl, { isAdminPurge: true });
+      }
       invalidateProfile(id);
+      void purgeEdgeCacheTags(['accounts', `profile:${id}`]);
+      broadcastNlEvent({
+        type: 'PROFILE_UPDATED',
+        userId: id,
+        patch: { avatar_url: null, avatar_thumbhash: null },
+      });
       await fetchProfile(true);
       onChanged?.();
     } finally {
@@ -184,13 +295,114 @@ export function PublicProfilePanel({
     const file = e.target.files?.[0];
     if (coverFileRef.current) coverFileRef.current.value = '';
     if (!file || !admin || !user?.email) return;
+
+    const prevCoverUrl = data?.profile?.cover_url ?? null;
+    const prevCoverThumbhash = data?.profile?.cover_thumbhash ?? null;
+    const prevCoverPlaylist = data?.profile?.cover_playlist ?? null;
+    const isVideoFile = file.type.startsWith('video/');
+    const isGifFile = file.type === 'image/gif';
+
+    let optimisticUrl: string | null = null;
+    if (typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function') {
+      try {
+        optimisticUrl = URL.createObjectURL(file);
+        activeObjectUrlsRef.current.add(optimisticUrl);
+      } catch {
+        optimisticUrl = null;
+      }
+    }
+
+    const revokePreview = (permanentImgUrl?: string | null) => {
+      if (!optimisticUrl) return;
+      const target = optimisticUrl;
+      const doRevoke = () => {
+        activeObjectUrlsRef.current.delete(target);
+        try {
+          URL.revokeObjectURL(target);
+        } catch {
+          // ignore revoke error
+        }
+      };
+      if (!permanentImgUrl || typeof window === 'undefined' || typeof Image === 'undefined') {
+        doRevoke();
+        return;
+      }
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        doRevoke();
+      };
+      const guard = window.setTimeout(finish, 8000);
+      const probe = new Image();
+      probe.onload = () => {
+        window.clearTimeout(guard);
+        finish();
+      };
+      probe.onerror = () => {
+        window.clearTimeout(guard);
+        finish();
+      };
+      probe.src = permanentImgUrl;
+    };
+
+    if (optimisticUrl) {
+      setOptimisticCoverMediaType(isVideoFile ? 'video' : isGifFile ? 'gif' : 'image');
+      setData((prev) =>
+        prev?.profile
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                cover_url: optimisticUrl,
+                cover_playlist: null,
+              },
+            }
+          : prev,
+      );
+    }
+
     setCoverUploading(true);
     setCoverError(null);
     try {
-      await uploadProfileCoverFile(id, file, user.email);
-      await fetchProfile(true);
+      const { publicUrl, thumbhash } = await uploadProfileCoverFile(
+        id,
+        file,
+        user.email,
+        prevCoverUrl,
+      );
+      setOptimisticCoverMediaType(null);
+      setData((prev) =>
+        prev?.profile
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                cover_url: publicUrl,
+                cover_thumbhash: thumbhash ?? null,
+                cover_playlist: null,
+              },
+            }
+          : prev,
+      );
+      revokePreview(isVideoFile ? null : publicUrl);
       onChanged?.();
     } catch (err) {
+      setOptimisticCoverMediaType(null);
+      setData((prev) =>
+        prev?.profile
+          ? {
+              ...prev,
+              profile: {
+                ...prev.profile,
+                cover_url: prevCoverUrl,
+                cover_thumbhash: prevCoverThumbhash,
+                cover_playlist: prevCoverPlaylist,
+              },
+            }
+          : prev,
+      );
+      revokePreview();
       setCoverError(String((err as Error).message));
     } finally {
       setCoverUploading(false);
@@ -202,10 +414,23 @@ export function PublicProfilePanel({
     setCoverUploading(true);
     setCoverError(null);
     try {
+      const prevCoverUrl = data?.profile?.cover_url ?? null;
+      const playlistUrls = (data?.profile?.cover_playlist?.items ?? []).map((item) => item.url);
       if (data?.profile?.cover_playlist) {
         await saveProfileCoverPlaylist(id, null);
+        const r2Urls = Array.from(
+          new Set(
+            [prevCoverUrl, ...playlistUrls].filter((u): u is string => Boolean(u && isR2MediaUrl(u))),
+          ),
+        );
+        if (r2Urls.length > 0) {
+          evictMediaUrlsFromSw(r2Urls);
+          void Promise.allSettled(
+            r2Urls.map((url) => releaseR2Media({ url, isAdminPurge: true })),
+          );
+        }
       } else {
-        await clearProfileCover(id);
+        await clearProfileCover(id, prevCoverUrl);
       }
       await fetchProfile(true);
       onChanged?.();
@@ -315,7 +540,12 @@ export function PublicProfilePanel({
                   <>
                     <ProfileCoverMedia
                       url={coverRotator.activeUrl}
-                      mediaType={coverRotator.activeItem?.mediaType}
+                      mediaType={
+                        coverRotator.activeItem?.mediaType ??
+                        optimisticCoverMediaType ??
+                        undefined
+                      }
+                      thumbhash={p.cover_thumbhash ?? null}
                       className="absolute inset-0 z-0 w-full h-full object-cover object-center pointer-events-none select-none"
                     />
                     <div
@@ -376,10 +606,16 @@ export function PublicProfilePanel({
                 <div className="nl-pub-hero-grid">
                   {/* Identity + Serif Bio Quote */}
                   <div className="nl-pub-identity-row flex items-center gap-3 sm:gap-5 min-w-0 pointer-events-auto">
-                    <AvatarFrame frame={p.frame} size={112} withMist>
+                    <AvatarFrame
+                      frame={p.frame}
+                      size={112}
+                      withMist
+                      thumbhash={p.avatar_thumbhash ?? null}
+                    >
                       {p.avatar_url ? (
-                        <img
+                        <SmoothAvatarImg
                           src={p.avatar_url}
+                          hasThumbhash={Boolean(p.avatar_thumbhash)}
                           alt=""
                           decoding="async"
                           referrerPolicy="no-referrer"

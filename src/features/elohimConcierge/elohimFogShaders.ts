@@ -32,6 +32,7 @@ export interface FogStateModifier {
 
 interface NavigatorWithDeviceMemory extends Navigator {
   readonly deviceMemory?: number;
+  readonly connection?: { readonly saveData?: boolean };
 }
 
 export const ELOHIM_FOG_DEFAULT: Readonly<ElohimFogConfig> = {
@@ -195,8 +196,24 @@ export function getFogDeviceTier(prefersReducedMotion?: boolean): FogDeviceTier 
   if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
     return 'reduced';
   }
+  if (
+    typeof document !== 'undefined' &&
+    document.documentElement?.getAttribute('data-nl-glass-tier') === 'lite'
+  ) {
+    return 'low';
+  }
+  if (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches) {
+    return 'low';
+  }
   const nav = navigator as NavigatorWithDeviceMemory;
-  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 6;
-  const memory = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 8;
+  if (nav.connection?.saveData) {
+    return 'low';
+  }
+  const touchPoints = typeof nav.maxTouchPoints === 'number' ? nav.maxTouchPoints : 0;
+  if (touchPoints > 1) {
+    return 'low';
+  }
+  const cores = typeof nav.hardwareConcurrency === 'number' ? nav.hardwareConcurrency : 4;
+  const memory = typeof nav.deviceMemory === 'number' ? nav.deviceMemory : 4;
   return cores <= 4 || memory <= 4 ? 'low' : 'high';
 }

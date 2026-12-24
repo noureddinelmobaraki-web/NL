@@ -122,7 +122,7 @@ export const ImageEnhanceModal: React.FC<ImageEnhanceModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="4K Super-Resolution & Face Restoration Studio"
-      className="fixed inset-0 z-[9200] flex items-center justify-center px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-6 bg-slate-900/50 backdrop-blur-md animate-fadeIn"
+      className="fixed inset-0 z-[9200] flex items-center justify-center px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-6 bg-slate-900/50 sm:backdrop-blur-md animate-fadeIn"
       onClick={(e) => {
         if (e.target === e.currentTarget && !isRunning) {
           resetEnhance();

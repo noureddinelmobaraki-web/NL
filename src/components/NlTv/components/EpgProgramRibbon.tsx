@@ -14,7 +14,7 @@ export const EpgProgramRibbon: React.FC<EpgProgramRibbonProps> = ({ epg, program
 
   return (
     <div className="w-full max-w-xl mx-auto px-4 mb-2 pointer-events-auto">
-      <div className="rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/10 px-4 py-2.5 flex flex-col gap-1.5 shadow-xl">
+      <div className="rounded-2xl bg-neutral-950/70 sm:backdrop-blur-md border border-white/10 px-4 py-2.5 flex flex-col gap-1.5 shadow-xl">
         <div className="flex items-center justify-between gap-2 text-[11px]">
           <div className="flex items-center gap-1.5 text-sky-300 font-bold truncate">
             <GlassVectorIcon icon={Clock} theme="science" size={12} badge={false} />

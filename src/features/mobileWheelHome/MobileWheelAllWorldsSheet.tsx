@@ -30,7 +30,7 @@ export function MobileWheelAllWorldsSheet({
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        e.stopPropagation();
+        e.stopImmediatePropagation();
         onClose();
       }
     };
@@ -166,6 +166,34 @@ export function MobileWheelAllWorldsSheet({
               ))}
             </div>
           )}
+
+          <footer
+            className="mwh-allworlds-footer mt-4 pt-3 border-t border-white/10"
+            aria-label="Platform and Portals"
+          >
+            <div className="text-[11px] font-bold uppercase tracking-wider text-white/55 mb-2">
+              المنصة والبوابات · Platform &amp; Portals
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { href: '/accounts', label: 'Accounts · الحسابات' },
+                { href: '/portrait', label: 'Portrait · البورتريه' },
+                { href: '/portal', label: 'Portal · البوابة' },
+                { href: '/videos', label: 'Videos · الفيديو' },
+                { href: '/series', label: 'Series · المسلسلات' },
+              ].map((link) => (
+                <a
+                  key={link.href}
+                  href={link.href}
+                  onClick={() => onClose()}
+                  className="mwh-allworlds-footer-link inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:bg-white/12 text-xs font-semibold text-white/85 transition"
+                >
+                  <span>{link.label}</span>
+                  <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
+                </a>
+              ))}
+            </div>
+          </footer>
         </div>
       </div>
     </div>

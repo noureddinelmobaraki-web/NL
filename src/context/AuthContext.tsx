@@ -159,6 +159,8 @@ export interface AuthContextType {
   closeProfile: () => void
   // حالة الحظر والتقييد الإداري للحساب
   accountEnforcement: AccountEnforcementState
+  profileDisplayName: string | null
+  profileAvatarUrl: string | null
   // دوال المصادقة
   signInWithPassword: (email: string, password: string) => Promise<AuthResult>
   signUpWithPassword: (email: string, password: string, displayName?: string) => Promise<AuthResult>
@@ -180,6 +182,8 @@ export interface AuthSessionContextType {
   loading: boolean
   isConfigured: boolean
   accountEnforcement: AccountEnforcementState
+  profileDisplayName: string | null
+  profileAvatarUrl: string | null
 }
 
 export interface AuthOverlayContextType {
@@ -225,6 +229,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     bannedUntil: null,
     restrictedFeatures: {},
   })
+  const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null)
+  const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null)
 
   const prevUrlBeforeProfileRef = useRef<string | null>(null)
 
@@ -240,7 +246,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (authUnsubRef.current || !mountedRef.current) return
     const { data: sub } = client.auth.onAuthStateChange((event, newSession) => {
       if (!mountedRef.current) return
-      setSession(newSession)
+      setSession((prev) =>
+        prev?.access_token === newSession?.access_token ? prev : newSession,
+      )
       setUser((prev) => {
         const next = newSession?.user ?? null
         if (!next) return null
@@ -304,7 +312,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!client || !mountedRef.current) return
         const { data } = await client.auth.getSession()
         if (!mountedRef.current) return
-        setSession(data.session)
+        setSession((prev) =>
+          prev?.access_token === data.session?.access_token ? prev : data.session,
+        )
         setUser((prev) => {
           const next = data.session?.user ?? null
           if (!next) return null
@@ -384,6 +394,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!user) {
       setProfileOpen(false)
+      setProfileDisplayName(null)
+      setProfileAvatarUrl(null)
       setAccountEnforcement({
         checked: true,
         isBanned: false,
@@ -429,7 +441,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setWelcomeNamePromptOpen(false)
       return
     }
-    if (isAdmin(activeUser.email)) {
+    const isAdminUser = isAdmin(activeUser.email)
+    if (isAdminUser) {
       setWelcomeNamePromptOpen(false)
       setAccountEnforcement({
         checked: true,
@@ -438,14 +451,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         bannedUntil: null,
         restrictedFeatures: {},
       })
-      return
     }
     let cancelled = false
     void (async () => {
       try {
         const client = await getClient()
         if (!client || typeof client.from !== 'function') {
-          if (!cancelled) {
+          if (!cancelled && !isAdminUser) {
             setAccountEnforcement({
               checked: true,
               isBanned: false,
@@ -456,32 +468,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
           return
         }
+        const selectColumns = isAdminUser
+          ? 'display_name, avatar_url'
+          : 'display_name, avatar_url, display_name_changed_at, is_banned, ban_reason, banned_until, restricted_features'
         const { data, error } = await client
           .from('profiles')
-          .select('display_name, display_name_changed_at, is_banned, ban_reason, banned_until, restricted_features')
+          .select(selectColumns)
           .eq('id', activeUser.id)
           .maybeSingle()
 
         if (cancelled) return
         if (error || !data) {
-          setAccountEnforcement({
-            checked: true,
-            isBanned: false,
-            banReason: null,
-            bannedUntil: null,
-            restrictedFeatures: {},
-          })
+          if (!isAdminUser) {
+            setAccountEnforcement({
+              checked: true,
+              isBanned: false,
+              banReason: null,
+              bannedUntil: null,
+              restrictedFeatures: {},
+            })
+          }
           return
         }
 
         const rawRow = data as {
           display_name?: string | null
+          avatar_url?: string | null
           display_name_changed_at?: string | null
           is_banned?: boolean | null
           ban_reason?: string | null
           banned_until?: string | null
           restricted_features?: UserRestrictedFeatures | null
         }
+
+        setProfileDisplayName(rawRow.display_name ?? null)
+        setProfileAvatarUrl(rawRow.avatar_url ?? null)
+
+        if (isAdminUser) return
+
         const untilIso = rawRow.banned_until ?? null
         const untilExpired =
           Boolean(untilIso) &&
@@ -775,8 +799,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loading,
       isConfigured,
       accountEnforcement,
+      profileDisplayName,
+      profileAvatarUrl,
     }),
-    [session, user, loading, accountEnforcement],
+    [session, user, loading, accountEnforcement, profileDisplayName, profileAvatarUrl],
   )
 
   const overlayValue = useMemo<AuthOverlayContextType>(

@@ -1,9 +1,10 @@
 // src/home/HomeInteractiveMap.tsx
-import { memo, type ReactNode, useRef } from 'react';
+import { memo, type ReactNode, useEffect, useRef } from 'react';
 import { Station } from './Station';
 import type { StationWeight } from './StationWindow';
 import { useAdaptivePerformance } from '../hooks/useAdaptivePerformance';
 import { useHomeMotionMode } from './motion/useHomeMotionMode';
+import { useHomeMapState } from './useHomeMapState';
 
 export interface HomeStationInput {
   id: string;
@@ -47,6 +48,30 @@ export const HomeInteractiveMap = memo(function HomeInteractiveMap({
 
   const rootRef = useRef<HTMLDivElement | null>(null);
   const { effectiveMode } = useHomeMotionMode();
+  const setActiveStation = useHomeMapState((s) => s.setActiveStation);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || typeof IntersectionObserver === 'undefined') return;
+    const nodes = root.querySelectorAll<HTMLElement>('[data-station]');
+    if (nodes.length === 0) return;
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (!entry.isIntersecting) continue;
+          const stationId = entry.target.getAttribute('data-station');
+          if (stationId) {
+            setActiveStation(stationId);
+          }
+        }
+      },
+      { rootMargin: '-25% 0px -25% 0px', threshold: 0.05 },
+    );
+
+    nodes.forEach((node) => io.observe(node));
+    return () => io.disconnect();
+  }, [stations.length, setActiveStation]);
 
   return (
     <div

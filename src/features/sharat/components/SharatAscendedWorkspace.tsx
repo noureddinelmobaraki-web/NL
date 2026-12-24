@@ -64,7 +64,11 @@ export const SharatAscendedWorkspace: React.FC<SharatAscendedWorkspaceProps> = (
 
   return (
     <div
-      className="fixed inset-0 z-[10600] flex items-center justify-center p-3 sm:p-6 max-md:pt-[calc(env(safe-area-inset-top,0px)+12px)] max-md:pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-black/85 backdrop-blur-2xl"
+      className="fixed inset-0 z-[10600] flex items-center justify-center p-3 sm:p-6 max-md:pt-[calc(env(safe-area-inset-top,0px)+12px)] max-md:pb-[calc(env(safe-area-inset-bottom,0px)+12px)] bg-black/85"
+      style={{
+        backdropFilter: 'var(--nl-glass-blur-md)',
+        WebkitBackdropFilter: 'var(--nl-glass-blur-md)',
+      }}
       dir="rtl"
       onClick={onClose}
     >

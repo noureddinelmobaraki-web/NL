@@ -7,25 +7,27 @@
  * `/NL/call` and while floating over any other page.
  */
 
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Loader2, X } from 'lucide-react';
-import { isCallPhaseActive, useCallSessionStore } from './callSessionStore';
+import { isCallPhaseActive, useCallSessionStore } from './callSessionLite';
 
 export function CallActionHud() {
   const phase = useCallSessionStore((s) => s.phase);
   const actionHud = useCallSessionStore((s) => s.actionHud);
   const clearActionHud = useCallSessionStore((s) => s.clearActionHud);
 
-  if (!isCallPhaseActive(phase) || !actionHud) {
+  if (!isCallPhaseActive(phase) || !actionHud || typeof document === 'undefined') {
     return null;
   }
 
-  return (
+  return createPortal(
     <div
       dir="rtl"
       role="status"
       aria-live="polite"
+      data-nl-agent-ignore="true"
       data-nl-action-hud={actionHud.status}
-      className="fixed top-[calc(env(safe-area-inset-top,0px)+64px)] sm:top-5 left-1/2 -translate-x-1/2 z-[9998] pointer-events-none px-4 max-w-[92vw]"
+      className="fixed top-[calc(max(10px,env(safe-area-inset-top,0px))+56px)] left-1/2 -translate-x-1/2 z-[var(--nl-z-hud,10700)] pointer-events-none px-4 max-w-[92vw]"
     >
       <div className="bg-neutral-950/82 sm:bg-neutral-950/80 sm:backdrop-blur-xl border border-amber-200/20 text-amber-50 rounded-full px-4 py-2 shadow-2xl flex items-center gap-2.5 text-xs font-medium">
         {actionHud.status === 'running' && (
@@ -53,7 +55,8 @@ export function CallActionHud() {
           <X className="w-3 h-3" aria-hidden="true" />
         </button>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

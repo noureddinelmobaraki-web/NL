@@ -60,7 +60,7 @@ function resolvePoster(raw?: string): string | undefined {
 export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, item }) => {
   const { user } = useAuthSession();
   const { openAuthModal } = useAuthActions();
-  const { data: extras, refresh } = useLetterboxdProfile(user?.id);
+  const { data: extras } = useLetterboxdProfile(open ? user?.id : null);
 
   const [rating, setRating] = useState<number>(0);
   const [watchedDate, setWatchedDate] = useState<string>(() =>
@@ -99,8 +99,11 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, ite
     let cancelled = false;
     void Promise.all(
       extras.lists.map(async (list) => {
+        if (list.items_count === 0) {
+          return [list.id, false] as const;
+        }
         const items =
-          list.items && list.items.length > 0
+          list.items !== undefined
             ? list.items
             : await fetchUserListItems(list.id).catch(() => []);
         const has = items.some(
@@ -166,7 +169,6 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, ite
       setRating(0);
       setIsRewatch(false);
       setIsSpoiler(false);
-      void refresh(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to log to diary.');
     } finally {
@@ -193,7 +195,6 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, ite
           metadata: item.metadata,
         });
       }
-      void refresh(true);
     } catch (err) {
       setMemberMap((prev) => ({ ...prev, [listId]: currentlyIn }));
       setErrorMsg(err instanceof Error ? err.message : 'Could not update list.');
@@ -225,7 +226,6 @@ export const QuickLogSheet: React.FC<QuickLogSheetProps> = ({ open, onClose, ite
       setInlineTitle('');
       setInlineRanked(false);
       setCreatingInline(false);
-      void refresh(true);
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Could not create list.');
     } finally {

@@ -4,6 +4,8 @@ import { X } from 'lucide-react';
 import type Hls from 'hls.js';
 import { ACCOUNTS_BG_HLS } from '../../config/media';
 import { audioManager } from '../../audio/audioManager';
+import { getGlassTier } from '../../core/glassTier';
+import { shouldAutoplayVideo } from '../../utils/networkPolicy';
 import '../../styles/aero-gallery.css';
 
 export type AeroAlbum = 'mebit' | 'lens';
@@ -30,13 +32,10 @@ interface AeroGalleryHubProps {
 /** Same low-power guard used by AccountsBackgroundVideo. */
 function shouldSkipVideo(): boolean {
   if (typeof window === 'undefined') return true;
-  const rm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const conn = (navigator as any).connection;
-  const saveData = !!conn?.saveData;
-  const slowNet = /(^|-)2g$/.test(conn?.effectiveType ?? '');
-  const weak = (navigator.hardwareConcurrency ?? 8) <= 4
-    && window.matchMedia?.('(hover:none)').matches;
-  return !!(rm || saveData || slowNet || weak);
+  if (!shouldAutoplayVideo()) return true;
+  if (getGlassTier() === 'lite') return true;
+  if (window.matchMedia?.('(max-width: 767px)').matches) return true;
+  return false;
 }
 
 /** Split a flat image list into increasing-width rows -> pyramid shape. */

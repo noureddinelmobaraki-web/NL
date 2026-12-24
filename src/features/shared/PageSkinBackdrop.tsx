@@ -11,7 +11,8 @@
  *   image/video backgrounds so every frosted card and dark text stays WCAG AA legible.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { thumbHashToDataURL } from '../../utils/thumbhash';
 import {
   clampVeilOpacity,
   usePageSkinBackground,
@@ -67,6 +68,47 @@ function useIsMobileViewport(): boolean {
   return isMobile;
 }
 
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState<boolean>(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return false;
+    }
+    return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = (e: MediaQueryListEvent) => setReduced(e.matches);
+    setReduced(mq.matches);
+    if (typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', onChange);
+      return () => mq.removeEventListener('change', onChange);
+    }
+    mq.addListener(onChange);
+    return () => mq.removeListener(onChange);
+  }, []);
+
+  return reduced;
+}
+
+function useDocumentVisible(): boolean {
+  const [visible, setVisible] = useState<boolean>(() =>
+    typeof document === 'undefined' ? true : !document.hidden,
+  );
+
+  useEffect(() => {
+    if (typeof document === 'undefined') return undefined;
+    const onChange = () => setVisible(!document.hidden);
+    document.addEventListener('visibilitychange', onChange);
+    return () => document.removeEventListener('visibilitychange', onChange);
+  }, []);
+
+  return visible;
+}
+
 export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   pageId,
   variant = 'prism-crystal-light',
@@ -79,37 +121,87 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const [mediaError, setMediaError] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const isMobile = useIsMobileViewport();
+  const prefersReducedMotion = usePrefersReducedMotion();
+  const isDocumentVisible = useDocumentVisible();
+  const isVideoActive = !paused && isDocumentVisible && !prefersReducedMotion;
+
+  const thumbhashDataUrl = useMemo(() => {
+    if (!entry?.thumbhash) return null;
+    return thumbHashToDataURL(entry.thumbhash);
+  }, [entry?.thumbhash]);
 
   useEffect(() => {
     setMediaError(false);
   }, [entry?.url, entry?.mediaType]);
 
   useEffect(() => {
-    const syncPlayback = () => {
-      const video = videoRef.current;
-      if (!video) return;
-      const shouldPause = Boolean(paused) || (typeof document !== 'undefined' && document.hidden);
-      if (shouldPause) {
-        if (!video.paused) {
-          video.pause();
-        }
-      } else if (video.paused) {
-        const playPromise = video.play();
-        if (playPromise && typeof playPromise.catch === 'function') {
-          playPromise.catch(() => {
-            /* ignore autoplay interruption */
-          });
+    const video = videoRef.current;
+    if (!video) return;
+    if (!isVideoActive) {
+      if (!video.paused) {
+        video.pause();
+      }
+      if (prefersReducedMotion || paused) {
+        try {
+          video.removeAttribute('src');
+          video.load();
+        } catch {
+          /* ignore unload error */
         }
       }
-    };
+      return;
+    }
 
-    syncPlayback();
-    if (typeof document === 'undefined') return undefined;
-    document.addEventListener('visibilitychange', syncPlayback);
-    return () => {
-      document.removeEventListener('visibilitychange', syncPlayback);
-    };
-  }, [paused, entry?.url, entry?.mediaType, mediaError]);
+    if (video.paused) {
+      const playPromise = video.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => {
+          /* ignore autoplay interruption */
+        });
+      }
+    }
+  }, [isVideoActive, paused, prefersReducedMotion, entry?.url, entry?.mediaType, mediaError]);
+
+  const renderBackdropMedia = (activeEntry: PageBackgroundEntry) => {
+    if (activeEntry.mediaType === 'video') {
+      return (
+        <video
+          ref={videoRef}
+          key={activeEntry.url}
+          src={isVideoActive ? activeEntry.url : undefined}
+          poster={thumbhashDataUrl ?? undefined}
+          autoPlay={isVideoActive}
+          loop
+          muted
+          playsInline
+          preload={isVideoActive ? 'metadata' : 'none'}
+          onError={() => setMediaError(true)}
+          className="h-full w-full object-cover"
+        />
+      );
+    }
+
+    return (
+      <img
+        key={activeEntry.url}
+        src={activeEntry.url}
+        alt=""
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setMediaError(true)}
+        className="h-full w-full object-cover"
+        style={
+          thumbhashDataUrl
+            ? {
+                backgroundImage: `url(${thumbhashDataUrl})`,
+                backgroundSize: 'cover',
+                backgroundPosition: 'center',
+              }
+            : undefined
+        }
+      />
+    );
+  };
 
   const positionClass = previewMode
     ? 'absolute inset-0 z-0 pointer-events-none overflow-hidden select-none'
@@ -242,29 +334,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Calibrated Dark Navy Synthwave Veil + CRT Scanlines */}
         <div
@@ -307,30 +377,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         className={positionClass}
         style={{ backgroundColor: '#008080', ...mobileGpuLayerStyle }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            preload="metadata"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Calibrated Win95 Teal Veil + subtle pixel dither so Win95 windows stay crisp */}
         <div
@@ -390,29 +437,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Dark Obsidian Contrast Veil + Perimeter Vignette + 32px Hairline Grid */}
         <div
@@ -494,29 +519,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Brushed Silver Metallic Veil preserving dark-slate & LCD legibility */}
         <div
@@ -592,29 +595,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Azul Noturno Calibrated Veil (Zero #000000) */}
         <div
@@ -666,29 +647,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Crisp Light Translucent White Veil for WCAG AA contrast */}
         <div
@@ -734,29 +693,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Archival Warm-Ivory Veil + Editorial Index Hairline Grid */}
         <div
@@ -804,29 +741,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Warm Swiss Paper Veil + 24px Basel Architectural Hairline Grid */}
         <div
@@ -874,29 +789,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         <div
           className="absolute inset-0"
@@ -950,29 +843,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
           ...mobileGpuLayerStyle,
         }}
       >
-        {entry.mediaType === 'video' ? (
-          <video
-            ref={videoRef}
-            key={entry.url}
-            src={entry.url}
-            autoPlay={!paused}
-            loop
-            muted
-            playsInline
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        ) : (
-          <img
-            key={entry.url}
-            src={entry.url}
-            alt=""
-            decoding="async"
-            referrerPolicy="no-referrer"
-            onError={() => setMediaError(true)}
-            className="h-full w-full object-cover"
-          />
-        )}
+        {renderBackdropMedia(entry)}
 
         {/* Neo-Brutalist Paper Veil */}
         <div
@@ -1034,29 +905,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       }}
     >
       {/* Layer 1: Custom Admin Image or Video Media */}
-      {entry.mediaType === 'video' ? (
-        <video
-          ref={videoRef}
-          key={entry.url}
-          src={entry.url}
-          autoPlay={!paused}
-          loop
-          muted
-          playsInline
-          onError={() => setMediaError(true)}
-          className="h-full w-full object-cover"
-        />
-      ) : (
-        <img
-          key={entry.url}
-          src={entry.url}
-          alt=""
-          decoding="async"
-          referrerPolicy="no-referrer"
-          onError={() => setMediaError(true)}
-          className="h-full w-full object-cover"
-        />
-      )}
+      {renderBackdropMedia(entry)}
 
       {/* Layer 2: Frosted Daylight Luminance Veil controlled by Admin veilOpacity (0.15..0.85) */}
       <div

@@ -15,6 +15,8 @@ import { useTranslation } from 'react-i18next';
 import { useDeviceType } from '../../hooks/useDeviceType';
 import { GameScreen } from './GameScreen';
 import { GAMES_BG_VIDEO } from '../../constants/assets';
+import { useGlassTier } from '../../core/glassTier';
+import { shouldAutoplayVideo } from '../../utils/networkPolicy';
 import {
   useUnifiedGamesCatalog,
   useGameBundleResolver,
@@ -209,19 +211,22 @@ export function GamesPage({ onClose }: GamesPageProps) {
     };
   }, []);
 
-  const bgVideo = (
-    <video
-      className="nl-games-video"
-      src={GAMES_BG_VIDEO}
-      autoPlay
-      loop
-      muted
-      playsInline
-      preload="metadata"
-      aria-hidden="true"
-      tabIndex={-1}
-    />
-  );
+  const glassTier = useGlassTier();
+  const allowBgVideo = !isTouch && glassTier !== 'lite' && shouldAutoplayVideo();
+  const bgVideo =
+    allowBgVideo && !selectedId ? (
+      <video
+        className="nl-games-video"
+        src={GAMES_BG_VIDEO}
+        autoPlay
+        loop
+        muted
+        playsInline
+        preload="metadata"
+        aria-hidden="true"
+        tabIndex={-1}
+      />
+    ) : null;
 
   const list = (
     <aside className="nl-games-sidebar" aria-label={t('games.title')}>

@@ -61,8 +61,8 @@ function loadTextureImage(url: string): Promise<HTMLImageElement | null> {
 
 function initGlResources(canvas: HTMLCanvasElement, initialWrap: number): GlResources | null {
   const gl = canvas.getContext('webgl', {
-    alpha: true, premultipliedAlpha: true, antialias: true,
-    preserveDrawingBuffer: true, powerPreference: 'low-power',
+    alpha: true, premultipliedAlpha: true, antialias: false,
+    preserveDrawingBuffer: false, powerPreference: 'low-power',
   });
   if (!gl) return null;
   const vs = compileHairShader(gl, gl.VERTEX_SHADER, HAIR_VERTEX_SHADER);
@@ -214,7 +214,16 @@ export function useElohimHairWebGL({
       assetsLoaded = true; renderOnce(0); setGlReady(true); startLoop();
     });
 
-    const onVis = () => { if (!document.hidden) startLoop(); };
+    const onVis = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else {
+        startLoop();
+      }
+    };
     const onLost = (e: Event) => { e.preventDefault(); if (rafId) { window.cancelAnimationFrame(rafId); rafId = 0; } setGlReady(false); };
     const onRestored = () => { if (!disposed) setRestoreGen((g) => g + 1); };
     document.addEventListener('visibilitychange', onVis);
@@ -234,6 +243,7 @@ export function useElohimHairWebGL({
       if (!res.gl.isContextLost()) {
         res.gl.deleteTexture(res.texBase); res.gl.deleteTexture(res.texMask);
         res.gl.deleteBuffer(res.vbo); res.gl.deleteBuffer(res.ibo); res.gl.deleteProgram(res.program);
+        res.gl.getExtension('WEBGL_lose_context')?.loseContext();
       }
     };
   }, [canvasRef, rigRef, assetBase, prefersReducedMotion, restoreGen]);

@@ -57,7 +57,7 @@ export const ModelTrashBinModal: React.FC<ModelTrashBinModalProps> = ({
       aria-modal="true"
       aria-label="Hidden Models Bin"
       dir="ltr"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:p-4 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(1rem,env(safe-area-inset-bottom,0px))] sm:p-4 sm:backdrop-blur-md"
       onClick={onClose}
     >
       <div

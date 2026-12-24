@@ -10,6 +10,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import { SegmentedLedMeter } from '../../components/CassetteHardwareMotifs';
+import { downloadBlobSafe } from '../../utils/downloadBlobSafe';
 import type { CustomToolPanelProps, PdfStudioSubMode } from '../toolTypes';
 import {
   extractOrSplitPdf,
@@ -269,12 +270,7 @@ const PdfStudioTool: React.FC<CustomToolPanelProps> = ({
   const handleDownload = () => {
     if (!artifact) return;
     const blob = new Blob([new Uint8Array(artifact.bytes)], { type: artifact.mimeType });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = artifact.fileName;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlobSafe(blob, artifact.fileName);
   };
 
   const tabs: Array<{ id: PdfStudioSubMode; label: string }> = [

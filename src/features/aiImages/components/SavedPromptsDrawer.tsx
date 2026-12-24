@@ -85,7 +85,7 @@ export function SavedPromptsDrawer({
       aria-modal="true"
       aria-label="Saved Prompts"
       onClick={onClose}
-      className="fixed inset-0 z-[9400] flex items-center justify-end bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-4 backdrop-blur-md"
+      className="fixed inset-0 z-[9400] flex items-center justify-end bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-4 sm:backdrop-blur-md"
     >
       <div
         onClick={(e) => e.stopPropagation()}

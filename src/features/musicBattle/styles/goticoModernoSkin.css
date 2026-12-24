@@ -767,15 +767,15 @@
 @keyframes gmWinnerStampPulse {
   0% {
     transform: scale(1.08);
-    box-shadow: 0 0 32px rgba(243, 223, 156, 0.72), 0 0 42px rgba(34, 139, 34, 0.6);
+    opacity: 0.88;
   }
   55% {
     transform: scale(1);
-    box-shadow: 0 0 22px rgba(34, 139, 34, 0.55), 0 0 28px rgba(212, 175, 55, 0.38);
+    opacity: 1;
   }
   100% {
     transform: scale(1);
-    box-shadow: 0 0 18px rgba(34, 139, 34, 0.44), 0 0 22px rgba(212, 175, 55, 0.28);
+    opacity: 1;
   }
 }
 
@@ -1035,7 +1035,6 @@
 
 [data-nl-skin="gotico-moderno-arena"] .gm-portal-img {
   transition: filter 680ms cubic-bezier(0.22, 1, 0.36, 1), transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: filter, transform;
 }
 
 [data-nl-skin="gotico-moderno-arena"] .gm-portal-wing[data-cloaked="true"] .gm-portal-img {
@@ -1937,5 +1936,45 @@
   [data-nl-skin="gotico-moderno-arena"] .gm-orbital-img-layer {
     transition: none !important;
     transform: none !important;
+  }
+}
+
+/* Adaptive glassTier & tablet touch guards (preserves desktop liquid gotico-moderno-arena) */
+@media (max-width: 1024px) and (hover: none), (max-width: 767px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-portal-wing[data-cloaked="true"] .gm-portal-img {
+    filter: brightness(0.18) saturate(0.12) contrast(1.08);
+  }
+}
+
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-portal-wing[data-cloaked="true"] .gm-portal-img,
+:root[data-nl-glass-tier="frost"] [data-nl-skin="gotico-moderno-arena"] .gm-portal-wing[data-cloaked="true"] .gm-portal-img {
+  filter: brightness(0.18) saturate(0.12) contrast(1.08);
+}
+
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-glass-panel,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-popover,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-atlas-counter,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-playback-dock,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-round-ribbon,
+:root[data-nl-glass-tier="lite"] [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+@media (hover: none) and (min-width: 768px) and (max-width: 1024px) {
+  [data-nl-skin="gotico-moderno-arena"] .gm-hud-btn,
+  [data-nl-skin="gotico-moderno-arena"] .gm-glass-panel,
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-trigger,
+  [data-nl-skin="gotico-moderno-arena"] .nl-mb-chrome-popover,
+  [data-nl-skin="gotico-moderno-arena"] .gm-atlas-counter,
+  [data-nl-skin="gotico-moderno-arena"] .gm-monolith-card,
+  [data-nl-skin="gotico-moderno-arena"] .gm-playback-dock,
+  [data-nl-skin="gotico-moderno-arena"] .gm-round-ribbon,
+  [data-nl-skin="gotico-moderno-arena"] .gm-auth-gate-card {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
   }
 }

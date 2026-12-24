@@ -131,7 +131,7 @@ const AdminImagePreview: React.FC<AdminImagePreviewProps> = ({
             className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
           />
           {retryingAuto && (
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/85 text-xs font-medium text-slate-800 backdrop-blur-sm">
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/85 text-xs font-medium text-slate-800 sm:backdrop-blur-sm">
               <Loader2 className="h-5 w-5 animate-spin text-sky-600" />
               <span>Syncing image from cloud...</span>
             </div>
@@ -346,7 +346,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                 >
                   <div className="pointer-events-none absolute left-2.5 top-2.5 flex flex-wrap items-center gap-1.5">
                     <span
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm backdrop-blur-md ${
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm sm:backdrop-blur-md ${
                         item.isPublic
                           ? 'border border-sky-600/30 bg-white/95 text-sky-900'
                           : 'border border-slate-900/15 bg-white/90 text-slate-800'
@@ -360,7 +360,7 @@ export const AdminModerationTab: React.FC<AdminModerationTabProps> = ({
                       <span>{item.isPublic ? 'Explore' : 'Private'}</span>
                     </span>
                     <span
-                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm backdrop-blur-md ${
+                      className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm sm:backdrop-blur-md ${
                         itemIsGuest
                           ? 'border border-amber-500/45 bg-amber-50/95 text-amber-950'
                           : 'border border-slate-900/15 bg-white/90 text-slate-800'

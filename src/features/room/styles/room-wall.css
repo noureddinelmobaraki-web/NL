@@ -231,7 +231,6 @@
   transform-origin: 50% 14px;
   transform: rotate(var(--tilt, 0deg));
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-  will-change: transform;
   cursor: pointer;
 }
 @media (hover: hover) {
@@ -340,3 +339,17 @@
   }
 }
 
+/* Disable live SVG feTurbulence plaster layers on mobile & lite tier (desktop liquid keeps 3-layer plaster) */
+@media (max-width: 767px) {
+  .nl-room-root .nl-room-stage {
+    background-image: repeating-linear-gradient(180deg, rgba(255, 224, 178, 0.03) 0px, rgba(40, 20, 8, 0.04) 240px, rgba(255, 224, 178, 0.03) 480px);
+    background-repeat: repeat;
+    background-size: 100% 480px;
+  }
+}
+
+:root[data-nl-glass-tier="lite"] .nl-room-root .nl-room-stage {
+  background-image: repeating-linear-gradient(180deg, rgba(255, 224, 178, 0.03) 0px, rgba(40, 20, 8, 0.04) 240px, rgba(255, 224, 178, 0.03) 480px);
+  background-repeat: repeat;
+  background-size: 100% 480px;
+}

@@ -826,6 +826,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
             data-compact-touch="true"
             className="mwh-top-btn"
             aria-label="Search destinations"
+            aria-expanded={searchOpen}
             onClick={() => setSearchOpen(true)}
           >
             <Search size={18} strokeWidth={2.2} aria-hidden="true" />
@@ -1100,10 +1101,22 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
         )}
       </main>
 
-      {isDesktopSplit && (
+      {activeSlice && (
+        <div className="sr-only" aria-live="polite">
+          {activeSlice.title} ({activeSlice.items.length})
+        </div>
+      )}
+
+      {isDesktopSplit ? (
         <div ref={spring.bottomHintRef} className="mwh-bottom-hint">
           <span className="mwh-hint-text">
             Hover or spin the wheel · Press 1–9 to launch · Click a slice to lock
+          </span>
+        </div>
+      ) : (
+        <div className="mwh-bottom-hint mwh-bottom-hint--mobile">
+          <span className="mwh-hint-text">
+            اسحب العجلة أو اضغط على أي شريحة للتصفح
           </span>
         </div>
       )}

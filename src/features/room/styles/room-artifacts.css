@@ -2400,4 +2400,39 @@
   }
 }
 
+/* Mobile & lite tier guards (desktop liquid preserves #nlRoomWavy and glass blurs) */
+@media (max-width: 767px) {
+  .nl-room-root .note-page-parchment::before {
+    filter: none;
+  }
+  .nl-room-root .catalog-focus-backdrop-img {
+    filter: none;
+    opacity: 0.14;
+  }
+  .nl-room-root .glass-player-card,
+  .nl-room-root .flower-sig-btn .text,
+  .nl-room-root .nl-floating-bar,
+  .nl-room-root .nl-room-back-btn,
+  .nl-room-root .nl-wall-sync-pill,
+  .nl-room-root .nl-catalog-picker-toolbar {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 
+:root[data-nl-glass-tier="lite"] .nl-room-root .note-page-parchment::before {
+  filter: none;
+}
+:root[data-nl-glass-tier="lite"] .nl-room-root .catalog-focus-backdrop-img {
+  filter: none;
+  opacity: 0.14;
+}
+:root[data-nl-glass-tier="lite"] .nl-room-root .glass-player-card,
+:root[data-nl-glass-tier="lite"] .nl-room-root .flower-sig-btn .text,
+:root[data-nl-glass-tier="lite"] .nl-room-root .nl-floating-bar,
+:root[data-nl-glass-tier="lite"] .nl-room-root .nl-room-back-btn,
+:root[data-nl-glass-tier="lite"] .nl-room-root .nl-wall-sync-pill,
+:root[data-nl-glass-tier="lite"] .nl-room-root .nl-catalog-picker-toolbar {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}

@@ -1,7 +1,7 @@
 .xp-page-root {
   position: fixed;
   inset: 0;
-  z-index: 2147483600; /* فوق كل شيء مثل ريترو */
+  z-index: var(--nl-z-xp-overlay, 2147483600); /* فوق كل شيء مثل ريترو */
   background: #000;
 }
 .xp-iframe {
@@ -14,7 +14,7 @@
   position: fixed;
   top: 14px;
   left: 14px;
-  z-index: 2147483601;
+  z-index: var(--nl-z-xp-top, 2147483601);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -22,9 +22,8 @@
   height: 40px;
   border-radius: 10px;
   border: 1px solid rgba(255,255,255,0.25);
-  background: rgba(0,0,0,0.55);
+  background: rgba(0,0,0,0.78);
   color: #fff;
-  backdrop-filter: blur(8px);
   cursor: pointer;
 }
 .xp-exit-btn:focus-visible {
@@ -36,16 +35,15 @@
   top: 6px;
   left: 50%;
   transform: translateX(-50%);
-  z-index: 2147483601;
+  z-index: var(--nl-z-xp-top, 2147483601);
   max-width: min(92vw, 460px);
   padding: 10px 16px;
   border-radius: 999px;
-  background: rgba(0,0,0,0.65);
+  background: rgba(0,0,0,0.82);
   color: #fff;
   font-size: 13px;
   line-height: 1.4;
   text-align: center;
-  backdrop-filter: blur(8px);
   border: 1px solid rgba(255,255,255,0.18);
   animation: xpNoticeIn 0.35s ease, xpNoticeOut 0.5s ease 4.5s forwards;
   pointer-events: none;

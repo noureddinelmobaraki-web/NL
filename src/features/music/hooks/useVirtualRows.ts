@@ -16,22 +16,29 @@ export function useVirtualRows({ count, rowHeight, overscan, scrollEl, scrollElR
     const el = scrollEl ?? scrollElRef?.current ?? null;
     if (!el) return;
 
-    const handleScroll = () => setScrollTop(el.scrollTop);
+    let scrollRafId = 0;
+    const handleScroll = () => {
+      if (scrollRafId) return;
+      scrollRafId = requestAnimationFrame(() => {
+        scrollRafId = 0;
+        setScrollTop(el.scrollTop);
+      });
+    };
     const handleResize = () => setClientHeight(el.clientHeight);
 
-    handleScroll();
+    setScrollTop(el.scrollTop);
     handleResize();
-    // قياس إضافي بعد أول رسم لضمان الحصول على ارتفاع صحيح
     const rafId = requestAnimationFrame(handleResize);
 
     el.addEventListener('scroll', handleScroll, { passive: true });
-    window.addEventListener('resize', handleResize);
+    window.addEventListener('resize', handleResize, { passive: true });
 
     const ro = new ResizeObserver(handleResize);
     ro.observe(el);
 
     return () => {
       cancelAnimationFrame(rafId);
+      if (scrollRafId) cancelAnimationFrame(scrollRafId);
       el.removeEventListener('scroll', handleScroll);
       window.removeEventListener('resize', handleResize);
       ro.disconnect();

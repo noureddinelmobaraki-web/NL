@@ -7,6 +7,7 @@
  */
 
 import { isTimeFrozen } from './timeFreezeController';
+import { getGlassTier, subscribeGlassTier } from '../core/glassTier';
 
 const LIQUID_SELECTOR = [
   'button',
@@ -130,6 +131,8 @@ export function initLiquidGlassPhysics(): () => void {
     { rect: DOMRect; ts: number; epoch: number }
   >();
   const activePressedElements = new Set<HTMLElement>();
+  const reboundTimers = new Set<number>();
+  let listenersAttached = false;
 
   let isCompactViewport = window.innerWidth < 768;
   const reducedMotionMq =
@@ -226,9 +229,11 @@ export function initLiquidGlassPhysics(): () => void {
     activePressedElements.forEach((el) => {
       el.removeAttribute('data-liquid-pressed');
       el.setAttribute('data-liquid-rebound', 'true');
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        reboundTimers.delete(timerId);
         el.removeAttribute('data-liquid-rebound');
       }, 420);
+      reboundTimers.add(timerId);
     });
     activePressedElements.clear();
   };
@@ -241,26 +246,25 @@ export function initLiquidGlassPhysics(): () => void {
     );
 
   const handlePointerDown = (e: PointerEvent) => {
+    if (prefersReduced || document.hidden || isTimeFrozen()) return;
+    if (getGlassTier() === 'lite') return;
+    const isTouchOrMobile = e.pointerType === 'touch' || isCompactViewport;
+    if (isTouchOrMobile) return;
     if (!(e.target instanceof Element)) return;
 
-    const isTouchOrMobile = e.pointerType === 'touch' || isCompactViewport;
     const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
 
     const interactiveEl = e.target.closest<HTMLElement>(LIQUID_SELECTOR);
     if (interactiveEl && !isSolarPositionedEl(interactiveEl)) {
-      if (!isTouchOrMobile) {
-        updateLightPosition(interactiveEl, e.clientX, e.clientY, now);
-      }
+      updateLightPosition(interactiveEl, e.clientX, e.clientY, now);
       interactiveEl.removeAttribute('data-liquid-rebound');
       interactiveEl.setAttribute('data-liquid-pressed', 'true');
       activePressedElements.add(interactiveEl);
     }
 
-    if (!isTouchOrMobile) {
-      const surfaceEl = e.target.closest<HTMLElement>(LIQUID_SURFACE_SELECTOR);
-      if (surfaceEl && surfaceEl !== interactiveEl && !isSolarPositionedEl(surfaceEl)) {
-        updateLightPosition(surfaceEl, e.clientX, e.clientY, now);
-      }
+    const surfaceEl = e.target.closest<HTMLElement>(LIQUID_SURFACE_SELECTOR);
+    if (surfaceEl && surfaceEl !== interactiveEl && !isSolarPositionedEl(surfaceEl)) {
+      updateLightPosition(surfaceEl, e.clientX, e.clientY, now);
     }
   };
 
@@ -270,19 +274,25 @@ export function initLiquidGlassPhysics(): () => void {
     }
   };
 
-  window.addEventListener('pointermove', handlePointerMove, { passive: true });
-  window.addEventListener('pointerdown', handlePointerDown, { passive: true });
-  window.addEventListener('pointerup', handlePointerUp, { passive: true });
-  window.addEventListener('pointercancel', handlePointerUp, { passive: true });
-  window.addEventListener('blur', handlePointerUp, { passive: true });
-  window.addEventListener('scroll', invalidateRectCache, { passive: true, capture: true });
-  window.addEventListener('resize', handleResize, { passive: true });
+  const attachListeners = () => {
+    if (listenersAttached) return;
+    listenersAttached = true;
+    window.addEventListener('pointermove', handlePointerMove, { passive: true });
+    window.addEventListener('pointerdown', handlePointerDown, { passive: true });
+    window.addEventListener('pointerup', handlePointerUp, { passive: true });
+    window.addEventListener('pointercancel', handlePointerUp, { passive: true });
+    window.addEventListener('blur', handlePointerUp, { passive: true });
+    window.addEventListener('scroll', invalidateRectCache, { passive: true, capture: true });
+    window.addEventListener('resize', handleResize, { passive: true });
+  };
 
-  return () => {
+  const detachListeners = () => {
+    if (!listenersAttached) return;
+    listenersAttached = false;
     if (rafId !== null) {
       window.cancelAnimationFrame(rafId);
+      rafId = null;
     }
-    reducedMotionMq?.removeEventListener?.('change', handleReducedMotionChange);
     window.removeEventListener('pointermove', handlePointerMove);
     window.removeEventListener('pointerdown', handlePointerDown);
     window.removeEventListener('pointerup', handlePointerUp);
@@ -290,6 +300,26 @@ export function initLiquidGlassPhysics(): () => void {
     window.removeEventListener('blur', handlePointerUp);
     window.removeEventListener('scroll', invalidateRectCache, true);
     window.removeEventListener('resize', handleResize);
+  };
+
+  if (getGlassTier() !== 'lite') {
+    attachListeners();
+  }
+
+  const unsubscribeTier = subscribeGlassTier((tier) => {
+    if (tier === 'lite') {
+      detachListeners();
+    } else {
+      attachListeners();
+    }
+  });
+
+  return () => {
+    unsubscribeTier();
+    detachListeners();
+    reducedMotionMq?.removeEventListener?.('change', handleReducedMotionChange);
+    reboundTimers.forEach((timerId) => window.clearTimeout(timerId));
+    reboundTimers.clear();
   };
 }
 

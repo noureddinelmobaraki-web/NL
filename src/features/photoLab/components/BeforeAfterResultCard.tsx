@@ -18,6 +18,8 @@ import {
   FileText,
 } from 'lucide-react';
 import type { PhotoLabAssetItem, PhotoLabLocale } from '../photoLabTypes';
+import { downloadBlobSafe } from '../../converter/utils/downloadBlobSafe';
+import { SendToToolMenu } from '../../sendTo/SendToToolMenu';
 
 export interface BeforeAfterResultCardProps {
   result: PhotoLabAssetItem;
@@ -91,14 +93,7 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
   };
 
   const triggerDownloadBlob = (blob: Blob, filename: string) => {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlobSafe(blob, filename);
   };
 
   const handleDownload = async () => {
@@ -281,6 +276,21 @@ export const BeforeAfterResultCard: React.FC<BeforeAfterResultCardProps> = ({
                   : 'Save to Vault'}
           </span>
         </button>
+
+        <SendToToolMenu
+          payload={{
+            kind: result.mimeType === 'image/svg+xml' ? 'vector' : 'image',
+            blob: result.blob,
+            url: result.dataUrl,
+            filename: result.label,
+            mimeType: result.mimeType,
+            title: result.label,
+          }}
+          isRtl={isAr}
+          excludePages={['photoLab']}
+          className="col-span-2 w-full"
+          buttonClassName="pl-btn-secondary !min-h-[38px] max-lg:!min-h-[44px] !px-2.5 !text-xs w-full justify-center"
+        />
       </div>
 
       {result.attributionText && (

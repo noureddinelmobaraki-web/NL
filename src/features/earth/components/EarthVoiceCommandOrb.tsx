@@ -11,7 +11,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Loader2, Mic, MicOff, PhoneCall, Send, Sparkles, X } from 'lucide-react';
 import { useAppActions } from '../../../context/AppContext';
-import { isCallPhaseActive, useCallSessionStore } from '../../call/callSessionStore';
+import { isCallPhaseActive, useCallSessionStore } from '../../call/callSessionLite';
 import { sendEarthAiCommand } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';
 import type { EarthAiCommandPayload } from '../types/earth.types';

@@ -603,13 +603,13 @@ export function BeforeAfterStage({
             {/* Before / After Corner Badges */}
             <div
               dir="ltr"
-              className="pointer-events-none absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white"
+              className="pointer-events-none absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-black/75 sm:backdrop-blur-md border border-white/15 text-[11px] font-semibold text-white"
             >
               {t.beforeLabel}
             </div>
             <div
               dir="ltr"
-              className="pointer-events-none absolute top-3 right-3 z-10 px-2.5 py-1 rounded-lg bg-black/75 backdrop-blur-md border border-white/15 text-[11px] font-semibold text-emerald-300"
+              className="pointer-events-none absolute top-3 right-3 z-10 px-2.5 py-1 rounded-lg bg-black/75 sm:backdrop-blur-md border border-white/15 text-[11px] font-semibold text-emerald-300"
             >
               {t.afterLabel}
             </div>
@@ -637,7 +637,7 @@ export function BeforeAfterStage({
         {/* Dimensions Pill at bottom corner */}
         <div
           dir="ltr"
-          className="pointer-events-none absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-black/70 backdrop-blur-md border border-white/10 text-[11px] font-mono text-zinc-300"
+          className="pointer-events-none absolute bottom-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-black/70 sm:backdrop-blur-md border border-white/10 text-[11px] font-mono text-zinc-300"
         >
           {outputWidth} × {outputHeight} px
         </div>

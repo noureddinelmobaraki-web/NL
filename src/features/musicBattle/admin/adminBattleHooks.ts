@@ -122,8 +122,11 @@ export function useAdminMusicBattleController() {
     setErrorBanner(null);
     const { data, error } = await supabase
       .from('battle_leagues')
-      .select('*')
-      .order('sort_order', { ascending: true });
+      .select(
+        'id, slug, title_ar, title_en, country_code, region, super_genre, sub_genre, line_code, competitor_scope, default_format, default_duration_sec, status, is_default, sort_order',
+      )
+      .order('sort_order', { ascending: true })
+      .limit(100);
 
     if (error) {
       setErrorBanner(error.message);
@@ -145,7 +148,9 @@ export function useAdminMusicBattleController() {
     setRosterLoading(true);
     const { data, error } = await supabase
       .from('battle_competitors')
-      .select('*')
+      .select(
+        'id, league_id, provider, external_id, title, artist_name, country_code, cover_url, preview_url, elo_rating, wins, losses, is_active, is_pinned',
+      )
       .eq('league_id', leagueId)
       .order('elo_rating', { ascending: false })
       .limit(25);

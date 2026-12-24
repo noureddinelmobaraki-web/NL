@@ -77,17 +77,14 @@ export const BlindContenderArt: React.FC<BlindContenderArtProps> = React.memo(
               transform-box: fill-box;
               transform-origin: center;
               animation: gmBlindAuraBreathe 6.5s ease-in-out infinite;
-              will-change: transform, opacity;
             }
             .gm-blind-art-sigil {
               transform-box: fill-box;
               transform-origin: center;
               animation: gmBlindSigilPulse 5.2s ease-in-out infinite;
-              will-change: transform, opacity;
             }
             .gm-blind-art-ember {
               animation: gmBlindEmberDrift 5.8s ease-in-out infinite;
-              will-change: transform, opacity;
             }
             @keyframes gmBlindAuraBreathe {
               0%, 100% { opacity: 0.74; transform: scale(0.985); }

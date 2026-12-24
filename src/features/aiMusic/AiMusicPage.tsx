@@ -7,6 +7,7 @@ import { useAppActions } from '../../context/AppContext';
 import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { stageHandoff } from '../../core/intentHandoffBus';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
@@ -478,7 +479,7 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
       dimmerOpacity={0.62}
       layoutMode="scroll"
       studioTone="aiMusic"
-      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-emerald-500/35"
+      className="relative w-full h-full overflow-y-auto text-white selection:bg-emerald-500/35"
       style={{
         fontFamily:
           "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
@@ -568,8 +569,44 @@ export function AiMusicPage({ onClose }: AiMusicPageProps) {
               isAdminUser={isAdminUser}
               onSelectJob={queueState.setActiveJobId}
               onRemoveJob={queueState.removeJob}
-              onOpenAudioEdit={openAudioLab}
-              onOpenAiVideo={appCtx.openAiVideo}
+              onOpenAudioEdit={() => {
+                const job = queueState.activeJob;
+                if (job?.audioUrl) {
+                  stageHandoff(
+                    'audioLab',
+                    {
+                      src: job.audioUrl,
+                      title: `${job.modelTitleAr || 'ai-music'}.wav`,
+                      source: 'aiMusic',
+                    },
+                    {
+                      kind: 'audio',
+                      sourcePage: 'aiMusic',
+                      returnTo: { page: 'aiMusic', label: 'AI Music Studio' },
+                    },
+                  );
+                }
+                openAudioLab();
+              }}
+              onOpenAiVideo={() => {
+                const job = queueState.activeJob;
+                if (job?.audioUrl) {
+                  stageHandoff(
+                    'aiVideo',
+                    {
+                      drivingAudioUrl: job.audioUrl,
+                      targetMode: 'lipsync',
+                      sourceStudio: 'aiMusic',
+                    },
+                    {
+                      kind: 'audio',
+                      sourcePage: 'aiMusic',
+                      returnTo: { page: 'aiMusic', label: 'AI Music Studio' },
+                    },
+                  );
+                }
+                appCtx.openAiVideo?.();
+              }}
               onUseResultAsSourceAudio={(url, label) =>
                 void handleUseResultAsSourceAudio(url, label)
               }

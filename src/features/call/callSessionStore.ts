@@ -16,21 +16,61 @@ import {
   type VideoSourceMode,
 } from './callTypes';
 import { loadSavedCallSettings, saveCallSettings } from './callSettingsStorage';
-import { GeminiLiveCallClient, type LiveConnectionDiagnostic } from './geminiLiveClient';
-import {
-  appendCallArchiveTurn,
-  attachCallAudioStreamsForArchive,
-  beginCallArchiveSession,
-  finalizeCallArchiveSession,
-} from './callArchiveRecorder';
-import { resetCallSfxSession, stopActiveSfx } from './sfxPlayer';
-import { restoreAllDuckedSiteMedia } from './callAudioIsolation';
-import {
-  extractEnduringCallMemories,
-  formatMemoryForSystemPrompt,
-  loadElohimMemoryFast,
-  readCachedElohimMemory,
-} from './callMemoryClient';
+import type { GeminiLiveCallClient, LiveConnectionDiagnostic } from './geminiLiveClient';
+
+interface CallRuntimeBundle {
+  GeminiLiveCallClient: typeof import('./geminiLiveClient').GeminiLiveCallClient;
+  appendCallArchiveTurn: typeof import('./callArchiveRecorder').appendCallArchiveTurn;
+  attachCallAudioStreamsForArchive: typeof import('./callArchiveRecorder').attachCallAudioStreamsForArchive;
+  beginCallArchiveSession: typeof import('./callArchiveRecorder').beginCallArchiveSession;
+  finalizeCallArchiveSession: typeof import('./callArchiveRecorder').finalizeCallArchiveSession;
+  resetCallSfxSession: typeof import('./sfxPlayer').resetCallSfxSession;
+  stopActiveSfx: typeof import('./sfxPlayer').stopActiveSfx;
+  restoreAllDuckedSiteMedia: typeof import('./callAudioIsolation').restoreAllDuckedSiteMedia;
+  extractEnduringCallMemories: typeof import('./callMemoryClient').extractEnduringCallMemories;
+  formatMemoryForSystemPrompt: typeof import('./callMemoryClient').formatMemoryForSystemPrompt;
+  loadElohimMemoryFast: typeof import('./callMemoryClient').loadElohimMemoryFast;
+  readCachedElohimMemory: typeof import('./callMemoryClient').readCachedElohimMemory;
+}
+
+let cachedCallRuntime: CallRuntimeBundle | null = null;
+let callRuntimePromise: Promise<CallRuntimeBundle> | null = null;
+
+async function loadCallRuntime(): Promise<CallRuntimeBundle> {
+  if (cachedCallRuntime) return cachedCallRuntime;
+  if (!callRuntimePromise) {
+    callRuntimePromise = Promise.all([
+      import('./geminiLiveClient'),
+      import('./callArchiveRecorder'),
+      import('./sfxPlayer'),
+      import('./callAudioIsolation'),
+      import('./callMemoryClient'),
+    ])
+      .then(([liveMod, archiveMod, sfxMod, isolationMod, memoryMod]) => {
+        const bundle: CallRuntimeBundle = {
+          GeminiLiveCallClient: liveMod.GeminiLiveCallClient,
+          appendCallArchiveTurn: archiveMod.appendCallArchiveTurn,
+          attachCallAudioStreamsForArchive: archiveMod.attachCallAudioStreamsForArchive,
+          beginCallArchiveSession: archiveMod.beginCallArchiveSession,
+          finalizeCallArchiveSession: archiveMod.finalizeCallArchiveSession,
+          resetCallSfxSession: sfxMod.resetCallSfxSession,
+          stopActiveSfx: sfxMod.stopActiveSfx,
+          restoreAllDuckedSiteMedia: isolationMod.restoreAllDuckedSiteMedia,
+          extractEnduringCallMemories: memoryMod.extractEnduringCallMemories,
+          formatMemoryForSystemPrompt: memoryMod.formatMemoryForSystemPrompt,
+          loadElohimMemoryFast: memoryMod.loadElohimMemoryFast,
+          readCachedElohimMemory: memoryMod.readCachedElohimMemory,
+        };
+        cachedCallRuntime = bundle;
+        return bundle;
+      })
+      .catch((err) => {
+        callRuntimePromise = null;
+        throw err;
+      });
+  }
+  return callRuntimePromise;
+}
 
 export type CallViewMode = 'full' | 'floating';
 export type CallEndReason = 'user' | 'silence' | 'media_playback';
@@ -202,6 +242,7 @@ function stopAndClearVideoStream(): void {
 }
 
 function createBoundClient(
+  runtime: CallRuntimeBundle,
   cfg: CallSettings,
   isAdminUser: boolean,
   epoch: number,
@@ -215,16 +256,16 @@ function createBoundClient(
     smartAudioIsolation: cfg.smartAudioIsolation !== false,
   };
   let clientRef: GeminiLiveCallClient | null = null;
-  clientRef = new GeminiLiveCallClient(
+  clientRef = new runtime.GeminiLiveCallClient(
     effectiveCfg,
     {
       onPhaseChange: (nextPhase) => {
         if (epoch !== sessionEpoch) return;
         if (nextPhase === 'listening' && clientRef) {
-          attachCallAudioStreamsForArchive(clientRef.getAudioStreamsForRecording());
+          runtime.attachCallAudioStreamsForArchive(clientRef.getAudioStreamsForRecording());
         } else if (nextPhase === 'idle' || nextPhase === 'error') {
-          restoreAllDuckedSiteMedia();
-          void finalizeCallArchiveSession(nextPhase === 'error' ? 'error' : 'disconnect');
+          runtime.restoreAllDuckedSiteMedia();
+          void runtime.finalizeCallArchiveSession(nextPhase === 'error' ? 'error' : 'disconnect');
         }
         useCallSessionStore.setState((state) => ({
           phase: nextPhase,
@@ -250,11 +291,11 @@ function createBoundClient(
             activeUserTranscriptLines = activeUserTranscriptLines.slice(-60);
           }
         }
-        appendCallArchiveTurn({ role, text });
+        runtime.appendCallArchiveTurn({ role, text });
       },
     onToolLogged: (toolName, args, resultSummary) => {
       if (epoch !== sessionEpoch) return;
-      appendCallArchiveTurn({
+      runtime.appendCallArchiveTurn({
         role: 'tool',
         toolName,
         toolArgs: args,
@@ -357,7 +398,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   setActiveMedia: (media) => {
     if (media?.kind === 'audio' || media?.kind === 'video') {
-      stopActiveSfx();
+      cachedCallRuntime?.stopActiveSfx();
     }
     set({
       activeMedia: media,
@@ -369,7 +410,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   setFullListenMode: (enabled) => {
     if (enabled) {
-      restoreAllDuckedSiteMedia();
+      cachedCallRuntime?.restoreAllDuckedSiteMedia();
     }
     set({ fullListenMode: enabled });
   },
@@ -421,7 +462,7 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
   startCall: async (options?: StartCallOptions) => {
     const myEpoch = ++sessionEpoch;
-    resetCallSfxSession();
+    cachedCallRuntime?.resetCallSfxSession();
     const shouldFloat = options?.startFloating === true;
     if (shouldFloat) {
       stopAndClearVideoStream();
@@ -440,11 +481,17 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       lastActivityAt: Date.now(),
     });
 
+    const runtime = await loadCallRuntime();
+    if (myEpoch !== sessionEpoch) {
+      return;
+    }
+    runtime.resetCallSfxSession();
+
     if (activeClient) {
       const prev = activeClient;
       activeClient = null;
       await prev.stop();
-      await finalizeCallArchiveSession('reconnect');
+      await runtime.finalizeCallArchiveSession('reconnect');
     }
 
     if (myEpoch !== sessionEpoch) {
@@ -457,18 +504,18 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
 
     let memoryContext = '';
     try {
-      memoryContext = formatMemoryForSystemPrompt(readCachedElohimMemory().entries);
+      memoryContext = runtime.formatMemoryForSystemPrompt(runtime.readCachedElohimMemory().entries);
     } catch {
       memoryContext = '';
     }
-    void loadElohimMemoryFast().catch(() => {});
+    void runtime.loadElohimMemoryFast().catch(() => {});
 
-    beginCallArchiveSession({
+    runtime.beginCallArchiveSession({
       voice: latest.settings.voiceName,
       personaMode: latest.isAdminUser ? latest.settings.personaMode !== false : true,
       initialPage: shouldFloat ? 'floating' : 'call',
     });
-    const client = createBoundClient(latest.settings, latest.isAdminUser, myEpoch, memoryContext);
+    const client = createBoundClient(runtime, latest.settings, latest.isAdminUser, myEpoch, memoryContext);
     client.setMuted(latest.muted);
     activeClient = client;
 
@@ -497,10 +544,10 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
     activeUserTranscriptLines = [];
 
     ++sessionEpoch;
-    stopActiveSfx();
-    resetCallSfxSession();
+    cachedCallRuntime?.stopActiveSfx();
+    cachedCallRuntime?.resetCallSfxSession();
     stopAndClearVideoStream();
-    restoreAllDuckedSiteMedia();
+    cachedCallRuntime?.restoreAllDuckedSiteMedia();
 
     const notice: AutoEndNotice | null =
       reason === 'silence'
@@ -543,9 +590,11 @@ export const useCallSessionStore = create<CallSessionState>((set, get) => ({
       activeClient = null;
       await toStop.stop();
     }
-    void finalizeCallArchiveSession(reason);
-    if (shouldDistillMemory) {
-      void extractEnduringCallMemories(capturedUserLines);
+    if (cachedCallRuntime) {
+      void cachedCallRuntime.finalizeCallArchiveSession(reason);
+      if (shouldDistillMemory) {
+        void cachedCallRuntime.extractEnduringCallMemories(capturedUserLines);
+      }
     }
   },
 

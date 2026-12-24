@@ -15,7 +15,7 @@
 
 import type Hls from 'hls.js';
 import type { CallOrbAudioPayload } from './callTypes';
-import { getCallMeterSnapshot, useCallSessionStore } from './callSessionStore';
+import { getCallMeterSnapshot, useCallSessionStore } from './callSessionLite';
 
 export const ORB_DUCKED_VOLUME = 0.08;
 export const ORB_IDLE_VOLUME = 0.28;
@@ -27,6 +27,7 @@ let sharedAudioHls: Hls | null = null;
 let loadedAudioUrl: string | null = null;
 let currentSmoothedVolume = ORB_IDLE_VOLUME;
 let duckRafId = 0;
+let duckWakeUnsub: (() => void) | null = null;
 let lastDuckMs = 0;
 let loadGeneration = 0;
 
@@ -90,7 +91,15 @@ function destroyAudioHls(): void {
   }
 }
 
+function clearDuckWakeSub(): void {
+  if (duckWakeUnsub) {
+    duckWakeUnsub();
+    duckWakeUnsub = null;
+  }
+}
+
 function stopDuckLoop(): void {
+  clearDuckWakeSub();
   if (duckRafId && typeof cancelAnimationFrame === 'function') {
     cancelAnimationFrame(duckRafId);
   }
@@ -132,6 +141,36 @@ function ensureDuckLoopRunning(): void {
       fullListenMode: store.fullListenMode,
       inputLevel: store.muted ? 0 : meter.inputLevel,
     });
+
+    if (
+      (store.phase === 'idle' || store.phase === 'error') &&
+      Math.abs(targetVol - currentSmoothedVolume) < 0.003
+    ) {
+      currentSmoothedVolume = targetVol;
+      sharedAudioEl.volume = Math.min(1, Math.max(0.02, targetVol));
+      duckRafId = 0;
+      if (!duckWakeUnsub) {
+        duckWakeUnsub = useCallSessionStore.subscribe((next) => {
+          if (next.activeMedia?.kind !== 'audio' || !sharedAudioEl) {
+            clearDuckWakeSub();
+            return;
+          }
+          const nextTarget = computeOrbDuckTargetVolume({
+            phase: next.phase,
+            fullListenMode: next.fullListenMode,
+            inputLevel: 0,
+          });
+          if (
+            (next.phase !== 'idle' && next.phase !== 'error') ||
+            Math.abs(nextTarget - currentSmoothedVolume) >= 0.003
+          ) {
+            clearDuckWakeSub();
+            ensureDuckLoopRunning();
+          }
+        });
+      }
+      return;
+    }
 
     // ~250ms smooth ramp (exp(-12 * 0.25) ~= 0.05 -> 95% settled in ~250ms)
     currentSmoothedVolume += (targetVol - currentSmoothedVolume) * (1 - Math.exp(-12 * dt));

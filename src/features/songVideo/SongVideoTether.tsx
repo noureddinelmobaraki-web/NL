@@ -12,7 +12,7 @@ import '../../styles/song-video-tether.css';
 const backdropStyle: CSSProperties = {
   position: 'fixed',
   inset: 0,
-  zIndex: 10060,
+  zIndex: 'var(--nl-z-tether-video, 10065)' as unknown as number,
   background: 'rgba(4, 6, 10, 0.45)',
 };
 

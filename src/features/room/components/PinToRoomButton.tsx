@@ -200,14 +200,14 @@ export const PinToRoomButton: React.FC<PinToRoomButtonProps> = ({
       }`;
     }
     if (variant === 'art') {
-      return `flex items-center gap-1.5 rounded-full border backdrop-blur-md px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
+      return `flex items-center gap-1.5 rounded-full border md:backdrop-blur-md px-3.5 py-2 text-xs font-medium transition-all cursor-pointer ${
         isPinned
           ? 'border-[#d4af37]/60 bg-[#d4af37]/25 text-[#f5d67b]'
           : 'border-white/15 bg-black/50 text-white/85 hover:border-[#d4af37]/55 hover:bg-black/75 hover:text-[#f5d67b]'
       }`;
     }
     // default: 'cinema' — matches CinemaDetailModal glass pills
-    return `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-all duration-200 cursor-pointer backdrop-blur-md ${
+    return `inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs font-bold border transition-all duration-200 cursor-pointer md:backdrop-blur-md ${
       isPinned
         ? 'bg-[#d4af37]/25 border-[#d4af37]/65 text-[#f5d67b] shadow-md'
         : 'bg-white/6 border-white/15 text-white/80 hover:border-[#d4af37]/55 hover:bg-[#d4af37]/12 hover:text-[#f5d67b]'
@@ -220,7 +220,7 @@ export const PinToRoomButton: React.FC<PinToRoomButtonProps> = ({
     toastMsg && portalRoot
       ? createPortal(
           <div
-            className="fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+1rem))] left-1/2 -translate-x-1/2 z-[10060] flex max-w-[calc(100vw-1.5rem)] items-center gap-2.5 rounded-full border border-[#d4af37]/55 bg-zinc-950/95 px-4 py-2 text-xs font-semibold text-[#f5d67b] shadow-[0_14px_34px_rgba(0,0,0,0.85)] backdrop-blur-md"
+            className="fixed bottom-[max(1.5rem,calc(env(safe-area-inset-bottom,0px)+1rem))] left-1/2 -translate-x-1/2 z-[10060] flex max-w-[calc(100vw-1.5rem)] items-center gap-2.5 rounded-full border border-[#d4af37]/55 bg-zinc-950/95 px-4 py-2 text-xs font-semibold text-[#f5d67b] shadow-[0_14px_34px_rgba(0,0,0,0.85)] md:backdrop-blur-md"
             dir="rtl"
             role="status"
             aria-live="polite"
@@ -256,7 +256,7 @@ export const PinToRoomButton: React.FC<PinToRoomButtonProps> = ({
               left: `${popoverCoords.left}px`,
               width: `min(${POPOVER_WIDTH}px, calc(100vw - ${VIEWPORT_MARGIN * 2}px))`,
             }}
-            className="z-[10055] rounded-2xl border border-[#d4af37]/45 bg-zinc-950/96 p-3.5 text-right shadow-[0_24px_54px_rgba(0,0,0,0.92)] backdrop-blur-xl"
+            className="z-[10055] rounded-2xl border border-[#d4af37]/45 bg-zinc-950/96 p-3.5 text-right shadow-[0_24px_54px_rgba(0,0,0,0.92)] md:backdrop-blur-xl"
             dir="rtl"
             onClick={(e) => e.stopPropagation()}
             onMouseDown={(e) => e.stopPropagation()}

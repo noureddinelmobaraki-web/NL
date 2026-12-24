@@ -40,6 +40,7 @@ export function useQuadLensWebGL({
 }: UseQuadLensWebGLParams) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [webglReady, setWebglReady] = useState(false);
+  const isOrbsActive = mode === 'orbs';
 
   const renderStateRef = useRef({
     mode: 'orbs' as LiquidGlassMode,
@@ -81,6 +82,10 @@ export function useQuadLensWebGL({
   }, []);
 
   useEffect(() => {
+    if (!isOrbsActive) {
+      setWebglReady(false);
+      return undefined;
+    }
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
 
@@ -168,7 +173,7 @@ export function useQuadLensWebGL({
         return;
       }
 
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, st.isMobile ? 1.25 : 2);
       const cssW = Math.max(canvas.clientWidth, 1);
       const cssH = Math.max(canvas.clientHeight, 1);
       const sizeKey = `${cssW}x${cssH}@${dpr}`;
@@ -344,10 +349,12 @@ export function useQuadLensWebGL({
       gl.deleteProgram(program);
       gl.deleteShader(vs);
       gl.deleteShader(fs);
+      gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
-  }, [glassBoxRef, sunGlassBoxRef, booksGlassBoxRef, audiobooksGlassBoxRef]);
+  }, [isOrbsActive, glassBoxRef, sunGlassBoxRef, booksGlassBoxRef, audiobooksGlassBoxRef]);
 
   useEffect(() => {
+    if (!isOrbsActive) return undefined;
     const canvas = canvasRef.current as
       | (HTMLCanvasElement & {
           __lgCtx?: { gl: WebGLRenderingContext; texture: WebGLTexture | null };
@@ -393,7 +400,7 @@ export function useQuadLensWebGL({
     return () => {
       cancelled = true;
     };
-  }, [isMobileView, pcBgUrl, phoneBgUrl]);
+  }, [isOrbsActive, isMobileView, pcBgUrl, phoneBgUrl]);
 
   return {
     canvasRef,

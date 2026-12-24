@@ -131,7 +131,7 @@ export function TvAutocomplete({
   return (
     <div
       ref={containerRef}
-      className="absolute top-full left-0 right-0 mt-1.5 z-50 bg-neutral-950/85 backdrop-blur-lg border border-white/10 rounded-2xl max-h-[280px] overflow-y-auto custom-scrollbar shadow-2xl p-1.5 pointer-events-auto"
+      className="absolute top-full left-0 right-0 mt-1.5 z-50 bg-neutral-950/85 sm:backdrop-blur-lg border border-white/10 rounded-2xl max-h-[280px] overflow-y-auto custom-scrollbar shadow-2xl p-1.5 pointer-events-auto"
       role="listbox"
       aria-label={t("nltv.suggestions") || "Search suggestions"}
     >

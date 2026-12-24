@@ -963,7 +963,7 @@ export const VocalRemoverPage: React.FC<VocalRemoverPageProps> = ({ onClose }) =
   return (
     <div
       data-nl-skin="vocal-remover-win95"
-      className="fixed inset-0 z-[8500] h-[100dvh] w-full overflow-y-auto overflow-x-hidden overscroll-y-contain"
+      className="relative h-full w-full overflow-y-auto overflow-x-hidden overscroll-y-contain"
     >
       <PageSkinBackdrop pageId="vocal-remover" variant="retro-win95-desktop" />
 

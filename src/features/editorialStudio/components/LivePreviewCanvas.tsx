@@ -41,6 +41,7 @@ export interface LivePreviewCanvasProps {
   stageContainerRef: React.RefObject<HTMLDivElement | null>;
   onToggleFullscreen: () => void;
   fontReadyVersion: number;
+  isVisible?: boolean;
 }
 
 function formatTimecode(sec: number): string {
@@ -76,6 +77,7 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
   stageContainerRef,
   onToggleFullscreen,
   fontReadyVersion,
+  isVisible = true,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const runtimeCacheRef = useRef<Map<string, unknown>>(new Map());
@@ -128,11 +130,14 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
     };
   }, []);
 
-  // Compute preview backing canvas resolution matching exact export aspect ratio (capped around 1280px max edge for silky live preview)
+  // Compute preview backing canvas resolution matching exact export aspect ratio
   const previewDims = useMemo(() => {
     const ew = Math.max(160, config.exportConfig.width || 1920);
     const eh = Math.max(160, config.exportConfig.height || 1080);
-    const maxEdge = 1280;
+    const isCompact =
+      typeof window !== 'undefined' &&
+      (window.innerWidth <= 767 || Boolean(window.matchMedia?.('(pointer: coarse)').matches));
+    const maxEdge = isCompact ? 720 : 1280;
     const scale = Math.min(1, maxEdge / Math.max(ew, eh));
     return {
       width: Math.max(320, Math.round((ew * scale) / 2) * 2),
@@ -193,6 +198,7 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
 
   // Re-render immediately whenever paused settings/time/assets change
   useEffect(() => {
+    if (isPlaying || !isVisible || document.hidden) return;
     drawOnce();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -207,19 +213,25 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
     previewDims.width,
     previewDims.height,
     fontReadyVersion,
+    isPlaying,
+    isVisible,
   ]);
 
   // Continuous RAF loop while playing
   useEffect(() => {
-    if (!isPlaying) {
+    if (!isPlaying || !isVisible) {
       latestRef.current.onLiveFpsChange?.(0);
-      return;
+      return undefined;
     }
     let rafId = 0;
     let frames = 0;
     let lastReport = performance.now();
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       drawOnce();
       frames++;
       if (now - lastReport >= 500) {
@@ -228,16 +240,37 @@ export const LivePreviewCanvas: React.FC<LivePreviewCanvasProps> = ({
         frames = 0;
         lastReport = now;
       }
-      if (latestRef.current.isPlayingSync()) {
+      if (latestRef.current.isPlayingSync() && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
+    };
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+        latestRef.current.onLiveFpsChange?.(0);
+      } else if (!rafId && latestRef.current.isPlayingSync()) {
+        lastReport = performance.now();
+        frames = 0;
         rafId = requestAnimationFrame(tick);
       }
     };
-    rafId = requestAnimationFrame(tick);
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(tick);
+    }
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (rafId) cancelAnimationFrame(rafId);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isPlaying, previewDims.width, previewDims.height]);
+  }, [isPlaying, isVisible, previewDims.width, previewDims.height]);
 
   // Quick Jump timestamps
   const jumpPoints = useMemo(() => {

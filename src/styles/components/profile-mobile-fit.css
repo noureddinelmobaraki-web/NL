@@ -30,8 +30,8 @@
   }
   .nl-accounts .nl-acc-card,
   .nl-accounts .nl-acct-card {
-    content-visibility: visible;
-    contain-intrinsic-size: auto;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 192px;
     height: 192px;
     min-height: 192px;
     max-height: 192px;

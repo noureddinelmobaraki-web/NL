@@ -19,6 +19,7 @@ import {
 } from '../../context/profileDeepLinkBus';
 import { useUserLibrary } from '../account/useUserLibrary';
 import { useBackToClose } from '../../hooks/useBackToClose';
+import { useDeviceType } from '../../hooks/useDeviceType';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import type { CinemaItem } from '../../components/Movies/moviesDataClient';
@@ -46,6 +47,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
   onClose,
 }) => {
   const { navigateTo } = useAppActions();
+  const { isTouch } = useDeviceType();
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<CinemaItem[] | null>(null);
   const [activeCategoryId, setActiveCategoryId] = useState<string>('all');
@@ -413,7 +415,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
             <MovieRow
               title={`Archive Commercial Results for "${searchQuery}"`}
               items={searchResults}
-              isTouch={false}
+              isTouch={isTouch}
               activeHoverId={activeHoverId}
               setActiveHoverId={setActiveHoverId}
               hoverTimer={hoverTimerRef}
@@ -434,7 +436,7 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
                   key={shelf.id}
                   title={shelf.title}
                   items={shelf.items}
-                  isTouch={false}
+                  isTouch={isTouch}
                   activeHoverId={activeHoverId}
                   setActiveHoverId={setActiveHoverId}
                   hoverTimer={hoverTimerRef}
@@ -459,7 +461,11 @@ export const NostalgiaCommercialsPage: React.FC<NostalgiaCommercialsPageProps> =
       {/* Continuous TV Playlist Modal with Auto-Advance & MP4 Download */}
       {activeClip && (
         <div
-          className="fixed inset-0 z-[10600] flex items-center justify-center p-3 sm:p-6 bg-black/85 backdrop-blur-2xl"
+          className="fixed inset-0 z-[10600] flex items-center justify-center p-3 sm:p-6 bg-black/85"
+          style={{
+            backdropFilter: 'var(--nl-glass-blur-md)',
+            WebkitBackdropFilter: 'var(--nl-glass-blur-md)',
+          }}
           onClick={() => setPlaylistQueue([])}
         >
           <div

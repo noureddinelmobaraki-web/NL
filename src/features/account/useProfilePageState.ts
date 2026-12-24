@@ -25,6 +25,16 @@ import {
 } from './utils/coverPlaylistTypes';
 import { normalizeThemeSongMeta, type ThemeSongMeta } from './themeSongTypes';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
+import {
+  isR2MediaUrl,
+  purgeEdgeCacheTags,
+  releaseR2Media,
+} from '../../services/r2DirectUploadService';
+import {
+  broadcastNlEvent,
+  evictMediaUrlFromSw,
+  evictMediaUrlsFromSw,
+} from '../../utils/nlBroadcastSync';
 
 export const BIO_MAX = 280;
 export const AVATAR_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
@@ -34,8 +44,10 @@ export const NAME_COOLDOWN_MS = 5 * 60 * 1000;
 export interface ProfileRow {
   display_name: string | null;
   avatar_url: string | null;
+  avatar_thumbhash?: string | null;
   avatar_archive_path?: string | null;
   cover_url?: string | null;
+  cover_thumbhash?: string | null;
   cover_playlist?: ProfileCoverPlaylist | null;
   bio: string | null;
   frame: string | null;
@@ -61,9 +73,14 @@ export function useProfilePageState() {
   const [displayNameChangedAt, setDisplayNameChangedAt] = useState<string | null>(null);
   const [bio, setBio] = useState('');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [avatarThumbhash, setAvatarThumbhash] = useState<string | null>(null);
   const [avatarArchivePath, setAvatarArchivePath] = useState<string | null>(null);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
+  const [coverThumbhash, setCoverThumbhash] = useState<string | null>(null);
   const [coverPlaylist, setCoverPlaylist] = useState<ProfileCoverPlaylist | null>(null);
+  const [optimisticCoverMediaType, setOptimisticCoverMediaType] = useState<
+    'image' | 'gif' | 'video' | null
+  >(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [frame, setFrame] = useState<string>('none');
   const [role, setRole] = useState<string | null>(null);
@@ -87,6 +104,78 @@ export function useProfilePageState() {
   const [unreadCount, setUnreadCount] = useState(0);
   const [inboxOpen, setInboxOpen] = useState(false);
 
+  const activeObjectUrlsRef = useRef<Set<string>>(new Set());
+
+  const createTrackedObjectUrl = useCallback((blobOrFile: Blob): string | null => {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+      return null;
+    }
+    try {
+      const objUrl = URL.createObjectURL(blobOrFile);
+      activeObjectUrlsRef.current.add(objUrl);
+      return objUrl;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const revokeTrackedObjectUrl = useCallback(
+    (objUrl: string | null, waitForPermanentImageUrl?: string | null) => {
+      if (!objUrl) return;
+      const doRevoke = () => {
+        activeObjectUrlsRef.current.delete(objUrl);
+        try {
+          URL.revokeObjectURL(objUrl);
+        } catch {
+          // ignore revoke error
+        }
+      };
+
+      if (
+        !waitForPermanentImageUrl ||
+        typeof window === 'undefined' ||
+        typeof Image === 'undefined'
+      ) {
+        doRevoke();
+        return;
+      }
+
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        doRevoke();
+      };
+      const guard = window.setTimeout(finish, 8000);
+      const probe = new Image();
+      probe.onload = () => {
+        window.clearTimeout(guard);
+        finish();
+      };
+      probe.onerror = () => {
+        window.clearTimeout(guard);
+        finish();
+      };
+      probe.src = waitForPermanentImageUrl;
+    },
+    [],
+  );
+
+  // Guarantee zero object URL memory leaks on unmount
+  useEffect(() => {
+    const registry = activeObjectUrlsRef.current;
+    return () => {
+      registry.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke error
+        }
+      });
+      registry.clear();
+    };
+  }, []);
+
   useEffect(() => {
     document.documentElement.classList.add('nl-modal-open');
     return () => {
@@ -102,8 +191,11 @@ export function useProfilePageState() {
 
   const [listeningReport, setListeningReport] = useState<any>(null);
 
+  const lastUnreadFetchRef = useRef<number>(0);
+
   const fetchUnreadCount = useCallback(async () => {
     if (!user || typeof supabase.rpc !== 'function') return;
+    lastUnreadFetchRef.current = Date.now();
     try {
       const { data, error } = await supabase.rpc('my_suggestions_unread_count');
       if (!error && data !== null) {
@@ -141,7 +233,9 @@ export function useProfilePageState() {
 
     const onVisibility = () => {
       if (document.visibilityState === 'visible') {
-        void fetchUnreadCount();
+        if (Date.now() - lastUnreadFetchRef.current >= 60_000) {
+          void fetchUnreadCount();
+        }
         startPolling();
       } else {
         stopPolling();
@@ -155,7 +249,7 @@ export function useProfilePageState() {
   }, [user, fetchUnreadCount]);
 
   useEffect(() => {
-    if (!user || typeof supabase.rpc !== 'function') return;
+    if (!user || !admin || typeof supabase.rpc !== 'function') return;
     let cancelled = false;
     const fetchListeningReport = async () => {
       try {
@@ -171,7 +265,7 @@ export function useProfilePageState() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user, admin]);
 
   const musicStorePlaylistsCount = useMusicStore((s) => s.playlists?.length ?? 0);
   const musicStoreFavoritesCount = useMusicStore((s) => s.favorites?.length ?? 0);
@@ -179,13 +273,25 @@ export function useProfilePageState() {
 
   const fetchProfile = useCallback(async () => {
     if (!user) return;
-    const { data, error } = await supabase
+    let { data, error } = await supabase
       .from('profiles')
       .select(
-        'display_name, avatar_url, avatar_archive_path, cover_url, cover_playlist, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
+        'display_name, avatar_url, avatar_thumbhash, avatar_archive_path, cover_url, cover_thumbhash, cover_playlist, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
       )
       .eq('id', user.id)
       .single<ProfileRow>();
+
+    if (error) {
+      const fallback = await supabase
+        .from('profiles')
+        .select(
+          'display_name, avatar_url, avatar_archive_path, cover_url, cover_playlist, bio, frame, role, badge, admin_note, admin_note_updated_at, display_name_changed_at, theme_song_id, theme_song_meta, theme_song_autoplay, theme_song_start, theme_song_end',
+        )
+        .eq('id', user.id)
+        .single<ProfileRow>();
+      data = fallback.data;
+      error = fallback.error;
+    }
 
     if (error) {
       setError(error.message);
@@ -194,8 +300,10 @@ export function useProfilePageState() {
       setDisplayNameChangedAt(data.display_name_changed_at ?? null);
       setBio(data.bio ?? '');
       setAvatarUrl(data.avatar_url);
+      setAvatarThumbhash(data.avatar_thumbhash ?? null);
       setAvatarArchivePath(data.avatar_archive_path ?? null);
       setCoverUrl(data.cover_url ?? null);
+      setCoverThumbhash(data.cover_thumbhash ?? null);
       setCoverPlaylist(normalizeCoverPlaylist(data.cover_playlist));
       setFrame(data.frame ?? 'none');
       setRole(data.role);
@@ -261,7 +369,6 @@ export function useProfilePageState() {
         .eq('id', user.id);
     }
     invalidateProfile(user.id);
-    await fetchProfile();
   };
 
   const locked = !!nameLockUntil && !admin;
@@ -302,6 +409,15 @@ export function useProfilePageState() {
         setNotice('Saved');
         setDisplayNameChangedAt(new Date().toISOString());
         invalidateProfile(user.id);
+        void purgeEdgeCacheTags(['accounts', `profile:${user.id}`]);
+        broadcastNlEvent({
+          type: 'PROFILE_UPDATED',
+          userId: user.id,
+          patch: {
+            display_name: displayName.trim(),
+            bio: bio.trim().slice(0, BIO_MAX),
+          },
+        });
         if (!admin) {
           const next = new Date(Date.now() + NAME_COOLDOWN_MS);
           setNameLockUntil(next);
@@ -380,27 +496,61 @@ export function useProfilePageState() {
 
   const handleCroppedBlob = async (blob: Blob) => {
     if (!user) return;
+    const prev = avatarUrl;
+    const prevThumbhash = avatarThumbhash;
+    const optimisticUrl = createTrackedObjectUrl(blob);
+    if (optimisticUrl) {
+      setAvatarUrl(optimisticUrl);
+    }
     setUploading(true);
     setError(null);
     try {
-      const prev = avatarUrl;
-      const { publicUrl, archivePath } = await uploadAvatarBlob(user.id, blob, {
+      const { publicUrl, archivePath, thumbhash } = await uploadAvatarBlob(user.id, blob, {
         adminEmail: admin ? user.email ?? null : null,
         previousArchivePath: avatarArchivePath,
         displayName: displayName.trim() || null,
         email: user.email ?? null,
       });
-      const { error: updErr } = await supabase
+      const updatePayload: Record<string, unknown> = {
+        avatar_url: publicUrl,
+        avatar_archive_path: archivePath,
+        avatar_thumbhash: thumbhash ?? null,
+      };
+      let { error: updErr } = await supabase
         .from('profiles')
-        .update({ avatar_url: publicUrl, avatar_archive_path: archivePath })
+        .update(updatePayload)
         .eq('id', user.id);
+      if (updErr) {
+        const fallbackRes = await supabase
+          .from('profiles')
+          .update({ avatar_url: publicUrl, avatar_archive_path: archivePath })
+          .eq('id', user.id);
+        updErr = fallbackRes.error;
+      }
       if (updErr) throw new Error(updErr.message);
       invalidateProfile(user.id);
+      void purgeEdgeCacheTags(['accounts', `profile:${user.id}`]);
       setAvatarUrl(publicUrl);
+      setAvatarThumbhash(thumbhash ?? null);
       setAvatarArchivePath(archivePath);
       setNotice('Image updated');
-      void deleteOldAvatarIfOwned(prev);
+      broadcastNlEvent({
+        type: 'PROFILE_UPDATED',
+        userId: user.id,
+        patch: {
+          avatar_url: publicUrl,
+          avatar_thumbhash: thumbhash ?? null,
+        },
+      });
+      if (prev && prev !== publicUrl) {
+        evictMediaUrlFromSw(prev);
+        void deleteOldAvatarIfOwned(prev, { isAdminPurge: admin });
+      }
+      revokeTrackedObjectUrl(optimisticUrl, publicUrl);
     } catch (err) {
+      setAvatarUrl(prev);
+      setAvatarThumbhash(prevThumbhash);
+      revokeTrackedObjectUrl(optimisticUrl);
       setError(String((err as Error).message));
     } finally {
       setUploading(false);
@@ -414,15 +564,36 @@ export function useProfilePageState() {
     setError(null);
     try {
       const prev = avatarUrl;
-      const { error: updErr } = await supabase
+      let { error: updErr } = await supabase
         .from('profiles')
-        .update({ avatar_url: webpUrl })
+        .update({ avatar_url: webpUrl, avatar_thumbhash: null })
         .eq('id', user.id);
+      if (updErr) {
+        const fallbackRes = await supabase
+          .from('profiles')
+          .update({ avatar_url: webpUrl })
+          .eq('id', user.id);
+        updErr = fallbackRes.error;
+      }
       if (updErr) throw new Error(updErr.message);
+      invalidateProfile(user.id);
+      void purgeEdgeCacheTags(['accounts', `profile:${user.id}`]);
       setAvatarUrl(webpUrl);
+      setAvatarThumbhash(null);
       setNotice('Image updated');
       setAvatarPickerOpen(false);
-      void deleteOldAvatarIfOwned(prev);
+      broadcastNlEvent({
+        type: 'PROFILE_UPDATED',
+        userId: user.id,
+        patch: {
+          avatar_url: webpUrl,
+          avatar_thumbhash: null,
+        },
+      });
+      if (prev && prev !== webpUrl) {
+        evictMediaUrlFromSw(prev);
+        void deleteOldAvatarIfOwned(prev, { isAdminPurge: admin });
+      }
       void archiveProfileAvatar({ publicUrl: webpUrl });
     } catch (err) {
       setError(String((err as Error).message));
@@ -435,18 +606,39 @@ export function useProfilePageState() {
     const file = e.target.files?.[0];
     if (coverFileRef.current) coverFileRef.current.value = '';
     if (!file || !user) return;
+
+    const prevCover = coverUrl;
+    const prevPlaylist = coverPlaylist;
+    const prevCoverThumbhash = coverThumbhash;
+    const isVideoFile = file.type.startsWith('video/');
+    const isGifFile = file.type === 'image/gif';
+    const optimisticUrl = createTrackedObjectUrl(file);
+    if (optimisticUrl) {
+      setCoverUrl(optimisticUrl);
+      setCoverPlaylist(null);
+      setOptimisticCoverMediaType(isVideoFile ? 'video' : isGifFile ? 'gif' : 'image');
+    }
+
     setCoverUploading(true);
     setError(null);
     setNotice(null);
     try {
-      const { publicUrl } =
+      const { publicUrl, thumbhash } =
         admin && user.email
-          ? await uploadProfileCoverFile(user.id, file, user.email)
-          : await uploadMyProfileCoverFile(user.id, file);
+          ? await uploadProfileCoverFile(user.id, file, user.email, prevCover)
+          : await uploadMyProfileCoverFile(user.id, file, null, prevCover);
       setCoverUrl(publicUrl);
+      setCoverThumbhash(thumbhash ?? null);
       setCoverPlaylist(null);
+      setOptimisticCoverMediaType(null);
       setNotice('تم تحديث غلاف البروفايل');
+      revokeTrackedObjectUrl(optimisticUrl, isVideoFile ? null : publicUrl);
     } catch (err) {
+      setCoverUrl(prevCover);
+      setCoverPlaylist(prevPlaylist);
+      setCoverThumbhash(prevCoverThumbhash);
+      setOptimisticCoverMediaType(null);
+      revokeTrackedObjectUrl(optimisticUrl);
       setError(String((err as Error).message));
     } finally {
       setCoverUploading(false);
@@ -459,17 +651,30 @@ export function useProfilePageState() {
     setError(null);
     setNotice(null);
     try {
+      const prevCover = coverUrl;
+      const playlistUrls = (coverPlaylist?.items ?? []).map((item) => item.url);
       if (admin) {
         if (coverPlaylist) {
           await saveProfileCoverPlaylist(user.id, null);
+          const r2Urls = Array.from(
+            new Set([prevCover, ...playlistUrls].filter((u): u is string => Boolean(u && isR2MediaUrl(u)))),
+          );
+          if (r2Urls.length > 0) {
+            evictMediaUrlsFromSw(r2Urls);
+            void Promise.allSettled(
+              r2Urls.map((url) => releaseR2Media({ url, isAdminPurge: true })),
+            );
+          }
         } else {
-          await clearProfileCover(user.id);
+          await clearProfileCover(user.id, prevCover);
         }
       } else {
-        await clearMyProfileCover(user.id);
+        await clearMyProfileCover(user.id, prevCover);
       }
       setCoverUrl(null);
+      setCoverThumbhash(null);
       setCoverPlaylist(null);
+      setOptimisticCoverMediaType(null);
       setNotice('تمت إزالة غلاف البروفايل');
     } catch (err) {
       setError(String((err as Error).message));
@@ -492,7 +697,10 @@ export function useProfilePageState() {
     bio,
     setBio,
     avatarUrl,
+    avatarThumbhash,
     coverUrl,
+    coverThumbhash,
+    optimisticCoverMediaType,
     setCoverUrl,
     coverPlaylist,
     setCoverPlaylist,

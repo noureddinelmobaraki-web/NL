@@ -129,3 +129,8 @@
     transform: none !important;
   }
 }
+
+/* P1B-1: Disable full-viewport flash layers on lite glass tier */
+[data-nl-glass-tier="lite"] .nl-luminous-flash-overlay {
+  display: none !important;
+}

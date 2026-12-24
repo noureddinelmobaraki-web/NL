@@ -36,9 +36,12 @@ export const VideoCard = memo(({
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
   const isActive = index === activeIndex;
-  // Windowing: only mount the real <video> for slides near the active one.
-  const inWindow = Math.abs(index - activeIndex) <= 3;
-  const [shouldLoad, setShouldLoad] = useState(() => Math.abs(index - activeIndex) <= 2);
+  // Windowing: only mount the real <video> for slides near the active one (tighter radius on mobile).
+  const isCompact = typeof window !== 'undefined' && window.innerWidth <= 767;
+  const mountRadius = isCompact ? 1 : 3;
+  const preloadRadius = isCompact ? 1 : 2;
+  const inWindow = Math.abs(index - activeIndex) <= mountRadius;
+  const [shouldLoad, setShouldLoad] = useState(() => Math.abs(index - activeIndex) <= preloadRadius);
   const resolvedTheme = useResolvedTheme();
 
   // Helper to run code on idle
@@ -50,9 +53,9 @@ export const VideoCard = memo(({
     }
   };
 
-  // Preload and HLS instance management: cards >2 away are destroyed
+  // Preload and HLS instance management: cards beyond preloadRadius are destroyed
   useEffect(() => {
-    const isFar = Math.abs(index - activeIndex) > 2;
+    const isFar = Math.abs(index - activeIndex) > preloadRadius;
     if (isFar) {
       const destroyHls = () => {
         if (hlsRef.current) {
@@ -71,7 +74,7 @@ export const VideoCard = memo(({
     } else {
       setShouldLoad(true);
     }
-  }, [activeIndex, index]);
+  }, [activeIndex, index, preloadRadius]);
 
   useEffect(() => {
     if (!shouldLoad || !videoRef.current) return;

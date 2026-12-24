@@ -1,16 +1,20 @@
-import { memo, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, memo, useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Search, Star, Users } from 'lucide-react';
 import { useBackToClose } from '../../hooks/useBackToClose';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { SmartLink } from '../../components/common/SmartLink';
-import { AvatarFrame } from '../account/components/AvatarFrame';
+import { AvatarFrame, SmoothAvatarImg } from '../account/components/AvatarFrame';
 import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
+import {
+  acquireCoverVideoPauseLock,
+  setCoverVideoHoverPriority,
+} from '../account/utils/coverVideoCoordinator';
 import { useCoverPlaylistRotator } from '../account/hooks/useCoverPlaylistRotator';
 import { RoleBadgeChips } from '../account/roleBadge';
 import { useAccountsDirectory, type DirectoryRow } from './useAccountsDirectory';
-import { PublicProfilePanel } from './PublicProfilePanel';
 import { AccountsBackgroundVideo } from './AccountsBackgroundVideo';
 import { isUuid, resolveProfileIdentifier } from './profileCache';
 import {
@@ -21,22 +25,41 @@ import '../../styles/components/accounts.css';
 import '../../styles/components/profile-mobile-fit.css';
 import './accounts-aero.css';
 
+const PublicProfilePanel = lazyWithRetry(
+  () => import('./PublicProfilePanel').then((m) => ({ default: m.PublicProfilePanel })),
+  'PublicProfilePanel',
+);
+
+const CARD_CONTENT_VISIBILITY_STYLE = {
+  contentVisibility: 'auto' as const,
+  containIntrinsicSize: 'auto 260px',
+};
+
 const AccountDirectoryCard = memo(function AccountDirectoryCard({
   user: u,
+  index,
   onSelect,
 }: {
   user: DirectoryRow;
+  index: number;
   onSelect: (slugOrId: string, id: string) => void;
 }) {
   const slugOrId = u.username_slug?.trim() || u.id;
   const rotator = useCoverPlaylistRotator(u.cover_url, u.cover_playlist);
   const hasCover = Boolean(rotator.activeUrl);
+  const isPriorityCard = index < 6;
+  const coordinatorId = `accounts-card:${u.id}`;
 
   return (
     <SmartLink
       href={buildNlUrl({ page: 'accounts', itemId: slugOrId })}
       className={`nl-acc-card nl-acct-card no-underline${hasCover ? ' has-cover' : ''}`}
+      style={CARD_CONTENT_VISIBILITY_STYLE}
       onNavigate={() => onSelect(slugOrId, u.id)}
+      onMouseEnter={hasCover ? () => setCoverVideoHoverPriority(coordinatorId, true) : undefined}
+      onMouseLeave={hasCover ? () => setCoverVideoHoverPriority(coordinatorId, false) : undefined}
+      onFocus={hasCover ? () => setCoverVideoHoverPriority(coordinatorId, true) : undefined}
+      onBlur={hasCover ? () => setCoverVideoHoverPriority(coordinatorId, false) : undefined}
     >
       {rotator.activeUrl && (
         <>
@@ -44,15 +67,26 @@ const AccountDirectoryCard = memo(function AccountDirectoryCard({
             url={rotator.activeUrl}
             mediaType={rotator.activeItem?.mediaType}
             className="nl-acc-card__cover-media"
+            coordinated={true}
+            coordinatorId={coordinatorId}
+            thumbhash={u.cover_thumbhash ?? null}
+            eager={isPriorityCard}
           />
           <div aria-hidden="true" className="nl-acc-card__cover-scrim" />
         </>
       )}
 
       <div className="nl-acc-card__content">
-        <AvatarFrame frame={u.frame} size={72}>
+        <AvatarFrame frame={u.frame} size={72} thumbhash={u.avatar_thumbhash ?? null}>
           {u.avatar_url ? (
-            <img src={u.avatar_url} alt="" />
+            <SmoothAvatarImg
+              src={u.avatar_url}
+              alt=""
+              hasThumbhash={Boolean(u.avatar_thumbhash)}
+              loading={isPriorityCard ? 'eager' : 'lazy'}
+              decoding="async"
+              fetchPriority={isPriorityCard ? 'high' : undefined}
+            />
           ) : (
             <span className="nl-acc-card__ph">
               {(u.display_name || 'NL').slice(0, 2).toUpperCase()}
@@ -123,20 +157,34 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
       return undefined;
     }
 
-    let cancelled = false;
-    void resolveProfileIdentifier(openIdentifier).then((id) => {
-      if (cancelled) return;
-      if (id) {
-        setResolvedId(id);
-      } else {
-        setOpenIdentifier(null);
-        setResolvedId(null);
-      }
-    });
+    if (loading) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    void resolveProfileIdentifier(openIdentifier, { signal: controller.signal })
+      .then((id) => {
+        if (controller.signal.aborted) return;
+        if (id) {
+          setResolvedId(id);
+        } else {
+          setOpenIdentifier(null);
+          setResolvedId(null);
+        }
+      })
+      .catch(() => {
+        // Ignore abort errors on unmount/navigation
+      });
     return () => {
-      cancelled = true;
+      controller.abort();
     };
-  }, [openIdentifier, rows]);
+  }, [openIdentifier, rows, loading]);
+
+  // Global pause lock: pause & unload all background grid cover videos whenever PublicProfilePanel is open
+  useEffect(() => {
+    if (!openIdentifier && !resolvedId) return undefined;
+    return acquireCoverVideoPauseLock('accounts-public-profile');
+  }, [openIdentifier, resolvedId]);
 
   useEffect(() => {
     if (!openIdentifier) return undefined;
@@ -300,7 +348,7 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
 
   return createPortal(
     <div className={`nl-accounts${resolvedId ? ' is-profile-open' : ''}`} dir="rtl">
-      <AccountsBackgroundVideo paused={Boolean(resolvedId)} />
+      <AccountsBackgroundVideo paused={Boolean(openIdentifier || resolvedId)} />
       <header className="nl-accounts__bar">
         <div className="nl-accounts__title"><Users size={20} /> Accounts</div>
         <label className="nl-accounts__search">
@@ -317,10 +365,11 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
         <p className="nl-accounts__hint">No matching accounts.</p>
       ) : (
         <div className="nl-accounts__grid">
-          {rows.map((u) => (
+          {rows.map((u, idx) => (
             <AccountDirectoryCard
               key={u.id}
               user={u}
+              index={idx}
               onSelect={(slugOrId, id) => {
                 setOpenIdentifier(slugOrId);
                 setResolvedId(id);
@@ -331,14 +380,16 @@ export default function AccountsPage({ onClose }: { onClose: () => void }) {
       )}
 
       {resolvedId && (
-        <PublicProfilePanel
-          id={resolvedId}
-          onClose={closeProfile}
-          onChanged={reload}
-          onResolvedSlug={handleProfileSlugResolved}
-          initialListSlug={openListSlug}
-          onListSlugChange={setOpenListSlug}
-        />
+        <Suspense fallback={null}>
+          <PublicProfilePanel
+            id={resolvedId}
+            onClose={closeProfile}
+            onChanged={reload}
+            onResolvedSlug={handleProfileSlugResolved}
+            initialListSlug={openListSlug}
+            onListSlugChange={setOpenListSlug}
+          />
+        </Suspense>
       )}
     </div>,
     document.body,

@@ -1,4 +1,5 @@
 import React from 'react';
+import { useGlassTier } from '../../../core/glassTier';
 import { LIQUID_GLASS_BACKGROUNDS } from '../stages/orbs/useQuadLensWebGL';
 import '../stages/orbs/portal.css';
 
@@ -13,6 +14,14 @@ export interface LiquidGlassBooksBackdropProps {
 export const LiquidGlassBooksBackdrop: React.FC<LiquidGlassBooksBackdropProps> = ({
   dimmerOpacity = 0.52,
 }) => {
+  const glassTier = useGlassTier();
+  const backdropBlur =
+    glassTier === 'liquid'
+      ? 'blur(10px) saturate(145%)'
+      : glassTier === 'frost'
+        ? 'blur(6px) saturate(135%)'
+        : 'none';
+
   return (
     <>
       <picture className="lg-bg-picture pointer-events-none select-none" aria-hidden="true">
@@ -36,8 +45,8 @@ export const LiquidGlassBooksBackdrop: React.FC<LiquidGlassBooksBackdropProps> =
           opacity: dimmerOpacity,
           background:
             'radial-gradient(ellipse at 50% 24%, rgba(16, 12, 24, 0.34) 0%, rgba(10, 8, 16, 0.52) 62%, rgba(6, 5, 12, 0.68) 100%)',
-          backdropFilter: 'blur(10px) saturate(145%)',
-          WebkitBackdropFilter: 'blur(10px) saturate(145%)',
+          backdropFilter: backdropBlur,
+          WebkitBackdropFilter: backdropBlur,
         }}
         aria-hidden="true"
       />

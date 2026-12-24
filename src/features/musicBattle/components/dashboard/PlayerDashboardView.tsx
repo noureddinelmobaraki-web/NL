@@ -8,7 +8,7 @@ import {
   Trophy,
   User as UserIcon,
 } from 'lucide-react';
-import { isSupabaseConfigured, supabase } from '../../../../config/supabase';
+import { isSupabaseConfigured } from '../../../../config/supabase';
 import { useAuthSessionOptional } from '../../../../context/AuthContext';
 import { loadLocalBattleRuns } from '../../engine/localBattleStorage';
 import {
@@ -261,22 +261,8 @@ export const PlayerDashboardView: React.FC<PlayerDashboardViewProps> = ({
       if (active) setLoadingBoard(false);
     });
 
-    const channel = supabase
-      .channel('mb-live-player-profiles')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'music_battle_player_profiles' },
-        () => {
-          if (active) {
-            void refreshLiveCloudData();
-          }
-        },
-      )
-      .subscribe();
-
     return () => {
       active = false;
-      void supabase.removeChannel(channel);
     };
   }, [refreshLiveCloudData]);
 

@@ -13,7 +13,6 @@ const ART_STYLES = `
     transition:
       transform 650ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform, opacity;
   }
 
   .art-artists-mic-waves {
@@ -24,13 +23,11 @@ const ART_STYLES = `
     transition:
       transform 560ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform, opacity;
   }
 
   .art-artists-ribbons {
     transform: translate3d(0px, 0px, 0px);
     transition: transform 700ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform;
   }
 
   .art-artists-embers {
@@ -39,7 +36,6 @@ const ART_STYLES = `
     transition:
       transform 750ms cubic-bezier(0.22, 1, 0.36, 1),
       opacity 650ms cubic-bezier(0.22, 1, 0.36, 1);
-    will-change: transform, opacity;
   }
 
   @keyframes art-artists-mic-live {
@@ -96,7 +92,6 @@ const ART_STYLES = `
     .art-artists-embers {
       transition: none !important;
       animation: none !important;
-      will-change: auto;
     }
 
     .gm-glass-card:hover .art-artists-beams,

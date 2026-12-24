@@ -14,6 +14,7 @@ import { nowPlayingBus } from '../../../../audio/nowPlayingBus';
 import { fetchLyrics, getCachedLyrics, type LyricsResult } from '../../../music/data/lyrics';
 import type { LiquidGlassAlbum, LiquidGlassTrack } from '../../albumsData';
 import { getTrackYoutubeVideoId } from '../../albumsYoutubeCatalog';
+import { getGlassTier } from '../../../../core/glassTier';
 
 interface UseAlbumAudioPlayerOptions {
   album: LiquidGlassAlbum;
@@ -52,10 +53,14 @@ export function useAlbumAudioPlayer({
   const isScrubbingRef = useRef(false);
 
   useEffect(() => {
-    if (lowPower) return undefined;
+    if (lowPower || getGlassTier() !== 'liquid') return undefined;
     let rafId = 0;
     const t0 = performance.now();
     const animateDroplet = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       const elapsed = (now - t0) * 0.001;
       if (ascendedCoverRef.current) {
         const r1 = 28 + Math.sin(elapsed * 1.45) * 6 + Math.cos(elapsed * 0.75) * 2.5;
@@ -70,8 +75,24 @@ export function useAlbumAudioPlayer({
       }
       rafId = requestAnimationFrame(animateDroplet);
     };
-    rafId = requestAnimationFrame(animateDroplet);
-    return () => cancelAnimationFrame(rafId);
+    const syncVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(animateDroplet);
+      }
+    };
+    document.addEventListener('visibilitychange', syncVisibility);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(animateDroplet);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [lowPower, ascendedCoverRef]);
 
   const activeYoutubeVideoId = useMemo(() => {

@@ -23,6 +23,8 @@ export interface WatchProgress {
 
 const KEY = "nl_cinema_progress_v1";
 const MAX = 60;
+const HIDDEN_FLUSH_COOLDOWN_MS = 15_000;
+const lastHiddenFlushAt = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 export const progressKey = (
@@ -111,7 +113,7 @@ export function saveProgress(
   else all[key] = { ...p, hub, key, updatedAt: Date.now() };
   commit(all);
 
-  // Sync to Supabase user_progress (strictly throttled >= 45s during playback, immediate when hidden)
+  // Sync to Supabase user_progress (strictly throttled >= 90s during playback; hidden flush cooldown 15s)
   if (hub !== "commercials") {
     const cloudCat: CloudProgressCategory =
       hub === "movies" ? (p.mediaType === "tv" ? "series" : "movies") : hub;
@@ -121,6 +123,15 @@ export function saveProgress(
         : undefined;
     const isHidden =
       typeof document !== "undefined" && document.visibilityState !== "visible";
+    let shouldImmediate = false;
+    if (isHidden) {
+      const now = Date.now();
+      const prevFlush = lastHiddenFlushAt.get(key) ?? 0;
+      if (now - prevFlush >= HIDDEN_FLUSH_COOLDOWN_MS) {
+        lastHiddenFlushAt.set(key, now);
+        shouldImmediate = true;
+      }
+    }
     void saveCloudProgress(
       {
         category: cloudCat,
@@ -139,7 +150,7 @@ export function saveProgress(
           episode: p.episode,
         },
       },
-      { immediate: isHidden },
+      { immediate: shouldImmediate },
     );
   }
 }

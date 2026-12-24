@@ -1,0 +1,73 @@
+/* ==========================================================================
+   NL Unified Z-Index Ladder (Phase P6-1)
+   Loaded in @layer theme right after ./styles/themes/_base.css
+   Preserves legacy --z-* tokens from _base.css:7-13 verbatim.
+   ========================================================================== */
+:root {
+  /* Legacy _base.css anchors */
+  --nl-z-bg-effects: var(--z-bg-effects, 1);
+  --nl-z-content: var(--z-content, 10);
+  --nl-z-tray: 40;
+  --nl-z-popover-local: 50;
+
+  /* App Shells & Persistent Chrome */
+  --nl-z-launcher: 8000;
+  --nl-z-page-shell: 8500;
+  --nl-z-mini-player: 8600;
+  --nl-z-mobile-nav-sheet: 8990;
+  --nl-z-floating-controls: var(--z-floating-controls, 9000);
+  --nl-z-drawer: 9100;
+  --nl-z-enforcer-low: 9300;
+  --nl-z-enforcer-mid: 9400;
+  --nl-z-enforcer-high: 9500;
+  --nl-z-modal: var(--z-modal, 9800);
+  --nl-z-loading-screen: var(--z-loading-screen, 9999);
+  --nl-z-toast: var(--z-toast, 10000);
+
+  /* Portal Fullscreen Worlds */
+  --nl-z-portal-page: 10050;
+
+  /* Persistent Global Audio Bar (lifted above 8500 & 10050 portals) */
+  --nl-z-now-playing: 10060;
+  --nl-z-now-playing-queue: 10062;
+  --nl-z-tether-video: 10065;
+  --nl-z-tether-rope: 10070;
+  --nl-z-tether-box: 10080;
+
+  /* Portal Modals, Readers & Player Sheets */
+  --nl-z-portal-modal: 10100;
+  --nl-z-portal-sheet: 10150;
+  --nl-z-portal-player: 10200;
+  --nl-z-download-pill: 10250;
+  --nl-z-download-modal: 10300;
+  --nl-z-profile-overlay: 10350;
+  --nl-z-lightbox: 10500;
+  --nl-z-admin-modal: 10520;
+  --nl-z-picker-overlay: 10540;
+  --nl-z-theme-song-picker: 10550;
+  --nl-z-delete-modal: 10560;
+  --nl-z-avatar-crop: 10580;
+  --nl-z-reader-fullscreen: 10600;
+  --nl-z-profile-letterboxd: 10620;
+  --nl-z-quick-log-desktop: 10650;
+
+  /* Global Broadcast Banner, Call HUD & P5 Navigation Surfaces */
+  --nl-z-banner: 10690;
+  --nl-z-hud: 10700;
+  --nl-z-palette: 10800;
+  --nl-z-coach: 10850;
+  --nl-z-cinema-sheet-top: 10900;
+  --nl-z-quick-log-mobile: 10950;
+
+  /* Top-Layer Portal Band (collision-free 2147483xxx) */
+  --nl-z-notch-hidden: 2147482999;
+  --nl-z-wheel-overlay: 2147483000;
+  --nl-z-notch: 2147483001;
+  --nl-z-wheel-close: 2147483002;
+  --nl-z-xp-overlay: 2147483600;
+  --nl-z-xp-top: 2147483601;
+  --nl-z-di-anchor: 2147483620;
+  --nl-z-call-auto-end-toast: 2147483625;
+  --nl-z-search-overlay: 2147483630;
+  --nl-z-luminous-flash: 2147483640;
+}

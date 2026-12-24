@@ -683,10 +683,11 @@ export const SymmetricalTournamentBracket: React.FC<SymmetricalTournamentBracket
       >
         <div
           ref={treeContentRef}
-          className="relative inline-flex items-stretch justify-between gap-4 p-4 min-w-max will-change-transform"
+          className="relative inline-flex items-stretch justify-between gap-4 p-4 min-w-max"
           style={{
             transform: `translate3d(${pan.x}px, ${pan.y}px, 0) scale(${zoom})`,
             transformOrigin: 'top left',
+            willChange: isDragging || cinematicTransition ? 'transform' : 'auto',
             transition:
               cinematicTransition && !isDragging
                 ? 'transform 750ms cubic-bezier(0.22, 1, 0.36, 1)'

@@ -29,7 +29,7 @@ export function useDeleteAccount() {
     }
 
     // 2. Sign out locally (session is now invalid regardless)
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
 
     setStatus('success');
     return true;

@@ -23,24 +23,33 @@ export function getCraftAppIframeUrl(
   return base;
 }
 
+const PROBE_CACHE_TTL_MS = 60_000;
+const probeCache = new Map<string, { status: CraftAppStatus; expiresAt: number }>();
+
 export async function probeCraftApp(
   craftSlug: CraftEngineSlug,
   signal?: AbortSignal,
 ): Promise<CraftAppStatus> {
+  const now = Date.now();
+  const cached = probeCache.get(craftSlug);
+  if (cached && cached.expiresAt > now) {
+    return cached.status;
+  }
+
   const url = `${WORKER_STUDIO_BASE}/craft-assets/${encodeURIComponent(craftSlug)}/index.html`;
   try {
     const res = await fetch(url, {
-      method: 'GET',
+      method: 'HEAD',
       cache: 'no-store',
       signal,
     });
     if (res.ok) {
       const ct = (res.headers.get('content-type') || '').toLowerCase();
-      if (ct.includes('text/html') || !ct.includes('application/json')) {
-        return 'ready';
+      const status: CraftAppStatus = ct.includes('application/json') ? 'not_synced' : 'ready';
+      if (status === 'ready') {
+        probeCache.set(craftSlug, { status, expiresAt: Date.now() + PROBE_CACHE_TTL_MS });
       }
-      const data = (await res.json().catch(() => null)) as { ok?: boolean } | null;
-      return data?.ok === false ? 'not_synced' : 'ready';
+      return status;
     }
     if (res.status === 404) {
       return 'not_synced';

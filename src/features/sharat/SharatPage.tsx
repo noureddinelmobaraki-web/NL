@@ -266,7 +266,11 @@ export const SharatPage: React.FC = () => {
             type="button"
             onClick={handleBack}
             aria-label="العودة"
-            className="pointer-events-auto h-11 w-11 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-xl border border-white/20 flex items-center justify-center text-white transition cursor-pointer shrink-0"
+            className="pointer-events-auto h-11 w-11 rounded-full bg-black/70 hover:bg-black/85 border border-white/20 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
+            style={{
+              backdropFilter: 'var(--nl-glass-blur-sm)',
+              WebkitBackdropFilter: 'var(--nl-glass-blur-sm)',
+            }}
           >
             <ArrowRight size={18} />
           </button>
@@ -281,7 +285,11 @@ export const SharatPage: React.FC = () => {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث عن شارة أو عمل..."
-              className="w-full pr-10 pl-9 py-2.5 rounded-full bg-black/55 backdrop-blur-xl border border-white/20 focus:border-amber-400/70 text-base sm:text-sm text-white placeholder:text-white/50 outline-none transition"
+              className="w-full pr-10 pl-9 py-2.5 rounded-full bg-black/70 border border-white/20 focus:border-amber-400/70 text-base sm:text-sm text-white placeholder:text-white/50 outline-none transition-colors"
+              style={{
+                backdropFilter: 'var(--nl-glass-blur-sm)',
+                WebkitBackdropFilter: 'var(--nl-glass-blur-sm)',
+              }}
             />
             {searchQuery && (
               <button

@@ -625,7 +625,7 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     key: 'call-screen',
     sectionName: 'call',
     loaderType: 'cinema',
-    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500] bg-white',
+    wrapperClassName: 'fixed inset-0 w-full h-full z-[8500] bg-[#2c281b]',
     component: CallPage,
   },
   aiVideo: {

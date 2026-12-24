@@ -309,6 +309,7 @@ export class OrganicLensWebGL {
       if (this.prog) this.gl.deleteProgram(this.prog);
       if (this.vs) this.gl.deleteShader(this.vs);
       if (this.fs) this.gl.deleteShader(this.fs);
+      this.gl.getExtension('WEBGL_lose_context')?.loseContext();
     }
     this.tex = null;
     this.vbo = null;

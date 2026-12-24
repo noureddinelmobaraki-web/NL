@@ -9,7 +9,7 @@
   top: max(10px, env(safe-area-inset-top));
   left: 50%;
   transform: translateX(-50%);
-  z-index: 2147483001;
+  z-index: var(--nl-z-notch, 2147483001);
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -20,7 +20,7 @@
 .nl-wheel-dock-bar.is-overlay-open,
 body[data-hide-notch='true'] .nl-wheel-dock-bar,
 html.nl-modal-open .nl-wheel-dock-bar {
-  z-index: 2147482999;
+  z-index: var(--nl-z-notch-hidden, 2147482999);
   opacity: 0;
   pointer-events: none;
 }
@@ -225,7 +225,7 @@ body > *[data-nl-deep-freeze='true'] {
 .nl-gta-wheel-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2147483000;
+  z-index: var(--nl-z-wheel-overlay, 2147483000);
   background: radial-gradient(
     circle at 50% 48%,
     rgba(10, 12, 22, 0.86) 0%,
@@ -270,7 +270,7 @@ body > *[data-nl-deep-freeze='true'] {
   position: fixed;
   top: max(12px, env(safe-area-inset-top));
   right: max(14px, env(safe-area-inset-right));
-  z-index: 2147483002;
+  z-index: var(--nl-z-wheel-close, 2147483002);
   display: inline-flex;
   align-items: center;
   justify-content: center;

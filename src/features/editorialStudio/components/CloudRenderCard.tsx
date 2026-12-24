@@ -229,15 +229,15 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
 
           {/* Live Telemetry Strip (3 compact Glass pills) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5 text-[10px] tabular-nums">
-            <div className="rounded-lg border border-white/12 bg-white/[0.04] backdrop-blur-sm px-2.5 py-1.5 flex items-center justify-between sm:block">
+            <div className="rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 flex items-center justify-between sm:block">
               <span className="text-neutral-400">الإطارات: </span>
               <span className="text-white font-semibold">{framesDisplay}</span>
             </div>
-            <div className="rounded-lg border border-white/12 bg-white/[0.04] backdrop-blur-sm px-2.5 py-1.5 flex items-center justify-between sm:block">
+            <div className="rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 flex items-center justify-between sm:block">
               <span className="text-neutral-400">السرعة: </span>
               <span className="text-white font-semibold">{speedDisplay}</span>
             </div>
-            <div className="rounded-lg border border-white/12 bg-white/[0.04] backdrop-blur-sm px-2.5 py-1.5 flex items-center justify-between sm:block">
+            <div className="rounded-lg border border-white/12 bg-white/[0.04] px-2.5 py-1.5 flex items-center justify-between sm:block">
               <span className="text-neutral-400">المعالجة: </span>
               <span className="text-white font-semibold">{slicesDisplay}</span>
             </div>
@@ -286,7 +286,7 @@ export const CloudRenderCard: React.FC<CloudRenderCardProps> = ({
               disabled={cloudJob.isCancelling}
               onClick={onCancelCloudRender}
               aria-label="إلغاء العملية"
-              className="inline-flex items-center justify-center gap-1.5 h-11 lg:h-8 px-3 rounded-full border border-red-400/35 bg-red-500/15 backdrop-blur-sm text-red-100 font-semibold text-[11px] hover:bg-red-500/25 transition-colors disabled:opacity-55 cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 h-11 lg:h-8 px-3 rounded-full border border-red-400/35 bg-red-500/15 text-red-100 font-semibold text-[11px] hover:bg-red-500/25 transition-colors disabled:opacity-55 cursor-pointer"
             >
               {cloudJob.isCancelling ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />

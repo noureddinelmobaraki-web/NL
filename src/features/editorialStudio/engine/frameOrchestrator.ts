@@ -1,6 +1,6 @@
 import type { StyleId, StyleRenderContext } from '../types/editorial.types';
 import { getStyle } from '../styles/styleRegistry';
-import { ensureAllStylesRegistered } from '../styles/registerAllStyles';
+import { ensureDefaultStyleRegistered } from '../styles/registerAllStyles';
 import {
   applyFadeInBlurIfNeeded,
   computeMasterFadeState,
@@ -25,7 +25,7 @@ export function isSplitScreenStyle(styleId: StyleId): boolean {
  * RenderEngine full-resolution export. Guarantees 1:1 visual parity across all 18 modes.
  */
 export function renderStudioFrame(params: StyleRenderContext): StudioFrameResult {
-  ensureAllStylesRegistered();
+  ensureDefaultStyleRegistered();
 
   const styleId = params.config.styleId;
   const plugin = getStyle(styleId) || getStyle('webgl');

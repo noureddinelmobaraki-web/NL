@@ -3,9 +3,18 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-.nl-radio-grid-wrap {
-  content-visibility: auto;
-  contain-intrinsic-size: 260px;
+.nl-radio-header {
+  -webkit-backdrop-filter: var(--nl-glass-blur-window);
+  backdrop-filter: var(--nl-glass-blur-window);
+}
+
+:root[data-nl-glass-tier="lite"] .nl-radio-header {
+  background-color: rgba(2, 6, 23, 0.96);
+}
+
+.nl-radio-lyrics-backdrop {
+  -webkit-backdrop-filter: var(--nl-glass-blur-sm);
+  backdrop-filter: var(--nl-glass-blur-sm);
 }
 
 .nl-radio-grid {
@@ -31,10 +40,11 @@
   padding: 14px;
   background: rgba(15, 23, 42, 0.54);
   border: 1px solid rgba(255, 255, 255, 0.12);
+  content-visibility: auto;
+  contain-intrinsic-size: auto 156px;
   transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
     border-color 200ms ease,
-    background-color 200ms ease,
-    box-shadow 200ms ease;
+    background-color 200ms ease;
 }
 
 .nl-radio-card:focus-within {

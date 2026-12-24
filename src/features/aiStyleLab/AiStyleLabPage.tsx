@@ -10,7 +10,7 @@ import { syncCleanUrl } from '../../utils/nlRouter';
 import { setPendingAiVideoHandoff } from '../aiVideo/services/aiVideoHandoffStore';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
-import { setPendingBgReHandoff } from '../sub/subHandoffStore';
+import { consumeHandoff, stageHandoff } from '../../core/intentHandoffBus';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { StyleLabHeader } from './components/StyleLabHeader';
 import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
@@ -285,12 +285,20 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
         targetMode: 'i2v',
         prompt: job.prompt || 'Smooth cinematic portrait animation',
       });
-      onClose();
       openAiVideo();
     } catch {
       queueState.setErrorBanner('تعذر نقل الصورة إلى استوديو الفيديو.');
     }
   };
+
+  useEffect(() => {
+    const env = consumeHandoff<{ file?: File }>('aiStyleLab', { consumerId: 'ai_style_lab_page' });
+    if (env?.payload?.file) {
+      mediaInputs.updatePrimaryImage(env.payload.file);
+      setNoticeBanner('تم استلام الصورة في استوديو تحويل الستايل.');
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleSendToImages = async (job: StyleLabJob) => {
     if (!job.outputUrl) return;
@@ -300,9 +308,18 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
       const file = new File([blob], `style_lab_${job.id}.png`, {
         type: blob.type || 'image/png',
       });
-      setPendingBgReHandoff({ file });
+      stageHandoff(
+        'aiImages',
+        { file, url: job.outputUrl, prompt: job.prompt, source: 'aiStyleLab' },
+        {
+          kind: 'image',
+          blob: file,
+          blobName: file.name,
+          sourcePage: 'aiStyleLab',
+          returnTo: { page: 'aiStyleLab', label: 'AI Style Lab' },
+        },
+      );
       setNoticeBanner('تم تجهيز النتيجة للتحرير المتقدم في استوديو الصور.');
-      onClose();
       openAiImages();
     } catch {
       queueState.setErrorBanner('تعذر نقل الصورة إلى استوديو الصور.');
@@ -448,7 +465,7 @@ export function AiStyleLabPage({ onClose }: AiStyleLabPageProps) {
       dimmerOpacity={0.62}
       layoutMode="scroll"
       studioTone="aiStyleLab"
-      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-pink-500/30"
+      className="relative w-full h-full overflow-y-auto text-white selection:bg-pink-500/30"
       style={{
         fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
       }}

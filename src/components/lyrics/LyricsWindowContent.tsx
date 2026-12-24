@@ -6,12 +6,14 @@ export const LyricsWindowContent = memo(({
   currentTime, 
   onSeek,
   lyrics = [],
-  isMobilePlayer = false
+  isMobilePlayer = false,
+  isPlaying = true
 }: { 
   currentTime: number; 
   onSeek: (time: number) => void;
   lyrics?: LyricLine[];
   isMobilePlayer?: boolean;
+  isPlaying?: boolean;
 }) => {
   const lyricsContainerRef = useRef<HTMLDivElement>(null);
   const lineRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -62,40 +64,49 @@ export const LyricsWindowContent = memo(({
     return () => window.cancelAnimationFrame(rafId);
   }, [currentLineIndex]);
 
-  // SMOOTH PROGRESS loop — minimal per-frame work (no querySelector/getAttribute each frame).
+  // SMOOTH PROGRESS loop — minimal per-frame work (paused when idle or tab hidden).
   useEffect(() => {
     const activeLine = lyrics[currentLineIndex];
-    if (!activeLine || !activeLine.words || activeLine.words.length < 2) {
+    if (!isPlaying || !activeLine || !activeLine.words || activeLine.words.length < 2) {
       currentWordElRef.current = null;
       lastProgressRef.current = -1;
       return;
     }
 
     let rAFId = 0;
+    let lastTime = -1;
     currentWordElRef.current = null;
     lastProgressRef.current = -1;
 
     const updateProgress = () => {
-      const lineEl = currentLineRef.current;
-      if (lineEl) {
-        // Re-query only when the current word element actually changed.
-        const liveCurrent = lineEl.querySelector('.lyric-word--current') as HTMLSpanElement | null;
-        if (liveCurrent !== currentWordElRef.current) {
-          currentWordElRef.current = liveCurrent;
-          lastProgressRef.current = -1;
-        }
-        const el = currentWordElRef.current;
-        if (el) {
-          const wTime = parseFloat(el.dataset.wordTime || '0');
-          const wEndTime = parseFloat(el.dataset.wordEndtime || '0');
-          const duration = wEndTime - wTime;
-          if (duration > 0) {
-            const ct = currentTimeRef.current;
-            const pct = Math.round(Math.min(100, Math.max(0, ((ct - wTime) / duration) * 100)));
-            // Early-exit: skip DOM write when the rounded percentage did not change.
-            if (pct !== lastProgressRef.current) {
-              lastProgressRef.current = pct;
-              el.style.setProperty('--word-progress', `${pct}%`);
+      if (document.hidden) {
+        rAFId = 0;
+        return;
+      }
+      const ct = currentTimeRef.current;
+      if (ct !== lastTime) {
+        lastTime = ct;
+        const lineEl = currentLineRef.current;
+        if (lineEl) {
+          const cached = currentWordElRef.current;
+          if (!cached || !cached.isConnected || !cached.classList.contains('lyric-word--current')) {
+            const liveCurrent = lineEl.querySelector('.lyric-word--current') as HTMLSpanElement | null;
+            if (liveCurrent !== currentWordElRef.current) {
+              currentWordElRef.current = liveCurrent;
+              lastProgressRef.current = -1;
+            }
+          }
+          const el = currentWordElRef.current;
+          if (el) {
+            const wTime = parseFloat(el.dataset.wordTime || '0');
+            const wEndTime = parseFloat(el.dataset.wordEndtime || '0');
+            const duration = wEndTime - wTime;
+            if (duration > 0) {
+              const pct = Math.round(Math.min(100, Math.max(0, ((ct - wTime) / duration) * 100)));
+              if (pct !== lastProgressRef.current) {
+                lastProgressRef.current = pct;
+                el.style.setProperty('--word-progress', `${pct}%`);
+              }
             }
           }
         }
@@ -103,9 +114,26 @@ export const LyricsWindowContent = memo(({
       rAFId = requestAnimationFrame(updateProgress);
     };
 
-    rAFId = requestAnimationFrame(updateProgress);
-    return () => cancelAnimationFrame(rAFId);
-  }, [currentLineIndex, lyrics]);
+    const syncVisibility = () => {
+      if (document.hidden) {
+        if (rAFId) {
+          cancelAnimationFrame(rAFId);
+          rAFId = 0;
+        }
+      } else if (!rAFId) {
+        rAFId = requestAnimationFrame(updateProgress);
+      }
+    };
+
+    document.addEventListener('visibilitychange', syncVisibility);
+    if (!document.hidden) {
+      rAFId = requestAnimationFrame(updateProgress);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', syncVisibility);
+      if (rAFId) cancelAnimationFrame(rAFId);
+    };
+  }, [currentLineIndex, lyrics, isPlaying]);
 
   const lineStyle = (i: number): React.CSSProperties => {
     const isActive = i === currentLineIndex;
@@ -255,7 +283,7 @@ export const LyricsWindowContent = memo(({
                       style={{
                         display: 'inline-block',
                         whiteSpace: isMobilePlayer ? 'pre' : 'pre-wrap',
-                        transition: 'all 0.15s ease-out, color 150ms ease',
+                        transition: 'color 150ms ease, opacity 150ms ease',
                         color: isPlayed ? 'var(--played-color)' : 'var(--idle-color)',
                         textShadow: (isCurrent && isActive) ? 'var(--current-glow)' : 'none',
                         background: (isCurrent && isActive) 

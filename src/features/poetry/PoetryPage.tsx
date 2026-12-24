@@ -9,7 +9,7 @@
  *   Quotes feed, Saved Poems cloud sync (`useUserLibrary` category: 'poetry'), and clean deep links.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
@@ -37,6 +37,7 @@ import { useUserLibrary } from '../account/useUserLibrary';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { buildNlUrl, parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
+import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import {
   AGENT_SWITCH_TAB_EVENT,
   type DispatchAgentEventDetail,
@@ -65,13 +66,20 @@ import type {
 import { PoetCard } from './components/PoetCard';
 import { PoetDetailPanel } from './components/PoetDetailPanel';
 import { PoemReaderModal } from './components/PoemReaderModal';
-import { PoetryAutomationAdminPanel } from './components/PoetryAutomationAdminPanel';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import {
   RecentSearchDropdown,
   recordSearchQuerySilently,
 } from '../universalVault/components/RecentSearchDropdown';
+
+const PoetryAutomationAdminPanel = lazyWithRetry(
+  () =>
+    import('./components/PoetryAutomationAdminPanel').then((m) => ({
+      default: m.PoetryAutomationAdminPanel,
+    })),
+  'PoetryAutomationAdminPanel',
+);
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 
@@ -693,7 +701,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     <div
       dir="rtl"
       lang="ar"
-      className="fixed inset-0 z-[8500] overflow-y-auto bg-[#09080c] text-[#f8f4ec] selection:bg-amber-400/25 selection:text-amber-100"
+      className="relative w-full h-full overflow-y-auto bg-[#09080c] text-[#f8f4ec] selection:bg-amber-400/25 selection:text-amber-100"
     >
       {/* Warm Obsidian-Amber Atmospheric Backdrop */}
       <div
@@ -819,7 +827,11 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
 
       {/* Main Content Container */}
       <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pb-20 space-y-6">
-        <PoetryAutomationAdminPanel />
+        {isAdminUser && (
+          <Suspense fallback={null}>
+            <PoetryAutomationAdminPanel />
+          </Suspense>
+        )}
         {selectedPoetId ? (
           <PoetDetailPanel
             poetId={selectedPoetId}
@@ -1216,7 +1228,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                   {quotes.map((q, idx) => (
                     <article
                       key={q.id || idx}
-                      className="rounded-2xl bg-white/[0.04] hover:bg-amber-400/[0.07] border border-amber-200/15 hover:border-amber-300/35 shadow-[inset_0_1px_0_rgba(251,191,36,0.08)] backdrop-blur-md p-5 sm:p-6 flex flex-col justify-between gap-4 transition-all duration-200"
+                      className="rounded-2xl bg-white/[0.04] hover:bg-amber-400/[0.07] border border-amber-200/15 hover:border-amber-300/35 shadow-[inset_0_1px_0_rgba(251,191,36,0.08)] p-5 sm:p-6 flex flex-col justify-between gap-4 transition-colors duration-200"
                     >
                       <p
                         className="text-[18px] sm:text-[19px] text-[#faf5eb] whitespace-pre-line leading-[2.05]"
@@ -1353,7 +1365,7 @@ function PoemGridCard({ poem, saved, onOpen, onToggleSave }: PoemGridCardProps) 
   return (
     <article
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
-      className="group rounded-2xl bg-white/[0.04] hover:bg-amber-400/[0.08] border border-amber-200/15 hover:border-amber-300/40 shadow-[inset_0_1px_0_rgba(251,191,36,0.08),0_10px_28px_rgba(0,0,0,0.24)] backdrop-blur-md p-4 sm:p-5 transition-all duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3"
+      className="group rounded-2xl bg-white/[0.04] hover:bg-amber-400/[0.08] border border-amber-200/15 hover:border-amber-300/40 shadow-[inset_0_1px_0_rgba(251,191,36,0.08),0_10px_28px_rgba(0,0,0,0.24)] p-4 sm:p-5 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-0.5 flex flex-col justify-between gap-3"
     >
       <button
         type="button"

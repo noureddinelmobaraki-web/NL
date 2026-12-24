@@ -55,8 +55,8 @@
   background-color: rgba(27, 40, 56, 0.88);
   border-bottom: 1px solid rgba(212, 165, 116, 0.24);
   box-shadow: 0 10px 30px rgba(20, 30, 42, 0.36);
-  backdrop-filter: blur(18px) saturate(125%);
-  -webkit-backdrop-filter: blur(18px) saturate(125%);
+  backdrop-filter: var(--nl-glass-blur-sm);
+  -webkit-backdrop-filter: var(--nl-glass-blur-sm);
 }
 
 [data-nl-skin="bossa-nova-lounge"] .bn-nav-tab {

@@ -47,11 +47,17 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
     const canvas = latestRef.current.canvasRef.current;
     if (!canvas) return undefined;
 
+    const isCompactViewport = (): boolean =>
+      Boolean(window.matchMedia?.('(pointer: coarse)').matches) ||
+      window.innerWidth <= 767 ||
+      document.documentElement?.getAttribute('data-nl-glass-tier') === 'lite';
+
+    const compactAtBoot = isCompactViewport();
     const gl = canvas.getContext('webgl', {
       alpha: true,
-      antialias: true,
+      antialias: !compactAtBoot,
       premultipliedAlpha: false,
-      powerPreference: 'high-performance',
+      powerPreference: compactAtBoot ? 'low-power' : 'high-performance',
     });
     if (!gl) return undefined;
 
@@ -99,7 +105,7 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
 
     void resolveCallBackgroundImage()
       .then(({ image }) => {
-        if (disposed) return;
+        if (disposed || gl.isContextLost()) return;
         bgTex = gl.createTexture();
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, bgTex);
@@ -131,7 +137,7 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
       const rect = canvas.getBoundingClientRect();
       cssW = Math.max(1, Math.round(rect.width || canvas.clientWidth || window.innerWidth || 1));
       cssH = Math.max(1, Math.round(rect.height || canvas.clientHeight || window.innerHeight || 1));
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const dpr = Math.min(window.devicePixelRatio || 1, isCompactViewport() ? 1.25 : 2);
       const targetW = Math.max(1, Math.round(cssW * dpr));
       const targetH = Math.max(1, Math.round(cssH * dpr));
       if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -166,7 +172,10 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
     let lastMs = performance.now();
 
     const tick = (now: number) => {
-      if (disposed) return;
+      if (disposed || document.hidden) {
+        rafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - lastMs) / 1000));
       lastMs = now;
       const t = now * 0.001;
@@ -258,24 +267,38 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
 
       const frameEl = cur.entityFrameRef.current;
       if (frameEl) {
-        frameEl.style.left = `${cx.toFixed(1)}px`;
-        frameEl.style.top = `${cy.toFixed(1)}px`;
-        frameEl.style.width = `${Math.max(40, anim.curHalfW * 2 * birthVal - bezel * 2).toFixed(1)}px`;
-        frameEl.style.height = `${Math.max(40, anim.curHalfH * 2 * birthVal - bezel * 2).toFixed(1)}px`;
-        frameEl.style.borderRadius = `${Math.max(6, anim.curCornerR * birthVal - bezel * 0.6).toFixed(1)}px`;
-        frameEl.style.opacity = (anim.curContentAlpha * Math.min(1, birthVal)).toFixed(3);
+        const nextAlpha = anim.curContentAlpha * Math.min(1, birthVal);
+        const nextOpacity = nextAlpha < 0.002 ? '0' : nextAlpha.toFixed(3);
+        if (frameEl.style.opacity !== nextOpacity) {
+          frameEl.style.opacity = nextOpacity;
+        }
+        if (nextAlpha >= 0.002) {
+          const nextLeft = `${cx.toFixed(1)}px`;
+          const nextTop = `${cy.toFixed(1)}px`;
+          const nextWidth = `${Math.max(40, anim.curHalfW * 2 * birthVal - bezel * 2).toFixed(1)}px`;
+          const nextHeight = `${Math.max(40, anim.curHalfH * 2 * birthVal - bezel * 2).toFixed(1)}px`;
+          const nextRadius = `${Math.max(6, anim.curCornerR * birthVal - bezel * 0.6).toFixed(1)}px`;
+          if (frameEl.style.left !== nextLeft) frameEl.style.left = nextLeft;
+          if (frameEl.style.top !== nextTop) frameEl.style.top = nextTop;
+          if (frameEl.style.width !== nextWidth) frameEl.style.width = nextWidth;
+          if (frameEl.style.height !== nextHeight) frameEl.style.height = nextHeight;
+          if (frameEl.style.borderRadius !== nextRadius) frameEl.style.borderRadius = nextRadius;
+        }
       }
 
       const trigEl = cur.triggerRef.current;
       if (trigEl) {
-        trigEl.style.left = `${cx.toFixed(1)}px`;
-        trigEl.style.top = `${cy.toFixed(1)}px`;
+        const nextTrigLeft = `${cx.toFixed(1)}px`;
+        const nextTrigTop = `${cy.toFixed(1)}px`;
+        if (trigEl.style.left !== nextTrigLeft) trigEl.style.left = nextTrigLeft;
+        if (trigEl.style.top !== nextTrigTop) trigEl.style.top = nextTrigTop;
       }
 
       const hudEl = cur.noteHudRef.current;
       if (hudEl) {
         const hudTop = Math.min(cssH - 154, cy + anim.curHalfH * birthVal + 20);
-        hudEl.style.top = `${hudTop.toFixed(1)}px`;
+        const nextHudTop = `${hudTop.toFixed(1)}px`;
+        if (hudEl.style.top !== nextHudTop) hudEl.style.top = nextHudTop;
       }
 
       gl.clearColor(0, 0, 0, 0);
@@ -305,23 +328,50 @@ export function useOrbWebGL(params: UseOrbWebGLParams): void {
       gl.uniform1f(u.uMercuryVis, anim.curMercuryVis);
 
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-      rafId = requestAnimationFrame(tick);
+      if (!disposed && !document.hidden) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = requestAnimationFrame(tick);
+    const onVisibilityChange = () => {
+      if (disposed) return;
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        lastMs = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(tick);
+    }
 
     return () => {
       disposed = true;
-      cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
       ro?.disconnect();
       window.removeEventListener('resize', resize);
       window.visualViewport?.removeEventListener('resize', resize);
       reducedMotionMq?.removeEventListener?.('change', onMotionChange);
-      if (bgTex) gl.deleteTexture(bgTex);
-      gl.deleteBuffer(posBuf);
-      gl.deleteProgram(prog);
-      gl.deleteShader(vs);
-      gl.deleteShader(fs);
+      if (!gl.isContextLost()) {
+        if (bgTex) gl.deleteTexture(bgTex);
+        gl.deleteBuffer(posBuf);
+        gl.deleteProgram(prog);
+        gl.deleteShader(vs);
+        gl.deleteShader(fs);
+        gl.getExtension('WEBGL_lose_context')?.loseContext();
+      }
     };
   }, []);
 }

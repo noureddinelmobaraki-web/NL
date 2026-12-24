@@ -26,6 +26,7 @@ export class AudioEngine {
   private wantPlay: boolean = false;
   private loadSeq: number = 0;
   private rafId: number | null = null;
+  private visibilityHandler: (() => void) | null = null;
   private loopStart: number | null = null;
   private loopEnd: number | null = null;
 
@@ -326,6 +327,10 @@ export class AudioEngine {
     this.stopTimeReporting();
     let lastUpdate = 0;
     const update = (now: number) => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.rafId = null;
+        return;
+      }
       if (now - lastUpdate > 200) {
         if (this.audio && this.onTimeUpdate) {
           const buffered = this.audio.buffered.length > 0 ? this.audio.buffered.end(this.audio.buffered.length - 1) : 0;
@@ -343,11 +348,33 @@ export class AudioEngine {
       }
       this.rafId = requestAnimationFrame(update);
     };
-    this.rafId = requestAnimationFrame(update);
+
+    if (typeof document !== 'undefined') {
+      const syncVisibility = () => {
+        if (document.hidden) {
+          if (this.rafId !== null) {
+            cancelAnimationFrame(this.rafId);
+            this.rafId = null;
+          }
+        } else if (this.rafId === null && this.audio && !this.audio.paused) {
+          this.rafId = requestAnimationFrame(update);
+        }
+      };
+      this.visibilityHandler = syncVisibility;
+      document.addEventListener('visibilitychange', syncVisibility);
+    }
+
+    if (typeof document === 'undefined' || !document.hidden) {
+      this.rafId = requestAnimationFrame(update);
+    }
   }
 
   private stopTimeReporting() {
-    if (this.rafId) {
+    if (this.visibilityHandler && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.visibilityHandler);
+      this.visibilityHandler = null;
+    }
+    if (this.rafId !== null) {
       cancelAnimationFrame(this.rafId);
       this.rafId = null;
     }

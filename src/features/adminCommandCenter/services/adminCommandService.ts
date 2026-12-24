@@ -9,6 +9,11 @@
 import { supabase } from '../../../config/supabase';
 import { invalidateProfile } from '../../accounts/profileCache';
 import { normalizeCoverPlaylist } from '../../account/utils/coverPlaylistTypes';
+import { purgeEdgeCacheTags } from '../../../services/r2DirectUploadService';
+import {
+  broadcastNlEvent,
+  type ProfileBroadcastPatch,
+} from '../../../utils/nlBroadcastSync';
 import { VALID_STUDIO_IDS, type StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import {
   DEFAULT_SITE_CONTROL_SETTINGS,
@@ -31,6 +36,22 @@ const VALID_SEVERITIES: readonly AnnouncementSeverity[] = [
   'warning',
   'urgent',
 ];
+
+const ADMIN_QUERY_MAX_LIMIT = 150;
+
+const ANNOUNCEMENT_COLUMNS =
+  'id, title_ar, body_ar, severity, cta_label_ar, cta_url, target_user_id, is_active, dismissible, starts_at, ends_at, created_at, updated_at';
+const SITE_CONTROL_COLUMNS =
+  'id, maintenance_global, maintenance_message_ar, maintenance_sections, hidden_solar_orbs, disabled_studios, featured_items, updated_at, updated_by';
+const ERROR_LOG_COLUMNS =
+  'id, log_type, source, action, message, actor_email, target_id, metadata, created_at';
+
+const listUsersFullInFlight = new Map<string, Promise<FullAdminUser[]>>();
+
+function clampAdminLimit(limit: number | undefined, fallback: number): number {
+  const raw = typeof limit === 'number' && Number.isFinite(limit) ? Math.floor(limit) : fallback;
+  return Math.max(1, Math.min(ADMIN_QUERY_MAX_LIMIT, raw));
+}
 
 function parseRestrictedFeatures(raw: unknown): UserRestrictedFeatures {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
@@ -167,75 +188,127 @@ function normalizeLogRow(row: Record<string, unknown>): LiveErrorLog {
 
 /* ==================== Users Management RPCs ==================== */
 
-export async function listUsersFull(): Promise<FullAdminUser[]> {
-  const { data, error } = await supabase.rpc('admin_list_users_full');
-  if (!error && Array.isArray(data)) {
-    const rawRows = data as Record<string, unknown>[];
-    const missingProfileFields =
-      rawRows.length > 0 &&
-      rawRows.some(
-        (r) =>
-          !('cover_url' in r) ||
-          !('cover_playlist' in r) ||
-          !('avatar_archive_path' in r),
-      );
-    if (missingProfileFields) {
-      const userIds = rawRows.map((r) => String(r.id ?? '')).filter(Boolean);
-      if (userIds.length > 0) {
-        try {
-          const { data: coverRows } = await supabase
-            .from('profiles')
-            .select('id, avatar_url, avatar_archive_path, cover_url, cover_archive_path, cover_playlist')
-            .in('id', userIds);
-          if (Array.isArray(coverRows) && coverRows.length > 0) {
-            const coverById = new Map<string, Record<string, unknown>>();
-            for (const row of coverRows as Record<string, unknown>[]) {
-              coverById.set(String(row.id), row);
+export interface ListUsersFullOptions {
+  limit?: number;
+  offset?: number;
+}
+
+export async function listUsersFull(
+  options?: ListUsersFullOptions,
+): Promise<FullAdminUser[]> {
+  const safeLimit = clampAdminLimit(options?.limit, ADMIN_QUERY_MAX_LIMIT);
+  const safeOffset = Math.max(0, Math.floor(options?.offset ?? 0));
+  const flightKey = `${safeOffset}:${safeLimit}`;
+  const existing = listUsersFullInFlight.get(flightKey);
+  if (existing) return existing;
+
+  const task = (async (): Promise<FullAdminUser[]> => {
+    const rpcQuery =
+      safeOffset > 0
+        ? supabase
+            .rpc('admin_list_users_full')
+            .range(safeOffset, safeOffset + safeLimit - 1)
+            .limit(safeLimit)
+        : supabase.rpc('admin_list_users_full').limit(safeLimit);
+
+    const { data, error } = await rpcQuery;
+    if (!error && Array.isArray(data)) {
+      const rawRows = (data as Record<string, unknown>[]).slice(0, safeLimit);
+      const missingProfileFields =
+        rawRows.length > 0 &&
+        rawRows.some(
+          (r) =>
+            !('cover_url' in r) ||
+            !('cover_playlist' in r) ||
+            !('avatar_archive_path' in r),
+        );
+      if (missingProfileFields) {
+        const userIds = rawRows
+          .map((r) => String(r.id ?? ''))
+          .filter(Boolean)
+          .slice(0, safeLimit);
+        if (userIds.length > 0) {
+          try {
+            const { data: coverRows } = await supabase
+              .from('profiles')
+              .select('id, avatar_url, avatar_archive_path, cover_url, cover_archive_path, cover_playlist')
+              .in('id', userIds)
+              .limit(safeLimit);
+            if (Array.isArray(coverRows) && coverRows.length > 0) {
+              const coverById = new Map<string, Record<string, unknown>>();
+              for (const row of coverRows as Record<string, unknown>[]) {
+                coverById.set(String(row.id), row);
+              }
+              return rawRows.map((r) => {
+                const extra = coverById.get(String(r.id ?? ''));
+                return normalizeFullUser(extra ? { ...r, ...extra } : r);
+              });
             }
-            return rawRows.map((r) => {
-              const extra = coverById.get(String(r.id ?? ''));
-              return normalizeFullUser(extra ? { ...r, ...extra } : r);
-            });
+          } catch {
+            // Non-fatal fallback
           }
-        } catch {
-          // Non-fatal fallback
         }
       }
+      return rawRows.map(normalizeFullUser);
     }
-    return rawRows.map(normalizeFullUser);
-  }
 
-  // Graceful fallback to legacy view + profiles columns if SQL migration is partially applied
-  const [viewRes, profRes] = await Promise.all([
-    supabase.rpc('admin_get_user_list'),
-    supabase
-      .from('profiles')
-      .select(
-        'id,display_name,avatar_url,cover_url,cover_archive_path,cover_playlist,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
-      ),
-  ]);
+    // Graceful fallback to legacy view + profiles columns if SQL migration is partially applied
+    const viewQuery =
+      safeOffset > 0
+        ? supabase
+            .rpc('admin_get_user_list')
+            .range(safeOffset, safeOffset + safeLimit - 1)
+            .limit(safeLimit)
+        : supabase.rpc('admin_get_user_list').limit(safeLimit);
 
-  if (viewRes.error && profRes.error) {
-    throw new Error(error?.message || viewRes.error.message || 'تعذر تحميل قائمة المستخدمين.');
-  }
+    const profilesQuery =
+      safeOffset > 0
+        ? supabase
+            .from('profiles')
+            .select(
+              'id,display_name,avatar_url,cover_url,cover_archive_path,cover_playlist,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
+            )
+            .range(safeOffset, safeOffset + safeLimit - 1)
+            .limit(safeLimit)
+        : supabase
+            .from('profiles')
+            .select(
+              'id,display_name,avatar_url,cover_url,cover_archive_path,cover_playlist,bio,frame,role,badge,admin_note,theme_song_id,is_banned,ban_reason,banned_until,restricted_features,avatar_archive_path',
+            )
+            .limit(safeLimit);
 
-  const profileById = new Map<string, Record<string, unknown>>();
-  for (const p of (profRes.data ?? []) as Record<string, unknown>[]) {
-    profileById.set(String(p.id), p);
-  }
+    const [viewRes, profRes] = await Promise.all([viewQuery, profilesQuery]);
 
-  const rows = ((viewRes.data ?? []) as Record<string, unknown>[]).map((u) => {
-    const extra = profileById.get(String(u.id)) ?? {};
-    return normalizeFullUser({ ...u, ...extra });
+    if (viewRes.error && profRes.error) {
+      throw new Error(error?.message || viewRes.error.message || 'تعذر تحميل قائمة المستخدمين.');
+    }
+
+    const profileById = new Map<string, Record<string, unknown>>();
+    for (const p of (profRes.data ?? []) as Record<string, unknown>[]) {
+      profileById.set(String(p.id), p);
+    }
+
+    const rows = ((viewRes.data ?? []) as Record<string, unknown>[])
+      .slice(0, safeLimit)
+      .map((u) => {
+        const extra = profileById.get(String(u.id)) ?? {};
+        return normalizeFullUser({ ...u, ...extra });
+      });
+
+    return rows;
+  })().finally(() => {
+    listUsersFullInFlight.delete(flightKey);
   });
 
-  return rows;
+  listUsersFullInFlight.set(flightKey, task);
+  return task;
 }
 
 export async function setAdminUserAvatar(input: {
   targetUserId: string;
   avatar_url: string | null;
   avatar_archive_path?: string | null;
+  avatar_thumbhash?: string | null;
   clear_avatar?: boolean;
 }): Promise<void> {
   const shouldClear = Boolean(input.clear_avatar);
@@ -250,7 +323,27 @@ export async function setAdminUserAvatar(input: {
     throw new Error(error.message);
   }
 
+  try {
+    await supabase
+      .from('profiles')
+      .update({
+        avatar_thumbhash: shouldClear ? null : (input.avatar_thumbhash ?? null),
+      })
+      .eq('id', input.targetUserId);
+  } catch {
+    // Non-fatal fallback if column is unavailable
+  }
+
   invalidateProfile(input.targetUserId);
+  void purgeEdgeCacheTags(['accounts', `profile:${input.targetUserId}`]);
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId: input.targetUserId,
+    patch: {
+      avatar_url: shouldClear ? null : input.avatar_url,
+      avatar_thumbhash: shouldClear ? null : (input.avatar_thumbhash ?? null),
+    },
+  });
   void logAdminAuditEvent({
     source: 'admin_users',
     action: shouldClear ? 'clear_avatar' : 'set_avatar',
@@ -285,6 +378,27 @@ export async function updateAdminUserProfile(input: AdminProfileUpdateInput): Pr
   }
 
   invalidateProfile(input.targetUserId);
+  void purgeEdgeCacheTags(['accounts', `profile:${input.targetUserId}`]);
+  const patch: ProfileBroadcastPatch = {};
+  if (input.display_name !== undefined) patch.display_name = input.display_name;
+  if (input.clear_bio) patch.bio = null;
+  else if (input.bio !== undefined) patch.bio = input.bio;
+  if (shouldClearAvatar) {
+    patch.avatar_url = null;
+    patch.avatar_thumbhash = null;
+  } else if (input.avatar_url !== undefined) {
+    patch.avatar_url = input.avatar_url;
+  }
+  if (input.frame !== undefined) patch.frame = input.frame;
+  if (input.clear_role) patch.role = null;
+  else if (input.role !== undefined) patch.role = input.role;
+  if (input.clear_badge) patch.badge = null;
+  else if (input.badge !== undefined) patch.badge = input.badge;
+  broadcastNlEvent({
+    type: 'PROFILE_UPDATED',
+    userId: input.targetUserId,
+    patch,
+  });
   void logAdminAuditEvent({
     source: 'admin_users',
     action: 'update_profile',
@@ -359,6 +473,7 @@ export async function deleteAdminUserPermanent(targetUserId: string): Promise<vo
     throw new Error(error.message);
   }
   invalidateProfile(targetUserId);
+  void purgeEdgeCacheTags(['accounts', `profile:${targetUserId}`]);
   void logAdminAuditEvent({
     source: 'admin_users',
     action: 'delete_user',
@@ -369,12 +484,13 @@ export async function deleteAdminUserPermanent(targetUserId: string): Promise<vo
 
 /* ==================== Announcements CRUD ==================== */
 
-export async function fetchAllAnnouncements(): Promise<SiteAnnouncement[]> {
+export async function fetchAllAnnouncements(limit = 50): Promise<SiteAnnouncement[]> {
+  const safeLimit = clampAdminLimit(limit, 50);
   const { data, error } = await supabase
     .from('nl_site_announcements')
-    .select('*')
+    .select(ANNOUNCEMENT_COLUMNS)
     .order('created_at', { ascending: false })
-    .limit(100);
+    .limit(safeLimit);
   if (error) {
     throw new Error(error.message);
   }
@@ -387,10 +503,10 @@ export async function fetchActiveAnnouncementsForUser(
   try {
     const { data, error } = await supabase
       .from('nl_site_announcements')
-      .select('*')
+      .select(ANNOUNCEMENT_COLUMNS)
       .eq('is_active', true)
       .order('created_at', { ascending: false })
-      .limit(20);
+      .limit(5);
     if (error || !Array.isArray(data)) return [];
     const now = Date.now();
     return (data as Record<string, unknown>[])
@@ -432,7 +548,7 @@ export async function saveAnnouncement(draft: SiteAnnouncementDraft): Promise<Si
       .from('nl_site_announcements')
       .update(payload)
       .eq('id', draft.id)
-      .select('*')
+      .select(ANNOUNCEMENT_COLUMNS)
       .single();
     if (error) throw new Error(error.message);
     void logAdminAuditEvent({
@@ -447,7 +563,7 @@ export async function saveAnnouncement(draft: SiteAnnouncementDraft): Promise<Si
   const { data, error } = await supabase
     .from('nl_site_announcements')
     .insert(payload)
-    .select('*')
+    .select(ANNOUNCEMENT_COLUMNS)
     .single();
   if (error) throw new Error(error.message);
   void logAdminAuditEvent({
@@ -484,7 +600,7 @@ export async function fetchSiteControlSettings(): Promise<SiteControlSettings> {
   try {
     const { data, error } = await supabase
       .from('nl_site_control_settings')
-      .select('*')
+      .select(SITE_CONTROL_COLUMNS)
       .eq('id', 'global')
       .maybeSingle();
     if (error || !data) return { ...DEFAULT_SITE_CONTROL_SETTINGS };
@@ -523,10 +639,11 @@ export async function saveSiteControlSettings(
   const { data, error } = await supabase
     .from('nl_site_control_settings')
     .upsert(row, { onConflict: 'id' })
-    .select('*')
+    .select(SITE_CONTROL_COLUMNS)
     .single();
   if (error) throw new Error(error.message);
 
+  void purgeEdgeCacheTags(['site-control']);
   void logAdminAuditEvent({
     source: 'site_control',
     action: 'update_settings',
@@ -539,12 +656,13 @@ export async function saveSiteControlSettings(
 
 /* ==================== Live Error & Audit Logs ==================== */
 
-export async function fetchLiveErrorLogs(limit = 120): Promise<LiveErrorLog[]> {
+export async function fetchLiveErrorLogs(limit = 60): Promise<LiveErrorLog[]> {
+  const safeLimit = clampAdminLimit(limit, 60);
   const { data, error } = await supabase
     .from('nl_live_error_logs')
-    .select('*')
+    .select(ERROR_LOG_COLUMNS)
     .order('created_at', { ascending: false })
-    .limit(limit);
+    .limit(safeLimit);
   if (error) {
     throw new Error(error.message);
   }

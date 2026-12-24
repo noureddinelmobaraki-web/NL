@@ -325,8 +325,8 @@ export function CinemaPlayerStage({
     };
 
     updateCoords();
-    window.addEventListener("resize", updateCoords);
-    window.addEventListener("scroll", updateCoords, true);
+    window.addEventListener("resize", updateCoords, { passive: true });
+    window.addEventListener("scroll", updateCoords, { capture: true, passive: true });
     return () => {
       window.removeEventListener("resize", updateCoords);
       window.removeEventListener("scroll", updateCoords, true);

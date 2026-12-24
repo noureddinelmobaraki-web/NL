@@ -207,7 +207,11 @@ export const StyleLabResultStage: React.FC<StyleLabResultStageProps> = ({
               <a
                 href={activeJob.outputUrl}
                 download={`nl-style-lab-${activeJob.modelId}.${
-                  activeJob.outputFormat === 'model/gltf-binary' ? 'glb' : 'png'
+                  activeJob.outputFormat === 'model/gltf-binary'
+                    ? 'glb'
+                    : activeJob.outputFormat === 'video/mp4'
+                      ? 'mp4'
+                      : 'png'
                 }`}
                 className="nl-studio-glass-btn-primary inline-flex items-center gap-1.5 h-9 px-4 rounded-xl text-xs font-extrabold"
               >
@@ -258,7 +262,12 @@ export const StyleLabResultStage: React.FC<StyleLabResultStageProps> = ({
             {jobs.map((job) => {
               const selected = activeJob?.id === job.id;
               const routeBadge = resolveStyleLabRouteBadge(job);
-              const downloadExt = job.outputFormat === 'model/gltf-binary' ? 'glb' : 'png';
+              const downloadExt =
+                job.outputFormat === 'model/gltf-binary'
+                  ? 'glb'
+                  : job.outputFormat === 'video/mp4'
+                    ? 'mp4'
+                    : 'png';
               return (
                 <div
                   key={job.id}

@@ -34,6 +34,47 @@ export function getStudioModelConfigStorageKey(studioId: StudioConfigId): string
   return `nl_studio_model_cfg_${studioId}`;
 }
 
+const STUDIO_MODEL_CONFIG_COLUMNS =
+  'studio_id, primary_order, extended_order, window_orders, hidden_model_ids, overrides, allow_public_edit, updated_by, updated_at';
+const STUDIO_MODEL_CONFIG_TTL_MS = 10 * 60 * 1000;
+const studioConfigFetchedAt = new Map<StudioConfigId, number>();
+const inFlightStudioConfigs = new Map<StudioConfigId, Promise<StudioAdminModelConfig>>();
+
+function getStudioModelConfigTsKey(studioId: StudioConfigId): string {
+  return `nl_studio_model_cfg_ts_${studioId}`;
+}
+
+function isStudioConfigCacheFresh(studioId: StudioConfigId): boolean {
+  const memTs = studioConfigFetchedAt.get(studioId);
+  if (memTs && Date.now() - memTs < STUDIO_MODEL_CONFIG_TTL_MS) {
+    return true;
+  }
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    if (!localStorage.getItem(getStudioModelConfigStorageKey(studioId))) return false;
+    const rawTs = Number(localStorage.getItem(getStudioModelConfigTsKey(studioId)) || 0);
+    if (Number.isFinite(rawTs) && rawTs > 0 && Date.now() - rawTs < STUDIO_MODEL_CONFIG_TTL_MS) {
+      studioConfigFetchedAt.set(studioId, rawTs);
+      return true;
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+  return false;
+}
+
+function markStudioConfigFetched(studioId: StudioConfigId): void {
+  const now = Date.now();
+  studioConfigFetchedAt.set(studioId, now);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(getStudioModelConfigTsKey(studioId), String(now));
+    }
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
 export function createDefaultStudioModelConfig(
   studioId: StudioConfigId,
 ): StudioAdminModelConfig {
@@ -198,6 +239,7 @@ export function saveCachedStudioModelConfig(
       getStudioModelConfigStorageKey(studioId),
       JSON.stringify(sanitized),
     );
+    markStudioConfigFetched(studioId);
   } catch {
     /* ignore storage quota errors */
   }
@@ -207,66 +249,53 @@ export async function fetchStudioModelConfig(
   studioId: StudioConfigId,
   signal?: AbortSignal,
 ): Promise<StudioAdminModelConfig> {
-  if (isSupabaseConfigured) {
-    try {
-      const { data, error } = await supabase
-        .from('nl_studio_model_configs')
-        .select('*')
-        .eq('studio_id', studioId)
-        .maybeSingle();
-
-      if (!error && data) {
-        const sanitized = sanitizeStudioModelConfig(studioId, data);
-        saveCachedStudioModelConfig(studioId, sanitized);
-        return sanitized;
-      }
-    } catch {
-      /* fallback to worker mirror */
-    }
+  if (isStudioConfigCacheFresh(studioId)) {
+    return loadCachedStudioModelConfig(studioId);
   }
 
-  try {
-    const res = await fetch(
-      `${WORKER_STUDIO_BASE}/studio/models/config?studio=${encodeURIComponent(studioId)}`,
-      {
-        method: 'GET',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
+  const existing = inFlightStudioConfigs.get(studioId);
+  if (existing) {
+    return existing;
+  }
+
+  const task = (async (): Promise<StudioAdminModelConfig> => {
+    if (isSupabaseConfigured) {
+      try {
+        const { data, error } = await supabase
+          .from('nl_studio_model_configs')
+          .select(STUDIO_MODEL_CONFIG_COLUMNS)
+          .eq('studio_id', studioId)
+          .maybeSingle();
+
+        if (!error && data) {
+          const sanitized = sanitizeStudioModelConfig(studioId, data);
+          saveCachedStudioModelConfig(studioId, sanitized);
+          return sanitized;
+        }
+        if (!error && !data) {
+          markStudioConfigFetched(studioId);
+        }
+      } catch {
+        /* fallback to worker mirror */
+      }
+    }
+
+    try {
+      const res = await fetch(
+        `${WORKER_STUDIO_BASE}/studio/models/config?studio=${encodeURIComponent(studioId)}`,
+        {
+          method: 'GET',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+          },
+          signal,
         },
-        signal,
-      },
-    );
-    if (res.ok) {
-      const json = (await res.json()) as { ok?: boolean; config?: unknown };
-      if (json?.config) {
-        const sanitized = sanitizeStudioModelConfig(studioId, json.config);
-        saveCachedStudioModelConfig(studioId, sanitized);
-        return sanitized;
-      }
-    }
-  } catch (err) {
-    if (err instanceof DOMException && err.name === 'AbortError') {
-      throw err;
-    }
-    /* fallback to cached */
-  }
-
-  if (studioId === 'aiImages') {
-    try {
-      const legacyRes = await fetch(`${WORKER_STUDIO_BASE}/studio/images/config`, {
-        method: 'GET',
-        cache: 'no-store',
-        headers: { Accept: 'application/json' },
-        signal,
-      });
-      if (legacyRes.ok) {
-        const legacyJson = (await legacyRes.json()) as {
-          ok?: boolean;
-          config?: unknown;
-        };
-        if (legacyJson?.config) {
-          const sanitized = sanitizeStudioModelConfig(studioId, legacyJson.config);
+      );
+      if (res.ok) {
+        const json = (await res.json()) as { ok?: boolean; config?: unknown };
+        if (json?.config) {
+          const sanitized = sanitizeStudioModelConfig(studioId, json.config);
           saveCachedStudioModelConfig(studioId, sanitized);
           return sanitized;
         }
@@ -275,10 +304,43 @@ export async function fetchStudioModelConfig(
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw err;
       }
+      /* fallback to cached */
     }
-  }
 
-  return loadCachedStudioModelConfig(studioId);
+    if (studioId === 'aiImages') {
+      try {
+        const legacyRes = await fetch(`${WORKER_STUDIO_BASE}/studio/images/config`, {
+          method: 'GET',
+          cache: 'no-store',
+          headers: { Accept: 'application/json' },
+          signal,
+        });
+        if (legacyRes.ok) {
+          const legacyJson = (await legacyRes.json()) as {
+            ok?: boolean;
+            config?: unknown;
+          };
+          if (legacyJson?.config) {
+            const sanitized = sanitizeStudioModelConfig(studioId, legacyJson.config);
+            saveCachedStudioModelConfig(studioId, sanitized);
+            return sanitized;
+          }
+        }
+      } catch (err) {
+        if (err instanceof DOMException && err.name === 'AbortError') {
+          throw err;
+        }
+      }
+    }
+
+    markStudioConfigFetched(studioId);
+    return loadCachedStudioModelConfig(studioId);
+  })().finally(() => {
+    inFlightStudioConfigs.delete(studioId);
+  });
+
+  inFlightStudioConfigs.set(studioId, task);
+  return task;
 }
 
 export async function saveStudioModelConfig(
@@ -332,7 +394,7 @@ export async function saveStudioModelConfig(
       },
       { onConflict: 'studio_id' },
     )
-    .select()
+    .select(STUDIO_MODEL_CONFIG_COLUMNS)
     .single();
 
   if (upsertError || !upsertedRow) {

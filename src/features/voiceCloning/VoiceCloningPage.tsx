@@ -10,7 +10,8 @@ import { syncCleanUrl } from '../../utils/nlRouter';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { useStudioModelManager } from '../studioAdmin/useStudioModelManager';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
-import { consumePendingVoiceCloningHandoff } from '../sub/subHandoffStore';
+import { consumeHandoff, stageHandoff } from '../../core/intentHandoffBus';
+import type { PendingVoiceCloningHandoff } from '../sub/subHandoffStore';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import {
   VOICE_CLONING_MODELS,
@@ -169,8 +170,11 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
   }, []);
 
   useEffect(() => {
-    const handoff = consumePendingVoiceCloningHandoff();
-    if (!handoff) return;
+    const env = consumeHandoff<PendingVoiceCloningHandoff>('voiceCloning', {
+      consumerId: 'voice_cloning_page',
+    });
+    const handoff = env?.payload;
+    if (!handoff?.file) return;
     let cancelled = false;
     const applySample = (durationSec: number) => {
       if (cancelled) return;
@@ -588,7 +592,7 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
       dimmerOpacity={0.62}
       layoutMode="scroll"
       studioTone="voiceCloning"
-      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-rose-500/35"
+      className="relative w-full h-full overflow-y-auto text-white selection:bg-rose-500/35"
       style={{
         fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
       }}
@@ -694,13 +698,43 @@ export function VoiceCloningPage({ onClose }: VoiceCloningPageProps) {
               onSelectJob={queueState.setActiveJobId}
               onRemoveJob={queueState.removeJob}
               onUpdateJobDuration={queueState.updateJobDuration}
-              onOpenAudioEdit={openAudioLab}
-              onSendToAiVideoLipsync={() => {
-                if (typeof appCtx.openAiVideo === 'function') {
-                  appCtx.openAiVideo();
-                } else {
-                  syncCleanUrl({ page: 'aiVideo' });
+              onOpenAudioEdit={() => {
+                const job = queueState.activeJob;
+                if (job?.audioUrl) {
+                  stageHandoff(
+                    'audioLab',
+                    {
+                      src: job.audioUrl,
+                      title: `${job.profileName || 'cloned-voice'}.wav`,
+                      source: 'voiceCloning',
+                    },
+                    {
+                      kind: 'audio',
+                      sourcePage: 'voiceCloning',
+                      returnTo: { page: 'voiceCloning', label: 'Voice Cloning' },
+                    },
+                  );
                 }
+                openAudioLab();
+              }}
+              onSendToAiVideoLipsync={(job) => {
+                const targetJob = job ?? queueState.activeJob;
+                if (targetJob?.audioUrl) {
+                  stageHandoff(
+                    'aiVideo',
+                    {
+                      drivingAudioUrl: targetJob.audioUrl,
+                      targetMode: 'lipsync',
+                      sourceStudio: 'voiceCloning',
+                    },
+                    {
+                      kind: 'audio',
+                      sourcePage: 'voiceCloning',
+                      returnTo: { page: 'voiceCloning', label: 'Voice Cloning' },
+                    },
+                  );
+                }
+                appCtx.openAiVideo?.();
               }}
             />
 

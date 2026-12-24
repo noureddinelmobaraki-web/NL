@@ -8,15 +8,11 @@
  */
 
 import type { PageId } from '../../context/navigationController';
-import { resolveCallMediaContent, type PresentNlContentArgs } from '../call/callMediaCatalog';
+import type { PresentNlContentArgs } from '../call/callMediaCatalog';
 import { useElohimMediaStageStore } from './elohimMediaStageStore';
-import {
-  AgentActionDispatcher,
-  closeGlobalSearch,
-  openGlobalSearch,
-  type AgentExecutionResult,
-  type ControlNlSiteArgs,
-} from '../agentControl';
+import { AgentActionDispatcher } from '../agentControl/dispatcher';
+import { closeGlobalSearch, openGlobalSearch } from '../agentControl/globalSearchBus';
+import type { AgentExecutionResult, ControlNlSiteArgs } from '../agentControl/types';
 
 export interface ElohimActionHost {
   getCurrentPage: () => PageId;
@@ -140,6 +136,7 @@ export async function runElohimActions(
     if (dispatchSignal?.aborted) break;
     if (action.action === 'present_media') {
       const params = (action.params ?? {}) as PresentNlContentArgs;
+      const { resolveCallMediaContent } = await import('../call/callMediaCatalog');
       const mediaRes = await resolveCallMediaContent(params);
       const stageStore = useElohimMediaStageStore.getState();
       if (mediaRes.mediaType === 'close') {

@@ -533,7 +533,7 @@ export function CallPage({ onClose }: CallPageProps) {
         {phase === 'error' && isAdminUser && diagnostic && (
           <p
             dir="ltr"
-            className="pointer-events-auto max-w-md break-words font-mono text-[10px] leading-relaxed text-amber-100/70 bg-neutral-950/60 backdrop-blur-md border border-amber-100/10 rounded-lg px-2.5 py-1 text-center select-text"
+            className="pointer-events-auto max-w-md break-words font-mono text-[10px] leading-relaxed text-amber-100/70 bg-neutral-950/60 sm:backdrop-blur-md border border-amber-100/10 rounded-lg px-2.5 py-1 text-center select-text"
           >
             {`[${diagnostic.stage}] code=${diagnostic.code ?? 'n/a'}${diagnostic.reason ? ` · ${diagnostic.reason}` : ''}`}
           </p>
@@ -588,7 +588,7 @@ export function CallPage({ onClose }: CallPageProps) {
               data-compact-touch="true"
               onClick={() => void flipCamera()}
               aria-label="تبديل الكاميرا"
-              className="absolute top-2 left-2 w-8 h-8 rounded-full bg-neutral-950/65 backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
+              className="absolute top-2 left-2 w-8 h-8 rounded-full bg-neutral-950/65 sm:backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
             >
               <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -598,7 +598,7 @@ export function CallPage({ onClose }: CallPageProps) {
             data-compact-touch="true"
             onClick={stopVideoTracks}
             aria-label="إغلاق المعاينة المرئية"
-            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-neutral-950/65 backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
+            className="absolute top-2 right-2 w-8 h-8 rounded-full bg-neutral-950/65 sm:backdrop-blur-md border border-amber-100/20 text-amber-50 flex items-center justify-center shadow-sm hover:bg-neutral-900/90 transition-colors cursor-pointer"
           >
             <X className="w-3.5 h-3.5" aria-hidden="true" />
           </button>

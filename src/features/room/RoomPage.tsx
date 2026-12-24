@@ -1,15 +1,22 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RotateCw, X } from 'lucide-react';
 import { ThemeSongPicker } from '../account/components/ThemeSongPicker';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import { RoomArtifactCard } from './components/RoomArtifactCard';
 import { ROOM_SONG_PREVIEW_ID } from './components/editor/DirectNoteAndAudioBodies';
-import { RoomCatalogPickerOverlay } from './components/editor/RoomCatalogPickerOverlay';
-import {
-  RoomDirectEditor,
-  type RoomDraftPayload,
-} from './components/RoomDirectEditor';
-import { RoomFocusOverlay } from './components/RoomFocusOverlay';
+import type { RoomDraftPayload } from './components/RoomDirectEditor';
+
+const RoomFocusOverlay = lazy(() =>
+  import('./components/RoomFocusOverlay').then((m) => ({ default: m.RoomFocusOverlay })),
+);
+const RoomDirectEditor = lazy(() =>
+  import('./components/RoomDirectEditor').then((m) => ({ default: m.RoomDirectEditor })),
+);
+const RoomCatalogPickerOverlay = lazy(() =>
+  import('./components/editor/RoomCatalogPickerOverlay').then((m) => ({
+    default: m.RoomCatalogPickerOverlay,
+  })),
+);
 import { RoomRadialDock } from './components/RoomRadialDock';
 import { RoomTorch } from './components/RoomTorch';
 import {
@@ -553,35 +560,43 @@ export default function RoomPage({ onClose }: RoomPageProps) {
         onOpenCatalogPicker={handleOpenCatalogPicker}
       />
 
-      <RoomFocusOverlay
-        item={focusedItem}
-        audioPlayer={audioPlayer}
-        onClose={() => setFocusedItem(null)}
-        onReport={handleReportItem}
-        onAdminUpdateSignature={handleAdminUpdateSignature}
-        onAdminDelete={handleAdminDeleteItem}
-      />
+      <Suspense fallback={null}>
+        {focusedItem && (
+          <RoomFocusOverlay
+            item={focusedItem}
+            audioPlayer={audioPlayer}
+            onClose={() => setFocusedItem(null)}
+            onReport={handleReportItem}
+            onAdminUpdateSignature={handleAdminUpdateSignature}
+            onAdminDelete={handleAdminDeleteItem}
+          />
+        )}
 
-      <RoomDirectEditor
-        activeType={creatingType}
-        selectedSong={pickedSong}
-        audioPlayer={audioPlayer}
-        songPickerOpen={isSongPickerOpen}
-        isCommitting={isSubmitting}
-        onClose={handleCloseEditor}
-        onOpenSongPicker={() => setIsSongPickerOpen(true)}
-        onClearSelectedSong={resetSongSelection}
-        onStyleChange={handleStyleChange}
-        onResolveYouTube={handleResolveYouTube}
-        onCommit={handleCommitDraft}
-      />
+        {creatingType && (
+          <RoomDirectEditor
+            activeType={creatingType}
+            selectedSong={pickedSong}
+            audioPlayer={audioPlayer}
+            songPickerOpen={isSongPickerOpen}
+            isCommitting={isSubmitting}
+            onClose={handleCloseEditor}
+            onOpenSongPicker={() => setIsSongPickerOpen(true)}
+            onClearSelectedSong={resetSongSelection}
+            onStyleChange={handleStyleChange}
+            onResolveYouTube={handleResolveYouTube}
+            onCommit={handleCommitDraft}
+          />
+        )}
 
-      <RoomCatalogPickerOverlay
-        open={catalogPickerOpen}
-        isCommitting={isSubmitting}
-        onClose={() => setCatalogPickerOpen(false)}
-        onCommit={handleCommitDraft}
-      />
+        {catalogPickerOpen && (
+          <RoomCatalogPickerOverlay
+            open={catalogPickerOpen}
+            isCommitting={isSubmitting}
+            onClose={() => setCatalogPickerOpen(false)}
+            onCommit={handleCommitDraft}
+          />
+        )}
+      </Suspense>
 
       <ThemeSongPicker
         open={isSongPickerOpen}

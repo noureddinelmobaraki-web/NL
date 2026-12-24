@@ -76,7 +76,8 @@ export const FisheyeMeshViewport: React.FC<FisheyeMeshViewportProps> = ({
       p.initialized = true;
     }
 
-    const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, 2);
+    const maxDpr = gridConfig.isPhone ? 1.25 : 2;
+    const dpr = Math.min(typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1, maxDpr);
     const cw = Math.max(1, Math.round(viewportWidth * dpr));
     const ch = Math.max(1, Math.round(viewportHeight * dpr));
     if (canvas.width !== cw || canvas.height !== ch) {

@@ -16,7 +16,7 @@ import { useAppNavigation } from '../../context/AppContext';
 import { ActiveCallPill } from '../../features/call/ActiveCallPill';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { beginTimeFreeze, endTimeFreeze } from '../../utils/timeFreezeController';
-import '../../styles/components/notch-aero.css';
+import { NotchBridgeBar } from '../../features/bridgeBar/NotchBridgeBar';
 import './gtaWheelSwitcher.css';
 
 type OverlayState = 'closed' | 'opening' | 'open' | 'closing';
@@ -266,7 +266,7 @@ export const NotchIsland = memo(function NotchIsland() {
         }
         // Let open inner sub-sheets (search / all-worlds) consume Escape first if marked
         const activeModal = document.querySelector(
-          '.nl-gta-wheel-overlay .mwh-search-backdrop, .nl-gta-wheel-overlay .mwh-allworlds-backdrop',
+          '.nl-gta-wheel-overlay .mwh-overlay, .nl-gta-wheel-overlay .mwh-allworlds-backdrop',
         );
         if (activeModal) {
           return;
@@ -328,6 +328,8 @@ export const NotchIsland = memo(function NotchIsland() {
             </span>
           </button>
         </div>
+
+        <NotchBridgeBar />
 
         <ActiveCallPill />
       </div>

@@ -26,7 +26,7 @@ const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS",
   "Access-Control-Allow-Headers":
-    "Content-Type, Accept, Range, Authorization, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Admin-ZeroGPU, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
+    "Content-Type, Accept, Range, Authorization, X-Turnstile-Token, X-NL-User-Id, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Admin-Temp-Key, X-NL-Admin-WaveSpeed-Key, X-NL-Admin-ZeroGPU, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key, *",
   "Access-Control-Expose-Headers":
     "Content-Length, Content-Range, Accept-Ranges, Content-Type, Content-Disposition, X-NL-Stream-Type, X-NL-Upstream-Status, X-NL-Cache, X-NL-Poetry-Source, X-Poem-Cache, X-Portrait-Cache, X-Portrait-Version, X-Portrait-Engine, X-Portrait-Gender, X-Audio-Cache, X-Audio-Model, X-Poem-Truncated, X-Audio-Truncated, X-Audio-Preset, X-TTS-Model, X-Studio-Image-Tier, X-Studio-Image-Model, X-Studio-Image-Provider, X-Studio-Auth-Mode, X-Studio-Image-Elapsed-Ms, X-Studio-Debug-Attempts, X-Image-Seed, X-Enhanced-Prompt, X-Studio-Assist-Action, X-Chat-Model, X-Vid-Ai-Mode, X-Design-Ai-Mode, X-Convert-Ai-Mode",
 };
@@ -122,6 +122,31 @@ export default {
           status: 204,
           headers: {
             ...buildProfileLibraryCors(request, env, path === "/api/profile-library/sync"),
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      }
+      if (
+        path === "/api/media/presign" ||
+        path === "/api/media/finalize" ||
+        path === "/api/media/release" ||
+        path === "/api/cache/purge"
+      ) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            ...buildMediaAuthedCors(request, env),
+            "Access-Control-Max-Age": "86400",
+          },
+        });
+      }
+      if (path.startsWith("/api/public/")) {
+        return new Response(null, {
+          status: 204,
+          headers: {
+            "Access-Control-Allow-Origin": "*",
+            "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+            "Access-Control-Allow-Headers": "Content-Type, Accept",
             "Access-Control-Max-Age": "86400",
           },
         });
@@ -862,7 +887,7 @@ export default {
           return await handleSiteBackgroundsGet(request, reqUrl, env);
         }
         if (request.method === "PUT") {
-          return await handleSiteBackgroundsPut(request, env);
+          return await handleSiteBackgroundsPut(request, env, ctx);
         }
         return siteBgAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
       }
@@ -870,7 +895,7 @@ export default {
         if (request.method !== "POST") {
           return siteBgAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
         }
-        return await handleSiteBackgroundsUpload(request, reqUrl, env);
+        return await handleSiteBackgroundsUpload(request, reqUrl, env, ctx);
       }
       if (path === "/poetry/admin/automation/status") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -1163,7 +1188,55 @@ export default {
         if (request.method !== "POST") {
           return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
         }
-        return await handleRoomDeleteMedia(request, env);
+        return await handleRoomDeleteMedia(request, env, ctx);
+      }
+      if (path === "/api/media/presign") {
+        if (request.method !== "POST") {
+          return mediaAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleHotMediaPresign(request, env);
+      }
+      if (path === "/api/media/finalize") {
+        if (request.method !== "POST") {
+          return mediaAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleHotMediaFinalize(request, env);
+      }
+      if (path === "/api/media/release") {
+        if (request.method !== "POST") {
+          return mediaAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleHotMediaRelease(request, env, ctx);
+      }
+      if (path === "/api/cache/purge") {
+        if (request.method !== "POST") {
+          return mediaAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+        }
+        return await handleEdgeCacheTagPurge(request, env, ctx);
+      }
+      if (path === "/api/public/bootstrap") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePublicBootstrapProxy(request, reqUrl, env, ctx);
+      }
+      if (path === "/api/public/room-items") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePublicRoomItemsProxy(request, reqUrl, env, ctx);
+      }
+      if (path === "/api/public/accounts") {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePublicAccountsProxy(request, reqUrl, env, ctx);
+      }
+      if (path.startsWith("/api/public/profile/") && path.length > "/api/public/profile/".length) {
+        if (request.method !== "GET" && request.method !== "HEAD") {
+          return jsonResponse({ ok: false, error: "method_not_allowed" }, 405, 0);
+        }
+        return await handlePublicProfileProxy(request, reqUrl, env, ctx);
       }
       if (path === "/earth/config") {
         if (request.method !== "GET" && request.method !== "HEAD") {
@@ -1280,7 +1353,16 @@ export default {
       );
     }
   },
-  async scheduled(_event, env, ctx) {
+  async scheduled(event, env, ctx) {
+    if (event && event.cron === "0 4 * * *") {
+      const dailyTask = runDailyMaintenanceTasks(env).catch(() => null);
+      if (ctx && typeof ctx.waitUntil === "function") {
+        ctx.waitUntil(dailyTask);
+      } else {
+        await dailyTask;
+      }
+      return;
+    }
     const defaultOrigin =
       (env && typeof env.WORKER_PUBLIC_ORIGIN === "string" && env.WORKER_PUBLIC_ORIGIN.trim()) ||
       "https://broad-block-7bd7.noureddinelmobaraki.workers.dev";
@@ -5940,6 +6022,47 @@ function encodeHfRepoPath(pathInRepo) {
     .join("/");
 }
 
+const HF_ARCHIVE_CB_FAILURE_THRESHOLD = 5;
+const HF_ARCHIVE_CB_OPEN_MS = 20_000;
+const HF_ARCHIVE_MAX_RETRIES = 2;
+const hfArchiveCircuitBreaker = { consecutiveFailures: 0, openUntil: 0 };
+const hfArchiveReadSingleflight = new Map();
+
+function isRetryableHfArchiveStatus(status) {
+  return status === 429 || status === 502 || status === 503 || status === 504;
+}
+
+function recordHfArchiveSuccess() {
+  hfArchiveCircuitBreaker.consecutiveFailures = 0;
+  hfArchiveCircuitBreaker.openUntil = 0;
+}
+
+function recordHfArchiveFailure() {
+  hfArchiveCircuitBreaker.consecutiveFailures += 1;
+  if (hfArchiveCircuitBreaker.consecutiveFailures >= HF_ARCHIVE_CB_FAILURE_THRESHOLD) {
+    hfArchiveCircuitBreaker.openUntil = Date.now() + HF_ARCHIVE_CB_OPEN_MS;
+  }
+}
+
+function buildHfCircuitOpenResponse() {
+  return new Response(
+    JSON.stringify({
+      ok: false,
+      error: "hf_archive_circuit_open",
+      retryAfter: Math.ceil(HF_ARCHIVE_CB_OPEN_MS / 1000),
+    }),
+    {
+      status: 503,
+      headers: {
+        ...CORS,
+        "Content-Type": "application/json; charset=utf-8",
+        "Retry-After": String(Math.ceil(HF_ARCHIVE_CB_OPEN_MS / 1000)),
+        "Cache-Control": "no-store",
+      },
+    },
+  );
+}
+
 async function readFromHfArchive(
   pathInRepo,
   env,
@@ -5949,55 +6072,132 @@ async function readFromHfArchive(
   datasetOverride = null,
   noCache = false,
 ) {
-  try {
-    const encodedPath = encodeHfRepoPath(pathInRepo);
-    if (!encodedPath) return null;
-    const dataset =
-      datasetOverride && VALID_HF_DATASET_RE.test(datasetOverride)
-        ? datasetOverride
-        : getHfArchiveDataset(env);
-    const cacheBust = noCache ? `?_nc=${Date.now()}` : "";
-    const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}${cacheBust}`;
-    const headers = {
-      "User-Agent": WIKI_UA,
-      Accept: asBinary ? "audio/wav, application/octet-stream, */*" : "application/json",
-    };
-    if (noCache) {
-      headers["Cache-Control"] = "no-cache, no-store";
-    }
-    const token = getHfReadToken(env);
-    if (token) {
-      headers["Authorization"] = `Bearer ${token}`;
-    }
-    if (rangeHeader && typeof rangeHeader === "string") {
-      headers["Range"] = rangeHeader;
-    }
+  const encodedPath = encodeHfRepoPath(pathInRepo);
+  if (!encodedPath) return null;
 
-    const fetchOpts = { method: "GET", headers, redirect: "follow" };
-    if (noCache) {
-      fetchOpts.cf = { cacheTtl: 0, cacheEverything: false };
-    }
-    const res = asBinary
-      ? await fetchWithHeaderTimeout(url, fetchOpts, timeoutMs)
-      : await fetchWithTimeout(url, fetchOpts, timeoutMs);
-    if (res.status === 404 || (!res.ok && res.status !== 206)) {
-      try { await res.body?.cancel(); } catch {}
-      return null;
-    }
+  if (hfArchiveCircuitBreaker.openUntil > Date.now()) {
+    return asBinary ? buildHfCircuitOpenResponse() : null;
+  }
 
-    if (asBinary) {
-      return res;
-    }
+  const dataset =
+    datasetOverride && VALID_HF_DATASET_RE.test(datasetOverride)
+      ? datasetOverride
+      : getHfArchiveDataset(env);
+  const sfKey = `${dataset}|${encodedPath}|${asBinary ? "bin" : "json"}|${rangeHeader || ""}|${noCache ? "nc" : "c"}`;
 
-    const text = await res.text();
-    if (!text) return null;
+  const existingFlight = hfArchiveReadSingleflight.get(sfKey);
+  if (existingFlight) {
+    const shared = await existingFlight;
+    if (asBinary && shared && typeof shared.clone === "function") {
+      try {
+        return shared.clone();
+      } catch {
+        return shared;
+      }
+    }
+    return shared;
+  }
+
+  const task = (async () => {
     try {
-      return JSON.parse(text);
+      const cacheBust = noCache ? `?_nc=${Date.now()}` : "";
+      const url = `https://huggingface.co/datasets/${dataset}/resolve/main/${encodedPath}${cacheBust}`;
+      const headers = {
+        "User-Agent": WIKI_UA,
+        Accept: asBinary ? "audio/wav, application/octet-stream, */*" : "application/json",
+      };
+      if (noCache) {
+        headers["Cache-Control"] = "no-cache, no-store";
+      }
+      const token = getHfReadToken(env);
+      if (token) {
+        headers["Authorization"] = `Bearer ${token}`;
+      }
+      if (rangeHeader && typeof rangeHeader === "string") {
+        headers["Range"] = rangeHeader;
+      }
+
+      const fetchOpts = { method: "GET", headers, redirect: "follow" };
+      if (noCache) {
+        fetchOpts.cf = { cacheTtl: 0, cacheEverything: false };
+      }
+
+      let lastRes = null;
+      for (let attempt = 0; attempt <= HF_ARCHIVE_MAX_RETRIES; attempt += 1) {
+        try {
+          const res = asBinary
+            ? await fetchWithHeaderTimeout(url, fetchOpts, timeoutMs)
+            : await fetchWithTimeout(url, fetchOpts, timeoutMs);
+
+          if (res.status === 404) {
+            recordHfArchiveSuccess();
+            try { await res.body?.cancel(); } catch {}
+            return null;
+          }
+
+          if (res.ok || res.status === 206) {
+            recordHfArchiveSuccess();
+            if (asBinary) {
+              return res;
+            }
+            const text = await res.text();
+            if (!text) return null;
+            try {
+              return JSON.parse(text);
+            } catch {
+              return null;
+            }
+          }
+
+          lastRes = res;
+          if (isRetryableHfArchiveStatus(res.status)) {
+            recordHfArchiveFailure();
+            try { await res.body?.cancel(); } catch {}
+            if (attempt < HF_ARCHIVE_MAX_RETRIES && hfArchiveCircuitBreaker.openUntil <= Date.now()) {
+              const backoffMs = 200 * (2 ** attempt) + Math.floor(Math.random() * 150);
+              await new Promise((r) => setTimeout(r, backoffMs));
+              continue;
+            }
+            return asBinary ? buildHfCircuitOpenResponse() : null;
+          }
+
+          try { await res.body?.cancel(); } catch {}
+          return null;
+        } catch {
+          recordHfArchiveFailure();
+          if (attempt < HF_ARCHIVE_MAX_RETRIES && hfArchiveCircuitBreaker.openUntil <= Date.now()) {
+            const backoffMs = 200 * (2 ** attempt) + Math.floor(Math.random() * 150);
+            await new Promise((r) => setTimeout(r, backoffMs));
+            continue;
+          }
+          return asBinary ? buildHfCircuitOpenResponse() : null;
+        }
+      }
+
+      if (lastRes) {
+        try { await lastRes.body?.cancel(); } catch {}
+      }
+      return null;
     } catch {
       return null;
     }
-  } catch {
-    return null;
+  })();
+
+  hfArchiveReadSingleflight.set(sfKey, task);
+  try {
+    const result = await task;
+    if (asBinary && result && typeof result.clone === "function") {
+      try {
+        return result.clone();
+      } catch {
+        return result;
+      }
+    }
+    return result;
+  } finally {
+    if (hfArchiveReadSingleflight.get(sfKey) === task) {
+      hfArchiveReadSingleflight.delete(sfKey);
+    }
   }
 }
 
@@ -34878,15 +35078,15 @@ async function isAuthorizedCallMemoryWriter(request, env) {
   if (!isAllowedCaller(request, env)) {
     return { ok: false, status: 403, error: "origin_forbidden" };
   }
+  if (isAuthorizedPoemAudioAdmin(request, env)) {
+    return { ok: true };
+  }
   const hasAuthHeader = Boolean((request.headers.get("Authorization") || "").trim());
   if (hasAuthHeader && typeof verifySupabaseUserFromRequest === "function") {
     const auth = await verifySupabaseUserFromRequest(request, env);
     if (auth?.ok && auth.email === POEM_AUDIO_ADMIN_EMAIL) {
       return { ok: true };
     }
-  }
-  if (isAuthorizedPoemAudioAdmin(request, env)) {
-    return { ok: true };
   }
   return { ok: false, status: 403, error: "admin_forbidden" };
 }
@@ -35213,11 +35413,21 @@ async function handleSiteBackgroundsGet(request, reqUrl, env) {
   const urlObj = reqUrl || new URL(request.url);
   const fresh = urlObj.searchParams.get("fresh") === "1";
   const registry = await readSiteBackgroundsRegistry(env, fresh);
-  const cacheTtl = fresh ? 0 : 60;
-  return jsonResponse({ ok: true, pages: registry.pages }, 200, cacheTtl);
+  return new Response(JSON.stringify({ ok: true, pages: registry.pages }), {
+    status: 200,
+    headers: {
+      ...CORS,
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": fresh
+        ? "no-store, no-cache"
+        : "public, max-age=60, stale-while-revalidate=3600",
+      "Cache-Tag": "site-control",
+      Vary: "Accept-Encoding",
+    },
+  });
 }
 
-async function handleSiteBackgroundsPut(request, env) {
+async function handleSiteBackgroundsPut(request, env, ctx) {
   const authCheck = await isAuthorizedCallMemoryWriter(request, env);
   if (!authCheck.ok) {
     return siteBgAuthedJsonResponse(
@@ -35292,6 +35502,8 @@ async function handleSiteBackgroundsPut(request, env) {
     );
   }
 
+  scheduleEdgeTagPurge(["site-control"], env, ctx, request);
+
   return siteBgAuthedJsonResponse(
     request,
     env,
@@ -35304,7 +35516,7 @@ async function handleSiteBackgroundsPut(request, env) {
   );
 }
 
-async function handleSiteBackgroundsUpload(request, reqUrl, env) {
+async function handleSiteBackgroundsUpload(request, reqUrl, env, ctx) {
   const authCheck = await isAuthorizedCallMemoryWriter(request, env);
   if (!authCheck.ok) {
     return siteBgAuthedJsonResponse(
@@ -35399,6 +35611,8 @@ async function handleSiteBackgroundsUpload(request, reqUrl, env) {
       502,
     );
   }
+
+  scheduleEdgeTagPurge(["site-control"], env, ctx, request);
 
   const workerOrigin = (reqUrl || new URL(request.url)).origin;
   return siteBgAuthedJsonResponse(
@@ -38810,6 +39024,8 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
     await warmPromise;
   }
 
+  scheduleEdgeTagPurge(["accounts", `profile:${safeUserId}`], env, ctx, request);
+
   return avatarAuthedJsonResponse(
     request,
     env,
@@ -38822,6 +39038,32 @@ async function handleStudioAvatarsUpload(request, env, ctx) {
     },
     200,
   );
+}
+
+function inferSafeAvatarStreamMime(rawPath, upstreamContentType) {
+  const lower = String(rawPath || "").toLowerCase();
+  if (lower.endsWith(".webp")) return "image/webp";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".avif")) return "image/avif";
+  if (lower.endsWith(".gif")) return "image/gif";
+  if (lower.endsWith(".mp4")) return "video/mp4";
+  if (lower.endsWith(".webm")) return "video/webm";
+  if (lower.endsWith(".mov")) return "video/quicktime";
+  const ct = String(upstreamContentType || "").split(";")[0].trim().toLowerCase();
+  if (
+    ct === "image/webp" ||
+    ct === "image/png" ||
+    ct === "image/jpeg" ||
+    ct === "image/avif" ||
+    ct === "image/gif" ||
+    ct === "video/mp4" ||
+    ct === "video/webm" ||
+    ct === "video/quicktime"
+  ) {
+    return ct;
+  }
+  return "application/octet-stream";
 }
 
 async function handleStudioAvatarsFile(request, env, ctx) {
@@ -38870,64 +39112,21 @@ async function handleStudioAvatarsFile(request, env, ctx) {
   }
 
   const dataset = getHfUserVaultDataset(env);
-
-  if (isVideoPath) {
-    const upstreamRes = await readFromHfArchive(
-      rawPath,
-      env,
-      true,
-      safeRangeHeader,
-      15000,
-      dataset,
-      isRetryBypass,
-    );
-    if (!upstreamRes || (upstreamRes.status !== 200 && upstreamRes.status !== 206)) {
-      return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
-        status: 404,
-        headers: {
-          ...CORS,
-          "Content-Type": "application/json; charset=utf-8",
-          "Cache-Control": "no-store, no-cache",
-        },
-      });
-    }
-
-    const lowerPath = rawPath.toLowerCase();
-    const videoMime = lowerPath.endsWith(".webm")
-      ? "video/webm"
-      : lowerPath.endsWith(".mov")
-        ? "video/quicktime"
-        : "video/mp4";
-
-    const responseHeaders = {
-      ...CORS,
-      "Access-Control-Allow-Origin": "*",
-      "Content-Type": videoMime,
-      "Accept-Ranges": "bytes",
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=31536000, immutable",
-    };
-    const contentRange = upstreamRes.headers.get("Content-Range");
-    if (contentRange) responseHeaders["Content-Range"] = contentRange;
-    const contentLength = upstreamRes.headers.get("Content-Length");
-    if (contentLength) responseHeaders["Content-Length"] = contentLength;
-
-    return new Response(request.method === "HEAD" ? null : upstreamRes.body, {
-      status: upstreamRes.status,
-      headers: responseHeaders,
-    });
-  }
-
   const upstreamRes = await readFromHfArchive(
     rawPath,
     env,
     true,
-    null,
-    8500,
+    safeRangeHeader,
+    isVideoPath ? 15000 : 8500,
     dataset,
     isRetryBypass,
   );
-  if (!upstreamRes || !upstreamRes.ok || upstreamRes.status !== 200) {
+
+  if (upstreamRes && upstreamRes.status === 503) {
+    return upstreamRes;
+  }
+
+  if (!upstreamRes || (upstreamRes.status !== 200 && upstreamRes.status !== 206)) {
     return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
       status: 404,
       headers: {
@@ -38938,33 +39137,32 @@ async function handleStudioAvatarsFile(request, env, ctx) {
     });
   }
 
-  const buf = await upstreamRes.arrayBuffer();
-  const bytes = new Uint8Array(buf);
-  const safeMime = detectStrictAvatarImageMime(bytes, rawPath.toLowerCase().includes("/covers/"));
-  if (bytes.byteLength < 32 || !safeMime) {
-    return new Response(JSON.stringify({ ok: false, error: "avatar_not_found" }), {
-      status: 404,
-      headers: {
-        ...CORS,
-        "Content-Type": "application/json; charset=utf-8",
-        "Cache-Control": "no-store, no-cache",
-      },
-    });
-  }
+  const safeMime = inferSafeAvatarStreamMime(rawPath, upstreamRes.headers.get("Content-Type"));
+  const responseHeaders = {
+    ...CORS,
+    "Access-Control-Allow-Origin": "*",
+    "Content-Type": safeMime,
+    "Accept-Ranges": upstreamRes.headers.get("Accept-Ranges") || "bytes",
+    "X-Content-Type-Options": "nosniff",
+    "Cache-Control": "public, max-age=86400, stale-while-revalidate=604800",
+  };
+  const contentRange = upstreamRes.headers.get("Content-Range");
+  if (contentRange) responseHeaders["Content-Range"] = contentRange;
+  const contentLength = upstreamRes.headers.get("Content-Length");
+  if (contentLength) responseHeaders["Content-Length"] = contentLength;
 
-  const response = new Response(bytes, {
-    status: 200,
-    headers: {
-      ...CORS,
-      "Access-Control-Allow-Origin": "*",
-      "Content-Type": safeMime,
-      "Content-Length": String(bytes.byteLength),
-      "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "public, max-age=31536000, immutable",
-    },
+  const response = new Response(request.method === "HEAD" ? null : upstreamRes.body, {
+    status: upstreamRes.status,
+    headers: responseHeaders,
   });
 
-  if (canUseEdgeCache && ctx && typeof ctx.waitUntil === "function") {
+  if (
+    !isVideoPath &&
+    upstreamRes.status === 200 &&
+    canUseEdgeCache &&
+    ctx &&
+    typeof ctx.waitUntil === "function"
+  ) {
     ctx.waitUntil(caches.default.put(cacheKey, response.clone()).catch(() => {}));
   }
 
@@ -38988,16 +39186,21 @@ async function handleStudioAdminAvatarsHistory(request, env) {
   const rawDoc = await readFromHfArchive(historyPath, env, false, null, 6000, dataset, true);
   const normalized = normalizeAvatarHistoryDoc(rawDoc, safeUserId, url.origin);
 
-  return avatarAuthedJsonResponse(
-    request,
-    env,
-    {
+  return new Response(
+    JSON.stringify({
       ok: true,
       userId: safeUserId,
       currentPath: normalized.currentPath,
       history: normalized.history,
+    }),
+    {
+      status: 200,
+      headers: {
+        "Content-Type": "application/json; charset=utf-8",
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=3600",
+        ...buildAvatarAuthedCors(request, env),
+      },
     },
-    200,
   );
 }
 
@@ -45906,7 +46109,7 @@ async function verifySupabaseJwtHs256(token, secret) {
     if (!valid) return null;
     const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
     if (!payload || typeof payload !== "object") return null;
-    if (typeof payload.exp === "number" && payload.exp * 1000 <= Date.now()) {
+    if (typeof payload.exp !== "number" || payload.exp * 1000 <= Date.now()) {
       return null;
     }
     const sub = String(payload.sub || "").trim().toLowerCase();
@@ -45921,11 +46124,237 @@ const STRICT_SUPABASE_HOST_URL_RE = /^https:\/\/[a-z0-9-]{8,40}\.supabase\.co$/i
 const STRICT_SUPABASE_UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+const SUPABASE_JWKS_TTL_MS = 15 * 60 * 1000;
+const SUPABASE_JWKS_MIN_REFRESH_MS = 15 * 1000;
+let cachedSupabaseJwks = { origin: "", keys: [], fetchedAt: 0 };
+
+const SUPABASE_USER_CACHE_TTL_MS = 120 * 1000;
+const SUPABASE_USER_CACHE_MAX = 256;
+const supabaseVerifiedTokenCache = new Map();
+
+function getSupabaseRestBaseUrl(env) {
+  const raw = String(env?.SUPABASE_URL || env?.VITE_SUPABASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (!raw) return "";
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol === "https:") {
+      return parsed.origin;
+    }
+  } catch {}
+  return "";
+}
+
+function getSupabaseAdminHeaders(env, extraHeaders = {}) {
+  const key = String(env?.SUPABASE_SECRET_KEY || env?.SUPABASE_SERVICE_ROLE_KEY || "").trim();
+  if (!key) return null;
+  const headers = {
+    apikey: key,
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    ...extraHeaders,
+  };
+  // Modern Supabase secret keys (sb_secret_...) must be sent via `apikey` only, NOT `Authorization: Bearer`.
+  if (!key.startsWith("sb_secret_")) {
+    headers.Authorization = `Bearer ${key}`;
+  }
+  return headers;
+}
+
+function getSupabasePublicReadHeaders(env, extraHeaders = {}) {
+  const adminHeaders = getSupabaseAdminHeaders(env, extraHeaders);
+  if (adminHeaders) return adminHeaders;
+  const anonKey = String(env?.SUPABASE_ANON_KEY || env?.VITE_SUPABASE_ANON_KEY || "").trim();
+  if (!anonKey) return null;
+  const headers = {
+    apikey: anonKey,
+    Accept: "application/json",
+    ...extraHeaders,
+  };
+  if (!anonKey.startsWith("sb_publishable_")) {
+    headers.Authorization = `Bearer ${anonKey}`;
+  }
+  return headers;
+}
+
+function parseSupabaseJwtHeader(token) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[0])));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+async function sha256HexString(input) {
+  const bytesInput = input instanceof Uint8Array ? input : new TextEncoder().encode(String(input || ""));
+  const digest = await crypto.subtle.digest("SHA-256", bytesInput);
+  const bytes = new Uint8Array(digest);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 1) {
+    out += bytes[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+async function fetchSupabaseJwksKeys(supabaseOrigin, forceRefresh = false) {
+  const now = Date.now();
+  const sameOrigin = cachedSupabaseJwks.origin === supabaseOrigin;
+  if (sameOrigin && cachedSupabaseJwks.keys.length > 0) {
+    const age = now - cachedSupabaseJwks.fetchedAt;
+    if (!forceRefresh && age < SUPABASE_JWKS_TTL_MS) {
+      return { ok: true, keys: cachedSupabaseJwks.keys };
+    }
+    if (forceRefresh && age < SUPABASE_JWKS_MIN_REFRESH_MS) {
+      return { ok: true, keys: cachedSupabaseJwks.keys };
+    }
+  }
+
+  try {
+    const res = await fetchWithTimeout(
+      `${supabaseOrigin}/auth/v1/.well-known/jwks.json`,
+      {
+        method: "GET",
+        headers: { Accept: "application/json" },
+      },
+      5000,
+    );
+    if (!res.ok) {
+      try { await res.body?.cancel(); } catch {}
+      return { ok: false, keys: sameOrigin ? cachedSupabaseJwks.keys : [] };
+    }
+    const json = await res.json();
+    const rawKeys = Array.isArray(json?.keys) ? json.keys : [];
+    const importedKeys = [];
+    for (const jwk of rawKeys) {
+      if (!jwk || jwk.kty !== "EC" || jwk.crv !== "P-256") continue;
+      try {
+        const cryptoKey = await crypto.subtle.importKey(
+          "jwk",
+          {
+            kty: jwk.kty,
+            crv: jwk.crv,
+            x: jwk.x,
+            y: jwk.y,
+            ext: true,
+          },
+          { name: "ECDSA", namedCurve: "P-256" },
+          false,
+          ["verify"],
+        );
+        importedKeys.push({
+          kid: typeof jwk.kid === "string" ? jwk.kid : "",
+          cryptoKey,
+        });
+      } catch {
+        // Ignore malformed individual JWK entries
+      }
+    }
+    if (importedKeys.length > 0) {
+      cachedSupabaseJwks = {
+        origin: supabaseOrigin,
+        keys: importedKeys,
+        fetchedAt: Date.now(),
+      };
+      return { ok: true, keys: importedKeys };
+    }
+    return { ok: false, keys: sameOrigin ? cachedSupabaseJwks.keys : [] };
+  } catch {
+    return { ok: false, keys: sameOrigin ? cachedSupabaseJwks.keys : [] };
+  }
+}
+
+async function verifySupabaseJwtEs256Jwks(token, supabaseOrigin) {
+  const parts = String(token || "").split(".");
+  if (parts.length !== 3) {
+    return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+  }
+  const header = parseSupabaseJwtHeader(token);
+  if (!header || header.alg !== "ES256") {
+    return { handled: false };
+  }
+
+  let jwksRes = await fetchSupabaseJwksKeys(supabaseOrigin, false);
+  if (jwksRes.keys.length === 0) {
+    return { handled: false };
+  }
+
+  const kid = typeof header.kid === "string" ? header.kid : "";
+  let candidates = kid ? jwksRes.keys.filter((entry) => entry.kid === kid) : jwksRes.keys;
+
+  if (kid && candidates.length === 0) {
+    jwksRes = await fetchSupabaseJwksKeys(supabaseOrigin, true);
+    candidates = jwksRes.keys.filter((entry) => entry.kid === kid);
+    if (candidates.length === 0) {
+      if (!jwksRes.ok) {
+        return { handled: false };
+      }
+      return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+    }
+  }
+
+  let sigBytes;
+  let signingInput;
+  try {
+    sigBytes = base64UrlToUint8Array(parts[2]);
+    signingInput = new TextEncoder().encode(`${parts[0]}.${parts[1]}`);
+  } catch {
+    return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+  }
+
+  let verified = false;
+  for (const entry of candidates) {
+    try {
+      const ok = await crypto.subtle.verify(
+        { name: "ECDSA", hash: "SHA-256" },
+        entry.cryptoKey,
+        sigBytes,
+        signingInput,
+      );
+      if (ok) {
+        verified = true;
+        break;
+      }
+    } catch {
+      // Try next candidate key if multiple exist
+    }
+  }
+
+  if (!verified) {
+    return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+  }
+
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
+    if (!payload || typeof payload !== "object") {
+      return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+    }
+    if (typeof payload.exp !== "number" || payload.exp * 1000 <= Date.now()) {
+      return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+    }
+    if (typeof payload.iss === "string" && payload.iss && !payload.iss.startsWith(supabaseOrigin)) {
+      return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+    }
+    const uid = String(payload.sub || "").trim().toLowerCase();
+    if (!STRICT_SUPABASE_UUID_RE.test(uid)) {
+      return { handled: true, ok: false, status: 401, error: "invalid_supabase_user" };
+    }
+    const email = String(payload.email || "").trim().toLowerCase();
+    const role = String(payload.role || payload.app_metadata?.role || "authenticated").trim().toLowerCase() || "authenticated";
+    return { handled: true, ok: true, userId: uid, email, role };
+  } catch {
+    return { handled: true, ok: false, status: 401, error: "invalid_supabase_token" };
+  }
+}
+
 async function verifySupabaseUserFromRequest(request, env) {
   const authHeader = String(request.headers.get("Authorization") || "").trim();
   const match = /^Bearer\s+([A-Za-z0-9._-]{20,4096})$/.exec(authHeader);
   if (!match) {
-    return { ok: false, status: 401, error: "missing_or_invalid_bearer" };
+    return { ok: false, status: 401, error: "missing_or_invalid_bearer", isAdmin: false };
   }
   const token = match[1];
 
@@ -45937,7 +46366,7 @@ async function verifySupabaseUserFromRequest(request, env) {
   let supabaseAnonKey = "";
   let usingHeaderConfig = false;
 
-  if (envUrl && envAnonKey) {
+  if (envUrl) {
     supabaseUrl = envUrl;
     supabaseAnonKey = envAnonKey;
   } else {
@@ -45955,65 +46384,147 @@ async function verifySupabaseUserFromRequest(request, env) {
     }
   }
 
-  if (supabaseUrl && supabaseAnonKey) {
-    let parsedUrl;
+  let parsedUrl = null;
+  if (supabaseUrl) {
     try {
-      parsedUrl = new URL(supabaseUrl);
+      const candidate = new URL(supabaseUrl);
+      if (
+        candidate.protocol === "https:" &&
+        (!usingHeaderConfig || (!candidate.port && STRICT_SUPABASE_HOST_URL_RE.test(candidate.origin)))
+      ) {
+        parsedUrl = candidate;
+      }
     } catch {
       parsedUrl = null;
     }
-    if (
-      parsedUrl &&
-      parsedUrl.protocol === "https:" &&
-      (!usingHeaderConfig || (!parsedUrl.port && STRICT_SUPABASE_HOST_URL_RE.test(parsedUrl.origin)))
-    ) {
-      try {
-        const res = await fetchWithTimeout(
-          `${parsedUrl.origin}/auth/v1/user`,
-          {
-            method: "GET",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              apikey: supabaseAnonKey,
-              Accept: "application/json",
-            },
-          },
-          5000,
-        );
-        if (!res.ok) {
-          try { await res.body?.cancel(); } catch {}
-          return { ok: false, status: 401, error: "invalid_supabase_token" };
-        }
-        const userJson = await res.json();
-        const uid = String(userJson?.id || "").trim().toLowerCase();
-        const email = String(userJson?.email || "").trim().toLowerCase();
-        if (!STRICT_SUPABASE_UUID_RE.test(uid)) {
-          return { ok: false, status: 401, error: "invalid_supabase_user" };
-        }
-        return { ok: true, userId: uid, email };
-      } catch {
-        return { ok: false, status: 502, error: "supabase_auth_unreachable" };
+  }
+
+  const jwtHeader = parseSupabaseJwtHeader(token);
+  const alg = typeof jwtHeader?.alg === "string" ? jwtHeader.alg : "";
+
+  // 1. Primary path: local ES256 verification via cached Supabase JWKS (0 /auth/v1/user egress)
+  if (parsedUrl && alg === "ES256") {
+    const es256Result = await verifySupabaseJwtEs256Jwks(token, parsedUrl.origin);
+    if (es256Result.handled) {
+      if (es256Result.ok) {
+        const isAdmin = es256Result.email.toLowerCase() === POEM_AUDIO_ADMIN_EMAIL;
+        return {
+          ok: true,
+          userId: es256Result.userId,
+          email: es256Result.email,
+          role: es256Result.role || "authenticated",
+          isAdmin,
+          token,
+        };
       }
+      return {
+        ok: false,
+        status: es256Result.status || 401,
+        error: es256Result.error || "invalid_supabase_token",
+        isAdmin: false,
+      };
     }
   }
 
-  if (jwtSecret) {
+  // 2. Secondary path: local HS256 verification when SUPABASE_JWT_SECRET is configured
+  if (jwtSecret && alg === "HS256") {
     const uid = await verifySupabaseJwtHs256(token, jwtSecret);
     if (!uid) {
-      return { ok: false, status: 401, error: "invalid_supabase_token" };
+      return { ok: false, status: 401, error: "invalid_supabase_token", isAdmin: false };
     }
     let email = "";
+    let role = "authenticated";
     try {
       const parts = token.split(".");
       if (parts.length === 3) {
         const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
         email = String(payload?.email || "").trim().toLowerCase();
+        role = String(payload?.role || payload?.app_metadata?.role || "authenticated").trim().toLowerCase() || "authenticated";
       }
     } catch {}
-    return { ok: true, userId: uid, email };
+    const isAdmin = email.toLowerCase() === POEM_AUDIO_ADMIN_EMAIL;
+    return { ok: true, userId: uid, email, role, isAdmin, token };
   }
 
-  return { ok: false, status: 503, error: "supabase_auth_not_configured" };
+  // 3. Fallback path: cached GET /auth/v1/user (only if alg wasn't handled locally or JWKS fetch failed)
+  if (parsedUrl && supabaseAnonKey) {
+    let cacheKey = "";
+    try {
+      cacheKey = `${parsedUrl.origin}:${await sha256HexString(token)}`;
+      const cached = supabaseVerifiedTokenCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        const isAdmin = String(cached.email || "").toLowerCase() === POEM_AUDIO_ADMIN_EMAIL;
+        return {
+          ok: true,
+          userId: cached.userId,
+          email: cached.email,
+          role: cached.role || "authenticated",
+          isAdmin,
+          token,
+        };
+      }
+      if (cached) {
+        supabaseVerifiedTokenCache.delete(cacheKey);
+      }
+    } catch {
+      cacheKey = "";
+    }
+
+    try {
+      const res = await fetchWithTimeout(
+        `${parsedUrl.origin}/auth/v1/user`,
+        {
+          method: "GET",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            apikey: supabaseAnonKey,
+            Accept: "application/json",
+          },
+        },
+        5000,
+      );
+      if (!res.ok) {
+        try { await res.body?.cancel(); } catch {}
+        return { ok: false, status: 401, error: "invalid_supabase_token", isAdmin: false };
+      }
+      const userJson = await res.json();
+      const uid = String(userJson?.id || "").trim().toLowerCase();
+      const email = String(userJson?.email || "").trim().toLowerCase();
+      const role = String(userJson?.role || userJson?.app_metadata?.role || "authenticated").trim().toLowerCase() || "authenticated";
+      if (!STRICT_SUPABASE_UUID_RE.test(uid)) {
+        return { ok: false, status: 401, error: "invalid_supabase_user", isAdmin: false };
+      }
+      if (cacheKey) {
+        let expiresAt = Date.now() + SUPABASE_USER_CACHE_TTL_MS;
+        try {
+          const parts = token.split(".");
+          if (parts.length === 3) {
+            const payload = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[1])));
+            if (typeof payload?.exp === "number" && payload.exp * 1000 < expiresAt) {
+              expiresAt = payload.exp * 1000;
+            }
+          }
+        } catch {}
+        if (expiresAt > Date.now()) {
+          if (supabaseVerifiedTokenCache.size >= SUPABASE_USER_CACHE_MAX) {
+            const oldestKey = supabaseVerifiedTokenCache.keys().next().value;
+            if (oldestKey) supabaseVerifiedTokenCache.delete(oldestKey);
+          }
+          supabaseVerifiedTokenCache.set(cacheKey, { userId: uid, email, role, expiresAt });
+        }
+      }
+      const isAdmin = email.toLowerCase() === POEM_AUDIO_ADMIN_EMAIL;
+      return { ok: true, userId: uid, email, role, isAdmin, token };
+    } catch {
+      return { ok: false, status: 502, error: "supabase_auth_unreachable", isAdmin: false };
+    }
+  }
+
+  return { ok: false, status: 503, error: "supabase_auth_not_configured", isAdmin: false };
+}
+
+async function verifySupabaseBearerToken(request, env) {
+  return await verifySupabaseUserFromRequest(request, env);
 }
 
 function sanitizeProfileLibraryUrl(raw) {
@@ -46518,12 +47029,12 @@ async function handleRoomUploadBatch(request, env) {
   return jsonResponse({ ok: true, items }, 200, 0);
 }
 
-async function handleRoomDeleteMedia(request, env) {
-  const auth = await verifySupabaseUserFromRequest(request, env);
+async function handleRoomDeleteMedia(request, env, ctx) {
+  const auth = await verifySupabaseBearerToken(request, env);
   if (!auth.ok) {
     return jsonResponse({ ok: false, error: auth.error }, auth.status || 401, 0);
   }
-  if (auth.email !== POEM_AUDIO_ADMIN_EMAIL) {
+  if (!auth.isAdmin) {
     return jsonResponse({ ok: false, error: "admin_forbidden" }, 403, 0);
   }
 
@@ -46535,38 +47046,98 @@ async function handleRoomDeleteMedia(request, env) {
   }
 
   const rawPaths = Array.isArray(body?.hfPaths) ? body.hfPaths.slice(0, 50) : [];
+  const rawR2Candidates = [
+    ...(Array.isArray(body?.r2Urls) ? body.r2Urls : []),
+    ...(Array.isArray(body?.urls) ? body.urls : []),
+    ...(Array.isArray(body?.mediaUrls) ? body.mediaUrls : []),
+    ...rawPaths,
+  ].slice(0, 80);
+
   const validPaths = [];
-  const seen = new Set();
+  const seenHf = new Set();
   for (const raw of rawPaths) {
     const clean = typeof raw === "string" ? raw.trim().replace(/^\/+/, "") : "";
     if (!clean || !clean.startsWith("room-wall/") || clean.includes("..") || clean.includes("\\")) {
       continue;
     }
-    if (seen.has(clean)) continue;
-    seen.add(clean);
+    if (seenHf.has(clean)) continue;
+    seenHf.add(clean);
     validPaths.push(clean);
   }
 
-  if (validPaths.length === 0) {
-    return jsonResponse({ ok: true, deletedCount: 0 }, 200, 0);
+  const r2Candidates = [];
+  const seenR2 = new Set();
+  for (const raw of rawR2Candidates) {
+    if (typeof raw !== "string") continue;
+    const trimmed = raw.trim();
+    if (!trimmed) continue;
+    const identity = extractHotMediaIdentity(trimmed, env);
+    if (!identity) continue;
+    const dedupKey = identity.sha256 || identity.r2Key;
+    if (seenR2.has(dedupKey)) continue;
+    seenR2.add(dedupKey);
+    r2Candidates.push(trimmed);
   }
 
-  const dataset = getEditorialCloudHfRepo(env);
-  const delRes = await deleteFilesFromHfDataset(
-    validPaths,
-    "Room admin delete",
-    env,
-    dataset,
-  );
-  if (!delRes || !delRes.ok) {
-    return jsonResponse(
-      { ok: false, error: "hf_delete_failed", status: delRes?.status || 502 },
-      502,
-      0,
+  if (validPaths.length === 0 && r2Candidates.length === 0) {
+    return jsonResponse({ ok: true, deletedCount: 0, hfDeletedCount: 0, r2ReleasedCount: 0, r2DeletedCount: 0 }, 200, 0);
+  }
+
+  let hfDeletedCount = 0;
+  if (validPaths.length > 0) {
+    const dataset = getEditorialCloudHfRepo(env);
+    const delRes = await deleteFilesFromHfDataset(
+      validPaths,
+      "Room admin delete",
+      env,
+      dataset,
     );
+    if (!delRes || !delRes.ok) {
+      return jsonResponse(
+        { ok: false, error: "hf_delete_failed", status: delRes?.status || 502 },
+        502,
+        0,
+      );
+    }
+    hfDeletedCount = validPaths.length;
   }
 
-  return jsonResponse({ ok: true, deletedCount: validPaths.length }, 200, 0);
+  let r2ReleasedCount = 0;
+  let r2DeletedCount = 0;
+  for (const candidate of r2Candidates) {
+    try {
+      const relRes = await releaseHotMediaBlob(
+        {
+          url: candidate,
+          userId: auth.userId,
+          isAdmin: true,
+          isAdminPurge: true,
+        },
+        env,
+        ctx,
+      );
+      if (relRes && relRes.ok && !relRes.skipped) {
+        r2ReleasedCount += 1;
+        if (relRes.deleted) r2DeletedCount += 1;
+      }
+    } catch {
+      // Continue releasing remaining items even if one R2 release fails
+    }
+  }
+
+  scheduleEdgeTagPurge(["room-items"], env, ctx, request);
+
+  return jsonResponse(
+    {
+      ok: true,
+      deletedCount: hfDeletedCount + r2ReleasedCount,
+      hfDeletedCount,
+      r2ReleasedCount,
+      r2DeletedCount,
+    },
+    200,
+    0,
+  );
 }
 
 /* ====== NL MUSIC BATTLE ARENA (STAGE 09) ====== */
@@ -48747,7 +49318,85 @@ function getCraftSuiteCacheControl(cleanPath) {
   return "no-cache";
 }
 
+const NL_CRAFT_BRIDGE_SCRIPT_PATH = "/craft-assets/_bridge/nl-craft-bridge.js";
+
+const NL_CRAFT_BRIDGE_SCRIPT_BODY = `(() => {
+  if (window.__NL_CRAFT_BRIDGE_INSTALLED__) return;
+  window.__NL_CRAFT_BRIDGE_INSTALLED__ = true;
+  const ALLOWED_ORIGINS = new Set([
+    "https://noureddinelmobaraki.pages.dev",
+    "https://noureddinelmobaraki-web.github.io"
+  ]);
+  const isAllowedOrigin = (origin) => {
+    if (!origin || origin === "null") return false;
+    if (ALLOWED_ORIGINS.has(origin)) return true;
+    return /^http:\\/\\/(localhost|127\\.0\\.0\\.1)(:\\d+)?$/.test(origin);
+  };
+  let parentOrigin = "";
+  try {
+    if (document.referrer) {
+      const refOrigin = new URL(document.referrer).origin;
+      if (isAllowedOrigin(refOrigin)) parentOrigin = refOrigin;
+    }
+  } catch {}
+  const postToParent = (msg, origin) => {
+    const target = origin || parentOrigin;
+    if (!target || !window.parent || window.parent === window) return;
+    try { window.parent.postMessage(msg, target); } catch {}
+  };
+  const dispatchSyntheticImport = (file) => {
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    const target = document.querySelector("canvas") || document.body || document.documentElement;
+    if (!target) return false;
+    try {
+      for (const type of ["dragenter", "dragover", "drop"]) {
+        const ev = new DragEvent(type, { bubbles: true, cancelable: true, dataTransfer: dt });
+        target.dispatchEvent(ev);
+      }
+      return true;
+    } catch {
+      try {
+        const pasteEv = new ClipboardEvent("paste", { bubbles: true, cancelable: true, clipboardData: dt });
+        target.dispatchEvent(pasteEv);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  };
+  window.addEventListener("message", (event) => {
+    if (event.source !== window.parent || !isAllowedOrigin(event.origin)) return;
+    const data = event.data;
+    if (!data || typeof data !== "object" || typeof data.type !== "string") return;
+    parentOrigin = event.origin;
+    if (data.type === "nl-craft:import-file" && data.buffer instanceof ArrayBuffer) {
+      const file = new File([data.buffer], String(data.name || "import.bin"), {
+        type: String(data.mimeType || "application/octet-stream")
+      });
+      const ok = dispatchSyntheticImport(file);
+      postToParent({ type: "nl-craft:import-ack", requestId: String(data.requestId || ""), ok }, event.origin);
+    }
+  });
+  if (parentOrigin) {
+    postToParent({ type: "nl-craft:ready", bridgeVersion: 1, capabilities: ["import-file"] }, parentOrigin);
+  }
+})();`;
+
 async function handleCraftSuiteAssetsProxy(request, reqUrl, env, ctx) {
+  if (reqUrl.pathname === NL_CRAFT_BRIDGE_SCRIPT_PATH) {
+    return new Response(request.method === "HEAD" ? null : NL_CRAFT_BRIDGE_SCRIPT_BODY, {
+      status: 200,
+      headers: {
+        "Content-Type": "application/javascript; charset=utf-8",
+        "Cache-Control": "no-cache",
+        "Access-Control-Allow-Origin": "*",
+        "Cross-Origin-Resource-Policy": "cross-origin",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
+
   const withoutPrefix = reqUrl.pathname.replace(/^\/craft-assets\/?/, "");
   if (!withoutPrefix) {
     return jsonResponse(
@@ -48884,6 +49533,29 @@ async function handleCraftSuiteAssetsProxy(request, reqUrl, env, ctx) {
   const etag = upstream.headers.get("etag");
   if (etag) {
     outHeaders.set("ETag", etag);
+  }
+
+  const bridgeEnabled =
+    (String(env?.CRAFT_BRIDGE_ENABLED || "") === "1" ||
+      reqUrl.searchParams.get("nl_bridge") === "1") &&
+    request.method === "GET" &&
+    cleanPath === "index.html" &&
+    !isImmutable &&
+    typeof HTMLRewriter === "function";
+
+  if (bridgeEnabled) {
+    outHeaders.delete("Content-Length");
+    outHeaders.delete("ETag");
+    const baseHtml = new Response(upstream.body, { status: 200, headers: outHeaders });
+    return new HTMLRewriter()
+      .on("body", {
+        element(el) {
+          el.append(`<script src="${NL_CRAFT_BRIDGE_SCRIPT_PATH}" defer></script>`, {
+            html: true,
+          });
+        },
+      })
+      .transform(baseHtml);
   }
 
   const response = new Response(request.method === "HEAD" ? null : upstream.body, {
@@ -51577,6 +52249,1448 @@ async function handleStudioVocalRemoverFile(request, reqUrl, env) {
     status: upstream.status === 206 ? 206 : 200,
     headers: outHeaders,
   });
+}
+
+/* ====== NL HOT MEDIA R2 PIPELINE, EDGE PUBLIC PROXY, TAG PURGE & DAILY CRON ====== */
+
+const HOT_MEDIA_SHA256_RE = /^[a-f0-9]{64}$/;
+const HOT_MEDIA_TMP_KEY_RE = /^tmp\/(?:(?:avatar|cover|room|background|admin)\/)?[a-z0-9-]{8,80}\.[a-z0-9]{2,5}$/i;
+const HOT_MEDIA_BLOB_KEY_RE = /^blobs\/([a-f0-9]{64})\.([a-z0-9]{2,5})$/i;
+const PUBLIC_PROFILE_SLUG_RE = /^[a-z0-9][a-z0-9._-]{0,63}$/i;
+const PUBLIC_PROXY_ALLOWED_TAG_RE = /^(site-control|room-items|accounts|profile:[a-z0-9._-]{1,64})$/i;
+const HOT_MEDIA_GLOBAL_MAX_BYTES = 25 * 1024 * 1024;
+
+const HOT_MEDIA_MIME_TO_EXT = {
+  "image/webp": "webp",
+  "image/jpeg": "jpg",
+  "image/png": "png",
+  "image/avif": "avif",
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "audio/mpeg": "mp3",
+  "audio/webm": "webm",
+  "audio/ogg": "ogg",
+};
+
+const HOT_MEDIA_CATEGORY_POLICY = {
+  avatar: {
+    maxBytes: 2 * 1024 * 1024,
+    allowedPrefixes: ["image/"],
+    adminOnly: false,
+    allowGuestTurnstile: false,
+  },
+  cover: {
+    maxBytes: 5 * 1024 * 1024,
+    allowedPrefixes: ["image/"],
+    adminOnly: false,
+    allowGuestTurnstile: false,
+  },
+  room: {
+    maxBytes: 10 * 1024 * 1024,
+    maxMediaBytes: 25 * 1024 * 1024,
+    allowedPrefixes: ["image/", "video/", "audio/"],
+    adminOnly: false,
+    allowGuestTurnstile: true,
+  },
+  background: {
+    maxBytes: 15 * 1024 * 1024,
+    allowedPrefixes: ["image/", "video/"],
+    adminOnly: true,
+    allowGuestTurnstile: false,
+  },
+  admin: {
+    maxBytes: 25 * 1024 * 1024,
+    allowedPrefixes: ["image/", "video/", "audio/"],
+    adminOnly: true,
+    allowGuestTurnstile: false,
+  },
+};
+
+function buildMediaAuthedCors(request, env) {
+  const origin = String(request.headers.get("Origin") || "").trim();
+  const workerOrigin = new URL(request.url).origin;
+  const allowedList = getAllowedOriginsList(env);
+  const headers = {
+    "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
+    "Access-Control-Allow-Headers":
+      "Authorization, Content-Type, Accept, X-Turnstile-Token, X-NL-Admin-Email, X-NL-Admin-Token, X-NL-Supabase-Url, X-NL-Supabase-Anon-Key",
+    Vary: "Origin",
+  };
+  if (origin && isAllowedOriginUrl(origin, workerOrigin, allowedList)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+  } else if (!origin) {
+    headers["Access-Control-Allow-Origin"] = workerOrigin;
+  }
+  return headers;
+}
+
+function mediaAuthedJsonResponse(request, env, data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      ...buildMediaAuthedCors(request, env),
+      ...extraHeaders,
+    },
+  });
+}
+
+function getHotMediaPublicBaseUrl(env) {
+  return String(env?.MEDIA_PUBLIC_BASE_URL || "https://cdn.nlmedia.dpdns.org")
+    .trim()
+    .replace(/\/+$/, "");
+}
+
+function buildHotMediaPublicUrl(env, r2Key) {
+  const cleanKey = String(r2Key || "").trim().replace(/^\/+/, "");
+  return `${getHotMediaPublicBaseUrl(env)}/${cleanKey}`;
+}
+
+function extractHotMediaIdentity(input, env) {
+  const raw = String(input || "").trim();
+  if (!raw) return null;
+
+  const lower = raw.toLowerCase();
+  if (HOT_MEDIA_SHA256_RE.test(lower)) {
+    return { sha256: lower, r2Key: "" };
+  }
+
+  const cleanRel = raw.replace(/^\/+/, "");
+  const relMatch = HOT_MEDIA_BLOB_KEY_RE.exec(cleanRel);
+  if (relMatch) {
+    return {
+      sha256: relMatch[1].toLowerCase(),
+      r2Key: `blobs/${relMatch[1].toLowerCase()}.${relMatch[2].toLowerCase()}`,
+    };
+  }
+
+  try {
+    const parsed = new URL(raw);
+    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") return null;
+    const publicBase = new URL(getHotMediaPublicBaseUrl(env));
+    const bucketName = String(env?.R2_HOT_BUCKET_NAME || "nl-hot-media").trim();
+    const hostLower = parsed.hostname.toLowerCase();
+    const isManagedHost =
+      parsed.origin === publicBase.origin ||
+      hostLower.endsWith(".r2.cloudflarestorage.com") ||
+      hostLower.endsWith(".r2.dev");
+    if (!isManagedHost) return null;
+
+    let pathPart = decodeURIComponent(parsed.pathname || "").replace(/^\/+/, "");
+    if (bucketName && pathPart.startsWith(`${bucketName}/`)) {
+      pathPart = pathPart.slice(bucketName.length + 1);
+    }
+    const blobMatch = HOT_MEDIA_BLOB_KEY_RE.exec(pathPart);
+    if (!blobMatch) return null;
+    return {
+      sha256: blobMatch[1].toLowerCase(),
+      r2Key: `blobs/${blobMatch[1].toLowerCase()}.${blobMatch[2].toLowerCase()}`,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function bytesToHexLower(uint8) {
+  let out = "";
+  for (let i = 0; i < uint8.length; i += 1) {
+    out += uint8[i].toString(16).padStart(2, "0");
+  }
+  return out;
+}
+
+async function hmacSha256Raw(keyBytes, message) {
+  const rawKey = keyBytes instanceof Uint8Array ? keyBytes : new TextEncoder().encode(String(keyBytes));
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    rawKey,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const msgBytes = message instanceof Uint8Array ? message : new TextEncoder().encode(String(message));
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, msgBytes);
+  return new Uint8Array(sig);
+}
+
+function encodeS3UriSegment(str) {
+  return encodeURIComponent(String(str)).replace(
+    /[!'()*]/g,
+    (ch) => `%${ch.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+async function createR2PresignedPutUrl({
+  accountId,
+  bucketName,
+  accessKeyId,
+  secretAccessKey,
+  objectKey,
+  contentType,
+  contentLength,
+  expiresInSeconds = 300,
+}) {
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const region = "auto";
+  const service = "s3";
+  const now = new Date();
+  const iso = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const amzDate = iso.slice(0, 15) + "Z";
+  const dateStamp = iso.slice(0, 8);
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+
+  const encodedBucket = encodeS3UriSegment(bucketName);
+  const encodedKey = String(objectKey)
+    .replace(/^\/+/, "")
+    .split("/")
+    .map(encodeS3UriSegment)
+    .join("/");
+  const canonicalUri = `/${encodedBucket}/${encodedKey}`;
+
+  const signedHeaders = "content-length;content-type;host";
+  const queryParams = [
+    ["X-Amz-Algorithm", "AWS4-HMAC-SHA256"],
+    ["X-Amz-Credential", `${accessKeyId}/${credentialScope}`],
+    ["X-Amz-Date", amzDate],
+    ["X-Amz-Expires", String(Math.max(30, Math.min(900, Math.trunc(expiresInSeconds))))],
+    ["X-Amz-SignedHeaders", signedHeaders],
+  ];
+  queryParams.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  const canonicalQueryString = queryParams
+    .map(([k, v]) => `${encodeS3UriSegment(k)}=${encodeS3UriSegment(v)}`)
+    .join("&");
+
+  const canonicalHeaders =
+    `content-length:${String(Math.trunc(contentLength))}\n` +
+    `content-type:${String(contentType).trim().toLowerCase()}\n` +
+    `host:${host}\n`;
+
+  const canonicalRequest = [
+    "PUT",
+    canonicalUri,
+    canonicalQueryString,
+    canonicalHeaders,
+    signedHeaders,
+    "UNSIGNED-PAYLOAD",
+  ].join("\n");
+
+  const hashedCanonicalRequest = await sha256HexString(canonicalRequest);
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    hashedCanonicalRequest,
+  ].join("\n");
+
+  const kDate = await hmacSha256Raw(`AWS4${secretAccessKey}`, dateStamp);
+  const kRegion = await hmacSha256Raw(kDate, region);
+  const kService = await hmacSha256Raw(kRegion, service);
+  const kSigning = await hmacSha256Raw(kService, "aws4_request");
+  const signature = bytesToHexLower(await hmacSha256Raw(kSigning, stringToSign));
+
+  return `https://${host}${canonicalUri}?${canonicalQueryString}&X-Amz-Signature=${signature}`;
+}
+
+async function verifyTurnstileToken(token, request, env) {
+  const secret = String(env?.TURNSTILE_SECRET_KEY || "").trim();
+  const cleanToken = String(token || "").trim();
+  if (!secret) {
+    return { ok: false, status: 503, error: "turnstile_not_configured" };
+  }
+  if (!cleanToken || cleanToken.length > 2048) {
+    return { ok: false, status: 403, error: "turnstile_token_required" };
+  }
+
+  try {
+    const form = new URLSearchParams();
+    form.set("secret", secret);
+    form.set("response", cleanToken);
+    const ip = String(request.headers.get("CF-Connecting-IP") || "").trim();
+    if (ip) form.set("remoteip", ip);
+
+    const res = await fetchWithTimeout(
+      "https://challenges.cloudflare.com/turnstile/v0/siteverify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: form.toString(),
+      },
+      6000,
+    );
+    if (!res.ok) {
+      try { await res.body?.cancel(); } catch {}
+      return { ok: false, status: 502, error: "turnstile_verify_upstream_error" };
+    }
+    const json = await res.json();
+    if (!json || json.success !== true) {
+      return {
+        ok: false,
+        status: 403,
+        error: "turnstile_verification_failed",
+        codes: Array.isArray(json?.["error-codes"]) ? json["error-codes"].slice(0, 5) : [],
+      };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, status: 502, error: "turnstile_verify_failed" };
+  }
+}
+
+function getGuestUploadTokenSecret(env) {
+  return String(env?.TURNSTILE_SECRET_KEY || env?.R2_SECRET_ACCESS_KEY || "").trim();
+}
+
+async function signGuestUploadToken(payload, env) {
+  const secret = getGuestUploadTokenSecret(env);
+  if (!secret) return "";
+  const bodyB64 = btoa(JSON.stringify(payload))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+  const sigHex = bytesToHexLower(await hmacSha256Raw(secret, bodyB64));
+  return `${bodyB64}.${sigHex}`;
+}
+
+async function verifyGuestUploadToken(token, env) {
+  const secret = getGuestUploadTokenSecret(env);
+  if (!secret) return null;
+  const parts = String(token || "").trim().split(".");
+  if (parts.length !== 2 || !parts[0] || !/^[a-f0-9]{64}$/.test(parts[1])) return null;
+  const expectedHex = bytesToHexLower(await hmacSha256Raw(secret, parts[0]));
+  if (expectedHex.length !== parts[1].length) return null;
+  let diff = 0;
+  for (let i = 0; i < expectedHex.length; i += 1) {
+    diff |= expectedHex.charCodeAt(i) ^ parts[1].charCodeAt(i);
+  }
+  if (diff !== 0) return null;
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(base64UrlToUint8Array(parts[0])));
+    if (!parsed || typeof parsed !== "object") return null;
+    if (typeof parsed.exp !== "number" || parsed.exp <= Date.now()) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function validateHotMediaCategoryAndMime(category, mimeType, size) {
+  const policy = HOT_MEDIA_CATEGORY_POLICY[category];
+  if (!policy) {
+    return { ok: false, error: "invalid_media_category" };
+  }
+  const cleanMime = String(mimeType || "").trim().toLowerCase().split(";")[0].trim();
+  const ext = HOT_MEDIA_MIME_TO_EXT[cleanMime];
+  if (!ext) {
+    return { ok: false, error: "unsupported_mime_type" };
+  }
+  const prefixAllowed = policy.allowedPrefixes.some((prefix) => cleanMime.startsWith(prefix));
+  if (!prefixAllowed) {
+    return { ok: false, error: "mime_not_allowed_for_category" };
+  }
+  const numSize = Number(size);
+  const maxBytes =
+    (cleanMime.startsWith("video/") || cleanMime.startsWith("audio/")) && policy.maxMediaBytes
+      ? policy.maxMediaBytes
+      : policy.maxBytes;
+  if (!Number.isFinite(numSize) || numSize <= 0 || numSize > maxBytes) {
+    return { ok: false, error: "file_size_out_of_bounds", maxBytes };
+  }
+  return { ok: true, policy, mimeType: cleanMime, ext, size: Math.trunc(numSize), maxBytes };
+}
+
+async function querySupabaseMediaBlobBySha256(sha256, env) {
+  const baseUrl = getSupabaseRestBaseUrl(env);
+  const headers = getSupabaseAdminHeaders(env);
+  if (!baseUrl || !headers) return { ok: false, row: null, configured: false };
+  try {
+    const res = await fetchWithTimeout(
+      `${baseUrl}/rest/v1/media_blobs?sha256=eq.${encodeURIComponent(sha256)}&select=sha256,r2_key,mime_type,size_bytes,ref_count,created_at,last_referenced_at&limit=1`,
+      { method: "GET", headers },
+      6000,
+    );
+    if (!res.ok) {
+      try { await res.body?.cancel(); } catch {}
+      return { ok: false, row: null, configured: true, status: res.status };
+    }
+    const rows = await res.json();
+    const row = Array.isArray(rows) && rows.length > 0 ? rows[0] : null;
+    return { ok: true, row, configured: true };
+  } catch {
+    return { ok: false, row: null, configured: true };
+  }
+}
+
+async function handleHotMediaPresign(request, env) {
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_json" }, 400);
+  }
+
+  const category = String(body?.category || "").trim().toLowerCase();
+  const rawSha = String(body?.sha256 || "").trim().toLowerCase();
+  const rawMime = String(body?.contentType || body?.mimeType || "").trim().toLowerCase();
+  const rawSize = body?.contentLength ?? body?.size ?? body?.byteSize;
+
+  if (!HOT_MEDIA_SHA256_RE.test(rawSha)) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_sha256" }, 400);
+  }
+
+  const validation = validateHotMediaCategoryAndMime(category, rawMime, rawSize);
+  if (!validation.ok) {
+    return mediaAuthedJsonResponse(
+      request,
+      env,
+      { ok: false, error: validation.error, maxBytes: validation.maxBytes },
+      400,
+    );
+  }
+
+  const hasBearer = /^Bearer\s+/i.test(String(request.headers.get("Authorization") || "").trim());
+  const auth = hasBearer
+    ? await verifySupabaseBearerToken(request, env)
+    : { ok: false, isAdmin: false, status: 401, error: "missing_bearer" };
+
+  if (validation.policy.adminOnly) {
+    if (!auth.ok) {
+      return mediaAuthedJsonResponse(request, env, { ok: false, error: auth.error || "unauthorized" }, auth.status || 401);
+    }
+    if (!auth.isAdmin) {
+      return mediaAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+    }
+  } else if (!auth.ok) {
+    if (!validation.policy.allowGuestTurnstile) {
+      return mediaAuthedJsonResponse(request, env, { ok: false, error: auth.error || "unauthorized" }, auth.status || 401);
+    }
+    const turnstileToken = String(
+      body?.turnstileToken || request.headers.get("X-Turnstile-Token") || "",
+    ).trim();
+    const tsCheck = await verifyTurnstileToken(turnstileToken, request, env);
+    if (!tsCheck.ok) {
+      return mediaAuthedJsonResponse(
+        request,
+        env,
+        { ok: false, error: tsCheck.error, codes: tsCheck.codes },
+        tsCheck.status || 403,
+      );
+    }
+  } else if (!auth.isAdmin) {
+    // For signed-in non-admin users, verify Turnstile if supplied and TURNSTILE_SECRET_KEY is configured; Admin bypasses completely.
+    const suppliedTs = String(body?.turnstileToken || request.headers.get("X-Turnstile-Token") || "").trim();
+    if (suppliedTs && String(env?.TURNSTILE_SECRET_KEY || "").trim()) {
+      const tsCheck = await verifyTurnstileToken(suppliedTs, request, env);
+      if (!tsCheck.ok) {
+        return mediaAuthedJsonResponse(
+          request,
+          env,
+          { ok: false, error: tsCheck.error, codes: tsCheck.codes },
+          tsCheck.status || 403,
+        );
+      }
+    }
+  }
+
+  // SHA-256 deduplication check against Supabase media_blobs + R2 head verification
+  if (env?.HOT_MEDIA_BUCKET) {
+    const existing = await querySupabaseMediaBlobBySha256(rawSha, env);
+    if (existing.ok && existing.row && existing.row.r2_key) {
+      try {
+        const headObj = await env.HOT_MEDIA_BUCKET.head(existing.row.r2_key);
+        if (headObj) {
+          const baseUrl = getSupabaseRestBaseUrl(env);
+          const adminHeaders = getSupabaseAdminHeaders(env, { Prefer: "return=minimal" });
+          if (baseUrl && adminHeaders) {
+            const nextRef = Math.max(1, Number(existing.row.ref_count || 0) + 1);
+            try {
+              const patchRes = await fetchWithTimeout(
+                `${baseUrl}/rest/v1/media_blobs?sha256=eq.${encodeURIComponent(rawSha)}`,
+                {
+                  method: "PATCH",
+                  headers: adminHeaders,
+                  body: JSON.stringify({
+                    ref_count: nextRef,
+                    last_referenced_at: new Date().toISOString(),
+                  }),
+                },
+                5000,
+              );
+              try { await patchRes.body?.cancel(); } catch {}
+            } catch {}
+          }
+          const publicUrl = buildHotMediaPublicUrl(env, existing.row.r2_key);
+          return mediaAuthedJsonResponse(request, env, {
+            ok: true,
+            deduplicated: true,
+            publicUrl,
+            r2Key: existing.row.r2_key,
+            sha256: rawSha,
+            mimeType: existing.row.mime_type || validation.mimeType,
+            sizeBytes: Number(existing.row.size_bytes || headObj.size || validation.size),
+          });
+        }
+      } catch {
+        // Fall through to fresh presigned upload if R2 head check fails
+      }
+    }
+  }
+
+  const accountId = String(env?.R2_ACCOUNT_ID || "").trim();
+  const bucketName = String(env?.R2_HOT_BUCKET_NAME || "nl-hot-media").trim();
+  const accessKeyId = String(env?.R2_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = String(env?.R2_SECRET_ACCESS_KEY || "").trim();
+
+  if (!accountId || !bucketName || !accessKeyId || !secretAccessKey) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "r2_presign_not_configured" }, 503);
+  }
+
+  const tmpKey = `tmp/${crypto.randomUUID()}.${validation.ext}`;
+  const expiresIn = 300;
+
+  let uploadUrl;
+  try {
+    uploadUrl = await createR2PresignedPutUrl({
+      accountId,
+      bucketName,
+      accessKeyId,
+      secretAccessKey,
+      objectKey: tmpKey,
+      contentType: validation.mimeType,
+      contentLength: validation.size,
+      expiresInSeconds: expiresIn,
+    });
+  } catch {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "r2_presign_failed" }, 500);
+  }
+
+  let uploadToken = "";
+  if (!auth.ok && category === "room") {
+    uploadToken = await signGuestUploadToken(
+      {
+        tmpKey,
+        sha256: rawSha,
+        contentType: validation.mimeType,
+        size: validation.size,
+        category,
+        exp: Date.now() + 10 * 60 * 1000,
+      },
+      env,
+    );
+  }
+
+  return mediaAuthedJsonResponse(request, env, {
+    ok: true,
+    deduplicated: false,
+    uploadUrl,
+    tmpKey,
+    requiredHeaders: {
+      "Content-Type": validation.mimeType,
+      "Content-Length": String(validation.size),
+    },
+    expiresIn,
+    ...(uploadToken ? { uploadToken } : {}),
+  });
+}
+
+async function handleHotMediaFinalize(request, env) {
+  if (!env?.HOT_MEDIA_BUCKET) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "r2_bucket_not_bound" }, 503);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_json" }, 400);
+  }
+
+  const tmpKey = String(body?.tmpKey || "").trim();
+  const rawSha = String(body?.sha256 || "").trim().toLowerCase();
+  const rawMime = String(body?.contentType || body?.mimeType || "").trim().toLowerCase().split(";")[0].trim();
+  const expectedSize = Number(body?.expectedSize ?? body?.contentLength ?? body?.size ?? body?.byteSize);
+  const rawCategory = String(body?.category || "").trim().toLowerCase();
+
+  if (
+    !tmpKey ||
+    !tmpKey.startsWith("tmp/") ||
+    tmpKey.includes("..") ||
+    tmpKey.includes("\\") ||
+    !HOT_MEDIA_TMP_KEY_RE.test(tmpKey)
+  ) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_tmp_key" }, 400);
+  }
+  if (!HOT_MEDIA_SHA256_RE.test(rawSha)) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_sha256" }, 400);
+  }
+
+  const ext = HOT_MEDIA_MIME_TO_EXT[rawMime];
+  if (!ext) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "unsupported_mime_type" }, 400);
+  }
+  if (!tmpKey.toLowerCase().endsWith(`.${ext}`)) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "tmp_key_extension_mismatch" }, 400);
+  }
+
+  let maxBytes = HOT_MEDIA_GLOBAL_MAX_BYTES;
+  let adminOnly = false;
+  let allowGuestTurnstile = true;
+  if (rawCategory) {
+    const catValidation = validateHotMediaCategoryAndMime(rawCategory, rawMime, expectedSize);
+    if (!catValidation.ok) {
+      return mediaAuthedJsonResponse(
+        request,
+        env,
+        { ok: false, error: catValidation.error, maxBytes: catValidation.maxBytes },
+        400,
+      );
+    }
+    maxBytes = catValidation.maxBytes;
+    adminOnly = catValidation.policy.adminOnly;
+    allowGuestTurnstile = catValidation.policy.allowGuestTurnstile;
+  } else if (!Number.isFinite(expectedSize) || expectedSize <= 0 || expectedSize > maxBytes) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "file_size_out_of_bounds", maxBytes }, 400);
+  }
+
+  const hasBearer = /^Bearer\s+/i.test(String(request.headers.get("Authorization") || "").trim());
+  const auth = hasBearer
+    ? await verifySupabaseBearerToken(request, env)
+    : { ok: false, isAdmin: false, status: 401, error: "missing_bearer" };
+
+  if (adminOnly) {
+    if (!auth.ok) {
+      return mediaAuthedJsonResponse(request, env, { ok: false, error: auth.error || "unauthorized" }, auth.status || 401);
+    }
+    if (!auth.isAdmin) {
+      return mediaAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+    }
+  } else if (!auth.ok) {
+    if (!allowGuestTurnstile) {
+      return mediaAuthedJsonResponse(request, env, { ok: false, error: auth.error || "unauthorized" }, auth.status || 401);
+    }
+    const uploadToken = String(body?.uploadToken || "").trim();
+    const verifiedToken = uploadToken ? await verifyGuestUploadToken(uploadToken, env) : null;
+    if (
+      !verifiedToken ||
+      verifiedToken.tmpKey !== tmpKey ||
+      verifiedToken.sha256 !== rawSha ||
+      verifiedToken.category !== "room"
+    ) {
+      return mediaAuthedJsonResponse(
+        request,
+        env,
+        { ok: false, error: "guest_finalize_unauthorized" },
+        401,
+      );
+    }
+  }
+
+  const tmpObj = await env.HOT_MEDIA_BUCKET.get(tmpKey);
+  if (!tmpObj) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "tmp_object_not_found" }, 404);
+  }
+
+  const actualSize = Number(tmpObj.size || 0);
+  const expectedInt = Math.trunc(expectedSize);
+  if (
+    actualSize <= 0 ||
+    actualSize > maxBytes ||
+    Math.abs(actualSize - expectedInt) > 1024
+  ) {
+    try { await tmpObj.body?.cancel(); } catch {}
+    try { await env.HOT_MEDIA_BUCKET.delete(tmpKey); } catch {}
+    return mediaAuthedJsonResponse(
+      request,
+      env,
+      {
+        ok: false,
+        error: "uploaded_size_mismatch",
+        actualSize,
+        expectedSize: expectedInt,
+      },
+      400,
+    );
+  }
+
+  const finalKey = `blobs/${rawSha}.${ext}`;
+  const publicUrl = buildHotMediaPublicUrl(env, finalKey);
+  const nowIso = new Date().toISOString();
+
+  try {
+    const existingHead = await env.HOT_MEDIA_BUCKET.head(finalKey);
+    if (existingHead) {
+      try { await tmpObj.body?.cancel(); } catch {}
+    } else {
+      await env.HOT_MEDIA_BUCKET.put(finalKey, tmpObj.body, {
+        httpMetadata: {
+          contentType: rawMime,
+          cacheControl: "public, max-age=31536000, immutable",
+        },
+        customMetadata: {
+          sha256: rawSha,
+          uploadedAt: nowIso,
+        },
+      });
+    }
+  } catch {
+    try { await tmpObj.body?.cancel(); } catch {}
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "r2_finalize_put_failed" }, 502);
+  }
+
+  try {
+    await env.HOT_MEDIA_BUCKET.delete(tmpKey);
+  } catch {
+    // Non-fatal; orphan tmp objects can be cleaned up by R2 lifecycle rule
+  }
+
+  const baseUrl = getSupabaseRestBaseUrl(env);
+  const adminHeaders = getSupabaseAdminHeaders(env);
+  let refCount = 1;
+
+  if (baseUrl && adminHeaders) {
+    try {
+      const existing = await querySupabaseMediaBlobBySha256(rawSha, env);
+      if (existing.ok && existing.row) {
+        refCount = Math.max(1, Number(existing.row.ref_count || 0) + 1);
+        const patchRes = await fetchWithTimeout(
+          `${baseUrl}/rest/v1/media_blobs?sha256=eq.${encodeURIComponent(rawSha)}`,
+          {
+            method: "PATCH",
+            headers: { ...adminHeaders, Prefer: "return=minimal" },
+            body: JSON.stringify({
+              ref_count: refCount,
+              last_referenced_at: nowIso,
+            }),
+          },
+          6000,
+        );
+        try { await patchRes.body?.cancel(); } catch {}
+      } else {
+        const insertRes = await fetchWithTimeout(
+          `${baseUrl}/rest/v1/media_blobs`,
+          {
+            method: "POST",
+            headers: {
+              ...adminHeaders,
+              Prefer: "resolution=merge-duplicates,return=minimal",
+            },
+            body: JSON.stringify({
+              sha256: rawSha,
+              r2_key: finalKey,
+              mime_type: rawMime,
+              size_bytes: actualSize,
+              ref_count: 1,
+              last_referenced_at: nowIso,
+            }),
+          },
+          6000,
+        );
+        try { await insertRes.body?.cancel(); } catch {}
+      }
+    } catch {
+      // Do not fail upload finalization if metadata ledger experiences a transient hiccup
+    }
+  }
+
+  return mediaAuthedJsonResponse(request, env, {
+    ok: true,
+    publicUrl,
+    r2Key: finalKey,
+    sha256: rawSha,
+    sizeBytes: actualSize,
+    mimeType: rawMime,
+    refCount,
+  });
+}
+
+function scheduleCdnMediaUrlPurge(publicUrl, env, ctx) {
+  const zoneId = String(env?.CF_MEDIA_ZONE_ID || "").trim();
+  const purgeToken = String(env?.CF_CACHE_PURGE_TOKEN || "").trim();
+  if (!zoneId || !purgeToken || !publicUrl) return;
+
+  const task = (async () => {
+    try {
+      const res = await fetchWithTimeout(
+        `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/purge_cache`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${purgeToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ files: [publicUrl] }),
+        },
+        6000,
+      );
+      try { await res.body?.cancel(); } catch {}
+    } catch {
+      // Optional CDN purge must never break release flow
+    }
+  })();
+
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(task);
+  }
+}
+
+async function releaseHotMediaBlob(opts, env, ctx) {
+  const candidate = opts?.r2Key || opts?.url || opts?.publicUrl || opts?.sha256 || "";
+  const identity = extractHotMediaIdentity(candidate, env);
+  if (!identity) {
+    return { ok: true, skipped: true, reason: "legacy_external_media" };
+  }
+
+  const isAdmin = Boolean(opts?.isAdmin);
+  const isAdminPurge = Boolean(opts?.isAdminPurge && isAdmin);
+  const baseUrl = getSupabaseRestBaseUrl(env);
+  const adminHeaders = getSupabaseAdminHeaders(env);
+
+  let row = null;
+  if (identity.sha256 && baseUrl && adminHeaders) {
+    const q = await querySupabaseMediaBlobBySha256(identity.sha256, env);
+    if (q.ok) row = q.row;
+  }
+
+  if (!isAdmin && !row) {
+    return { ok: true, skipped: true, reason: "blob_not_tracked" };
+  }
+
+  const r2Key = row?.r2_key || identity.r2Key;
+  const sha256 = row?.sha256 || identity.sha256;
+  const publicUrl = r2Key ? buildHotMediaPublicUrl(env, r2Key) : "";
+
+  const currentRef = row ? Math.max(0, Number(row.ref_count || 0)) : 1;
+  const nextRef = isAdminPurge ? 0 : Math.max(0, currentRef - 1);
+
+  if (nextRef <= 0) {
+    if (r2Key && env?.HOT_MEDIA_BUCKET) {
+      try {
+        await env.HOT_MEDIA_BUCKET.delete(r2Key);
+      } catch {}
+    }
+    if (sha256 && baseUrl && adminHeaders) {
+      try {
+        const delRes = await fetchWithTimeout(
+          `${baseUrl}/rest/v1/media_blobs?sha256=eq.${encodeURIComponent(sha256)}`,
+          {
+            method: "DELETE",
+            headers: { ...adminHeaders, Prefer: "return=minimal" },
+          },
+          6000,
+        );
+        try { await delRes.body?.cancel(); } catch {}
+      } catch {}
+    }
+    if (publicUrl) {
+      scheduleCdnMediaUrlPurge(publicUrl, env, ctx);
+    }
+    return { ok: true, deleted: true, r2Key, sha256, refCount: 0 };
+  }
+
+  if (sha256 && baseUrl && adminHeaders) {
+    try {
+      const patchRes = await fetchWithTimeout(
+        `${baseUrl}/rest/v1/media_blobs?sha256=eq.${encodeURIComponent(sha256)}`,
+        {
+          method: "PATCH",
+          headers: { ...adminHeaders, Prefer: "return=minimal" },
+          body: JSON.stringify({
+            ref_count: nextRef,
+            last_referenced_at: new Date().toISOString(),
+          }),
+        },
+        6000,
+      );
+      try { await patchRes.body?.cancel(); } catch {}
+    } catch {}
+  }
+
+  return { ok: true, deleted: false, r2Key, sha256, refCount: nextRef };
+}
+
+async function handleHotMediaRelease(request, env, ctx) {
+  const auth = await verifySupabaseBearerToken(request, env);
+  if (!auth.ok) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: auth.error || "unauthorized" }, auth.status || 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_json" }, 400);
+  }
+
+  const isAdminPurge = Boolean(body?.isAdminPurge);
+  if (isAdminPurge && !auth.isAdmin) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+  }
+
+  const result = await releaseHotMediaBlob(
+    {
+      url: body?.url || body?.publicUrl || "",
+      r2Key: body?.r2Key || body?.key || "",
+      sha256: body?.sha256 || "",
+      userId: auth.userId,
+      isAdmin: auth.isAdmin,
+      isAdminPurge,
+    },
+    env,
+    ctx,
+  );
+
+  return mediaAuthedJsonResponse(request, env, result, result?.ok === false ? result.status || 403 : 200);
+}
+
+/* ====== EDGE CACHE TAG PURGE & COALESCING GUARD ====== */
+
+const EDGE_PURGE_COALESCE_WINDOW_MS = 12 * 1000;
+const EDGE_PURGE_BUCKET_BURST = 25;
+const EDGE_PURGE_REFILL_PER_MS = 5 / 60_000; // Free tier: 5 purge calls/min, burst 25
+const edgePurgeRecentTags = new Map();
+const edgePurgeTokenBucket = { tokens: EDGE_PURGE_BUCKET_BURST, lastRefillAt: Date.now() };
+
+function consumeEdgePurgeToken(now) {
+  const elapsed = Math.max(0, now - edgePurgeTokenBucket.lastRefillAt);
+  if (elapsed > 0) {
+    edgePurgeTokenBucket.tokens = Math.min(
+      EDGE_PURGE_BUCKET_BURST,
+      edgePurgeTokenBucket.tokens + elapsed * EDGE_PURGE_REFILL_PER_MS,
+    );
+    edgePurgeTokenBucket.lastRefillAt = now;
+  }
+  if (edgePurgeTokenBucket.tokens < 1) {
+    return false;
+  }
+  edgePurgeTokenBucket.tokens -= 1;
+  return true;
+}
+
+function normalizeAllowedCacheTags(rawTags) {
+  const list = Array.isArray(rawTags) ? rawTags : typeof rawTags === "string" ? [rawTags] : [];
+  const out = [];
+  const seen = new Set();
+  for (const item of list.slice(0, 20)) {
+    const clean = String(item || "").trim().toLowerCase();
+    if (!clean || !PUBLIC_PROXY_ALLOWED_TAG_RE.test(clean)) continue;
+    if (seen.has(clean)) continue;
+    seen.add(clean);
+    out.push(clean);
+  }
+  return out;
+}
+
+async function evictLocalEdgeCacheForTags(tags, workerOrigin) {
+  if (typeof caches === "undefined" || !caches.default || !workerOrigin) return;
+  const urlsToDelete = new Set();
+  for (const tag of tags) {
+    if (tag === "site-control") {
+      urlsToDelete.add(`${workerOrigin}/api/public/bootstrap`);
+      urlsToDelete.add(`${workerOrigin}/api/site-backgrounds`);
+    } else if (tag === "room-items") {
+      urlsToDelete.add(`${workerOrigin}/api/public/room-items?limit=60&offset=0`);
+      urlsToDelete.add(`${workerOrigin}/api/public/room-items?limit=120&offset=0`);
+    } else if (tag === "accounts") {
+      urlsToDelete.add(`${workerOrigin}/api/public/accounts`);
+    } else if (tag.startsWith("profile:")) {
+      const id = tag.slice("profile:".length);
+      if (id) {
+        urlsToDelete.add(`${workerOrigin}/api/public/profile/${encodeURIComponent(id)}`);
+      }
+    }
+  }
+  await Promise.allSettled(
+    Array.from(urlsToDelete).map((u) =>
+      caches.default.delete(new Request(u, { method: "GET" })).catch(() => false),
+    ),
+  );
+}
+
+async function executeEdgeTagPurge(tags, env, ctx, workerOrigin) {
+  const validTags = normalizeAllowedCacheTags(tags);
+  if (validTags.length === 0) {
+    return { ok: true, purgedTags: [], coalesced: false };
+  }
+
+  const now = Date.now();
+  const freshTags = [];
+  for (const tag of validTags) {
+    const lastPurgedAt = edgePurgeRecentTags.get(tag) || 0;
+    if (now - lastPurgedAt >= EDGE_PURGE_COALESCE_WINDOW_MS) {
+      freshTags.push(tag);
+    }
+  }
+
+  // Always clear local edge PoP cache entries immediately (free, zero rate-limit impact)
+  await evictLocalEdgeCacheForTags(validTags, workerOrigin);
+
+  if (freshTags.length === 0) {
+    return { ok: true, purgedTags: [], coalesced: true };
+  }
+  if (!consumeEdgePurgeToken(now)) {
+    return { ok: true, purgedTags: [], rateLimited: true, coalesced: true };
+  }
+
+  for (const tag of freshTags) {
+    edgePurgeRecentTags.set(tag, now);
+  }
+  if (edgePurgeRecentTags.size > 512) {
+    const oldest = edgePurgeRecentTags.keys().next().value;
+    if (oldest) edgePurgeRecentTags.delete(oldest);
+  }
+
+  let workersPurgeCalled = false;
+  if (ctx && ctx.cache && typeof ctx.cache.purge === "function") {
+    try {
+      await ctx.cache.purge({ tags: freshTags });
+      workersPurgeCalled = true;
+    } catch {
+      // Feature-detected Workers Cache Purge may be unavailable on non-Enterprise zones
+    }
+  }
+
+  const zoneId = String(env?.CF_ZONE_ID || "").trim();
+  const purgeToken = String(env?.CF_CACHE_PURGE_TOKEN || "").trim();
+  if (!workersPurgeCalled && zoneId && purgeToken) {
+    try {
+      const res = await fetchWithTimeout(
+        `https://api.cloudflare.com/client/v4/zones/${encodeURIComponent(zoneId)}/purge_cache`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${purgeToken}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ tags: freshTags }),
+        },
+        6000,
+      );
+      try { await res.body?.cancel(); } catch {}
+    } catch {
+      // Optional zone tag purge fails gracefully
+    }
+  }
+
+  return { ok: true, purgedTags: freshTags, coalesced: false };
+}
+
+function scheduleEdgeTagPurge(tags, env, ctx, request) {
+  let workerOrigin = "";
+  try {
+    workerOrigin = request?.url
+      ? new URL(request.url).origin
+      : String(env?.WORKER_PUBLIC_ORIGIN || "").trim().replace(/\/+$/, "");
+  } catch {}
+  const task = executeEdgeTagPurge(tags, env, ctx, workerOrigin).catch(() => null);
+  if (ctx && typeof ctx.waitUntil === "function") {
+    ctx.waitUntil(task);
+  }
+}
+
+async function handleEdgeCacheTagPurge(request, env, ctx) {
+  const auth = await verifySupabaseBearerToken(request, env);
+  if (!auth.ok) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: auth.error || "unauthorized" }, auth.status || 401);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_json" }, 400);
+  }
+
+  const requestedTags = normalizeAllowedCacheTags(body?.tags || body?.tag);
+  if (requestedTags.length === 0) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "no_valid_cache_tags" }, 400);
+  }
+
+  if (!auth.isAdmin) {
+    let ownedSlug = null;
+    for (const tag of requestedTags) {
+      if (tag === "site-control") {
+        return mediaAuthedJsonResponse(request, env, { ok: false, error: "admin_forbidden" }, 403);
+      }
+      if (tag.startsWith("profile:")) {
+        const target = tag.slice("profile:".length);
+        if (target === auth.userId) continue;
+        if (STRICT_SUPABASE_UUID_RE.test(target)) {
+          return mediaAuthedJsonResponse(request, env, { ok: false, error: "forbidden_profile_tag" }, 403);
+        }
+        if (ownedSlug === null) {
+          const slugRes = await fetchSupabaseRestJson(
+            `profiles?id=eq.${encodeURIComponent(auth.userId)}&select=username_slug&limit=1`,
+            env,
+          );
+          ownedSlug =
+            slugRes.ok && Array.isArray(slugRes.data) && slugRes.data[0]?.username_slug
+              ? String(slugRes.data[0].username_slug).trim().toLowerCase()
+              : "";
+        }
+        if (!ownedSlug || target !== ownedSlug) {
+          return mediaAuthedJsonResponse(request, env, { ok: false, error: "forbidden_profile_tag" }, 403);
+        }
+      }
+    }
+  }
+
+  const workerOrigin = new URL(request.url).origin;
+  const res = await executeEdgeTagPurge(requestedTags, env, ctx, workerOrigin);
+  return mediaAuthedJsonResponse(request, env, res, 200);
+}
+
+/* ====== EDGE READ-THROUGH PUBLIC PROXY (SINGLEFLIGHT + SWR + CACHE-TAG) ====== */
+
+const PUBLIC_PROFILES_SAFE_COLUMNS =
+  "id,username_slug,display_name,avatar_url,avatar_thumbhash,cover_url,cover_thumbhash,cover_playlist,bio,frame,role,badge,theme_song_id,theme_song_start,theme_song_end,pinned_favorites,showcase_config,created_at";
+
+const PUBLIC_ROOM_ITEMS_COLUMNS =
+  "id,type,style,title,subtitle,badge,body,caption,artist,duration,aspect_ratio,is_hidden,media_urls,poster_url,poster_thumbhash,media_thumbhashes,youtube_id,youtube_meta,song_meta,signature,catalog_meta,hf_paths,author_user_id,created_at";
+
+const PUBLIC_SITE_CONTROL_COLUMNS =
+  "id,maintenance_global,maintenance_message_ar,maintenance_sections,hidden_solar_orbs,disabled_studios,featured_items,updated_at,updated_by";
+
+const publicProxySingleflight = new Map();
+
+function buildPublicEdgeHeaders(cacheTags, extra = {}) {
+  const tagHeader = Array.isArray(cacheTags) ? cacheTags.filter(Boolean).join(",") : String(cacheTags || "");
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+    "Cache-Control": "public, max-age=0, stale-while-revalidate=3600, stale-if-error=86400",
+    "Cloudflare-CDN-Cache-Control": "public, max-age=86400",
+    Vary: "Accept-Encoding",
+    ...extra,
+  };
+  if (tagHeader) {
+    headers["Cache-Tag"] = tagHeader;
+  }
+  return headers;
+}
+
+async function runEdgeCachedPublicProxy(request, canonicalUrl, ctx, loaderFn) {
+  const isHead = request.method === "HEAD";
+  // Strip Authorization & Cookie completely from cache key by constructing a clean GET Request
+  const cacheKeyReq = new Request(canonicalUrl, { method: "GET" });
+
+  if (typeof caches !== "undefined" && caches.default) {
+    try {
+      const cached = await caches.default.match(cacheKeyReq);
+      if (cached) {
+        const hitHeaders = new Headers(cached.headers);
+        hitHeaders.set("X-NL-Edge-Cache", "HIT");
+        return new Response(isHead ? null : cached.body, {
+          status: cached.status,
+          headers: hitHeaders,
+        });
+      }
+    } catch {}
+  }
+
+  let flightPromise = publicProxySingleflight.get(canonicalUrl);
+  if (!flightPromise) {
+    flightPromise = (async () => {
+      const result = await loaderFn();
+      const bodyText = JSON.stringify(result.payload);
+      const status = result.status || 200;
+      const headers =
+        status === 200
+          ? buildPublicEdgeHeaders(result.tags || [], result.extraHeaders || {})
+          : {
+              "Content-Type": "application/json; charset=utf-8",
+              "Access-Control-Allow-Origin": "*",
+              "Cache-Control": status === 404 ? "public, max-age=30" : "no-store",
+              Vary: "Accept-Encoding",
+            };
+      if (status === 200 && typeof caches !== "undefined" && caches.default) {
+        const toCache = new Response(bodyText, { status: 200, headers });
+        const putTask = caches.default.put(cacheKeyReq, toCache).catch(() => {});
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(putTask);
+        } else {
+          await putTask;
+        }
+      }
+      return { status, bodyText, headers };
+    })().finally(() => {
+      publicProxySingleflight.delete(canonicalUrl);
+    });
+    publicProxySingleflight.set(canonicalUrl, flightPromise);
+  }
+
+  const settled = await flightPromise;
+  const outHeaders = new Headers(settled.headers);
+  outHeaders.set("X-NL-Edge-Cache", "MISS");
+  return new Response(isHead ? null : settled.bodyText, {
+    status: settled.status,
+    headers: outHeaders,
+  });
+}
+
+async function fetchSupabaseRestJson(pathAndQuery, env, extraHeaders = {}) {
+  const baseUrl = getSupabaseRestBaseUrl(env);
+  const headers = getSupabasePublicReadHeaders(env, extraHeaders);
+  if (!baseUrl || !headers) {
+    return { ok: false, status: 503, error: "supabase_not_configured", data: null, contentRange: "" };
+  }
+  try {
+    const res = await fetchWithTimeout(
+      `${baseUrl}/rest/v1/${pathAndQuery}`,
+      { method: "GET", headers },
+      8000,
+    );
+    const contentRange = String(res.headers.get("Content-Range") || "");
+    if (!res.ok) {
+      try { await res.body?.cancel(); } catch {}
+      return { ok: false, status: res.status, error: "supabase_upstream_error", data: null, contentRange };
+    }
+    const data = await res.json();
+    return { ok: true, status: 200, data, contentRange };
+  } catch {
+    return { ok: false, status: 502, error: "supabase_unreachable", data: null, contentRange: "" };
+  }
+}
+
+async function handlePublicBootstrapProxy(request, reqUrl, env, ctx) {
+  const canonicalUrl = `${reqUrl.origin}/api/public/bootstrap`;
+  return await runEdgeCachedPublicProxy(request, canonicalUrl, ctx, async () => {
+    const [settingsRes, bgRes] = await Promise.allSettled([
+      fetchSupabaseRestJson(
+        `nl_site_control_settings?id=eq.global&select=${PUBLIC_SITE_CONTROL_COLUMNS}&limit=1`,
+        env,
+      ),
+      readSiteBackgroundsRegistry(env, false),
+    ]);
+
+    const sVal = settingsRes.status === "fulfilled" ? settingsRes.value : null;
+    const bgVal = bgRes.status === "fulfilled" ? bgRes.value : null;
+
+    if ((!sVal || !sVal.ok) && !bgVal) {
+      return {
+        status: sVal?.status || 502,
+        payload: { ok: false, error: sVal?.error || "bootstrap_upstream_failed" },
+      };
+    }
+
+    const settingsRow = Array.isArray(sVal?.data) && sVal.data.length > 0 ? sVal.data[0] : null;
+    const backgrounds = bgVal && typeof bgVal === "object" ? bgVal.pages || {} : {};
+    const fetchedAt = new Date().toISOString();
+
+    return {
+      status: 200,
+      tags: ["site-control"],
+      payload: {
+        ok: true,
+        settings: settingsRow,
+        backgrounds,
+        fetchedAt,
+      },
+    };
+  });
+}
+
+async function handlePublicRoomItemsProxy(request, reqUrl, env, ctx) {
+  const rawLimit = Number.parseInt(reqUrl.searchParams.get("limit") || "", 10);
+  const rawOffset = Number.parseInt(reqUrl.searchParams.get("offset") || "", 10);
+  const limit = Number.isFinite(rawLimit) ? Math.max(1, Math.min(120, rawLimit)) : 60;
+  const offset = Number.isFinite(rawOffset) ? Math.max(0, Math.min(10000, rawOffset)) : 0;
+
+  const canonicalUrl = `${reqUrl.origin}/api/public/room-items?limit=${limit}&offset=${offset}`;
+  return await runEdgeCachedPublicProxy(request, canonicalUrl, ctx, async () => {
+    const res = await fetchSupabaseRestJson(
+      `room_wall_items?select=${PUBLIC_ROOM_ITEMS_COLUMNS}&or=(is_hidden.is.null,is_hidden.eq.false)&order=created_at.asc,id.asc&limit=${limit}&offset=${offset}`,
+      env,
+      { Prefer: "count=exact" },
+    );
+    if (!res.ok) {
+      return {
+        status: res.status || 502,
+        payload: { ok: false, error: res.error || "room_items_upstream_failed" },
+      };
+    }
+
+    const items = Array.isArray(res.data) ? res.data : [];
+    let total = null;
+    const rangeMatch = /\/(\d+)$/.exec(res.contentRange || "");
+    if (rangeMatch) {
+      total = Number.parseInt(rangeMatch[1], 10);
+    }
+
+    return {
+      status: 200,
+      tags: ["room-items"],
+      payload: {
+        ok: true,
+        items,
+        limit,
+        offset,
+        hasMore: items.length === limit,
+        total,
+        fetchedAt: new Date().toISOString(),
+      },
+    };
+  });
+}
+
+async function handlePublicAccountsProxy(request, reqUrl, env, ctx) {
+  const canonicalUrl = `${reqUrl.origin}/api/public/accounts`;
+  return await runEdgeCachedPublicProxy(request, canonicalUrl, ctx, async () => {
+    const res = await fetchSupabaseRestJson(
+      `profiles?select=${PUBLIC_PROFILES_SAFE_COLUMNS}&order=created_at.desc,id.asc&limit=500`,
+      env,
+    );
+    if (!res.ok) {
+      return {
+        status: res.status || 502,
+        payload: { ok: false, error: res.error || "accounts_upstream_failed" },
+      };
+    }
+
+    const profiles = Array.isArray(res.data) ? res.data : [];
+    return {
+      status: 200,
+      tags: ["accounts"],
+      payload: {
+        ok: true,
+        profiles,
+        accounts: profiles,
+        count: profiles.length,
+        fetchedAt: new Date().toISOString(),
+      },
+    };
+  });
+}
+
+async function handlePublicProfileProxy(request, reqUrl, env, ctx) {
+  let rawIdentifier = reqUrl.pathname.slice("/api/public/profile/".length);
+  try {
+    rawIdentifier = decodeURIComponent(rawIdentifier);
+  } catch {
+    return jsonResponse({ ok: false, error: "invalid_profile_identifier" }, 400, 0);
+  }
+  const cleanId = rawIdentifier.trim().replace(/^\/+|\/+$/g, "").toLowerCase();
+  const isUuid = STRICT_SUPABASE_UUID_RE.test(cleanId);
+  const isSlug = !isUuid && PUBLIC_PROFILE_SLUG_RE.test(cleanId);
+  if (!isUuid && !isSlug) {
+    return jsonResponse({ ok: false, error: "invalid_profile_identifier" }, 400, 0);
+  }
+
+  const canonicalUrl = `${reqUrl.origin}/api/public/profile/${encodeURIComponent(cleanId)}`;
+  return await runEdgeCachedPublicProxy(request, canonicalUrl, ctx, async () => {
+    const filter = isUuid
+      ? `id=eq.${encodeURIComponent(cleanId)}`
+      : `username_slug=eq.${encodeURIComponent(cleanId)}`;
+    const res = await fetchSupabaseRestJson(
+      `profiles?select=${PUBLIC_PROFILES_SAFE_COLUMNS}&${filter}&limit=1`,
+      env,
+    );
+    if (!res.ok) {
+      return {
+        status: res.status || 502,
+        payload: { ok: false, error: res.error || "profile_upstream_failed" },
+      };
+    }
+
+    const profile = Array.isArray(res.data) && res.data.length > 0 ? res.data[0] : null;
+    if (!profile) {
+      return {
+        status: 404,
+        payload: { ok: false, error: "profile_not_found" },
+      };
+    }
+
+    const tags = ["accounts"];
+    if (profile.id) tags.push(`profile:${String(profile.id).toLowerCase()}`);
+    if (profile.username_slug) tags.push(`profile:${String(profile.username_slug).toLowerCase()}`);
+
+    return {
+      status: 200,
+      tags,
+      payload: {
+        ok: true,
+        profile,
+        fetchedAt: new Date().toISOString(),
+      },
+    };
+  });
+}
+
+/* ====== DAILY CRON MAINTENANCE (0 4 * * *) ====== */
+
+async function runDailyMaintenanceTasks(env) {
+  const baseUrl = getSupabaseRestBaseUrl(env);
+  const adminHeaders = getSupabaseAdminHeaders(env);
+  let keepAliveOk = false;
+  let orphansFound = 0;
+  let orphansDeleted = 0;
+
+  if (!baseUrl || !adminHeaders) {
+    return { ok: false, reason: "supabase_admin_not_configured", keepAliveOk, orphansFound, orphansDeleted };
+  }
+
+  // 1. Supabase Anti-Pause Keep-Alive Ping
+  try {
+    const pingRes = await fetchWithTimeout(
+      `${baseUrl}/rest/v1/nl_site_control_settings?select=id&limit=1`,
+      { method: "GET", headers: adminHeaders },
+      8000,
+    );
+    keepAliveOk = pingRes.ok;
+    try { await pingRes.body?.cancel(); } catch {}
+  } catch {
+    keepAliveOk = false;
+  }
+
+  // 2. R2 Orphan Blob Garbage Collection (ref_count = 0 & older than 24h, max 100/run)
+  try {
+    const cutoff24hIso = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    const listRes = await fetchWithTimeout(
+      `${baseUrl}/rest/v1/media_blobs?select=sha256,r2_key&ref_count=eq.0&last_referenced_at=lt.${encodeURIComponent(cutoff24hIso)}&limit=100`,
+      { method: "GET", headers: adminHeaders },
+      10000,
+    );
+    if (listRes.ok) {
+      const orphans = await listRes.json();
+      if (Array.isArray(orphans) && orphans.length > 0) {
+        orphansFound = orphans.length;
+        for (const row of orphans) {
+          const sha = String(row?.sha256 || "").trim().toLowerCase();
+          const key = String(row?.r2_key || "").trim();
+          if (!HOT_MEDIA_SHA256_RE.test(sha) || !HOT_MEDIA_BLOB_KEY_RE.test(key)) {
+            continue;
+          }
+          let r2Deleted = false;
+          if (env?.HOT_MEDIA_BUCKET) {
+            try {
+              await env.HOT_MEDIA_BUCKET.delete(key);
+              r2Deleted = true;
+            } catch {
+              r2Deleted = false;
+            }
+          }
+          if (r2Deleted || !env?.HOT_MEDIA_BUCKET) {
+            try {
+              const delRowRes = await fetchWithTimeout(
+                `${baseUrl}/rest/v1/media_blobs?sha256=eq.${encodeURIComponent(sha)}&ref_count=eq.0`,
+                {
+                  method: "DELETE",
+                  headers: { ...adminHeaders, Prefer: "return=minimal" },
+                },
+                6000,
+              );
+              if (delRowRes.ok) orphansDeleted += 1;
+              try { await delRowRes.body?.cancel(); } catch {}
+            } catch {}
+          }
+        }
+      }
+    } else {
+      try { await listRes.body?.cancel(); } catch {}
+    }
+  } catch {}
+
+  return { ok: true, keepAliveOk, orphansFound, orphansDeleted };
 }
 
 

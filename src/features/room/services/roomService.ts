@@ -1,4 +1,18 @@
+import { isAdmin } from '../../../config/admin';
 import { isSupabaseConfigured, supabase } from '../../../config/supabase';
+import {
+  canUploadFileDirectToR2,
+  getWorkerApiBase,
+  isR2DirectUploadEnabled,
+  isR2MediaUrl,
+  purgeEdgeCacheTags,
+  releaseR2Media,
+  uploadMediaDirectToR2,
+} from '../../../services/r2DirectUploadService';
+import {
+  broadcastNlEvent,
+  evictMediaUrlsFromSw,
+} from '../../../utils/nlBroadcastSync';
 import type { RoomDraftPayload } from '../components/RoomDirectEditor';
 import type {
   RoomCatalogKind,
@@ -16,10 +30,7 @@ import {
   compressRoomVideo,
 } from '../utils/roomMediaCompress';
 
-const DEFAULT_WORKER_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev';
-const ROOM_WORKER_BASE = String(
-  import.meta.env.VITE_WORKER_URL || DEFAULT_WORKER_BASE,
-).replace(/\/+$/, '');
+const ROOM_WORKER_BASE = getWorkerApiBase();
 
 const ALLOWED_ITEM_TYPES = new Set<RoomItemType>([
   'note',
@@ -71,6 +82,12 @@ function asStringArray(val: unknown): string[] {
     }
   }
   return out;
+}
+
+function asOptionalThumbhashArray(val: unknown): string[] | undefined {
+  if (!Array.isArray(val)) return undefined;
+  const out = val.map((entry) => (typeof entry === 'string' ? entry.trim() : ''));
+  return out.some((entry) => entry.length > 0) ? out : undefined;
 }
 
 function parseYouTubeMeta(val: unknown): RoomYouTubeMeta | undefined {
@@ -200,6 +217,8 @@ export function mapRowToRoomItem(row: Record<string, unknown>): RoomItem {
     isHidden: Boolean(row.is_hidden),
     mediaUrls: asStringArray(row.media_urls),
     posterUrl: posterUrl || catalogMeta?.posterUrl,
+    posterThumbhash: asOptionalStr(row.poster_thumbhash),
+    mediaThumbhashes: asOptionalThumbhashArray(row.media_thumbhashes),
     youtubeId: asOptionalStr(row.youtube_id),
     youtubeMeta: parseYouTubeMeta(row.youtube_meta),
     songMeta: parseSongMeta(row.song_meta),
@@ -214,52 +233,199 @@ export function mapRowToRoomItem(row: Record<string, unknown>): RoomItem {
   };
 }
 
+const ROOM_ITEM_COLUMNS =
+  'id, type, style, title, subtitle, badge, body, caption, artist, duration, aspect_ratio, is_hidden, media_urls, poster_url, poster_thumbhash, media_thumbhashes, youtube_id, youtube_meta, song_meta, signature, catalog_meta, hf_paths, author_user_id, created_at';
+const ROOM_ITEM_FALLBACK_COLUMNS =
+  'id, type, style, title, subtitle, badge, body, caption, artist, duration, media_urls, poster_url, youtube_id, youtube_meta, song_meta, signature, hf_paths, author_user_id, created_at';
+
+const ROOM_PAGE_CACHE_TTL_MS = 60_000;
+const roomPageCache = new Map<
+  string,
+  { items: RoomItem[]; hasMore: boolean; fetchedAt: number }
+>();
+const roomPageInFlight = new Map<string, Promise<{ items: RoomItem[]; hasMore: boolean }>>();
+
+function isEdgePublicProxyEnabled(): boolean {
+  try {
+    return (
+      String(import.meta.env.VITE_ENABLE_EDGE_PUBLIC_PROXY ?? '')
+        .trim()
+        .toLowerCase() === 'true'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function createAbortError(): Error {
+  const err = new Error('The operation was aborted.');
+  err.name = 'AbortError';
+  return err;
+}
+
+function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    return Promise.reject(createAbortError());
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => {
+      reject(createAbortError());
+    };
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (err) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(err);
+      },
+    );
+  });
+}
+
+function clearRoomPageCache(): void {
+  roomPageCache.clear();
+}
+
+export interface FetchRoomItemsPageOptions {
+  signal?: AbortSignal;
+  isAdminMode?: boolean;
+}
+
+async function fetchRoomItemsFromEdgeProxy(
+  offset: number,
+  limit: number,
+): Promise<{ items: RoomItem[]; hasMore: boolean } | null> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => {
+    controller.abort();
+  }, 15_000);
+  try {
+    const url = `${ROOM_WORKER_BASE}/api/public/room-items?limit=${encodeURIComponent(
+      String(limit),
+    )}&offset=${encodeURIComponent(String(offset))}`;
+    const response = await fetch(url, {
+      method: 'GET',
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!response.ok) {
+      return null;
+    }
+    const payload = (await response.json().catch(() => null)) as {
+      ok?: boolean;
+      items?: unknown[];
+      hasMore?: boolean;
+    } | null;
+    if (!payload?.ok || !Array.isArray(payload.items)) {
+      return null;
+    }
+    const mapped = payload.items
+      .map((row) => mapRowToRoomItem(row as Record<string, unknown>))
+      .filter((item) => !item.isHidden);
+    const hasMore =
+      typeof payload.hasMore === 'boolean'
+        ? payload.hasMore
+        : payload.items.length === limit;
+    return { items: mapped, hasMore };
+  } catch {
+    return null;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
 export async function fetchRoomItemsPage(
   offset: number,
-  limit = 60,
+  limit = 30,
+  options?: FetchRoomItemsPageOptions,
 ): Promise<{ items: RoomItem[]; hasMore: boolean }> {
-  if (!isSupabaseConfigured) {
+  if (options?.signal?.aborted) {
+    throw createAbortError();
+  }
+
+  const isAdminMode = Boolean(options?.isAdminMode);
+  const useEdgeProxy = !isAdminMode && isEdgePublicProxyEnabled();
+
+  if (!isSupabaseConfigured && !useEdgeProxy) {
     return { items: [], hasMore: false };
   }
 
   const safeOffset = Math.max(0, Math.floor(offset));
   const safeLimit = Math.max(1, Math.min(200, Math.floor(limit)));
+  const cacheKey = `${isAdminMode ? 'admin' : 'public'}:${safeOffset}:${safeLimit}`;
+  const cached = roomPageCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < ROOM_PAGE_CACHE_TTL_MS) {
+    return { items: cached.items, hasMore: cached.hasMore };
+  }
 
-  let { data, error } = await supabase
-    .from('room_wall_items')
-    .select('*')
-    .or('is_hidden.is.null,is_hidden.eq.false')
-    .order('created_at', { ascending: true })
-    .order('id', { ascending: true })
-    .range(safeOffset, safeOffset + safeLimit - 1);
+  const existing = roomPageInFlight.get(cacheKey);
+  if (existing) {
+    return raceWithAbort(existing, options?.signal);
+  }
 
-  if (
-    error &&
-    (error.code === 'PGRST204' ||
-      error.code === '42703' ||
-      /is_hidden/i.test(error.message || ''))
-  ) {
-    const fallbackRes = await supabase
+  const task = (async (): Promise<{ items: RoomItem[]; hasMore: boolean }> => {
+    if (useEdgeProxy) {
+      const edgeResult = await fetchRoomItemsFromEdgeProxy(safeOffset, safeLimit);
+      if (edgeResult) {
+        roomPageCache.set(cacheKey, { ...edgeResult, fetchedAt: Date.now() });
+        return edgeResult;
+      }
+      if (!isSupabaseConfigured) {
+        throw new Error('Failed to fetch Room memories.');
+      }
+    }
+
+    let query = supabase
       .from('room_wall_items')
-      .select('*')
+      .select(ROOM_ITEM_COLUMNS);
+
+    if (!isAdminMode) {
+      query = query.or('is_hidden.is.null,is_hidden.eq.false');
+    }
+
+    let { data, error } = await query
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .range(safeOffset, safeOffset + safeLimit - 1);
-    data = fallbackRes.data;
-    error = fallbackRes.error;
-  }
 
-  if (error) {
-    throw new Error(error.message || 'Failed to fetch Room memories.');
-  }
+    if (
+      error &&
+      (error.code === 'PGRST204' ||
+        error.code === '42703' ||
+        /is_hidden|aspect_ratio|catalog_meta|poster_thumbhash|media_thumbhashes/i.test(error.message || ''))
+    ) {
+      const fallbackRes = await supabase
+        .from('room_wall_items')
+        .select(ROOM_ITEM_FALLBACK_COLUMNS)
+        .order('created_at', { ascending: true })
+        .order('id', { ascending: true })
+        .range(safeOffset, safeOffset + safeLimit - 1);
+      data = fallbackRes.data;
+      error = fallbackRes.error;
+    }
 
-  const rows = Array.isArray(data) ? data : [];
-  return {
-    items: rows
-      .map((row) => mapRowToRoomItem(row as Record<string, unknown>))
-      .filter((item) => !item.isHidden),
-    hasMore: rows.length === safeLimit,
-  };
+    if (error) {
+      throw new Error(error.message || 'Failed to fetch Room memories.');
+    }
+
+    const rows = Array.isArray(data) ? data : [];
+    const mappedItems = rows.map((row) => mapRowToRoomItem(row as Record<string, unknown>));
+    const result = {
+      items: isAdminMode ? mappedItems : mappedItems.filter((item) => !item.isHidden),
+      hasMore: rows.length === safeLimit,
+    };
+    roomPageCache.set(cacheKey, { ...result, fetchedAt: Date.now() });
+    return result;
+  })().finally(() => {
+    roomPageInFlight.delete(cacheKey);
+  });
+
+  roomPageInFlight.set(cacheKey, task);
+  return raceWithAbort(task, options?.signal);
 }
 
 async function fetchWithTimeout(
@@ -382,12 +548,38 @@ async function compressForFolder(file: File, folder: RoomUploadFolder): Promise<
   return compressRoomAudio(file);
 }
 
+export interface RoomMediaUploadResult {
+  url: string;
+  hfPath: string;
+  thumbhash?: string | null;
+  posterUrl?: string | null;
+  posterThumbhash?: string | null;
+  posterR2Key?: string | null;
+  r2Key?: string | null;
+}
+
 export async function uploadRoomMedia(
   file: File,
   folder: RoomUploadFolder,
-): Promise<{ url: string; hfPath: string }> {
+): Promise<RoomMediaUploadResult> {
   if (!UPLOAD_FOLDERS.has(folder)) {
     throw new Error(`Unsupported upload folder: ${folder}`);
+  }
+
+  if (isR2DirectUploadEnabled() && canUploadFileDirectToR2(file, 'room')) {
+    const uploaded = await uploadMediaDirectToR2({
+      file,
+      category: 'room',
+    });
+    return {
+      url: uploaded.publicUrl,
+      hfPath: uploaded.r2Key,
+      r2Key: uploaded.r2Key,
+      thumbhash: uploaded.thumbhash,
+      posterUrl: uploaded.posterUrl ?? null,
+      posterThumbhash: uploaded.posterThumbhash ?? null,
+      posterR2Key: uploaded.posterR2Key ?? null,
+    };
   }
 
   const preparedFile = await compressForFolder(file, folder);
@@ -433,18 +625,40 @@ export async function uploadRoomMedia(
   throw new Error('Cloud storage is momentarily busy. Please tap Retry.');
 }
 
-export async function uploadRoomMediaBatch(
+async function uploadRoomLegacyBatch(
   files: File[],
   folder: RoomUploadFolder,
-): Promise<{ url: string; hfPath: string }[]> {
-  if (!UPLOAD_FOLDERS.has(folder)) {
-    throw new Error(`Unsupported upload folder: ${folder}`);
-  }
+): Promise<RoomMediaUploadResult[]> {
   if (files.length === 0) return [];
-
   if (files.length === 1) {
-    const single = await uploadRoomMedia(files[0], folder);
-    return [single];
+    const preparedFile = await compressForFolder(files[0], folder);
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      const form = new FormData();
+      form.append('folder', folder);
+      form.append('file', preparedFile, preparedFile.name || `${folder}.bin`);
+      const response = await fetchWithTimeout(
+        `${ROOM_WORKER_BASE}/api/room/upload`,
+        { method: 'POST', body: form },
+        45000,
+      );
+      const data = (await response.json().catch(() => null)) as {
+        ok?: boolean;
+        error?: string;
+        status?: number;
+        url?: string;
+        hfPath?: string;
+      } | null;
+      if (response.ok && data?.ok && data.url && data.hfPath) {
+        return [{ url: data.url, hfPath: data.hfPath }];
+      }
+      const upstreamStatus = data?.status || response.status;
+      if (attempt === 0 && (isRetryableUploadStatus(response.status) || isRetryableUploadStatus(upstreamStatus))) {
+        await sleepMs(450 + Math.floor(Math.random() * 200));
+        continue;
+      }
+      throw new Error(formatRoomUploadError(data?.error, upstreamStatus));
+    }
+    throw new Error('Cloud storage is momentarily busy. Please tap Retry.');
   }
 
   const preparedFiles = await Promise.all(
@@ -469,14 +683,13 @@ export async function uploadRoomMediaBatch(
     );
 
     if (response.status === 404) {
-      // Graceful sequential fallback (concurrency = 1) if Worker route is not yet deployed
-      const sequentialResults: { url: string; hfPath: string }[] = [];
+      const sequentialResults: RoomMediaUploadResult[] = [];
       for (let i = 0; i < preparedFiles.length; i += 1) {
         if (i > 0) {
           await sleepMs(350);
         }
-        const uploaded = await uploadRoomMedia(preparedFiles[i], folder);
-        sequentialResults.push(uploaded);
+        const single = await uploadRoomLegacyBatch([preparedFiles[i]], folder);
+        sequentialResults.push(single[0]);
       }
       return sequentialResults;
     }
@@ -514,6 +727,87 @@ export async function uploadRoomMediaBatch(
   }
 
   throw new Error('Cloud storage is momentarily busy. Please tap Retry.');
+}
+
+export async function uploadRoomMediaBatch(
+  files: File[],
+  folder: RoomUploadFolder,
+): Promise<RoomMediaUploadResult[]> {
+  if (!UPLOAD_FOLDERS.has(folder)) {
+    throw new Error(`Unsupported upload folder: ${folder}`);
+  }
+  if (files.length === 0) return [];
+
+  if (files.length === 1) {
+    const single = await uploadRoomMedia(files[0], folder);
+    return [single];
+  }
+
+  if (isR2DirectUploadEnabled()) {
+    const results = new Array<RoomMediaUploadResult>(files.length);
+    const r2Entries: { idx: number; file: File }[] = [];
+    const legacyEntries: { idx: number; file: File }[] = [];
+
+    for (let i = 0; i < files.length; i += 1) {
+      if (canUploadFileDirectToR2(files[i], 'room')) {
+        r2Entries.push({ idx: i, file: files[i] });
+      } else {
+        legacyEntries.push({ idx: i, file: files[i] });
+      }
+    }
+
+    if (r2Entries.length > 0) {
+      // Upload R2 files sequentially if guest (so Turnstile runs cleanly), or concurrently when signed in
+      const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      const authToken = sessionData?.session?.access_token ?? null;
+
+      if (authToken) {
+        const uploadedList = await Promise.all(
+          r2Entries.map(({ file }) =>
+            uploadMediaDirectToR2({ file, category: 'room', authToken }).then((u): RoomMediaUploadResult => ({
+              url: u.publicUrl,
+              hfPath: u.r2Key,
+              r2Key: u.r2Key,
+              thumbhash: u.thumbhash,
+              posterUrl: u.posterUrl ?? null,
+              posterThumbhash: u.posterThumbhash ?? null,
+              posterR2Key: u.posterR2Key ?? null,
+            })),
+          ),
+        );
+        for (let k = 0; k < r2Entries.length; k += 1) {
+          results[r2Entries[k].idx] = uploadedList[k];
+        }
+      } else {
+        for (let k = 0; k < r2Entries.length; k += 1) {
+          const u = await uploadMediaDirectToR2({ file: r2Entries[k].file, category: 'room' });
+          results[r2Entries[k].idx] = {
+            url: u.publicUrl,
+            hfPath: u.r2Key,
+            r2Key: u.r2Key,
+            thumbhash: u.thumbhash,
+            posterUrl: u.posterUrl ?? null,
+            posterThumbhash: u.posterThumbhash ?? null,
+            posterR2Key: u.posterR2Key ?? null,
+          };
+        }
+      }
+    }
+
+    if (legacyEntries.length > 0) {
+      const legacyUploaded = await uploadRoomLegacyBatch(
+        legacyEntries.map((e) => e.file),
+        folder,
+      );
+      for (let k = 0; k < legacyEntries.length; k += 1) {
+        results[legacyEntries[k].idx] = legacyUploaded[k];
+      }
+    }
+
+    return results;
+  }
+
+  return uploadRoomLegacyBatch(files, folder);
 }
 
 export async function fetchRoomYouTubeMeta(videoId: string): Promise<RoomYouTubeMeta> {
@@ -565,6 +859,7 @@ export async function createRoomItem(
 
   let mediaUrls: string[] = [];
   let hfPaths: string[] = [];
+  let uploadedResults: RoomMediaUploadResult[] = [];
   let resolvedAspectRatio = draft.aspectRatio;
 
   if (files.length > 0) {
@@ -578,15 +873,18 @@ export async function createRoomItem(
     ) {
       resolvedAspectRatio = await readImageAspectRatio(files[0]);
     }
-    const uploaded = await uploadRoomMediaBatch(files, folder);
-    mediaUrls = uploaded.map((item) => item.url);
-    hfPaths = uploaded.map((item) => item.hfPath);
+    uploadedResults = await uploadRoomMediaBatch(files, folder);
+    mediaUrls = uploadedResults.map((item) => item.url);
+    hfPaths = uploadedResults.map((item) => item.hfPath);
   }
 
   const isPhotoDraft = draft.type === 'photo' || draft.type === 'photos';
+  const extractedVideoPosterUrl =
+    draft.type === 'video' ? uploadedResults[0]?.posterUrl || null : null;
   const posterUrl = isPhotoDraft
     ? draft.posterUrl || mediaUrls[0] || null
     : draft.posterUrl ||
+      extractedVideoPosterUrl ||
       draft.catalogMeta?.posterUrl ||
       draft.songMeta?.coverUrl ||
       draft.youtubeMeta?.thumbnailUrl ||
@@ -595,6 +893,19 @@ export async function createRoomItem(
   if (mediaUrls.length === 0 && draft.type === 'card' && posterUrl) {
     mediaUrls = [posterUrl];
   }
+
+  const hasPhotoThumbhashes =
+    (isPhotoDraft || draft.type === 'card') &&
+    uploadedResults.some((item) => Boolean(item.thumbhash));
+  const mediaThumbhashes = hasPhotoThumbhashes
+    ? uploadedResults.map((item) => item.thumbhash || '')
+    : null;
+  const posterThumbhash =
+    draft.type === 'video'
+      ? uploadedResults[0]?.posterThumbhash || null
+      : isPhotoDraft || draft.type === 'card'
+        ? uploadedResults[0]?.thumbhash || null
+        : null;
 
   const basePayload = {
     type: draft.type,
@@ -620,23 +931,26 @@ export async function createRoomItem(
     ...basePayload,
     aspect_ratio: resolvedAspectRatio ?? null,
     catalog_meta: draft.catalogMeta ?? null,
+    ...(posterThumbhash ? { poster_thumbhash: posterThumbhash } : {}),
+    ...(mediaThumbhashes ? { media_thumbhashes: mediaThumbhashes } : {}),
   };
 
   let { data, error } = await supabase
     .from('room_wall_items')
     .insert(insertPayload)
-    .select('*')
+    .select(ROOM_ITEM_COLUMNS)
     .single();
 
   if (
     error &&
     (error.code === 'PGRST204' ||
-      /aspect_ratio|catalog_meta/i.test(error.message || ''))
+      error.code === '42703' ||
+      /aspect_ratio|catalog_meta|poster_thumbhash|media_thumbhashes/i.test(error.message || ''))
   ) {
     const fallbackRes = await supabase
       .from('room_wall_items')
       .insert(basePayload)
-      .select('*')
+      .select(ROOM_ITEM_FALLBACK_COLUMNS)
       .single();
     data = fallbackRes.data;
     error = fallbackRes.error;
@@ -646,6 +960,8 @@ export async function createRoomItem(
     throw new Error(error?.message || 'Failed to pin memory to the wall.');
   }
 
+  clearRoomPageCache();
+  void purgeEdgeCacheTags(['room-items']);
   const mapped = mapRowToRoomItem(data as Record<string, unknown>);
   if (mapped.aspectRatio === undefined && resolvedAspectRatio !== undefined) {
     mapped.aspectRatio = resolvedAspectRatio;
@@ -653,6 +969,13 @@ export async function createRoomItem(
   if (mapped.catalogMeta === undefined && draft.catalogMeta) {
     mapped.catalogMeta = draft.catalogMeta;
   }
+  if (!mapped.posterThumbhash && posterThumbhash) {
+    mapped.posterThumbhash = posterThumbhash;
+  }
+  if (!mapped.mediaThumbhashes && mediaThumbhashes) {
+    mapped.mediaThumbhashes = mediaThumbhashes;
+  }
+  broadcastNlEvent({ type: 'ROOM_ITEM_ADDED', item: mapped });
   return mapped;
 }
 
@@ -716,13 +1039,15 @@ export async function adminUpdateRoomSignature(
     .from('room_wall_items')
     .update({ signature: signature.trim() || null })
     .eq('id', itemId)
-    .select('*')
+    .select(ROOM_ITEM_COLUMNS)
     .single();
 
   if (error || !data) {
     throw new Error(error?.message || 'Failed to update signature.');
   }
 
+  clearRoomPageCache();
+  void purgeEdgeCacheTags(['room-items']);
   return mapRowToRoomItem(data as Record<string, unknown>);
 }
 
@@ -740,15 +1065,68 @@ export async function adminDeleteRoomItem(item: RoomItem): Promise<void> {
     throw new Error(error.message || 'Failed to delete memory.');
   }
 
-  const roomHfPaths = item.hfPaths.filter(
-    (p) => typeof p === 'string' && p.startsWith('room-wall/'),
-  );
-  if (roomHfPaths.length === 0) return;
+  clearRoomPageCache();
 
   const {
     data: { session },
   } = await supabase.auth.getSession();
   const accessToken = session?.access_token ?? '';
+  const callerIsAdmin = isAdmin(session?.user?.email);
+
+  // Always purge Room edge cache immediately after delete
+  void purgeEdgeCacheTags(['room-items'], accessToken || null);
+
+  const deletedMediaUrls = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(item.mediaUrls) ? item.mediaUrls : []),
+        item.posterUrl || '',
+      ]
+        .map((val) => String(val || '').trim())
+        .filter((val) => val.startsWith('http://') || val.startsWith('https://')),
+    ),
+  );
+  if (deletedMediaUrls.length > 0) {
+    evictMediaUrlsFromSw(deletedMediaUrls);
+  }
+  broadcastNlEvent({
+    type: 'ROOM_ITEM_DELETED',
+    itemId: item.id,
+    mediaUrls: deletedMediaUrls.length > 0 ? deletedMediaUrls : undefined,
+  });
+
+  // Release any R2-hosted media URLs (including video poster URL) and R2 blob keys
+  const r2Candidates = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(item.mediaUrls) ? item.mediaUrls : []),
+        item.posterUrl || '',
+        ...(Array.isArray(item.hfPaths) ? item.hfPaths : []),
+      ]
+        .map((val) => String(val || '').trim())
+        .filter((val) => val.length > 0 && isR2MediaUrl(val)),
+    ),
+  );
+
+  if (r2Candidates.length > 0 && accessToken) {
+    await Promise.allSettled(
+      r2Candidates.map((target) =>
+        releaseR2Media({
+          url: target.startsWith('http://') || target.startsWith('https://') ? target : undefined,
+          r2Key:
+            !target.startsWith('http://') && !target.startsWith('https://') ? target : undefined,
+          authToken: accessToken,
+          isAdminPurge: callerIsAdmin,
+        }),
+      ),
+    );
+  }
+
+  const roomHfPaths = item.hfPaths.filter(
+    (p) => typeof p === 'string' && p.startsWith('room-wall/'),
+  );
+  if (roomHfPaths.length === 0) return;
+
   if (!accessToken) {
     throw new Error('Admin session expired; remote media could not be purged.');
   }

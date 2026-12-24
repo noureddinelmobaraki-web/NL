@@ -17,6 +17,7 @@ export interface NowPlayingBarMobileProps {
   onPlayPause: () => void;
   onShuffleToggle: () => void;
   onRepeatToggle: () => void;
+  onOpenOwner?: () => void;
   onClose: () => void;
 }
 
@@ -59,6 +60,7 @@ export const NowPlayingBarMobile = ({
   onPlayPause,
   onShuffleToggle,
   onRepeatToggle,
+  onOpenOwner,
   onClose,
 }: NowPlayingBarMobileProps) => {
   const seekRef = useRef<HTMLInputElement>(null);
@@ -135,19 +137,31 @@ export const NowPlayingBarMobile = ({
 
         {/* Title + tag */}
         <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '2px' }}>
-          <span style={{
-            color: '#ffffff',
-            fontSize: '13px',
-            fontWeight: 800,
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            lineHeight: 1.2,
-            letterSpacing: '0.2px',
-            textShadow: '0 1px 2px rgba(0,0,0,0.5)',
-          }}>
+          <button
+            type="button"
+            onClick={onOpenOwner}
+            disabled={!onOpenOwner}
+            aria-label={`Open source for ${activeSong.title}`}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              padding: 0,
+              textAlign: 'start',
+              touchAction: 'manipulation',
+              color: '#ffffff',
+              fontSize: '13px',
+              fontWeight: 800,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              lineHeight: 1.2,
+              letterSpacing: '0.2px',
+              textShadow: '0 1px 2px rgba(0,0,0,0.5)',
+              cursor: onOpenOwner ? 'pointer' : 'default',
+            }}
+          >
             {activeSong.title}
-          </span>
+          </button>
           <span style={{
             fontSize: '9px',
             color: '#34E89E',
@@ -342,32 +356,6 @@ export const NowPlayingBarMobile = ({
           {repeatMode === 'one' ? <Repeat1 size={15} /> : <Repeat size={15} />}
         </button>
       </div>
-
-      <style>{`
-        .np-mobile-seek::-webkit-slider-thumb {
-          -webkit-appearance: none;
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: #34E89E;
-          border: 2.5px solid #090d16;
-          cursor: pointer;
-          box-shadow: 0 0 8px rgba(52,232,158,0.8), 0 2px 6px rgba(0,0,0,0.5);
-          transition: transform 0.1s ease;
-        }
-        .np-mobile-seek::-webkit-slider-thumb:active {
-          transform: scale(1.2);
-        }
-        .np-mobile-seek::-moz-range-thumb {
-          width: 14px;
-          height: 14px;
-          border-radius: 50%;
-          background: #34E89E;
-          border: 2.5px solid #090d16;
-          cursor: pointer;
-          box-shadow: 0 0 8px rgba(52,232,158,0.8);
-        }
-      `}</style>
     </div>
   );
 };

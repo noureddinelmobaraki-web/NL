@@ -90,12 +90,36 @@ export function LiquidGlassOrb({
     if (entityMode !== 'audio') return undefined;
     let rafId = 0;
     const syncRefs = () => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       audioCurrentTimeRef.current = getOrbAudioCurrentTime();
       audioVolumeRef.current = getOrbAudioCurrentVolume();
-      rafId = requestAnimationFrame(syncRefs);
+      if (!document.hidden) {
+        rafId = requestAnimationFrame(syncRefs);
+      } else {
+        rafId = 0;
+      }
     };
-    rafId = requestAnimationFrame(syncRefs);
-    return () => cancelAnimationFrame(rafId);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = requestAnimationFrame(syncRefs);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) {
+      rafId = requestAnimationFrame(syncRefs);
+    }
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId) cancelAnimationFrame(rafId);
+    };
   }, [entityMode]);
 
   const handleToggleAudioPlay = useCallback(() => {

@@ -655,7 +655,6 @@ export function MoviesPage({
   const rowProps = useMemo(
     () => ({
       isTouch,
-      activeHoverId,
       setActiveHoverId,
       hoverTimer,
       setSelectedItemId,
@@ -681,7 +680,6 @@ export function MoviesPage({
     }),
     [
       isTouch,
-      activeHoverId,
       setActiveHoverId,
       hoverTimer,
       setSelectedItemId,
@@ -1791,6 +1789,7 @@ export function MoviesPage({
                     <MoviePosterCard
                       item={item}
                       {...rowProps}
+                      activeHoverId={activeHoverId === item.id ? activeHoverId : null}
                       isFavorite={rowProps.isFavoriteFn?.(item.id, item.mediaType)}
                       isWatchlisted={rowProps.isWatchlistedFn?.(item.id, item.mediaType)}
                     />
@@ -1940,6 +1939,12 @@ export function MoviesPage({
                         title="Top Movies"
                         items={topMovies}
                         {...rowProps}
+                        activeHoverId={
+                          activeHoverId !== null &&
+                          topMovies.some((m) => m.id === activeHoverId)
+                            ? activeHoverId
+                            : null
+                        }
                       />
                     )}
                     {movieShelves.map((shelf) => (
@@ -1949,6 +1954,12 @@ export function MoviesPage({
                         items={shelf.items}
                         onReachEnd={() => void fetchNextMovieShelfPage(shelf.id)}
                         {...rowProps}
+                        activeHoverId={
+                          activeHoverId !== null &&
+                          shelf.items.some((m) => m.id === activeHoverId)
+                            ? activeHoverId
+                            : null
+                        }
                       />
                     ))}
                     {hasMoreMovieShelves && (
@@ -1998,6 +2009,12 @@ export function MoviesPage({
                       title="Top Series"
                       items={topSeries}
                       {...rowProps}
+                      activeHoverId={
+                        activeHoverId !== null &&
+                        topSeries.some((m) => m.id === activeHoverId)
+                          ? activeHoverId
+                          : null
+                      }
                     />
                   )}
                   {seriesShelves.map((shelf) => (
@@ -2007,6 +2024,12 @@ export function MoviesPage({
                       items={shelf.items}
                       onReachEnd={() => void fetchNextSeriesShelfPage(shelf.id)}
                       {...rowProps}
+                      activeHoverId={
+                        activeHoverId !== null &&
+                        shelf.items.some((m) => m.id === activeHoverId)
+                          ? activeHoverId
+                          : null
+                      }
                     />
                   ))}
                   {hasMoreSeriesShelves && (

@@ -1,4 +1,4 @@
-import { ArrayBufferTarget, Muxer } from 'mp4-muxer';
+import type { ArrayBufferTarget, Muxer } from 'mp4-muxer';
 import type {
   EditorialStudioConfig,
   ExportFormat,
@@ -221,6 +221,7 @@ export class PlaybackLockedRenderEngine {
     const hasAudioTrack = Boolean(decodedAudio && typeof AudioEncoder !== 'undefined');
     const avcCodec = pickAvcCodecForResolution(targetW, targetH);
 
+    const { ArrayBufferTarget, Muxer } = await import('mp4-muxer');
     const target = new ArrayBufferTarget();
     const muxer = new Muxer({
       target,

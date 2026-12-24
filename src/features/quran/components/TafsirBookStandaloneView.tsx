@@ -339,7 +339,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                       <button
                         type="button"
                         onClick={() => onPlayAyah(ayah, allSurahAyahs)}
-                        className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--primary whitespace-nowrap text-xs ${
+                        className={`nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--primary nl-quran-gold-glass-btn--flat whitespace-nowrap text-xs ${
                           isRecitingThis ? 'is-active' : ''
                         }`}
                       >
@@ -354,7 +354,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
                       <button
                         type="button"
                         onClick={() => onOpenMushafAtPage(ayah.page)}
-                        className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs whitespace-nowrap text-xs"
+                        className="nl-quran-gold-glass-btn nl-quran-gold-glass-btn--xs nl-quran-gold-glass-btn--flat whitespace-nowrap text-xs"
                         title="فتح موضع الآية في المصحف الشريف"
                       >
                         <BookOpen className="h-3 w-3 text-amber-300" />

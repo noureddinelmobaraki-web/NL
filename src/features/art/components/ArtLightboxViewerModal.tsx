@@ -21,6 +21,7 @@ import { artAmbientAudioController } from '../services/artAmbientAudioController
 import { useColorPaletteExtractor } from '../hooks/useColorPaletteExtractor';
 import { QuickLogSheet } from '../../cinema/community/QuickLogSheet';
 import { PinToRoomButton } from '../../room/components/PinToRoomButton';
+import { SendToToolMenu } from '../../sendTo/SendToToolMenu';
 import { buildNlUrl } from '../../../utils/nlRouter';
 
 export interface ArtLightboxViewerModalProps {
@@ -414,6 +415,18 @@ export const ArtLightboxViewerModal: React.FC<ArtLightboxViewerModalProps> = ({
                 </>
               )}
             </button>
+
+            <SendToToolMenu
+              payload={{
+                kind: 'image',
+                url: displaySrc,
+                title: artwork.title,
+                filename: `${artwork.id}.jpg`,
+              }}
+              isRtl={false}
+              excludePages={['art']}
+              buttonClassName="art-nb-btn px-3"
+            />
 
             {artwork.externalUrl && (
               <a

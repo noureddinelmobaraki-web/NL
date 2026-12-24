@@ -14,6 +14,8 @@
 
 /* Global theme tokens (midnight-only lock) */
 @import "./styles/themes/_base.css" layer(theme);
+@import "./styles/tokens/z-index.css" layer(theme);
+@import "./styles/tokens/glass-tokens.css" layer(theme);
 @import "./styles/themes/midnight.css" layer(theme);
 @import "./styles/themes/midnight-skin.css" layer(midnight);
 

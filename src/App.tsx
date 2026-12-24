@@ -3,7 +3,8 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { useEffect, useState, Suspense, lazy, memo } from "react";
+import { useEffect, useState, Suspense, memo, lazy } from "react";
+import { lazyWithRetry } from './utils/lazyWithRetry';
 import { savePrefs } from './utils/userPrefs';
 import { applyTheme as applyThemeUtil } from './utils/themeSwitcher';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
@@ -40,80 +41,120 @@ import {
   shouldBypassElohimEntry,
 } from './features/elohimConcierge/elohimTypes';
 import { useElohimMediaStageStore } from './features/elohimConcierge/elohimMediaStageStore';
+import { useCommandPaletteStore } from './features/commandPalette/commandPaletteStore';
+import { useGlobalHotkeys } from './features/commandPalette/useGlobalHotkeys';
+import { isAutomatedEnv } from './utils/env';
 
-const LazyCinemaDownloadHost = lazy(() =>
-  import('./features/cinemaDownload').then((m) => ({
-    default: m.CinemaDownloadHost,
-  })),
+const LazyCinemaDownloadHost = lazyWithRetry(
+  () =>
+    import('./features/cinemaDownload/CinemaDownloadModal').then((m) => ({
+      default: m.CinemaDownloadHost,
+    })),
+  'nl_cinema_download_host',
 );
 
-const LazyMainHomeScreen = lazy(() =>
-  import('./components/app/MainHomeScreen').then((m) => ({
-    default: m.MainHomeScreen,
-  })),
+const LazyMainHomeScreen = lazyWithRetry(
+  () =>
+    import('./components/app/MainHomeScreen').then((m) => ({
+      default: m.MainHomeScreen,
+    })),
+  'nl_main_home',
 );
 
-const LazyMobileWheelHomeScreen = lazy(() =>
-  import('./features/mobileWheelHome/MobileWheelHomeScreen').then((m) => ({
-    default: m.MobileWheelHomeScreen,
-  })),
+const LazyMobileWheelHomeScreen = lazyWithRetry(
+  () =>
+    import('./features/mobileWheelHome/MobileWheelHomeScreen').then((m) => ({
+      default: m.MobileWheelHomeScreen,
+    })),
+  'nl_wheel_home',
 );
 
-const LazyElohimConciergeScreen = lazy(
+const LazyElohimConciergeScreen = lazyWithRetry(
   () => import('./features/elohimConcierge/ElohimConciergeScreen'),
+  'nl_elohim',
 );
 
-const LazyAdminArchiveWindowHost = lazy(() =>
-  import('./features/universalVault/adminWindows/AdminArchiveWindowHost').then((m) => ({
-    default: m.AdminArchiveWindowHost,
+const LazyAdminArchiveWindowHost = lazyWithRetry(
+  () =>
+    import('./features/universalVault/adminWindows/AdminArchiveWindowHost').then((m) => ({
+      default: m.AdminArchiveWindowHost,
+    })),
+  'nl_admin_archive',
+);
+
+const LazyNotchIsland = lazyWithRetry(
+  () =>
+    import('./components/notch/NotchIsland').then((m) => ({
+      default: m.NotchIsland,
+    })),
+  'nl_notch',
+);
+
+const LazyMusicEngineHost = lazyWithRetry(
+  () =>
+    import('./features/music/MusicEngineHost').then((m) => ({
+      default: m.MusicEngineHost,
+    })),
+  'nl_music_engine',
+);
+
+const LazyGlobalBroadcastBanner = lazyWithRetry(
+  () =>
+    import('./features/adminCommandCenter/components/GlobalBroadcastBanner').then((m) => ({
+      default: m.GlobalBroadcastBanner,
+    })),
+  'nl_broadcast_banner',
+);
+
+const LazyCallEngineHost = lazyWithRetry(
+  () =>
+    import('./features/call/CallEngineHost').then((m) => ({
+      default: m.CallEngineHost,
+    })),
+  'nl_call_engine',
+);
+
+const LazyNowPlayingBridge = lazyWithRetry(
+  () =>
+    import('./audio/NowPlayingBridge').then((m) => ({
+      default: m.NowPlayingBridge,
+    })),
+  'nl_now_playing_bridge',
+);
+
+const LazyRadioNowPlayingHost = lazyWithRetry(
+  () =>
+    import('./features/radio/hooks/useRadioNowPlayingBridge').then((m) => ({
+      default: m.RadioNowPlayingHost,
+    })),
+  'nl_radio_now_playing',
+);
+
+const LazyMaintenanceScreen = lazyWithRetry(
+  () =>
+    import('./features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
+      default: m.MaintenanceScreen,
+    })),
+  'nl_maintenance',
+);
+
+const LazyRestrictedStudioScreen = lazyWithRetry(
+  () =>
+    import('./features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
+      default: m.RestrictedStudioScreen,
+    })),
+  'nl_restricted_studio',
+);
+
+const LazyGlobalCommandPalette = lazy(() =>
+  import('./features/commandPalette/GlobalCommandPalette').then((m) => ({
+    default: m.GlobalCommandPalette,
   })),
 );
 
-const LazyNotchIsland = lazy(() =>
-  import('./components/notch/NotchIsland').then((m) => ({
-    default: m.NotchIsland,
-  })),
-);
-
-const LazyMusicEngineHost = lazy(() =>
-  import('./features/music/MusicEngineHost').then((m) => ({
-    default: m.MusicEngineHost,
-  })),
-);
-
-const LazyGlobalBroadcastBanner = lazy(() =>
-  import('./features/adminCommandCenter/components/GlobalBroadcastBanner').then((m) => ({
-    default: m.GlobalBroadcastBanner,
-  })),
-);
-
-const LazyCallEngineHost = lazy(() =>
-  import('./features/call/CallEngineHost').then((m) => ({
-    default: m.CallEngineHost,
-  })),
-);
-
-const LazyNowPlayingBridge = lazy(() =>
-  import('./audio/NowPlayingBridge').then((m) => ({
-    default: m.NowPlayingBridge,
-  })),
-);
-
-const LazyRadioNowPlayingHost = lazy(() =>
-  import('./features/radio/hooks/useRadioNowPlayingBridge').then((m) => ({
-    default: m.RadioNowPlayingHost,
-  })),
-);
-
-const LazyMaintenanceScreen = lazy(() =>
-  import('./features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
-    default: m.MaintenanceScreen,
-  })),
-);
-
-const LazyRestrictedStudioScreen = lazy(() =>
-  import('./features/adminCommandCenter/components/SiteEnforcerScreens').then((m) => ({
-    default: m.RestrictedStudioScreen,
+const LazyFirstRunCoach = lazy(() =>
+  import('./features/onboarding/FirstRunCoach').then((m) => ({
+    default: m.FirstRunCoach,
   })),
 );
 
@@ -291,6 +332,29 @@ function AppStageRouter() {
       setRadioHostMounted(true);
     }
   }, [isRadioOpen, isEarthOpen, radioHostMounted]);
+
+  const [cinemaDownloadHostMounted, setCinemaDownloadHostMounted] = useState(false);
+  useEffect(() => {
+    if (
+      (isMoviesOpen || isSeriesOpen || isAnimeOpen || isCartoonOpen) &&
+      !cinemaDownloadHostMounted
+    ) {
+      setCinemaDownloadHostMounted(true);
+    }
+  }, [isMoviesOpen, isSeriesOpen, isAnimeOpen, isCartoonOpen, cinemaDownloadHostMounted]);
+
+  // Site-wide Maintenance flag (Admin bypasses automatically)
+  const showGlobalMaintenance = !adminUser && siteControl.maintenanceGlobal;
+
+  const paletteOpen = useCommandPaletteStore((s) => s.open);
+  const [paletteMounted, setPaletteMounted] = useState(false);
+  useEffect(() => {
+    if (paletteOpen && !paletteMounted) {
+      setPaletteMounted(true);
+    }
+  }, [paletteOpen, paletteMounted]);
+
+  useGlobalHotkeys({ enabled: !showGlobalMaintenance });
 
   usePendingSongDeepLink(loaded, setLoaded, openMusic);
   useCloudPrefsSync();
@@ -550,7 +614,6 @@ function AppStageRouter() {
                                                           : {};
 
   // Site-wide Maintenance & AI Studio Enforcers (Admin bypasses automatically)
-  const showGlobalMaintenance = !adminUser && siteControl.maintenanceGlobal;
   const isHiddenByAdminOrb =
     !adminUser &&
     Boolean(activeOverlayId) &&
@@ -614,15 +677,27 @@ function AppStageRouter() {
           <Suspense fallback={null}>
             <LazyMusicEngineHost />
           </Suspense>
-          <Suspense fallback={null}>
-            <LazyCinemaDownloadHost />
-          </Suspense>
+          {cinemaDownloadHostMounted && (
+            <Suspense fallback={null}>
+              <LazyCinemaDownloadHost />
+            </Suspense>
+          )}
         </>
       )}
       {radioHostMounted && <RadioNowPlayingBridgeHost />}
       {callHostMounted && (
         <Suspense fallback={null}>
           <LazyCallEngineHost />
+        </Suspense>
+      )}
+      {paletteMounted && !showGlobalMaintenance && (
+        <Suspense fallback={null}>
+          <LazyGlobalCommandPalette />
+        </Suspense>
+      )}
+      {!showGlobalMaintenance && !isAdminPageOpen && !isAutomatedEnv() && (
+        <Suspense fallback={null}>
+          <LazyFirstRunCoach />
         </Suspense>
       )}
       <LuminousFlashOverlay />

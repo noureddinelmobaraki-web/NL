@@ -24,6 +24,10 @@ const CACHE_MOBILE_SONGS = 'nl-mobile-songs-v1';
 const CACHE_MOBILE_API = 'nl-mobile-api-v1';
 const CACHE_MOBILE_POSTERS = 'nl-mobile-posters-v1';
 const CACHE_MOBILE_META = 'nl-mobile-meta-v1';
+// Persistent immutable R2 CDN hot media cache (content-addressed blobs, max 250 entries)
+const CACHE_HOT_MEDIA = 'nl-hot-media-v1';
+const HOT_MEDIA_PREFIX = 'https://cdn.nlmedia.dpdns.org/blobs/';
+const HOT_MEDIA_MAX_ENTRIES = 250;
 
 const PRECACHE_URLS = [
   '/',
@@ -127,6 +131,16 @@ self.addEventListener('message', (event) => {
       caches.delete(CACHE_MOBILE_API),
       caches.delete(CACHE_MOBILE_POSTERS),
     ]).catch(() => {});
+    if (typeof event.waitUntil === 'function') event.waitUntil(op);
+    return;
+  }
+  if (type === 'EVICT_MEDIA_URL') {
+    const targetUrl = typeof event.data?.url === 'string' ? event.data.url.trim() : '';
+    if (!targetUrl || !targetUrl.startsWith(HOT_MEDIA_PREFIX)) return;
+    const op = caches
+      .open(CACHE_HOT_MEDIA)
+      .then((cache) => cache.delete(targetUrl, { ignoreVary: true }))
+      .catch(() => {});
     if (typeof event.waitUntil === 'function') event.waitUntil(op);
   }
 });
@@ -543,6 +557,38 @@ self.addEventListener('fetch', (event) => {
       })());
       return;
     }
+  }
+
+  // Immutable R2 CDN blobs (`https://cdn.nlmedia.dpdns.org/blobs/*`) — CacheFirst, max 250 entries.
+  // Never caches API calls, auth requests, mutations, HTML, or Range video byte-requests.
+  if (
+    request.method === 'GET' &&
+    request.url.startsWith(HOT_MEDIA_PREFIX) &&
+    !request.headers.has('range')
+  ) {
+    event.respondWith(
+      (async () => {
+        let cache = null;
+        try {
+          cache = await caches.open(CACHE_HOT_MEDIA);
+          const cached = await cache.match(request, { ignoreVary: true });
+          if (cached) return cached;
+        } catch {
+          cache = null;
+        }
+        const response = await fetch(request, { mode: 'cors', credentials: 'omit' });
+        if (cache && response && response.ok && response.status === 200) {
+          try {
+            await cache.put(request, response.clone());
+            event.waitUntil(trimNamedCache(CACHE_HOT_MEDIA, HOT_MEDIA_MAX_ENTRIES));
+          } catch {
+            // Ignore quota errors
+          }
+        }
+        return response;
+      })()
+    );
+    return;
   }
 
   // Navigation requests: always bypass HTTP cache (no-store), neutralize stale

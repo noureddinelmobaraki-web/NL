@@ -182,7 +182,7 @@ export const PinGoldCardToRoomModal: React.FC<PinGoldCardToRoomModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-labelledby="nl-mb-pin-room-title"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))] bg-black/75 backdrop-blur-md"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 pb-[max(1rem,env(safe-area-inset-bottom,0px))] pt-[max(1rem,env(safe-area-inset-top,0px))] bg-black/75 md:backdrop-blur-md"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}

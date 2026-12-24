@@ -212,4 +212,5 @@ export function resetPageCommandBus(): void {
     entry.cleanupAbort?.();
   }
   pendingResolvers.clear();
+  ackListeners.clear();
 }

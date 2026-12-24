@@ -41,6 +41,8 @@ export function useOverlayPageFrame({
     if (!onCloseRef.current) return undefined;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (e.defaultPrevented) return;
+      if (document.documentElement.hasAttribute('data-nl-time-freeze')) return;
       if (document.fullscreenElement) return;
       if (historyLayerManager.hasActiveLayerAbove(10)) return;
       if (isInnerOpenRef.current?.()) return;

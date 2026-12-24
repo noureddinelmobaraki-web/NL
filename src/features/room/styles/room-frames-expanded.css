@@ -2719,3 +2719,14 @@
   }
 }
 
+@media (max-width: 767px) {
+  .nl-room-root .nl-lightbox-nav-btn {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+:root[data-nl-glass-tier="lite"] .nl-room-root .nl-lightbox-nav-btn {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+

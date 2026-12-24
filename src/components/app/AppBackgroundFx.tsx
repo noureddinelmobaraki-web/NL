@@ -3,7 +3,7 @@ import React from 'react';
 interface AppBackgroundFxProps {
   resolvedTheme: string;
   ambientColor: string | null;
-  parallaxRef: React.Ref<HTMLDivElement>;
+  parallaxRef?: React.Ref<HTMLDivElement>;
   heroBgUrl: string;
 }
 
@@ -34,14 +34,7 @@ const CODED_BG_CSS = `
 
 export function AppBackgroundFx({
   ambientColor,
-  parallaxRef,
 }: AppBackgroundFxProps) {
-  const svgHiddenStyle: React.CSSProperties = { position: 'absolute' };
-
-  const parallaxStyle: React.CSSProperties = {
-    backgroundImage: 'none',
-  };
-
   const ambientStyle: React.CSSProperties = {
     backgroundImage: ambientColor
       ? `radial-gradient(circle at 2px 2px, var(--halftone-color) 1px, transparent 0), linear-gradient(to bottom, ${ambientColor}22 0%, var(--hero-overlay) 45%)`
@@ -54,15 +47,6 @@ export function AppBackgroundFx({
 
   return (
     <>
-      <svg width="0" height="0" style={svgHiddenStyle}>
-        <defs>
-          <filter id="rough">
-            <feTurbulence type="fractalNoise" baseFrequency="0.05" numOctaves="3" result="noise" />
-            <feDisplacementMap in="SourceGraphic" in2="noise" scale="2" />
-          </filter>
-        </defs>
-      </svg>
-
       <style>{CODED_BG_CSS}</style>
       <div className="nl-cbg nl-cbg-midnight" aria-hidden="true">
         <div className="royal-red-canvas">
@@ -70,11 +54,6 @@ export function AppBackgroundFx({
         </div>
       </div>
 
-      <div
-        ref={parallaxRef}
-        className="fixed inset-[-5%] z-[-2] bg-cover bg-center parallax-bg"
-        style={parallaxStyle}
-      />
       <div className="fixed inset-0 z-[-1] pointer-events-none" style={ambientStyle} />
     </>
   );

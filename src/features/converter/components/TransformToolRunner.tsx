@@ -9,6 +9,7 @@ import {
   Trash,
 } from '@phosphor-icons/react';
 import type { ConverterToolDefinition, TransformToolResult } from '../tools/toolTypes';
+import { downloadBlobSafe } from '../utils/downloadBlobSafe';
 
 interface TransformToolRunnerProps {
   tool: ConverterToolDefinition;
@@ -91,12 +92,7 @@ export const TransformToolRunner: React.FC<TransformToolRunnerProps> = ({
   const handleDownload = () => {
     if (!result.output) return;
     const blob = new Blob([result.output], { type: result.downloadMime || 'text/plain;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = result.downloadName || `${tool.id}-output.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlobSafe(blob, result.downloadName || `${tool.id}-output.txt`);
   };
 
   const handleSwap = () => {

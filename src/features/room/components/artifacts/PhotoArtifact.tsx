@@ -1,5 +1,6 @@
-import { memo, type ReactNode } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Image as ImageIcon, Images } from 'lucide-react';
+import { thumbHashToDataURL } from '../../../../utils/thumbhash';
 import type { PhotoFrameStyle, RoomItem } from '../../types/roomTypes';
 import { hashStr } from '../../utils/roomLayoutMath';
 
@@ -7,6 +8,8 @@ export interface PhotoArtifactProps {
   item: RoomItem;
   isFocus?: boolean;
   activeSlideIndex?: number;
+  /** Optional explicit Base64 ThumbHash override (falls back to item.mediaThumbhashes / item.posterThumbhash). */
+  thumbhash?: string | null;
 }
 
 const VALID_PHOTO_STYLES = new Set<PhotoFrameStyle>([
@@ -506,6 +509,7 @@ export const PhotoArtifact = memo(function PhotoArtifact({
   item,
   isFocus = false,
   activeSlideIndex = 0,
+  thumbhash,
 }: PhotoArtifactProps) {
   const urls = item.mediaUrls.filter((u) => Boolean(u && u.trim()));
   const safeIndex =
@@ -515,31 +519,119 @@ export const PhotoArtifact = memo(function PhotoArtifact({
   const isMulti = item.type === 'photos';
   const style = resolvePhotoFrameStyle(item.style, isMulti);
   const frameNumber = String((hashStr(item.id) % 36) + 1).padStart(2, '0');
+  const singleImgRef = useRef<HTMLImageElement | null>(null);
+
+  const thumbhashDataUrls = useMemo(() => {
+    const map = new Map<number, string>();
+    if (Array.isArray(item.mediaThumbhashes)) {
+      for (let i = 0; i < item.mediaThumbhashes.length; i += 1) {
+        const hash = item.mediaThumbhashes[i];
+        if (hash) {
+          const dataUrl = thumbHashToDataURL(hash);
+          if (dataUrl) map.set(i, dataUrl);
+        }
+      }
+    }
+    const fallbackHash = thumbhash || item.posterThumbhash;
+    if (!map.has(0) && fallbackHash) {
+      const posterDataUrl = thumbHashToDataURL(fallbackHash);
+      if (posterDataUrl) map.set(0, posterDataUrl);
+    }
+    return map;
+  }, [item.mediaThumbhashes, item.posterThumbhash, thumbhash]);
+
+  const activePlaceholderBg = thumbhashDataUrls.get(safeIndex) ?? (thumbhash ? thumbhashDataUrls.get(0) : undefined);
+  const hasSingleFadePlaceholder = Boolean(
+    activePlaceholderBg && src && !src.startsWith('blob:') && !src.startsWith('data:'),
+  );
+  const [singleLoaded, setSingleLoaded] = useState<boolean>(() => !hasSingleFadePlaceholder);
+
+  useEffect(() => {
+    if (!hasSingleFadePlaceholder) {
+      setSingleLoaded(true);
+      return;
+    }
+    const el = singleImgRef.current;
+    if (el && el.complete && el.naturalWidth > 0) {
+      setSingleLoaded(true);
+    } else {
+      setSingleLoaded(false);
+    }
+  }, [src, hasSingleFadePlaceholder]);
 
   const mediaNode: ReactNode =
     isFocus && urls.length > 1 ? (
       <div className="nl-photo-slide-stage">
-        {urls.map((url, idx) => (
-          <img
-            key={`${item.id}-slide-${idx}`}
-            src={url}
-            alt={altText}
-            className={`nl-slide-img ${idx === safeIndex ? 'is-active' : 'is-inactive'}`}
-            loading="eager"
-            decoding="sync"
-            referrerPolicy="no-referrer"
-          />
-        ))}
+        {urls.map((url, idx) => {
+          if (Math.abs(idx - safeIndex) > 1) {
+            return null;
+          }
+          const isActiveSlide = idx === safeIndex;
+          const slidePlaceholderBg = thumbhashDataUrls.get(idx);
+          return (
+            <img
+              key={`${item.id}-slide-${idx}`}
+              src={url}
+              alt={altText}
+              className={`nl-slide-img ${isActiveSlide ? 'is-active' : 'is-inactive'}`}
+              loading={isActiveSlide ? 'eager' : 'lazy'}
+              decoding="async"
+              fetchPriority={isActiveSlide ? 'high' : 'low'}
+              referrerPolicy="no-referrer"
+              style={
+                slidePlaceholderBg
+                  ? {
+                      backgroundImage: `url("${slidePlaceholderBg}")`,
+                      backgroundSize: 'cover',
+                      backgroundPosition: 'center',
+                    }
+                  : undefined
+              }
+            />
+          );
+        })}
       </div>
     ) : src ? (
-      <img
-        src={src}
-        alt={altText}
-        className="frame-media-img"
-        loading={isFocus ? 'eager' : 'lazy'}
-        decoding={isFocus ? 'sync' : 'async'}
-        referrerPolicy="no-referrer"
-      />
+      hasSingleFadePlaceholder && activePlaceholderBg ? (
+        <div
+          style={{
+            width: '100%',
+            height: '100%',
+            backgroundImage: `url("${activePlaceholderBg}")`,
+            backgroundSize: 'cover',
+            backgroundPosition: 'center',
+            overflow: 'hidden',
+          }}
+        >
+          <img
+            ref={singleImgRef}
+            src={src}
+            alt={altText}
+            className="frame-media-img"
+            loading={isFocus ? 'eager' : 'lazy'}
+            decoding="async"
+            fetchPriority={isFocus ? 'high' : undefined}
+            referrerPolicy="no-referrer"
+            onLoad={() => setSingleLoaded(true)}
+            onError={() => setSingleLoaded(true)}
+            style={{
+              opacity: singleLoaded ? 1 : 0,
+              transition: 'opacity 150ms ease-out',
+            }}
+          />
+        </div>
+      ) : (
+        <img
+          ref={singleImgRef}
+          src={src}
+          alt={altText}
+          className="frame-media-img"
+          loading={isFocus ? 'eager' : 'lazy'}
+          decoding="async"
+          fetchPriority={isFocus ? 'high' : undefined}
+          referrerPolicy="no-referrer"
+        />
+      )
     ) : (
       <div className="frame-empty-well">
         {isMulti ? <Images size={22} strokeWidth={1.9} /> : <ImageIcon size={22} strokeWidth={1.9} />}

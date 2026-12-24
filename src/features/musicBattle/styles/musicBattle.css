@@ -144,6 +144,30 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.1);
   }
 
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-card,
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-popover,
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-blind-shield,
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-champion-card,
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-bracket-card,
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-standings-wrap,
+  :root[data-nl-glass-tier="lite"] .nl-mb-root .nl-mb-dashboard-card {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  @media (hover: none) and (min-width: 768px) and (max-width: 1024px) {
+    .nl-mb-root .nl-mb-card,
+    .nl-mb-root .nl-mb-popover,
+    .nl-mb-root .nl-mb-blind-shield,
+    .nl-mb-root .nl-mb-champion-card,
+    .nl-mb-root .nl-mb-bracket-card,
+    .nl-mb-root .nl-mb-standings-wrap,
+    .nl-mb-root .nl-mb-dashboard-card {
+      backdrop-filter: blur(8px) saturate(140%);
+      -webkit-backdrop-filter: blur(8px) saturate(140%);
+    }
+  }
+
   @media (max-width: 767px) {
     .nl-mb-root .nl-mb-card,
     .nl-mb-root .nl-mb-popover,

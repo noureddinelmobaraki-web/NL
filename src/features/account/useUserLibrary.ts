@@ -71,8 +71,11 @@ export const ALL_CATEGORIES: LibraryCategory[] = [
 
 const VALID_CATEGORY_RE = /^[a-z0-9_-]{1,32}$/i;
 const HF_BACKUP_CATEGORIES: LibraryCategory[] = ['manga', 'radio'];
-const PAGE_SIZE = 200;
-const MAX_BG_PAGES = 25;
+const PAGE_SIZE = 120;
+const HF_ARCHIVE_TTL_MS = 5 * 60 * 1000;
+const HF_SYNC_DEBOUNCE_MS = 2000;
+const hfArchiveCache = new Map<string, { items: UserLibraryItem[]; fetchedAt: number }>();
+const hfSyncTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 function isValidCategoryKey(cat: string): boolean {
   return VALID_CATEGORY_RE.test(cat);
@@ -110,6 +113,11 @@ export async function fetchCategoryFromHfArchive(
   category: string,
 ): Promise<UserLibraryItem[]> {
   if (!userId || !isValidCategoryKey(category)) return [];
+  const cacheKey = `${userId}::${category}`;
+  const cached = hfArchiveCache.get(cacheKey);
+  if (cached && Date.now() - cached.fetchedAt < HF_ARCHIVE_TTL_MS) {
+    return cached.items;
+  }
   try {
     const res = await fetch(
       `${WORKER_STUDIO_BASE}/api/profile-library/read?userId=${encodeURIComponent(userId)}&category=${encodeURIComponent(category)}`,
@@ -118,7 +126,9 @@ export async function fetchCategoryFromHfArchive(
     if (!res.ok) return [];
     const data = (await res.json()) as { ok?: boolean; items?: unknown[] };
     if (!data?.ok || !Array.isArray(data.items)) return [];
-    return extractItemsFromPayload({ items: data.items }).items;
+    const items = extractItemsFromPayload({ items: data.items }).items;
+    hfArchiveCache.set(cacheKey, { items, fetchedAt: Date.now() });
+    return items;
   } catch {
     return [];
   }
@@ -126,26 +136,33 @@ export async function fetchCategoryFromHfArchive(
 
 function syncCategoryToHfArchive(category: string, items: UserLibraryItem[]): void {
   if (!isValidCategoryKey(category)) return;
-  void (async () => {
-    try {
-      const { data } = await supabase.auth.getSession();
-      const accessToken = data?.session?.access_token;
-      if (!accessToken) return;
-      await fetch(`${WORKER_STUDIO_BASE}/api/profile-library/sync`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Accept: 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-          'X-NL-Supabase-Url': import.meta.env.VITE_SUPABASE_URL || '',
-          'X-NL-Supabase-Anon-Key': import.meta.env.VITE_SUPABASE_ANON_KEY || '',
-        },
-        body: JSON.stringify({ category, items }),
-      });
-    } catch {
-      // Non-blocking background sync
-    }
-  })();
+  const existingTimer = hfSyncTimers.get(category);
+  if (existingTimer) clearTimeout(existingTimer);
+  const snapshotItems = items.slice();
+  const timer = setTimeout(() => {
+    hfSyncTimers.delete(category);
+    void (async () => {
+      try {
+        const { data } = await supabase.auth.getSession();
+        const accessToken = data?.session?.access_token;
+        if (!accessToken) return;
+        await fetch(`${WORKER_STUDIO_BASE}/api/profile-library/sync`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${accessToken}`,
+            'X-NL-Supabase-Url': import.meta.env.VITE_SUPABASE_URL || '',
+            'X-NL-Supabase-Anon-Key': import.meta.env.VITE_SUPABASE_ANON_KEY || '',
+          },
+          body: JSON.stringify({ category, items: snapshotItems }),
+        });
+      } catch {
+        // Non-blocking background sync
+      }
+    })();
+  }, HF_SYNC_DEBOUNCE_MS);
+  hfSyncTimers.set(category, timer);
 }
 
 function emptyByCategory(): Record<LibraryCategory, UserLibraryItem[]> {
@@ -206,7 +223,6 @@ function buildSnapshot(
 
 let storeSnapshot: LibrarySnapshot = buildSnapshot(null, new Map(), false, false, false);
 let inFlightUserId: string | null = null;
-let bgLoadToken = 0;
 const storeListeners = new Set<() => void>();
 const mutationListeners = new Set<(userId: string, category: LibraryCategory) => void>();
 
@@ -377,39 +393,8 @@ async function fetchLibraryFallback(userId: string): Promise<UserLibraryItem[]> 
     : [];
 }
 
-async function continueBackgroundPages(
-  userId: string,
-  token: number,
-  startOffset: number,
-): Promise<void> {
-  let offset = startOffset;
-  for (let page = 0; page < MAX_BG_PAGES; page++) {
-    if (bgLoadToken !== token || storeSnapshot.userId !== userId) return;
-    const res = await fetchLibraryPageRpc(null, PAGE_SIZE, offset);
-    if (bgLoadToken !== token || storeSnapshot.userId !== userId) return;
-    if (!res.ok || res.items.length === 0) {
-      storeSnapshot = buildSnapshot(userId, storeSnapshot.itemsByKey, false, true, false);
-      emitStore();
-      return;
-    }
-
-    const nextMap = new Map(storeSnapshot.itemsByKey);
-    for (const row of res.items) {
-      const k = makeKey(row.category, row.item_id);
-      if (!nextMap.has(k)) nextMap.set(k, row);
-    }
-
-    storeSnapshot = buildSnapshot(userId, nextMap, false, true, res.hasMore);
-    emitStore();
-
-    if (!res.hasMore) return;
-    offset += res.items.length;
-  }
-}
-
 async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> {
   if (!userId) {
-    bgLoadToken += 1;
     if (storeSnapshot.userId !== null || storeSnapshot.allItems.length > 0) {
       inFlightUserId = null;
       storeSnapshot = buildSnapshot(null, new Map(), false, false, false);
@@ -423,7 +408,6 @@ async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> 
   }
 
   inFlightUserId = userId;
-  const token = ++bgLoadToken;
   storeSnapshot = buildSnapshot(
     userId,
     storeSnapshot.userId === userId ? storeSnapshot.itemsByKey : new Map(),
@@ -448,18 +432,23 @@ async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> 
     if (inFlightUserId !== userId) return;
 
     const mergedMap = new Map<string, UserLibraryItem>();
+    const presentCategories = new Set<string>();
     for (const row of rows) {
       mergedMap.set(makeKey(row.category, row.item_id), row);
+      presentCategories.add(row.category);
     }
 
-    // Merge HF Archive mirror for categories that may have been persisted via HF Archive
-    const hfLists = await Promise.all(
-      HF_BACKUP_CATEGORIES.map((cat) => fetchCategoryFromHfArchive(userId, cat)),
-    );
-    for (const list of hfLists) {
-      for (const row of list) {
-        const k = makeKey(row.category, row.item_id);
-        if (!mergedMap.has(k)) mergedMap.set(k, row);
+    // Only consult HF Archive mirror for backup categories missing from Supabase rows
+    const missingHfCats = HF_BACKUP_CATEGORIES.filter((cat) => !presentCategories.has(cat));
+    if (missingHfCats.length > 0) {
+      const hfLists = await Promise.all(
+        missingHfCats.map((cat) => fetchCategoryFromHfArchive(userId, cat)),
+      );
+      for (const list of hfLists) {
+        for (const row of list) {
+          const k = makeKey(row.category, row.item_id);
+          if (!mergedMap.has(k)) mergedMap.set(k, row);
+        }
       }
     }
 
@@ -478,10 +467,6 @@ async function ensureLibraryLoadedForUser(userId: string | null): Promise<void> 
     storeSnapshot = buildSnapshot(userId, mergedMap, false, true, hasMore);
     writeLocalBackupItems(userId, storeSnapshot.allItems);
     emitStore();
-
-    if (hasMore && rows.length > 0) {
-      void continueBackgroundPages(userId, token, rows.length);
-    }
   } catch {
     if (inFlightUserId === userId) {
       const fallbackMap = new Map(storeSnapshot.itemsByKey);

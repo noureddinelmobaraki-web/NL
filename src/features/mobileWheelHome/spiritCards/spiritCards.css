@@ -160,7 +160,7 @@
     0 10px 26px rgba(0, 0, 0, 0.34);
   color: var(--spirit-ink, #f8fafc);
   font: inherit;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   pointer-events: auto;
   overflow: hidden;

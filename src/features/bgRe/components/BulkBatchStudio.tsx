@@ -561,11 +561,13 @@ export function BulkBatchStudio({
                 <img
                   src={item.previewUrl || item.originalUrl}
                   alt={item.name}
+                  loading="lazy"
+                  decoding="async"
                   className="max-h-full max-w-full object-contain"
                 />
 
                 {/* Status Badge */}
-                <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 backdrop-blur-md border border-white/15 text-[11px] font-semibold flex items-center gap-1.5">
+                <div className="absolute top-2.5 right-2.5 px-2.5 py-1 rounded-lg bg-black/80 sm:backdrop-blur-md border border-white/15 text-[11px] font-semibold flex items-center gap-1.5">
                   {item.status === 'processing' && (
                     <>
                       <Loader2 className="w-3 h-3 text-sky-400 animate-spin" />

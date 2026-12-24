@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore, useRef } from 'react';
+import { useSyncExternalStore, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { UserRound } from 'lucide-react';
 import { useAuthActions, useAuthSession } from '../../context/AuthContext';
@@ -20,39 +20,33 @@ function useActivePage(): string {
 interface Props { variant?: 'auto' | 'hero' | 'gate' | 'welcome'; }
 
 export function ProfileOrb({ variant = 'auto' }: Props) {
-  const { user } = useAuthSession();
+  const { user, profileDisplayName, profileAvatarUrl } = useAuthSession();
   const { openAuthModal, openProfile } = useAuthActions();
   const activePage = useActivePage();
-  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
-  const [name, setName] = useState<string>('');
   const btnRef = useRef<HTMLButtonElement>(null);
   const docked = variant === 'auto';
   useBubbleAvoidance(btnRef, docked); // PART C — only the fixed docked orb dodges buttons
 
-  useEffect(() => {
-    if (!user) { setAvatarUrl(null); setName(''); return; }
-    let alive = true;
-    void (async () => {
-      try {
-        const { supabase } = await import('../../config/supabase');
-        if (!alive) return;
-        const { data } = await supabase
-          .from('profiles')
-          .select('display_name, avatar_url')
-          .eq('id', user.id)
-          .single();
-        if (!alive || !data) return;
-        setAvatarUrl((data as { avatar_url: string | null }).avatar_url);
-        setName((data as { display_name: string | null }).display_name ?? '');
-      } catch {
-        /* ignore profile fetch error */
-      }
-    })();
-    return () => { alive = false; };
-  }, [user]);
-
   // The global (auto) orb is hidden on the welcome screen — the gate handles entry.
   if (variant === 'auto' && activePage === 'welcome') return null;
+
+  const userMeta = (user?.user_metadata ?? {}) as Record<string, unknown>;
+  const avatarUrl =
+    profileAvatarUrl ??
+    (typeof userMeta.avatar_url === 'string' && userMeta.avatar_url.trim()
+      ? userMeta.avatar_url.trim()
+      : typeof userMeta.picture === 'string' && userMeta.picture.trim()
+        ? userMeta.picture.trim()
+        : null);
+  const name =
+    profileDisplayName ??
+    (typeof userMeta.display_name === 'string' && userMeta.display_name.trim()
+      ? userMeta.display_name.trim()
+      : typeof userMeta.full_name === 'string' && userMeta.full_name.trim()
+        ? userMeta.full_name.trim()
+        : typeof userMeta.name === 'string' && userMeta.name.trim()
+          ? userMeta.name.trim()
+          : '');
 
   const onClick = () => { if (user) openProfile(); else openAuthModal(); };
   const initials = (name || 'NL').slice(0, 2).toUpperCase();

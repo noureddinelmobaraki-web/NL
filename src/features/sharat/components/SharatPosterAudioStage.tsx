@@ -120,7 +120,11 @@ export const SharatPosterAudioStage: React.FC<SharatPosterAudioStageProps> = ({
           />
 
           <div
-            className="absolute inset-x-2 sm:inset-x-3 bottom-2.5 sm:bottom-3 z-20 flex items-center gap-1.5 sm:gap-3 rounded-2xl bg-black/70 backdrop-blur-xl border border-white/15 px-2.5 sm:px-3.5 py-1.5 sm:py-2"
+            className="absolute inset-x-2 sm:inset-x-3 bottom-2.5 sm:bottom-3 z-20 flex items-center gap-1.5 sm:gap-3 rounded-2xl bg-black/75 border border-white/15 px-2.5 sm:px-3.5 py-1.5 sm:py-2"
+            style={{
+              backdropFilter: 'var(--nl-glass-blur-sm)',
+              WebkitBackdropFilter: 'var(--nl-glass-blur-sm)',
+            }}
             dir="ltr"
           >
             <button

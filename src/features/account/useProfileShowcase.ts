@@ -483,7 +483,7 @@ async function loadShowcaseForUser(
       if (typeof supabase.rpc === 'function') {
         const { data, error } = await supabase.rpc('get_user_profile_showcase', {
           p_user_id: userId,
-          p_limit_per_cat: 20,
+          p_limit_per_cat: 12,
         });
         if (!error && data != null) {
           bundle = normalizeShowcasePayload(data);
@@ -494,10 +494,12 @@ async function loadShowcaseForUser(
         bundle = await fetchShowcaseFallback(userId);
       }
 
-      // Merge HF Archive mirror for manga & radio (and active user's in-memory store if viewing own profile)
+      // Merge HF Archive mirror only for backup categories absent from Supabase bundle
+      const hasManga = bundle.library_items.some((it) => it.category === 'manga');
+      const hasRadio = bundle.library_items.some((it) => it.category === 'radio');
       const [hfManga, hfRadio] = await Promise.all([
-        fetchCategoryFromHfArchive(userId, 'manga'),
-        fetchCategoryFromHfArchive(userId, 'radio'),
+        hasManga ? Promise.resolve([]) : fetchCategoryFromHfArchive(userId, 'manga'),
+        hasRadio ? Promise.resolve([]) : fetchCategoryFromHfArchive(userId, 'radio'),
       ]);
       const extraItems: UserLibraryItem[] = [...hfManga, ...hfRadio];
       const liveSnap = getUserLibrarySnapshot();
@@ -562,9 +564,12 @@ export async function saveShowcaseConfig(
     .eq('id', userId);
 
   if (error) {
+    invalidateProfileShowcase(userId);
     throw new Error(error.message || 'Failed to save showcase settings');
   }
-  invalidateProfileShowcase(userId);
+  if (!cached) {
+    invalidateProfileShowcase(userId);
+  }
 }
 
 export function useProfileShowcase(userId: string | null | undefined) {
@@ -621,7 +626,7 @@ export function useProfileShowcase(userId: string | null | undefined) {
       if (latest) {
         setData(latest.data);
       } else {
-        void loadShowcaseForUser(userId, true).then((bundle) => {
+        void loadShowcaseForUser(userId, false).then((bundle) => {
           if (active) setData(bundle);
         });
       }

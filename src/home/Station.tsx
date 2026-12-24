@@ -1,4 +1,4 @@
-import { memo, useEffect, useRef, type ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import { StationWindow, type StationWeight } from './StationWindow';
 import { useHomeMapState } from './useHomeMapState';
 import type { HomeMotionMode } from './motion/homeMotion.types';
@@ -23,30 +23,10 @@ export const Station = memo(function Station({
   children,
   motionMode,
 }: StationProps) {
-  const sectionRef = useRef<HTMLElement>(null);
-  const setActiveStation = useHomeMapState((s) => s.setActiveStation);
   const isActive = useHomeMapState((s) => s.activeStationId === id);
-
-  useEffect(() => {
-    const el = sectionRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.isIntersecting) {
-            setActiveStation(id);
-          }
-        }
-      },
-      { rootMargin: '-25% 0px -25% 0px', threshold: 0.05 }
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [id, setActiveStation]);
 
   return (
     <section
-      ref={sectionRef}
       id={`station-${id}`}
       data-station={id}
       data-station-index={index}

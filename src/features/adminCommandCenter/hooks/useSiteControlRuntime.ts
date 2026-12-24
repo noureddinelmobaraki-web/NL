@@ -20,8 +20,19 @@ import {
 } from '../types/adminCommandCenter.types';
 import { VALID_STUDIO_IDS, type StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import type { SolarOrbSpec } from '../../../components/launcher/solarCatalog';
+import { fetchPublicBootstrap } from '../../../core/bootstrapClient';
 
-const SITE_CONTROL_CACHE_KEY = 'nl_site_control_settings_v1';
+const SITE_CONTROL_CACHE_KEY = 'nl_site_control_settings_v2';
+const SITE_CONTROL_TTL_MS = 10 * 60 * 1000;
+const SITE_CONTROL_BACKOFF_MS = 5 * 60 * 1000;
+const SITE_CONTROL_COLUMNS =
+  'id,maintenance_global,maintenance_message_ar,maintenance_sections,hidden_solar_orbs,disabled_studios,featured_items,updated_at,updated_by';
+
+interface SiteControlStorageEnvelope {
+  data: SiteControlSettings;
+  fetchedAt: number;
+  backoffUntil?: number;
+}
 
 function normalizeSiteControlRow(raw: Record<string, unknown> | null): SiteControlSettings {
   if (!raw) return { ...DEFAULT_SITE_CONTROL_SETTINGS };
@@ -65,16 +76,33 @@ function normalizeSiteControlRow(raw: Record<string, unknown> | null): SiteContr
   };
 }
 
-async function fetchSiteControlSettingsPublic(): Promise<SiteControlSettings> {
+function persistSiteControlEnvelope(envelope: SiteControlStorageEnvelope): void {
+  if (typeof window === 'undefined') return;
+  try {
+    window.localStorage.setItem(SITE_CONTROL_CACHE_KEY, JSON.stringify(envelope));
+  } catch {
+    /* ignore quota */
+  }
+}
+
+async function fetchSiteControlSettingsPublic(): Promise<{
+  ok: boolean;
+  backoff?: boolean;
+  data: SiteControlSettings;
+}> {
   const supabaseUrl = import.meta.env.VITE_SUPABASE_URL;
   const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY;
   if (!supabaseUrl || !supabaseAnonKey || import.meta.env.MODE === 'test') {
-    return { ...DEFAULT_SITE_CONTROL_SETTINGS };
+    return { ok: true, data: { ...DEFAULT_SITE_CONTROL_SETTINGS } };
   }
   try {
+    const bootstrap = await fetchPublicBootstrap();
+    if (bootstrap?.settings) {
+      return { ok: true, data: normalizeSiteControlRow(bootstrap.settings) };
+    }
     const base = String(supabaseUrl).replace(/\/+$/, '');
     const res = await fetch(
-      `${base}/rest/v1/nl_site_control_settings?id=eq.global&select=*&limit=1`,
+      `${base}/rest/v1/nl_site_control_settings?id=eq.global&select=${SITE_CONTROL_COLUMNS}&limit=1`,
       {
         method: 'GET',
         headers: {
@@ -84,61 +112,77 @@ async function fetchSiteControlSettingsPublic(): Promise<SiteControlSettings> {
         },
       },
     );
-    if (!res.ok) return { ...DEFAULT_SITE_CONTROL_SETTINGS };
+    if (!res.ok) {
+      const shouldBackoff = res.status === 402 || res.status === 429 || res.status >= 500;
+      return { ok: false, backoff: shouldBackoff, data: cachedSettings };
+    }
     const rows = (await res.json()) as unknown;
     const row = Array.isArray(rows)
       ? (rows[0] as Record<string, unknown> | undefined) ?? null
       : rows && typeof rows === 'object'
         ? (rows as Record<string, unknown>)
         : null;
-    return normalizeSiteControlRow(row);
+    return { ok: true, data: normalizeSiteControlRow(row) };
   } catch {
-    return { ...DEFAULT_SITE_CONTROL_SETTINGS };
+    return { ok: false, backoff: false, data: cachedSettings };
   }
 }
 
 type SettingsListener = (next: SiteControlSettings) => void;
 const listeners = new Set<SettingsListener>();
 
-let cachedSettings: SiteControlSettings = loadInitialSettings();
-let bootFetched = false;
-let inflightFetch: Promise<SiteControlSettings> | null = null;
-
-function loadInitialSettings(): SiteControlSettings {
-  if (typeof window === 'undefined') return { ...DEFAULT_SITE_CONTROL_SETTINGS };
+function loadInitialEnvelope(): {
+  settings: SiteControlSettings;
+  fresh: boolean;
+  backoffUntil: number;
+} {
+  if (typeof window === 'undefined') {
+    return { settings: { ...DEFAULT_SITE_CONTROL_SETTINGS }, fresh: false, backoffUntil: 0 };
+  }
   try {
-    const raw = window.sessionStorage.getItem(SITE_CONTROL_CACHE_KEY);
-    if (!raw) return { ...DEFAULT_SITE_CONTROL_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<SiteControlSettings>;
-    return {
-      ...DEFAULT_SITE_CONTROL_SETTINGS,
-      ...parsed,
-      maintenance_sections: Array.isArray(parsed.maintenance_sections)
-        ? parsed.maintenance_sections
-        : [],
-      hidden_solar_orbs: Array.isArray(parsed.hidden_solar_orbs)
-        ? parsed.hidden_solar_orbs
-        : [],
-      disabled_studios: Array.isArray(parsed.disabled_studios)
-        ? (parsed.disabled_studios as StudioConfigId[])
-        : [],
-      featured_items: Array.isArray(parsed.featured_items) ? parsed.featured_items : [],
-    };
+    const raw = window.localStorage.getItem(SITE_CONTROL_CACHE_KEY);
+    if (!raw) {
+      return { settings: { ...DEFAULT_SITE_CONTROL_SETTINGS }, fresh: false, backoffUntil: 0 };
+    }
+    const parsed = JSON.parse(raw) as Partial<SiteControlStorageEnvelope>;
+    const data = parsed?.data && typeof parsed.data === 'object' ? parsed.data : null;
+    const settings: SiteControlSettings = data
+      ? {
+          ...DEFAULT_SITE_CONTROL_SETTINGS,
+          ...data,
+          maintenance_sections: Array.isArray(data.maintenance_sections)
+            ? data.maintenance_sections
+            : [],
+          hidden_solar_orbs: Array.isArray(data.hidden_solar_orbs)
+            ? data.hidden_solar_orbs
+            : [],
+          disabled_studios: Array.isArray(data.disabled_studios)
+            ? (data.disabled_studios as StudioConfigId[])
+            : [],
+          featured_items: Array.isArray(data.featured_items) ? data.featured_items : [],
+        }
+      : { ...DEFAULT_SITE_CONTROL_SETTINGS };
+    const fetchedAt = typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : 0;
+    const backoffUntil = typeof parsed.backoffUntil === 'number' ? parsed.backoffUntil : 0;
+    const now = Date.now();
+    const fresh = fetchedAt > 0 && now - fetchedAt < SITE_CONTROL_TTL_MS;
+    return { settings, fresh, backoffUntil };
   } catch {
-    return { ...DEFAULT_SITE_CONTROL_SETTINGS };
+    return { settings: { ...DEFAULT_SITE_CONTROL_SETTINGS }, fresh: false, backoffUntil: 0 };
   }
 }
+
+const initialEnvelope = loadInitialEnvelope();
+let cachedSettings: SiteControlSettings = initialEnvelope.settings;
+let bootFetched = initialEnvelope.fresh;
+let backoffUntilMs = initialEnvelope.backoffUntil;
+let inflightFetch: Promise<SiteControlSettings> | null = null;
 
 export function broadcastSiteControlSettings(next: SiteControlSettings): void {
   cachedSettings = next;
   bootFetched = true;
-  if (typeof window !== 'undefined') {
-    try {
-      window.sessionStorage.setItem(SITE_CONTROL_CACHE_KEY, JSON.stringify(next));
-    } catch {
-      /* ignore quota */
-    }
-  }
+  backoffUntilMs = 0;
+  persistSiteControlEnvelope({ data: next, fetchedAt: Date.now() });
   listeners.forEach((fn) => {
     try {
       fn(next);
@@ -150,12 +194,28 @@ export function broadcastSiteControlSettings(next: SiteControlSettings): void {
 
 async function fetchOnceOrRefresh(force = false): Promise<SiteControlSettings> {
   if (!force && bootFetched) return cachedSettings;
+  if (!force && backoffUntilMs > Date.now()) {
+    bootFetched = true;
+    return cachedSettings;
+  }
   if (inflightFetch && !force) return inflightFetch;
 
   const promise = fetchSiteControlSettingsPublic()
-    .then((remote) => {
-      broadcastSiteControlSettings(remote);
-      return remote;
+    .then((result) => {
+      if (result.ok) {
+        broadcastSiteControlSettings(result.data);
+        return result.data;
+      }
+      if (result.backoff) {
+        backoffUntilMs = Date.now() + SITE_CONTROL_BACKOFF_MS;
+        persistSiteControlEnvelope({
+          data: cachedSettings,
+          fetchedAt: 0,
+          backoffUntil: backoffUntilMs,
+        });
+      }
+      bootFetched = true;
+      return cachedSettings;
     })
     .catch(() => cachedSettings)
     .finally(() => {

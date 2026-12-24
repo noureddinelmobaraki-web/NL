@@ -8,7 +8,7 @@ import {
   Swords,
   TrendingUp,
 } from 'lucide-react';
-import { isSupabaseConfigured, supabase } from '../../../../config/supabase';
+import { isSupabaseConfigured } from '../../../../config/supabase';
 import { computeStandings } from '../../engine/championshipEngine';
 import {
   fetchLiveCompetitorStandings,
@@ -333,26 +333,7 @@ export const LeagueStandingsView: React.FC<LeagueStandingsViewProps> = ({
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
-    let active = true;
     void refreshLiveRatings();
-
-    const channel = supabase
-      .channel('mb-live-competitor-ratings')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'music_battle_competitor_ratings' },
-        () => {
-          if (active) {
-            void refreshLiveRatings();
-          }
-        },
-      )
-      .subscribe();
-
-    return () => {
-      active = false;
-      void supabase.removeChannel(channel);
-    };
   }, [refreshLiveRatings]);
 
   const sessionStandings = useMemo(

@@ -283,7 +283,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                     />
                     <div className="absolute top-2.5 left-2.5 flex items-center gap-1.5">
                       <span
-                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm backdrop-blur-md ${
+                        className={`inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[10px] font-bold shadow-sm sm:backdrop-blur-md ${
                           item.isPublic
                             ? 'border border-sky-600/30 bg-white/95 text-sky-900'
                             : 'border border-slate-900/15 bg-white/90 text-slate-800'
@@ -302,7 +302,7 @@ export const MyVaultTab: React.FC<MyVaultTabProps> = ({
                         )}
                       </span>
                       {item.starsCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-white/95 px-2 py-1 text-[10px] font-semibold text-amber-950 shadow-sm backdrop-blur-md">
+                        <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-white/95 px-2 py-1 text-[10px] font-semibold text-amber-950 shadow-sm sm:backdrop-blur-md">
                           <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
                           <span>{item.avgRating.toFixed(1)}</span>
                         </span>

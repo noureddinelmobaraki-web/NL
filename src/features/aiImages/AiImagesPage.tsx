@@ -73,7 +73,7 @@ import {
 import {
   isCallPhaseActive,
   useCallSessionStore,
-} from '../call/callSessionStore';
+} from '../call/callSessionLite';
 import { sanitizeStem } from '../sub/subtitleExporters';
 import {
   analyzeImageToPrompt,
@@ -2484,7 +2484,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
       showBackdrop={false}
       layoutMode="scroll"
       studioTone="aiImages"
-      className="fixed inset-0 z-50 overflow-y-auto text-slate-900 selection:bg-sky-200 selection:text-slate-950"
+      className="relative w-full h-full overflow-y-auto text-slate-900 selection:bg-sky-200 selection:text-slate-950"
     >
       <div
         ref={prismRootRef}
@@ -2755,7 +2755,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
             {errorMessage && (
               <div
                 role="alert"
-                className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs font-medium text-rose-900 shadow-[0_12px_28px_-14px_rgba(225,29,72,0.28)] backdrop-blur-md"
+                className="mb-4 flex items-center justify-between gap-3 rounded-2xl border border-rose-300 bg-rose-50/95 px-4 py-3 text-xs font-medium text-rose-900 shadow-[0_12px_28px_-14px_rgba(225,29,72,0.28)] sm:backdrop-blur-md"
               >
                 <div className="flex items-center gap-2">
                   <span className="inline-block h-2 w-2 shrink-0 rounded-full bg-rose-600" />
@@ -3028,7 +3028,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                                     className="max-h-[420px] w-auto object-contain"
                                   />
                                 </div>
-                                <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-slate-900/15 bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-900 shadow-sm backdrop-blur-md">
+                                <div className="pointer-events-none absolute top-3 left-3 rounded-md border border-slate-900/15 bg-white/90 px-2 py-0.5 text-[10px] font-bold text-slate-900 shadow-sm sm:backdrop-blur-md">
                                   Before
                                 </div>
                                 <div className="pointer-events-none absolute top-3 right-3 rounded-md border border-slate-900 bg-slate-900 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm">
@@ -3629,7 +3629,7 @@ export function AiImagesPage({ onClose }: AiImagesPageProps) {
                                         alt={`Reference ${index + 1}`}
                                         className="h-full w-full object-cover"
                                       />
-                                      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-800 backdrop-blur-sm">
+                                      <div className="absolute inset-x-0 bottom-0 flex items-center justify-between bg-white/90 px-2 py-1 text-[10px] font-semibold text-slate-800 sm:backdrop-blur-sm">
                                         <span>Ref #{index + 1}</span>
                                         <button
                                           type="button"

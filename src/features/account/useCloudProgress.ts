@@ -35,7 +35,8 @@ export interface CloudProgressRecord extends CloudProgressPayload {
   updated_at?: string;
 }
 
-const THROTTLE_MS = 45_000;
+const THROTTLE_MS = 90_000;
+const MIN_PROGRESS_DELTA_SEC = 5;
 const CINEMA_PROGRESS_STORAGE_KEY = 'nl_cinema_progress_v1';
 const AUDIOBOOK_PROGRESS_STORAGE_KEY = 'nl_liquid_glass_audiobook_progress_v3';
 
@@ -44,6 +45,7 @@ let sessionCache: Map<string, CloudProgressRecord> | null = null;
 let sessionCacheUserId: string | null = null;
 let inFlightFetch: Promise<CloudProgressRecord[]> | null = null;
 const lastWrittenAt = new Map<string, number>();
+const lastWrittenSig = new Map<string, { sec: number; label: string }>();
 
 function makeProgressKey(category: string, itemId: string): string {
   return `${category}::${itemId}`;
@@ -57,6 +59,7 @@ export function setCloudProgressActiveUser(userId: string | null): void {
       sessionCacheUserId = null;
       inFlightFetch = null;
       lastWrittenAt.clear();
+      lastWrittenSig.clear();
     }
   }
 }
@@ -79,18 +82,30 @@ export async function saveCloudProgress(
   const key = makeProgressKey(payload.category, itemId);
   const now = Date.now();
   const prevAt = lastWrittenAt.get(key) ?? 0;
+  const nextSec = Math.max(0, Math.floor(Number(payload.progress_sec) || 0));
+  const nextLabel = payload.position_label ?? '';
+
+  const prevSig = lastWrittenSig.get(key);
+  if (
+    prevSig &&
+    prevSig.label === nextLabel &&
+    Math.abs(nextSec - prevSig.sec) < MIN_PROGRESS_DELTA_SEC
+  ) {
+    return;
+  }
 
   if (!options?.immediate && now - prevAt < THROTTLE_MS) {
     return;
   }
 
   lastWrittenAt.set(key, now);
+  lastWrittenSig.set(key, { sec: nextSec, label: nextLabel });
 
   const row = {
     user_id: uid,
     category: payload.category,
     item_id: itemId,
-    progress_sec: Math.max(0, Math.floor(Number(payload.progress_sec) || 0)),
+    progress_sec: nextSec,
     duration_sec: Math.max(0, Math.floor(Number(payload.duration_sec) || 0)),
     position_label: payload.position_label ?? null,
     metadata: payload.metadata ?? {},
@@ -142,7 +157,7 @@ export async function fetchCloudProgress(
           .select('category, item_id, progress_sec, duration_sec, position_label, metadata, updated_at')
           .eq('user_id', uid)
           .order('updated_at', { ascending: false })
-          .limit(120),
+          .limit(60),
       )
       .then(({ data, error }) => {
         const map = new Map<string, CloudProgressRecord>();

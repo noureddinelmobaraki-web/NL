@@ -1,8 +1,6 @@
 import { Variants } from "framer-motion";
 import { ASSETS } from "../../constants/assets";
 
-import { isAutomatedEnv } from '../../utils/env';
-
 export const CONFIG_ASSETS = {
   mainBackground: ASSETS.profile.heroBg,
   nameHeaderBg: ASSETS.profile.headerBg,
@@ -12,17 +10,15 @@ export const CONFIG_ASSETS = {
   youtubeHighlightsBg: ASSETS.songs.ytHighlights,
 };
 
-const isAutomated = isAutomatedEnv();
-
 export const containerVariants: Variants = {
-  hidden: { opacity: 0 },
+  hidden: { opacity: 1 },
   visible: {
     opacity: 1,
-    transition: { 
-      staggerChildren: isAutomated ? 0 : 0.15, 
-      delayChildren: isAutomated ? 0 : 0.3 
-    }
-  }
+    transition: {
+      staggerChildren: 0,
+      delayChildren: 0,
+    },
+  },
 };
 
 export const itemVariants: Variants = {

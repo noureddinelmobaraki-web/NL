@@ -26,7 +26,7 @@ import {
   Eye,
   Sparkles,
 } from 'lucide-react';
-import { AvatarFrame } from './components/AvatarFrame';
+import { AvatarFrame, SmoothAvatarImg } from './components/AvatarFrame';
 import { ProfileBackdrop } from './components/ProfileBackdrop';
 import { ProfileCoverMedia } from './components/ProfileCoverMedia';
 import { RoleBadgeChips } from './roleBadge';
@@ -104,7 +104,10 @@ export default function ProfilePage() {
     bio,
     setBio,
     avatarUrl,
+    avatarThumbhash,
     coverUrl,
+    coverThumbhash,
+    optimisticCoverMediaType,
     setCoverUrl,
     coverPlaylist,
     setCoverPlaylist,
@@ -503,7 +506,12 @@ export default function ProfilePage() {
                     <>
                       <ProfileCoverMedia
                         url={coverRotator.activeUrl}
-                        mediaType={coverRotator.activeItem?.mediaType}
+                        mediaType={
+                          coverRotator.activeItem?.mediaType ??
+                          optimisticCoverMediaType ??
+                          undefined
+                        }
+                        thumbhash={coverThumbhash}
                       />
                       <div
                         aria-hidden="true"
@@ -556,9 +564,14 @@ export default function ProfilePage() {
                   </div>
                   <div className="relative z-10 pointer-events-none flex flex-col items-center text-center gap-3 w-full">
                     <div className="profile-avatar-wrap pointer-events-auto">
-                      <AvatarFrame frame={frame} size={104} withMist>
+                      <AvatarFrame frame={frame} size={104} withMist thumbhash={avatarThumbhash}>
                         {avatarUrl ? (
-                          <img src={avatarUrl} alt="" referrerPolicy="no-referrer" />
+                          <SmoothAvatarImg
+                            src={avatarUrl}
+                            hasThumbhash={Boolean(avatarThumbhash)}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                          />
                         ) : (
                           <span className="profile-noavatar">
                             {(displayName || 'NL').slice(0, 2).toUpperCase()}

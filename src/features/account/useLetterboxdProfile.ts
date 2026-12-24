@@ -106,6 +106,7 @@ const TTL_MS = 5 * 60 * 1000;
 const extrasCache = new Map<string, { data: LetterboxdExtrasBundle; fetchedAt: number }>();
 const inFlightExtras = new Map<string, Promise<LetterboxdExtrasBundle>>();
 const listItemsCache = new Map<string, { data: UserListItem[]; fetchedAt: number }>();
+const inFlightListItems = new Map<string, Promise<UserListItem[]>>();
 const listeners = new Set<(userId: string) => void>();
 
 const VALID_CATS = new Set<string>([
@@ -503,22 +504,34 @@ export async function fetchUserListItems(
   if (!force && cached && Date.now() - cached.fetchedAt < TTL_MS) {
     return cached.data;
   }
-  const { data, error } = await supabase
-    .from('user_list_items')
-    .select('id, list_id, category, item_id, title, subtitle, cover_url, position, note, metadata, added_at')
-    .eq('list_id', listId)
-    .order('position', { ascending: true })
-    .order('added_at', { ascending: true })
-    .limit(200);
+  const existing = inFlightListItems.get(listId);
+  if (!force && existing) return existing;
 
-  if (error) {
-    throw new Error(error.message || 'Failed to load list items');
-  }
-  const normalized = (Array.isArray(data) ? data : [])
-    .map((row) => normalizeListItemRow(row, listId))
-    .filter((x): x is UserListItem => x !== null);
-  listItemsCache.set(listId, { data: normalized, fetchedAt: Date.now() });
-  return normalized;
+  const task = (async () => {
+    try {
+      const { data, error } = await supabase
+        .from('user_list_items')
+        .select('id, list_id, category, item_id, title, subtitle, cover_url, position, note, metadata, added_at')
+        .eq('list_id', listId)
+        .order('position', { ascending: true })
+        .order('added_at', { ascending: true })
+        .limit(200);
+
+      if (error) {
+        throw new Error(error.message || 'Failed to load list items');
+      }
+      const normalized = (Array.isArray(data) ? data : [])
+        .map((row) => normalizeListItemRow(row, listId))
+        .filter((x): x is UserListItem => x !== null);
+      listItemsCache.set(listId, { data: normalized, fetchedAt: Date.now() });
+      return normalized;
+    } finally {
+      inFlightListItems.delete(listId);
+    }
+  })();
+
+  inFlightListItems.set(listId, task);
+  return task;
 }
 
 export async function logToDiary(
@@ -721,7 +734,7 @@ export function useLetterboxdProfile(userId: string | null | undefined) {
 
     const onUpdate = (changedUserId: string) => {
       if (changedUserId !== userId || !active) return;
-      void loadLetterboxdExtras(userId, true).then((bundle) => {
+      void loadLetterboxdExtras(userId, false).then((bundle) => {
         if (active) setData(bundle);
       });
     };

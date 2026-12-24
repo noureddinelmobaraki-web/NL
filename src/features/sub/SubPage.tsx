@@ -953,7 +953,7 @@ export function SubPage({ onClose }: SubPageProps) {
   return (
     <div
       dir="rtl"
-      className={`fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-[#FF6B35]/35 selection:text-white ${
+      className={`relative w-full h-full overflow-y-auto text-white selection:bg-[#FF6B35]/35 selection:text-white ${
         activeWorkspaceTab === 'editorial' ? 'bg-black' : 'bg-[#0A0A2E]'
       }`}
       style={{ fontFamily: "'Cairo', 'Readex Pro', system-ui, sans-serif" }}
@@ -983,6 +983,7 @@ export function SubPage({ onClose }: SubPageProps) {
               initialCoverFile={editorialHandoff.coverFile}
               initialSongTitle={editorialHandoff.songTitle}
               handoffVersion={editorialHandoff.version}
+              isVisible={activeWorkspaceTab === 'editorial'}
               onBackToAlignment={() => setActiveWorkspaceTab('align')}
             />
           </React.Suspense>

@@ -59,7 +59,7 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
       <div className="relative flex flex-col items-center">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute -inset-8 rounded-full bg-amber-400/10 blur-3xl"
+          className="hidden sm:block pointer-events-none absolute -inset-8 rounded-full bg-amber-400/10 blur-3xl"
         />
         <IslamicBookCover
           layoutId={MUSHAF_HERO_SPEC.layoutId}

@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useRef } from "react";
+import { getGlassTier } from "../../core/glassTier";
 
 interface TvStaticProps {
   active: boolean; // True when channel is playing (highly dimmed noise), False when no channel is playing (prominent noise)
@@ -14,45 +15,20 @@ export function TvStatic({ active }: TvStaticProps) {
 
   useEffect(() => {
     const canvas = ref.current;
-    if (!canvas) return;
+    if (!canvas) return undefined;
     const ctx = canvas.getContext("2d");
-    if (!ctx) return;
+    if (!ctx) return undefined;
 
     const W = 160;
     const H = 90;
     canvas.width = W;
     canvas.height = H;
 
-    let rafId = 0;
-    let lastTime = 0;
-    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const imgMeta = ctx.createImageData(W, H);
+    const data = imgMeta.data;
+    const len = data.length;
 
-    const draw = (timestamp: number) => {
-      // Limit updates to ~24fps to optimize CPU usage
-      if (!reduceMotion && timestamp - lastTime > 1000 / 24) {
-        const imgMeta = ctx.createImageData(W, H);
-        const data = imgMeta.data;
-        const len = data.length;
-
-        for (let i = 0; i < len; i += 4) {
-          const val = (Math.random() * 255) | 0;
-          data[i] = val;     // Red
-          data[i + 1] = val; // Green
-          data[i + 2] = val; // Blue
-          data[i + 3] = 255; // Alpha
-        }
-
-        ctx.putImageData(imgMeta, 0, 0);
-        lastTime = timestamp;
-      }
-      rafId = requestAnimationFrame(draw);
-    };
-
-    if (reduceMotion) {
-      // Draw single frame for users who prefer reduced motion
-      const imgMeta = ctx.createImageData(W, H);
-      const data = imgMeta.data;
-      const len = data.length;
+    const renderStaticFrame = () => {
       for (let i = 0; i < len; i += 4) {
         const val = (Math.random() * 255) | 0;
         data[i] = val;
@@ -61,14 +37,58 @@ export function TvStatic({ active }: TvStaticProps) {
         data[i + 3] = 255;
       }
       ctx.putImageData(imgMeta, 0, 0);
-    } else {
+    };
+
+    const reduceMotion =
+      typeof window !== "undefined" &&
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const tier = getGlassTier();
+    const shouldAnimate = !active && !reduceMotion && tier !== "lite";
+    const frameIntervalMs = tier === "frost" ? 1000 / 12 : 1000 / 24;
+
+    renderStaticFrame();
+    if (!shouldAnimate) {
+      return undefined;
+    }
+
+    let rafId = 0;
+    let lastTime = 0;
+
+    const draw = (timestamp: number) => {
+      if (typeof document !== "undefined" && document.hidden) {
+        rafId = 0;
+        return;
+      }
+      if (timestamp - lastTime > frameIntervalMs) {
+        renderStaticFrame();
+        lastTime = timestamp;
+      }
+      rafId = requestAnimationFrame(draw);
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        lastTime = 0;
+        rafId = requestAnimationFrame(draw);
+      }
+    };
+
+    document.addEventListener("visibilitychange", handleVisibility);
+    if (!document.hidden) {
       rafId = requestAnimationFrame(draw);
     }
 
     return () => {
-      cancelAnimationFrame(rafId);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      if (rafId) cancelAnimationFrame(rafId);
     };
-  }, []);
+  }, [active]);
 
   return (
     <canvas

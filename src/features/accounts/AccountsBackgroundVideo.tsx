@@ -1,21 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type Hls from 'hls.js';
 import { ACCOUNTS_BG_HLS } from '../../config/media';
+import { getGlassTier } from '../../core/glassTier';
+import { shouldAutoplayVideo } from '../../utils/networkPolicy';
 
-function shouldSkipVideo(): boolean {
-  if (typeof window === 'undefined') return true;
-  const rm = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-  const conn = (navigator as any).connection;
-  const saveData = !!conn?.saveData;
-  const slowNet = /(^|-)2g$/.test(conn?.effectiveType ?? '');
-  const weak = (navigator.hardwareConcurrency ?? 8) <= 4
-    && window.matchMedia?.('(hover:none)').matches;
-  return !!(rm || saveData || slowNet || weak);
+function canPlayBackgroundVideo(): boolean {
+  if (typeof window === 'undefined') return false;
+  return shouldAutoplayVideo() && getGlassTier() !== 'lite';
 }
 
 export function AccountsBackgroundVideo({ paused = false }: { paused?: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const [enabled] = useState(() => !shouldSkipVideo());
+  const [enabled] = useState(() => canPlayBackgroundVideo());
   const pausedRef = useRef(paused);
   pausedRef.current = paused;
 

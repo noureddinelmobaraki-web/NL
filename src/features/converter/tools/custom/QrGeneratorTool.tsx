@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import QRCode from 'qrcode';
 import { Copy, DownloadSimple, QrCode, WifiHigh } from '@phosphor-icons/react';
 import type { CustomToolPanelProps } from '../toolTypes';
+import { downloadBlobSafe } from '../../utils/downloadBlobSafe';
 
 type QrMode = 'text' | 'wifi';
 type EccLevel = 'L' | 'M' | 'Q' | 'H';
@@ -70,12 +71,7 @@ const QrGeneratorTool: React.FC<CustomToolPanelProps> = ({
     const svg = buildSvgMarkup();
     if (!svg) return;
     const blob = new Blob([svg], { type: 'image/svg+xml;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'nl-qr-code.svg';
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadBlobSafe(blob, 'nl-qr-code.svg');
     setStatus('Downloaded SVG');
     onResultReady?.('Exported QR SVG');
   };

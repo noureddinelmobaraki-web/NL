@@ -187,7 +187,7 @@ export const MoviePosterCard = React.memo(
         {!onRemoveProgress && (item.rating > 0 || onToggleWatchlist) && (
           <div className="absolute top-2 right-2 z-30 flex items-center gap-1">
             {item.rating > 0 && (
-              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md border border-white/20 text-[10px] font-extrabold text-amber-400 shadow tabular-nums pointer-events-none">
+              <span className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/75 border border-white/20 text-[10px] font-extrabold text-amber-400 shadow tabular-nums pointer-events-none">
                 <Star size={9} className="fill-current" />
                 {item.rating.toFixed(1)}
               </span>
@@ -205,10 +205,10 @@ export const MoviePosterCard = React.memo(
                 aria-pressed={Boolean(isWatchlisted)}
                 aria-label={isWatchlisted ? "Remove from watchlist" : "Add to watchlist"}
                 title={isWatchlisted ? "In Watchlist" : "Add to Watchlist"}
-                className={`relative w-6 h-6 rounded-full backdrop-blur-md border flex items-center justify-center transition-all cursor-pointer shadow after:content-[''] after:absolute after:-inset-2.5 ${
+                className={`relative w-6 h-6 rounded-full border flex items-center justify-center transition-colors cursor-pointer shadow after:content-[''] after:absolute after:-inset-2.5 ${
                   isWatchlisted
-                    ? "bg-amber-500/80 border-amber-300/75 text-white opacity-100"
-                    : "bg-black/60 hover:bg-black/80 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100"
+                    ? "bg-amber-500/85 border-amber-300/75 text-white opacity-100"
+                    : "bg-black/70 hover:bg-black/85 border-white/25 text-white/85 hover:text-amber-200 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100"
                 }`}
               >
                 {isWatchlisted ? (
@@ -403,33 +403,14 @@ export const MovieRow = React.memo(
       sliderRef.current.scrollBy({ left: scrollAmt, behavior: "smooth" });
     }, []);
 
-    const [isRowNearViewport, setIsRowNearViewport] = useState(true);
-    const rowRef = useRef<HTMLDivElement | null>(null);
-
-    useEffect(() => {
-      const el = rowRef.current;
-      if (!el || typeof IntersectionObserver === "undefined") return;
-      const observer = new IntersectionObserver(
-        ([entry]) => {
-          if (entry) {
-            setIsRowNearViewport(entry.isIntersecting);
-          }
-        },
-        { rootMargin: "900px 0px" },
-      );
-      observer.observe(el);
-      return () => observer.disconnect();
-    }, []);
-
     if (!items || items.length === 0) return null;
 
     return (
       <div
-        ref={rowRef}
         className="relative z-10 flex flex-col gap-1.5 py-2.5 px-4 sm:px-10"
         style={{
           contentVisibility: "auto",
-          containIntrinsicSize: "100% 310px",
+          containIntrinsicSize: "auto 310px",
         }}
       >
         <div className="flex items-center justify-between px-2">
@@ -448,34 +429,30 @@ export const MovieRow = React.memo(
               <ChevronLeft size={22} />
             </button>
           )}
-          {isRowNearViewport ? (
-            <div
-              ref={sliderRef}
-              onScroll={updateScrollState}
-              className="nl-cinema-row flex gap-4 overflow-x-auto select-none px-3 scroll-smooth scrollbar-none snap-x snap-mandatory"
-              style={MOVIE_ROW_SCROLL_STYLE}
-            >
-              {items.map((item: any) => (
-                <div key={item.id} className="flex-shrink-0 snap-start">
-                  <MoviePosterCard
-                    item={item}
-                    isTouch={isTouch}
-                    activeHoverId={activeHoverId}
-                    setActiveHoverId={setActiveHoverId}
-                    hoverTimer={hoverTimer}
-                    setSelectedItemId={setSelectedItemId}
-                    onQuickWatch={onQuickWatch}
-                    t={t}
-                    isFavorite={isFavoriteFn?.(item.id, item.mediaType)}
-                    isWatchlisted={isWatchlistedFn?.(item.id, item.mediaType)}
-                    onToggleWatchlist={onToggleWatchlist}
-                  />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="w-full h-[255px]" aria-hidden="true" />
-          )}
+          <div
+            ref={sliderRef}
+            onScroll={updateScrollState}
+            className="nl-cinema-row flex gap-4 overflow-x-auto select-none px-3 scroll-smooth scrollbar-none snap-x snap-mandatory"
+            style={MOVIE_ROW_SCROLL_STYLE}
+          >
+            {items.map((item: any) => (
+              <div key={item.id} className="flex-shrink-0 snap-start">
+                <MoviePosterCard
+                  item={item}
+                  isTouch={isTouch}
+                  activeHoverId={activeHoverId}
+                  setActiveHoverId={setActiveHoverId}
+                  hoverTimer={hoverTimer}
+                  setSelectedItemId={setSelectedItemId}
+                  onQuickWatch={onQuickWatch}
+                  t={t}
+                  isFavorite={isFavoriteFn?.(item.id, item.mediaType)}
+                  isWatchlisted={isWatchlistedFn?.(item.id, item.mediaType)}
+                  onToggleWatchlist={onToggleWatchlist}
+                />
+              </div>
+            ))}
+          </div>
           {canScrollRight && !isTouch && (
             <button
               type="button"

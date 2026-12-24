@@ -1,0 +1,64 @@
+/* ============================================================================
+   NL Adaptive Glass Tokens (src/styles/tokens/glass-tokens.css)
+   Imported into @layer theme via src/index.css.
+   Full backdrop-filter values resolve to `none` on mobile/lite so WebKit &
+   Chromium skip GPU compositor layer promotion (unlike blur(0px)).
+   ============================================================================ */
+
+:root,
+[data-nl-glass-tier="liquid"] {
+  --nl-glass-blur-sm: blur(18px) saturate(170%);
+  --nl-glass-blur-md: blur(22px) saturate(180%);
+  --nl-glass-blur-lg: blur(36px) saturate(190%);
+  --nl-glass-blur-window: blur(24px) saturate(190%);
+  --nl-glass-blur-card: blur(18px) saturate(185%);
+  --nl-glass-sat: 180%;
+  --nl-glass-surface: rgba(16, 22, 46, 0.92);
+}
+
+/* Touch tablets (768px-1024px) and frost tier: capped 6px-10px blur */
+[data-nl-glass-tier="frost"] {
+  --nl-glass-blur-sm: blur(6px) saturate(135%);
+  --nl-glass-blur-md: blur(8px) saturate(145%);
+  --nl-glass-blur-lg: blur(10px) saturate(155%);
+  --nl-glass-blur-window: blur(10px) saturate(155%);
+  --nl-glass-blur-card: blur(6px) saturate(135%);
+  --nl-glass-sat: 145%;
+  --nl-glass-surface: rgba(16, 22, 46, 0.94);
+}
+
+@media (min-width: 768px) and (max-width: 1024px) and (hover: none),
+       (min-width: 768px) and (max-width: 1024px) and (pointer: coarse) {
+  :root {
+    --nl-glass-blur-sm: blur(6px) saturate(135%);
+    --nl-glass-blur-md: blur(8px) saturate(145%);
+    --nl-glass-blur-lg: blur(10px) saturate(155%);
+    --nl-glass-blur-window: blur(10px) saturate(155%);
+    --nl-glass-blur-card: blur(6px) saturate(135%);
+    --nl-glass-sat: 145%;
+    --nl-glass-surface: rgba(16, 22, 46, 0.94);
+  }
+}
+
+/* Mobile phones (<= 767px), lite tier, and reduced transparency: zero GPU blur */
+[data-nl-glass-tier="lite"] {
+  --nl-glass-blur-sm: none;
+  --nl-glass-blur-md: none;
+  --nl-glass-blur-lg: none;
+  --nl-glass-blur-window: none;
+  --nl-glass-blur-card: none;
+  --nl-glass-sat: 100%;
+  --nl-glass-surface: rgba(14, 20, 44, 0.96);
+}
+
+@media (max-width: 767px), (prefers-reduced-transparency: reduce) {
+  :root {
+    --nl-glass-blur-sm: none;
+    --nl-glass-blur-md: none;
+    --nl-glass-blur-lg: none;
+    --nl-glass-blur-window: none;
+    --nl-glass-blur-card: none;
+    --nl-glass-sat: 100%;
+    --nl-glass-surface: rgba(14, 20, 44, 0.96);
+  }
+}

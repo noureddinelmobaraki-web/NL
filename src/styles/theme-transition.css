@@ -8,11 +8,20 @@ html.theme-switching *::after {
   animation-delay: 0s !important;
 }
 
-/* View Transitions API — silky cross-fade between themes */
+/* View Transitions API — silky cross-fade with reduced-motion safeguard */
 @supports (view-transition-name: root) {
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation-duration: 320ms;
     animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+    }
   }
 }

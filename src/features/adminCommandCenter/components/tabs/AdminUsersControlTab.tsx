@@ -71,6 +71,11 @@ import {
   setAdminUserRestrictions,
   updateAdminUserProfile,
 } from '../../services/adminCommandService';
+import { isR2MediaUrl, releaseR2Media } from '../../../../services/r2DirectUploadService';
+import {
+  evictMediaUrlFromSw,
+  evictMediaUrlsFromSw,
+} from '../../../../utils/nlBroadcastSync';
 import type {
   FullAdminUser,
   UserRestrictedFeatures,
@@ -174,6 +179,42 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const coverInputRef = useRef<HTMLInputElement | null>(null);
+  const activeObjectUrlsRef = useRef<Set<string>>(new Set());
+
+  const createTrackedPreviewUrl = useCallback((blob: Blob): string | null => {
+    if (typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return null;
+    try {
+      const url = URL.createObjectURL(blob);
+      activeObjectUrlsRef.current.add(url);
+      return url;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const revokeTrackedPreviewUrl = useCallback((url: string | null) => {
+    if (!url) return;
+    activeObjectUrlsRef.current.delete(url);
+    try {
+      URL.revokeObjectURL(url);
+    } catch {
+      // ignore revoke error
+    }
+  }, []);
+
+  useEffect(() => {
+    const registry = activeObjectUrlsRef.current;
+    return () => {
+      registry.forEach((url) => {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {
+          // ignore revoke error
+        }
+      });
+      registry.clear();
+    };
+  }, []);
 
   const selectedUser = useMemo(
     () => users.find((u) => u.id === selectedUserId) ?? null,
@@ -292,10 +333,15 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setUploadingAvatar(true);
     setDrawerError(null);
     setDrawerNotice(null);
+    const prevUrl = avatarUrl;
+    let optimisticUrl: string | null = null;
     try {
       const resizedBlob = await centerCropToWebp(file);
-      const prevUrl = avatarUrl;
-      const { publicUrl, archivePath } = await uploadAvatarBlob(selectedUser.id, resizedBlob, {
+      optimisticUrl = createTrackedPreviewUrl(resizedBlob);
+      if (optimisticUrl) {
+        setAvatarUrl(optimisticUrl);
+      }
+      const { publicUrl, archivePath, thumbhash } = await uploadAvatarBlob(selectedUser.id, resizedBlob, {
         adminEmail: adminEmail || null,
         previousArchivePath: avatarArchivePath,
         displayName: displayName || selectedUser.display_name || null,
@@ -306,19 +352,28 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         targetUserId: selectedUser.id,
         avatar_url: publicUrl,
         avatar_archive_path: archivePath,
+        avatar_thumbhash: thumbhash ?? null,
         clear_avatar: false,
       });
 
       if (prevUrl && prevUrl !== publicUrl) {
-        await deleteOldAvatarIfOwned(prevUrl);
+        evictMediaUrlFromSw(prevUrl);
+        await deleteOldAvatarIfOwned(prevUrl, { isAdminPurge: true });
       }
 
       setAvatarUrl(publicUrl);
       setAvatarArchivePath(archivePath);
-      setDrawerNotice('تم رفع الصورة الجديدة وحفظ السابقة في أرشيف Hugging Face (للأدمن فقط).');
+      revokeTrackedPreviewUrl(optimisticUrl);
+      setDrawerNotice(
+        isR2MediaUrl(publicUrl)
+          ? 'تم رفع الصورة الجديدة إلى Cloudflare R2 CDN وتحديث البروفايل.'
+          : 'تم رفع الصورة الجديدة وحفظ السابقة في أرشيف Hugging Face (للأدمن فقط).',
+      );
       void loadAvatarHistory(selectedUser.id);
       await onRefresh();
     } catch (err) {
+      setAvatarUrl(prevUrl);
+      revokeTrackedPreviewUrl(optimisticUrl);
       setDrawerError(err instanceof Error ? err.message : 'تعذر رفع صورة البروفايل.');
     } finally {
       setUploadingAvatar(false);
@@ -329,16 +384,36 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file || !selectedUser || !adminEmail) return;
+    const prevCover = coverUrl;
+    const prevPlaylist = coverPlaylist;
+    const optimisticUrl = createTrackedPreviewUrl(file);
+    if (optimisticUrl) {
+      setCoverUrl(optimisticUrl);
+      setCoverPlaylist(null);
+    }
     setUploadingCover(true);
     setDrawerError(null);
     setDrawerNotice(null);
     try {
-      const { publicUrl } = await uploadProfileCoverFile(selectedUser.id, file, adminEmail);
+      const { publicUrl } = await uploadProfileCoverFile(
+        selectedUser.id,
+        file,
+        adminEmail,
+        prevCover,
+      );
       setCoverUrl(publicUrl);
       setCoverPlaylist(null);
-      setDrawerNotice('تم رفع وتحديث غلاف البروفايل بنجاح (Hugging Face).');
+      revokeTrackedPreviewUrl(optimisticUrl);
+      setDrawerNotice(
+        isR2MediaUrl(publicUrl)
+          ? 'تم رفع وتحديث غلاف البروفايل بنجاح (Cloudflare R2 CDN).'
+          : 'تم رفع وتحديث غلاف البروفايل بنجاح (Hugging Face).',
+      );
       onRefresh();
     } catch (err) {
+      setCoverUrl(prevCover);
+      setCoverPlaylist(prevPlaylist);
+      revokeTrackedPreviewUrl(optimisticUrl);
       setDrawerError(err instanceof Error ? err.message : 'تعذر رفع غلاف البروفايل.');
     } finally {
       setUploadingCover(false);
@@ -351,10 +426,21 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setDrawerError(null);
     setDrawerNotice(null);
     try {
+      const prevCover = coverUrl;
+      const playlistUrls = (coverPlaylist?.items ?? []).map((item) => item.url);
       if (coverPlaylist) {
         await saveProfileCoverPlaylist(selectedUser.id, null);
+        const r2Urls = Array.from(
+          new Set([prevCover, ...playlistUrls].filter((u): u is string => Boolean(u && isR2MediaUrl(u)))),
+        );
+        if (r2Urls.length > 0) {
+          evictMediaUrlsFromSw(r2Urls);
+          void Promise.allSettled(
+            r2Urls.map((url) => releaseR2Media({ url, isAdminPurge: true })),
+          );
+        }
       } else {
-        await clearProfileCover(selectedUser.id);
+        await clearProfileCover(selectedUser.id, prevCover);
       }
       setCoverUrl(null);
       setCoverPlaylist(null);
@@ -373,12 +459,18 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
     setDrawerError(null);
     setDrawerNotice(null);
     try {
+      const prevUrl = avatarUrl;
       await setAdminUserAvatar({
         targetUserId: selectedUser.id,
         avatar_url: entry.publicUrl,
         avatar_archive_path: entry.path,
+        avatar_thumbhash: null,
         clear_avatar: false,
       });
+      if (prevUrl && prevUrl !== entry.publicUrl) {
+        evictMediaUrlFromSw(prevUrl);
+        await deleteOldAvatarIfOwned(prevUrl, { isAdminPurge: true });
+      }
       setAvatarUrl(entry.publicUrl);
       setAvatarArchivePath(entry.path);
       setDrawerNotice('تمت استعادة الصورة المؤرشفة وتعيينها كصورة حالية للبروفايل.');
@@ -407,6 +499,7 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
           targetUserId: selectedUser.id,
           avatar_url: fallback ? fallback.publicUrl : null,
           avatar_archive_path: fallback ? fallback.path : null,
+          avatar_thumbhash: null,
           clear_avatar: !fallback,
         });
         setAvatarUrl(fallback ? fallback.publicUrl : null);
@@ -433,10 +526,11 @@ export const AdminUsersControlTab: React.FC<AdminUsersControlTabProps> = ({
         targetUserId: selectedUser.id,
         avatar_url: null,
         avatar_archive_path: null,
+        avatar_thumbhash: null,
         clear_avatar: true,
       });
       if (prevUrl) {
-        await deleteOldAvatarIfOwned(prevUrl);
+        await deleteOldAvatarIfOwned(prevUrl, { isAdminPurge: true });
       }
       setAvatarUrl(null);
       setAvatarArchivePath(null);

@@ -190,7 +190,6 @@ export const MySongs = ({
       className="w-full py-24 px-6 sm:px-12 font-sans selection:bg-indigo-500/30 relative"
       style={{
         background: `radial-gradient(ellipse at 50% 0%, rgba(${state.ambientColor}, 0.16) 0%, transparent 70%)`,
-        transition: 'background 1500ms ease',
       }}
     >
       <audio

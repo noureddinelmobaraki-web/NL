@@ -3,13 +3,14 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import '../../styles/themes/retro.css';
 import { Volume2, VolumeX, X } from 'lucide-react';
 import type Hls from 'hls.js';
 import { audioManager } from '../../audio/audioManager';
 import { ensureAutoplay } from '../../audio/ensureAutoplay';
 import { useAppActions, useAppNavigation } from '../../context/AppContext';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { RetroViewportProvider } from '../RetroViewportProvider';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 import {
@@ -164,14 +165,27 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
       audioRef.current.muted = isAudioMuted;
     }
     try {
-      iframeRef.current?.contentWindow?.postMessage(
-        { type: 'NL_RETRO_AUDIO', muted: isAudioMuted },
-        '*',
-      );
+      const targetOrigin = typeof window !== 'undefined' ? window.location.origin : '';
+      if (targetOrigin) {
+        iframeRef.current?.contentWindow?.postMessage(
+          { type: 'NL_RETRO_AUDIO', muted: isAudioMuted },
+          targetOrigin,
+        );
+      }
     } catch {
       /* cross-origin safe */
     }
   }, [isAudioMuted]);
+
+  const handleClose = useCallback(() => {
+    if (onClose) onClose();
+    else closeRetro();
+  }, [onClose, closeRetro]);
+
+  useBackToClose(isRetroOpen, handleClose, {
+    priority: 10,
+    layerId: 'retro-world',
+  });
 
   const retroRef = useRef({ isAudioMuted, onClose, closeRetro });
   retroRef.current = { isAudioMuted, onClose, closeRetro };
@@ -220,7 +234,7 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
           left: 0,
           width: '100vw',
           height: '100dvh',
-          zIndex: 9999,
+          zIndex: 'var(--nl-z-portal-page, 10050)' as unknown as number,
           backgroundColor: '#000',
         }}
       >
@@ -239,20 +253,19 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
         `}</style>
 
         <button
-          onClick={() => onClose?.() || closeRetro()}
+          onClick={handleClose}
           className="retro-control-btn hover:scale-105 active:scale-95 transition-transform"
           aria-label="Close Retro"
           style={{
             position: 'fixed',
             top: '20px',
             left: '20px',
-            zIndex: 99999,
+            zIndex: 'calc(var(--nl-z-portal-page, 10050) + 1)' as unknown as number,
             width: '40px',
             height: '40px',
             borderRadius: '50%',
-            background: 'rgba(0, 0, 0, 0.65)',
+            background: 'rgba(0, 0, 0, 0.8)',
             border: '1px solid rgba(255, 255, 255, 0.25)',
-            backdropFilter: 'blur(8px)',
             color: '#fff',
             display: 'flex',
             alignItems: 'center',
@@ -272,13 +285,12 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
             position: 'fixed',
             top: '20px',
             right: '20px',
-            zIndex: 99999,
+            zIndex: 'calc(var(--nl-z-portal-page, 10050) + 1)' as unknown as number,
             width: '40px',
             height: '40px',
             borderRadius: '50%',
-            background: 'rgba(0, 0, 0, 0.65)',
+            background: 'rgba(0, 0, 0, 0.8)',
             border: '1px solid rgba(255, 255, 255, 0.25)',
-            backdropFilter: 'blur(8px)',
             color: '#fff',
             display: 'flex',
             alignItems: 'center',

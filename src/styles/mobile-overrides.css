@@ -523,6 +523,15 @@ body.bh-transitioning {
   mix-blend-mode: screen;
   opacity: 0.55;
 }
+@media (max-width: 767px) {
+  .nld-window-refract {
+    filter: none;
+  }
+}
+body.low-perf .nld-window-refract,
+:root[data-nl-glass-tier="lite"] .nld-window-refract {
+  filter: none;
+}
 .nld-window-svg {
   position: absolute;
   width: 0;

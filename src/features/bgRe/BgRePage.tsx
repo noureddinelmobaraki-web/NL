@@ -52,14 +52,19 @@ import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
 import { ensureGoogleFonts, GOOGLE_FONT_PRESETS } from '../../utils/ensureGoogleFonts';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
-import { consumePendingBgReHandoff } from '../sub/subHandoffStore';
+import { consumeHandoff } from '../../core/intentHandoffBus';
+import type { PendingBgReHandoff } from '../sub/subHandoffStore';
 import { sanitizeStem } from '../sub/subtitleExporters';
 import { AdminHfTokenPoolPill } from '../admin/components/AdminHfTokenPoolPill';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
 import { recordUniversalVaultItem } from '../universalVault/universalVaultClient';
 import { useDualPreUpload } from '../universalVault/useDualPreUpload';
-import { extractMaskFromCutoutBlob, removeImageBackground } from './aiBgEngine';
+import {
+  extractMaskFromCutoutBlob,
+  removeImageBackground,
+  resetAiBgEngineCache,
+} from './aiBgEngine';
 import {
   BG_RE_TRANSLATIONS,
   loadBgReLang,
@@ -240,11 +245,12 @@ export function BgRePage({ onClose }: BgRePageProps) {
     };
   }, []);
 
-  // Revoke object URLs on unmount
+  // Revoke object URLs and release AI worker/model resources on unmount
   useEffect(() => {
     return () => {
       if (originalUrlRef.current) URL.revokeObjectURL(originalUrlRef.current);
       if (customBgUrlRef.current) URL.revokeObjectURL(customBgUrlRef.current);
+      resetAiBgEngineCache();
     };
   }, []);
 
@@ -435,13 +441,15 @@ export function BgRePage({ onClose }: BgRePageProps) {
     [auth?.user, getPreStagedVaultPath, loadHtmlImage, preUploadSilently, t.progress],
   );
 
-  // Consume in-memory handoff from `AI Images` Studio if present
+  // Consume in-memory handoff once on mount (StrictMode-safe)
   useEffect(() => {
-    const handoff = consumePendingBgReHandoff();
-    if (!handoff) return;
+    const env = consumeHandoff<PendingBgReHandoff>('bgRe', { consumerId: 'bg_re_page' });
+    const file = env?.payload?.file;
+    if (!file) return;
     setMode('single');
-    void loadAndCutImageFile(handoff.file, engine);
-  }, [engine, loadAndCutImageFile]);
+    void loadAndCutImageFile(file, engine);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleTrySample = async (kind: 'portrait' | 'product') => {
     const sample = await createStudioSampleArtwork(kind);
@@ -465,7 +473,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
 
   useEffect(() => {
     const canvas = compositeCanvasRef.current;
-    if (!canvas || !originalImgEl || !currentMask) return;
+    if (!canvas || !originalImgEl || !currentMask) return undefined;
 
     renderStudioComposite({
       targetCanvas: canvas,
@@ -481,14 +489,22 @@ export function BgRePage({ onClose }: BgRePageProps) {
       adjustments,
     });
 
-    // Debounced live file-size estimation
+    if (activeTab !== 'export') return undefined;
+
+    // Debounced live file-size estimation (only when Export tab is active)
+    let cancelled = false;
     const timer = window.setTimeout(() => {
       void exportComposedCanvasBlob(canvas, exportConfig).then((blob) => {
-        setEstimatedBytes(blob.size);
+        if (!cancelled) {
+          setEstimatedBytes(blob.size);
+        }
       });
     }, 180);
 
-    return () => window.clearTimeout(timer);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, [
     originalImgEl,
     originalDims.width,
@@ -501,6 +517,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
     effects,
     adjustments,
     exportConfig,
+    activeTab,
   ]);
 
   const handleUploadCustomBg = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -803,7 +820,7 @@ export function BgRePage({ onClose }: BgRePageProps) {
       dimmerOpacity={isLightGlass ? 0.5 : 0.62}
       layoutMode="scroll"
       studioTone="bgRe"
-      className="fixed inset-0 z-[8500] overflow-y-auto text-zinc-100 selection:bg-sky-500/30"
+      className="relative w-full h-full overflow-y-auto text-zinc-100 selection:bg-sky-500/30"
       style={{
         fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
       }}
@@ -2108,8 +2125,8 @@ export function BgRePage({ onClose }: BgRePageProps) {
                   <div className="flex flex-col text-[11px]">
                     <span className="opacity-65">{t.exportTab.estimatedSize}</span>
                     <span className="font-mono font-bold text-emerald-400" dir="ltr">
-                      {formatBytesReadable(estimatedBytes)} · {outputDimensions.width}×
-                      {outputDimensions.height}
+                      {estimatedBytes > 0 ? `${formatBytesReadable(estimatedBytes)} · ` : ''}
+                      {outputDimensions.width}×{outputDimensions.height}
                     </span>
                   </div>
                   <div className="flex items-center gap-1.5">

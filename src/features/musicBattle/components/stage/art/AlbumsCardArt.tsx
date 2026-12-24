@@ -22,19 +22,16 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           transform-origin: 190px 182px;
           transform: translateX(0px) rotate(0deg);
           transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1);
-          will-change: transform;
         }
         .art-albums-rose-medallion {
           transform-box: fill-box;
           transform-origin: center;
           transform: rotate(0deg) scale(1);
           transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
-          will-change: transform;
         }
         .art-albums-rose-sheen {
           opacity: 0.22;
           transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
-          will-change: opacity;
         }
         .art-albums-aura-arcs {
           opacity: 0.82;
@@ -42,7 +39,6 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           transition:
             transform 640ms cubic-bezier(0.22, 1, 0.36, 1),
             opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
-          will-change: transform, opacity;
         }
         .art-albums-flecks {
           opacity: 0.84;
@@ -50,7 +46,6 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           transition:
             transform 760ms cubic-bezier(0.22, 1, 0.36, 1),
             opacity 640ms cubic-bezier(0.22, 1, 0.36, 1);
-          will-change: transform, opacity;
         }
 
         .gm-glass-card:hover .art-albums-vinyl-disc,
@@ -80,7 +75,6 @@ export const AlbumsCardArt: React.FC<AlbumsCardArtProps> = React.memo(({ classNa
           .art-albums-aura-arcs,
           .art-albums-flecks {
             transition: none !important;
-            will-change: auto;
           }
           .gm-glass-card:hover .art-albums-vinyl-disc,
           .gm-glass-card:focus-visible .art-albums-vinyl-disc,

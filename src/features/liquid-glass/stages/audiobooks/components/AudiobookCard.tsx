@@ -102,10 +102,10 @@ export const AudiobookCard: React.FC<AudiobookCardProps> = ({
             }}
             aria-label={isSaved ? 'Remove audiobook from saved' : 'Save audiobook'}
             aria-pressed={isSaved}
-            className={`absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-full backdrop-blur-md border flex items-center justify-center transition cursor-pointer ${
+            className={`absolute top-2.5 right-2.5 z-10 h-8 w-8 rounded-full border flex items-center justify-center transition-colors cursor-pointer ${
               isSaved
-                ? 'bg-amber-400/25 border-amber-300/60 text-amber-300 shadow-md'
-                : 'bg-black/45 border-white/25 text-white/85 hover:bg-black/70 hover:text-white'
+                ? 'bg-amber-950/80 border-amber-300/60 text-amber-300 shadow-md'
+                : 'bg-black/70 border-white/25 text-white/85 hover:bg-black/85 hover:text-white'
             }`}
           >
             {isSaved ? <BookmarkCheck size={14} /> : <Bookmark size={14} />}

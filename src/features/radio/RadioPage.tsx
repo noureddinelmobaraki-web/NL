@@ -74,7 +74,7 @@ const SLEEP_OPTIONS: ReadonlyArray<{ value: SleepTimerMinutes; label: string }> 
   { value: 60, label: 'نوم بعد 60 دقيقة' },
 ];
 
-const RadioStationCard: React.FC<{
+const RadioStationCard = React.memo<{
   station: RadioStation;
   isCurrent: boolean;
   isLivePlaying: boolean;
@@ -83,7 +83,7 @@ const RadioStationCard: React.FC<{
   onPlay: (station: RadioStation) => void;
   onToggleFavorite: (station: RadioStation) => void;
   onTogglePin: (station: RadioStation) => void;
-}> = ({
+}>(({
   station,
   isCurrent,
   isLivePlaying,
@@ -209,7 +209,7 @@ const RadioStationCard: React.FC<{
       </div>
     </div>
   );
-};
+});
 
 export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
   const auth = useAuthSessionOptional();
@@ -571,11 +571,25 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
     });
   }, [tuneStationByUuid]);
 
+  const localFavoriteIds = useMemo(
+    () => new Set(localFavorites.map((s) => s.stationuuid)),
+    [localFavorites],
+  );
+
+  const pinnedStationIds = useMemo(() => {
+    const ids = new Set<string>();
+    for (const item of favoriteLibraryItems) {
+      if (item.is_featured_on_profile) {
+        ids.add(item.item_id);
+      }
+    }
+    return ids;
+  }, [favoriteLibraryItems]);
+
   const isStationFavorited = useCallback(
     (stationUuid: string) =>
-      hasLibraryItem('radio', stationUuid) ||
-      localFavorites.some((s) => s.stationuuid === stationUuid),
-    [hasLibraryItem, localFavorites],
+      hasLibraryItem('radio', stationUuid) || localFavoriteIds.has(stationUuid),
+    [hasLibraryItem, localFavoriteIds],
   );
 
   const handleToggleFavorite = useCallback(
@@ -647,13 +661,15 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
     }
   }, [activeCategory, currentStation?.stationuuid, handlePlayStation]);
 
+  const handleTogglePin = useCallback(
+    (station: RadioStation) => {
+      void handleTogglePinToProfile(station);
+    },
+    [handleTogglePinToProfile],
+  );
+
   const heroFavorited = heroStation ? isStationFavorited(heroStation.stationuuid) : false;
-  const heroPinned = heroStation
-    ? Boolean(
-        favoriteLibraryItems.find((i) => i.item_id === heroStation.stationuuid)
-          ?.is_featured_on_profile,
-      )
-    : false;
+  const heroPinned = heroStation ? pinnedStationIds.has(heroStation.stationuuid) : false;
 
   const pageNode = (
     <div
@@ -662,12 +678,9 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
     >
       <LiquidGlassBooksBackdrop dimmerOpacity={0.58} />
 
-      <div
-        className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-28 max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+5rem)]"
-        style={{ WebkitOverflowScrolling: 'touch' }}
-      >
+      <div className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-28 max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+5rem)]">
         {/* Top Glass Header */}
-        <header className="sticky top-0 z-30 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/65 backdrop-blur-2xl border-b border-white/14">
+        <header className="nl-radio-header sticky top-0 z-30 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/70 border-b border-white/14">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
@@ -903,10 +916,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
               <div className="nl-radio-grid">
                 {stations.map((station) => {
                   const fav = isStationFavorited(station.stationuuid);
-                  const pinned = Boolean(
-                    favoriteLibraryItems.find((i) => i.item_id === station.stationuuid)
-                      ?.is_featured_on_profile,
-                  );
+                  const pinned = pinnedStationIds.has(station.stationuuid);
                   const isCurrent = currentStation?.stationuuid === station.stationuuid;
                   return (
                     <RadioStationCard
@@ -918,7 +928,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                       isPinned={pinned}
                       onPlay={handlePlayStation}
                       onToggleFavorite={handleToggleFavorite}
-                      onTogglePin={(st) => void handleTogglePinToProfile(st)}
+                      onTogglePin={handleTogglePin}
                     />
                   );
                 })}

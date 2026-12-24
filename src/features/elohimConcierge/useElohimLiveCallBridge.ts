@@ -13,7 +13,7 @@ import {
   getCallMeterSnapshot,
   isCallPhaseActive,
   useCallSessionStore,
-} from '../call/callSessionStore';
+} from '../call/callSessionLite';
 import { subscribeSfxPulse } from '../call/sfxPlayer';
 import { emitReactionForSfx } from './elohimReactionBus';
 import type { ElohimMouthLayer } from './elohimTypes';
@@ -93,6 +93,10 @@ export function useElohimLiveCallBridge({
     let lastSwitchMs = 0;
 
     const tick = (now: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       const { outputLevel } = getCallMeterSnapshot();
       const target: ElohimMouthLayer =
         outputLevel >= MOUTH_OPEN_THRESHOLD
@@ -107,12 +111,31 @@ export function useElohimLiveCallBridge({
         setLiveMouth(target);
       }
 
-      rafId = window.requestAnimationFrame(tick);
+      if (!document.hidden) {
+        rafId = window.requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
     };
 
-    rafId = window.requestAnimationFrame(tick);
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (rafId) {
+          window.cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      } else if (!rafId) {
+        rafId = window.requestAnimationFrame(tick);
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (!document.hidden) {
+      rafId = window.requestAnimationFrame(tick);
+    }
     return () => {
-      window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (rafId) window.cancelAnimationFrame(rafId);
       setLiveMouth('none');
     };
   }, [isLiveCallActive]);

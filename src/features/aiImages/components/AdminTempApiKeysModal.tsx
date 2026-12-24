@@ -168,7 +168,7 @@ export const AdminTempApiKeysModal: React.FC<AdminTempApiKeysModalProps> = ({
       aria-modal="true"
       aria-label="Temporary Provider API Keys (Admin Only)"
       dir="ltr"
-      className="fixed inset-0 z-[10600] flex items-center justify-center bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-5 backdrop-blur-md"
+      className="fixed inset-0 z-[10600] flex items-center justify-center bg-slate-900/50 px-3 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[max(0.75rem,env(safe-area-inset-bottom,0px))] sm:p-5 sm:backdrop-blur-md"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) {
           onClose();

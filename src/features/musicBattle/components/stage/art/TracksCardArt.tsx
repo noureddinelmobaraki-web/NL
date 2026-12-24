@@ -50,40 +50,34 @@ const TRACKS_ART_STYLES = `
   .gm-glass-card:focus-visible .art-tracks-orb-halo {
     opacity: 1;
     transform: scale(1.16);
-    will-change: transform, opacity;
   }
 
   .gm-glass-card:hover .art-tracks-orb-core,
   .gm-glass-card:focus-visible .art-tracks-orb-core {
     transform: scale(1.08);
-    will-change: transform;
   }
 
   .gm-glass-card:hover .art-tracks-orbits .art-tracks-orbit-cw,
   .gm-glass-card:focus-visible .art-tracks-orbits .art-tracks-orbit-cw {
     opacity: 1;
     transform: rotate(8deg);
-    will-change: transform, opacity;
   }
 
   .gm-glass-card:hover .art-tracks-orbits .art-tracks-orbit-ccw,
   .gm-glass-card:focus-visible .art-tracks-orbits .art-tracks-orbit-ccw {
     opacity: 1;
     transform: rotate(-6deg);
-    will-change: transform, opacity;
   }
 
   .gm-glass-card:hover .art-tracks-tuning-crest,
   .gm-glass-card:focus-visible .art-tracks-tuning-crest {
     transform: translateY(-4px) scale(1.03);
-    will-change: transform;
   }
 
   .gm-glass-card:hover .art-tracks-sparks,
   .gm-glass-card:focus-visible .art-tracks-sparks {
     opacity: 1;
     transform: translateY(-7px);
-    will-change: transform, opacity;
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -94,7 +88,6 @@ const TRACKS_ART_STYLES = `
     .art-tracks-tuning-crest,
     .art-tracks-sparks {
       transition: none !important;
-      will-change: auto !important;
     }
 
     .gm-glass-card:hover .art-tracks-orb-halo,

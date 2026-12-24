@@ -39,6 +39,7 @@ export function useRadioNowPlayingBridge(
         undefined;
       setActiveSong({
         id: RADIO_ACTIVE_SONG_ID,
+        source: 'radio',
         title: `${currentStation.name} · ${currentStation.country || 'Live Radio'}`,
         cover,
         audioRef: getRadioAudioRefSnapshot(),

@@ -190,7 +190,7 @@
     inset 0 2px 3px rgba(255, 255, 255, 0.88),
     inset 0 -2px 4px rgba(255, 195, 130, 0.36);
   animation: lgWaterDropletFloat 6s ease-in-out infinite;
-  will-change: border-radius, transform;
+  will-change: transform;
 }
 
 @keyframes lgWaterDropletFloat {
@@ -324,6 +324,15 @@
     background 0.28s ease,
     box-shadow 0.28s ease,
     transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.lg-book-info-capsule,
+.lg-audiobook-info-capsule {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  opacity: 1;
+  transform: none;
+  animation: none;
 }
 
 .lg-track-tube--expanded-player {

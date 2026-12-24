@@ -3,6 +3,7 @@ import '../../styles/components/xp.css';
 import { X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { DesktopViewportProvider } from '../DesktopViewportProvider';
+import { useBackToClose } from '../../hooks/useBackToClose';
 import { trackVaultActivity } from '../../features/universalVault/vaultActivityQueue';
 import {
   registerPageCommandHandler,
@@ -14,11 +15,17 @@ interface WindowsXpPageProps {
 }
 
 const XP_SRC = 'https://noureddinelmobaraki-web.github.io/nl-audio-cdn/xp/index.html';
+const XP_ORIGIN = new URL(XP_SRC).origin;
 
 export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
   const { t } = useTranslation();
   const [showNotice, setShowNotice] = useState(true);
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  useBackToClose(true, onClose, {
+    priority: 10,
+    layerId: 'windows-xp',
+  });
 
   const handleLoad = useCallback(() => {
     const base = import.meta.env.BASE_URL || './';
@@ -29,7 +36,7 @@ export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
         try {
           iframeRef.current?.contentWindow?.postMessage(
             { type: 'NL_SONGS_UPDATE', songs },
-            '*'
+            XP_ORIGIN
           );
         } catch {}
       })
@@ -100,7 +107,7 @@ export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
           try {
             iframeRef.current?.contentWindow?.postMessage(
               { type: 'NL_XP_OPEN_APP', app },
-              '*',
+              XP_ORIGIN,
             );
           } catch {
             /* ignore */
@@ -113,7 +120,7 @@ export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
           try {
             iframeRef.current?.contentWindow?.postMessage(
               { type: `NL_XP_${command.toUpperCase()}`, ...params },
-              '*',
+              XP_ORIGIN,
             );
           } catch {
             /* ignore */

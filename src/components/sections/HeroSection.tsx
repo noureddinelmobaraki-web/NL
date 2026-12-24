@@ -13,6 +13,7 @@ import siteData from '../../../metadata.json';
 
 import { isAutomatedEnv } from '../../utils/env';
 import { useAppActions } from '../../context/AppContext';
+import { getGlassTier } from '../../core/glassTier';
 
 export const HeroSection = memo(() => {
   const { openLiquidGlass } = useAppActions();
@@ -21,12 +22,15 @@ export const HeroSection = memo(() => {
   const isAutomated = isAutomatedEnv();
   const headerRef = useFadeInOnView<HTMLElement>();
   const bioVideoRef = useRef<HTMLVideoElement | null>(null);
+  const isLiteTier = getGlassTier() === 'lite';
+  const hasLoadedVideoRef = useRef(false);
   const [shouldLoadVideo, setShouldLoadVideo] = useState(
-    () => isAutomated || typeof IntersectionObserver === 'undefined'
+    () => !isLiteTier && (isAutomated || typeof IntersectionObserver === 'undefined')
   );
   const [isInView, setIsInView] = useState(true);
 
   useEffect(() => {
+    if (isLiteTier) return;
     const video = bioVideoRef.current;
     if (!video) return;
     video.defaultMuted = true;
@@ -56,11 +60,11 @@ export const HeroSection = memo(() => {
     return () => {
       io.disconnect();
     };
-  }, []);
+  }, [isLiteTier]);
 
   useEffect(() => {
     const video = bioVideoRef.current;
-    if (!video || !shouldLoadVideo) return;
+    if (!video || !shouldLoadVideo || isLiteTier) return;
 
     const syncPlayback = () => {
       if (isInView && document.visibilityState === 'visible') {
@@ -75,14 +79,17 @@ export const HeroSection = memo(() => {
       }
     };
 
-    video.load();
+    if (!hasLoadedVideoRef.current) {
+      hasLoadedVideoRef.current = true;
+      video.load();
+    }
     syncPlayback();
 
     document.addEventListener('visibilitychange', syncPlayback);
     return () => {
       document.removeEventListener('visibilitychange', syncPlayback);
     };
-  }, [shouldLoadVideo, isInView]);
+  }, [shouldLoadVideo, isInView, isLiteTier]);
 
   // Light theme profile switching logic
   const lightProfileSrc = useLightProfileImage(resolvedTheme);

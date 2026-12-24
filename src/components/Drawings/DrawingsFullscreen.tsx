@@ -119,7 +119,6 @@ export const DrawingsFullscreen = ({
             WebkitOverflowScrolling: 'touch',
             touchAction: 'pan-y',
             overscrollBehaviorY: 'contain',
-            willChange: 'scroll-position',
             scrollBehavior: 'auto',
             scrollbarWidth: 'none',
           }}

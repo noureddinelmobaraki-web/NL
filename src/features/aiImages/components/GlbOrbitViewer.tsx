@@ -134,7 +134,7 @@ function createProceduralFallbackMesh(): ParsedMeshData {
 /**
  * Parses a binary `.glb` ArrayBuffer into normalized vertices and triangle indices.
  */
-export function parseGlbBinaryMesh(buffer: ArrayBuffer): ParsedMeshData {
+export function parseGlbBinaryMesh(buffer: ArrayBuffer, maxTrianglesCap = 18000): ParsedMeshData {
   if (!buffer || buffer.byteLength < 28) {
     return createProceduralFallbackMesh();
   }
@@ -285,7 +285,7 @@ export function parseGlbBinaryMesh(buffer: ArrayBuffer): ParsedMeshData {
   }
 
   // Cap triangle count for smooth 60fps interactive software/canvas projection if mesh is super dense
-  const maxTriangles = 18000;
+  const maxTriangles = Math.max(1000, maxTrianglesCap);
   const totalTriCount = Math.floor(allIndices.length / 3);
   let finalIndices: Uint32Array;
   if (totalTriCount > maxTriangles) {
@@ -322,6 +322,7 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
     lastX: 0,
     lastY: 0,
   });
+  const scheduleRenderRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -333,7 +334,11 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
       .arrayBuffer()
       .then((buf) => {
         if (cancelled) return;
-        const parsed = parseGlbBinaryMesh(buf);
+        const isCompactOrLite =
+          typeof window !== 'undefined' &&
+          (window.innerWidth <= 767 ||
+            document.documentElement?.getAttribute('data-nl-glass-tier') !== 'liquid');
+        const parsed = parseGlbBinaryMesh(buf, isCompactOrLite ? 6000 : 18000);
         setMeshData(parsed);
       })
       .catch(() => {
@@ -349,22 +354,28 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
   const handleResetCamera = useCallback(() => {
     rotationRef.current = { yaw: 0.45, pitch: 0.25 };
     setZoom(1.0);
+    scheduleRenderRef.current?.();
   }, []);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !meshData) return;
+    if (!canvas || !meshData) return undefined;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return undefined;
 
     let animId = 0;
+    let isInViewport = true;
     const projectedX = new Float32Array(meshData.vertexCount);
     const projectedY = new Float32Array(meshData.vertexCount);
     const rotatedX = new Float32Array(meshData.vertexCount);
     const rotatedY = new Float32Array(meshData.vertexCount);
     const rotatedZ = new Float32Array(meshData.vertexCount);
+    const triOrder = new Int32Array(meshData.triangleCount);
+    const triDepth = new Float32Array(meshData.triangleCount);
 
     const renderFrame = () => {
-      const ctx = canvas.getContext('2d');
-      if (!ctx) return;
+      animId = 0;
 
       if (autoRotate && !dragRef.current.active) {
         rotationRef.current.yaw += 0.011;
@@ -419,8 +430,6 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
 
       const indices = meshData.indices;
       const triCount = meshData.triangleCount;
-      const triOrder = new Int32Array(triCount);
-      const triDepth = new Float32Array(triCount);
 
       for (let t = 0; t < triCount; t++) {
         const i0 = indices[t * 3];
@@ -430,15 +439,15 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
         triDepth[t] = (rotatedZ[i0] + rotatedZ[i1] + rotatedZ[i2]) / 3;
       }
 
-      // Painter's algorithm sort back-to-front
-      const sortedTris = Array.from(triOrder).sort((a, b) => triDepth[a] - triDepth[b]);
+      // Painter's algorithm sort back-to-front in place
+      triOrder.sort((a, b) => triDepth[a] - triDepth[b]);
       const preset = LIGHTING_PRESETS[lightingId];
       const [lx, ly, lz] = preset.lightDir;
       const [tr, tg, tb] = preset.tint;
       const [br, bg, bb] = meshData.baseColor;
 
-      for (let idx = 0; idx < sortedTris.length; idx++) {
-        const t = sortedTris[idx];
+      for (let idx = 0; idx < triCount; idx++) {
+        const t = triOrder[idx];
         const i0 = indices[t * 3];
         const i1 = indices[t * 3 + 1];
         const i2 = indices[t * 3 + 2];
@@ -488,12 +497,58 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
         }
       }
 
-      animId = window.requestAnimationFrame(renderFrame);
+      if (autoRotate && !dragRef.current.active && !document.hidden && isInViewport) {
+        animId = window.requestAnimationFrame(renderFrame);
+      }
     };
 
-    animId = window.requestAnimationFrame(renderFrame);
+    const scheduleRender = () => {
+      if (animId || document.hidden || !isInViewport) return;
+      animId = window.requestAnimationFrame(renderFrame);
+    };
+    scheduleRenderRef.current = scheduleRender;
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== 'undefined') {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isInViewport = entry.isIntersecting;
+          if (isInViewport) {
+            scheduleRender();
+          } else if (animId) {
+            window.cancelAnimationFrame(animId);
+            animId = 0;
+          }
+        },
+        { threshold: 0.01 },
+      );
+      observer.observe(canvas);
+    }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (animId) {
+          window.cancelAnimationFrame(animId);
+          animId = 0;
+        }
+      } else {
+        scheduleRender();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    scheduleRender();
     return () => {
-      window.cancelAnimationFrame(animId);
+      if (scheduleRenderRef.current === scheduleRender) {
+        scheduleRenderRef.current = null;
+      }
+      observer?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (animId) {
+        window.cancelAnimationFrame(animId);
+      }
     };
   }, [meshData, wireframe, autoRotate, lightingId, zoom]);
 
@@ -513,6 +568,7 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
       -1.35,
       Math.min(1.35, rotationRef.current.pitch + dy * 0.01),
     );
+    scheduleRenderRef.current?.();
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLCanvasElement>) => {
@@ -522,6 +578,7 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
     } catch {
       /* ignore */
     }
+    scheduleRenderRef.current?.();
   };
 
   return (

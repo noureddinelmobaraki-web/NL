@@ -20,7 +20,7 @@ import type {
   TimedLine,
   TypographyConfig,
 } from './types/editorial.types';
-import { ensureAllStylesRegistered } from './styles/registerAllStyles';
+import { ensureDefaultStyleRegistered, ensureStyleLoaded } from './styles/registerAllStyles';
 import { disposeAllStyleCaches } from './styles/styleRegistry';
 import { renderStudioFrame } from './engine/frameOrchestrator';
 import { useHardwareProfile } from './hooks/useHardwareProfile';
@@ -62,6 +62,7 @@ export interface EditorialStudioHandoffProps {
   initialCoverFile?: File | null;
   initialSongTitle?: string;
   handoffVersion?: number;
+  isVisible?: boolean;
   onBackToAlignment?: () => void;
 }
 
@@ -84,11 +85,12 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
   initialCoverFile,
   initialSongTitle,
   handoffVersion = 0,
+  isVisible = true,
   onBackToAlignment,
 }) => {
-  // Ensure all 18 style plugins are registered synchronously
+  // Ensure default style plugin is registered synchronously; other 17 styles load on demand
   useMemo(() => {
-    ensureAllStylesRegistered();
+    ensureDefaultStyleRegistered();
   }, []);
 
   useEffect(() => {
@@ -134,8 +136,21 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
   const [activeTab, setActiveTab] = useState<InspectorTabId>('cover');
   const [liveFps, setLiveFps] = useState<number>(0);
   const [fontReadyVersion, setFontReadyVersion] = useState<number>(0);
+  const [styleReadyVersion, setStyleReadyVersion] = useState<number>(0);
   const [colorModalOpen, setColorModalOpen] = useState<boolean>(false);
   const [colorModalLineIndex, setColorModalLineIndex] = useState<number>(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    void ensureStyleLoaded(config.styleId).then(() => {
+      if (!cancelled) {
+        setStyleReadyVersion((v) => v + 1);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.styleId]);
 
   // Assets & Manifest state
   const [overlays, setOverlays] = useState<ManifestOverlayAsset[]>([]);
@@ -668,7 +683,8 @@ export const EditorialStudioRoot: React.FC<EditorialStudioHandoffProps> = ({
             onLiveFpsChange={setLiveFps}
             stageContainerRef={stageContainerRef}
             onToggleFullscreen={handleToggleFullscreen}
-            fontReadyVersion={fontReadyVersion}
+            fontReadyVersion={fontReadyVersion + styleReadyVersion}
+            isVisible={isVisible}
           />
 
           <div className="rounded-xl border border-white/10 bg-[#09090b] p-3.5">

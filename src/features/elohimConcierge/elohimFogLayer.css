@@ -63,9 +63,14 @@
   }
 
   /* Subtle emerald atmospheric diffusion on portrait base layers */
-  [data-nl-skin="elohim-sanctum"] .elohim-base-img,
-  [data-nl-skin="elohim-sanctum"] .elohim-portrait-canvas {
+  [data-nl-skin="elohim-sanctum"] .elohim-base-img {
     filter: drop-shadow(0 0 8px rgba(42, 168, 118, 0.24));
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    html:not([data-nl-glass-tier="lite"]) [data-nl-skin="elohim-sanctum"] .elohim-portrait-canvas {
+      filter: drop-shadow(0 0 8px rgba(42, 168, 118, 0.24));
+    }
   }
 
   /* Zero-JS GPU-composited CSS fallback when WebGL is unavailable or reduced motion is active */
@@ -83,7 +88,6 @@
     position: absolute;
     inset: -18%;
     pointer-events: none;
-    will-change: transform, opacity;
   }
 
   [data-nl-skin="elohim-sanctum"] .elohim-fog-fallback::before {

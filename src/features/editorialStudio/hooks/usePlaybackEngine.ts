@@ -112,16 +112,37 @@ export function usePlaybackEngine(fallbackDurationSec: number): PlaybackEngineHa
   useEffect(() => {
     let raf = 0;
     const loop = () => {
+      if (document.hidden) {
+        raf = 0;
+        return;
+      }
       const t = getCurrentTimeSync();
       setCurrentTimeSec((prev) => (Math.abs(prev - t) > 0.03 ? t : prev));
-      if (isPlayingRef.current || (audioElRef.current && !audioElRef.current.paused)) {
+      if (
+        (isPlayingRef.current || (audioElRef.current && !audioElRef.current.paused)) &&
+        !document.hidden
+      ) {
+        raf = requestAnimationFrame(loop);
+      } else {
+        raf = 0;
+      }
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        if (raf) {
+          cancelAnimationFrame(raf);
+          raf = 0;
+        }
+      } else if (isPlaying && !raf) {
         raf = requestAnimationFrame(loop);
       }
     };
-    if (isPlaying) {
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    if (isPlaying && !document.hidden) {
       raf = requestAnimationFrame(loop);
     }
     return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       if (raf) cancelAnimationFrame(raf);
     };
   }, [isPlaying, getCurrentTimeSync]);

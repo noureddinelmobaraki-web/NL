@@ -182,7 +182,7 @@ export function TvPlayer({
 
       {/* Loading stream spinner overlay */}
       {loading && !error && (
-        <div className="absolute inset-0 bg-neutral-900/40 backdrop-blur-xs flex flex-col items-center justify-center gap-3 z-[2] pointer-events-none animate-fade-in">
+        <div className="absolute inset-0 bg-neutral-900/40 sm:backdrop-blur-xs flex flex-col items-center justify-center gap-3 z-[2] pointer-events-none animate-fade-in">
           <Loader2 className="w-12 h-12 text-red-500 animate-spin" />
           <p className="text-zinc-300 text-xs font-mono tracking-widest uppercase">
             Buffering Live Stream
@@ -192,7 +192,7 @@ export function TvPlayer({
 
       {/* Stream Error fallback */}
       {error && (
-        <div className="absolute inset-0 bg-neutral-950/80 backdrop-blur-md flex flex-col items-center justify-center px-6 text-center gap-4 z-[3] pointer-events-auto">
+        <div className="absolute inset-0 bg-neutral-950/80 sm:backdrop-blur-md flex flex-col items-center justify-center px-6 text-center gap-4 z-[3] pointer-events-auto">
           <AlertCircle className="w-16 h-16 text-red-500/80 animate-bounce" />
           <h3 className="text-xl font-bold text-zinc-100">
             {t("nltv.channelError") ? t("nltv.channelError").split(".")[0] : "Live Channel Offline"}

@@ -18,6 +18,7 @@ import { useAppActions } from '../../context/AppContext';
 import { useAuthSessionOptional } from '../../context/AuthContext';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
 import { syncCleanUrl } from '../../utils/nlRouter';
+import { stageHandoff } from '../../core/intentHandoffBus';
 import { StudioModelTrashBinModal } from '../studioAdmin/StudioModelTrashBinModal';
 import { StudioGlassShell } from '../studioTheme/StudioGlassShell';
 import { UserHistoryDrawer } from '../universalVault/components/UserHistoryDrawer';
@@ -166,13 +167,37 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
 
   useAiVideoHandoff({
     onReceiveFirstFrame: (file) => mediaInputs.updateFirstFrame(file),
+    onReceiveLastFrame: (file) => mediaInputs.updateLastFrame(file),
+    onReceiveDrivingAudio: (file) => mediaInputs.updateSourceAudio(file),
     onReceivePrompt: (p) => setPrompt(p),
     onSwitchMode: (m) => modelsState.setSelectedMode(m),
+    onSelectModelId: (id) => modelsState.handleSelectModel(id as AiVideoModelId),
     onShowNotice: (msg) => {
       setNoticeBanner(msg);
       window.setTimeout(() => setNoticeBanner(null), 4000);
     },
   });
+
+  const handleSendToVideoLab = (videoUrl?: string | null, jobId?: string) => {
+    if (videoUrl) {
+      stageHandoff(
+        'craftSuite',
+        {
+          targetAppId: 'videoLab',
+          src: videoUrl,
+          name: `nl-video-${jobId || 'clip'}.mp4`,
+          mimeType: 'video/mp4',
+          source: 'aiVideo',
+        },
+        {
+          kind: 'video',
+          sourcePage: 'aiVideo',
+          returnTo: { page: 'aiVideo', label: 'AI Video Studio' },
+        },
+      );
+    }
+    openVideoLab();
+  };
 
   const handleGenerate = () => {
     const cleanPrompt = prompt.trim();
@@ -649,7 +674,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
       dimmerOpacity={0.62}
       layoutMode="scroll"
       studioTone="aiVideo"
-      className="fixed inset-0 z-[8500] overflow-y-auto text-white selection:bg-indigo-500/30"
+      className="relative w-full h-full overflow-y-auto text-white selection:bg-indigo-500/30"
       style={{
         fontFamily: "'Cairo', 'Readex Pro', 'Tajawal', 'Inter', system-ui, sans-serif",
       }}
@@ -787,7 +812,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                         </button>
                         <button
                           type="button"
-                          onClick={openVideoLab}
+                          onClick={() => handleSendToVideoLab(job.videoUrl, job.id)}
                           className="nl-studio-glass-btn inline-flex items-center gap-1 h-7 px-2.5 rounded-lg text-[11px] font-bold text-white cursor-pointer"
                         >
                           <ArrowUpRight className="w-3 h-3" />
@@ -884,7 +909,7 @@ export function AiVideoPage({ onClose }: AiVideoPageProps) {
                 activeJob={queueState.activeJob}
                 isAdminUser={isAdminUser}
                 onUpscaleVideo={(job) => void handleUpscaleCompletedVideo(job)}
-                onOpenVidEdit={openVideoLab}
+                onOpenVidEdit={() => handleSendToVideoLab(queueState.activeJob?.videoUrl, queueState.activeJob?.id)}
                 onPublishToExplore={(job) => void handlePublishJobToExplore(job)}
                 isPublishing={
                   Boolean(queueState.activeJob) &&
