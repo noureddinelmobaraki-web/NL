@@ -9,8 +9,8 @@
  * - Clicking triggers overlay close + openAdminCommandCenter + setTheme('midnight') + setLoaded(true).
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { MOBILE_WHEEL_SLICES } from '../mobileWheelCatalog';
 import { MobileWheelHomeScreen } from '../MobileWheelHomeScreen';
 
@@ -74,6 +74,10 @@ vi.mock('../../../transitions/luminousFlash', () => ({
 }));
 
 describe('MobileWheelHomeScreen — Admin-Only Quick-Access Button', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockAuthActions.mockReturnValue({

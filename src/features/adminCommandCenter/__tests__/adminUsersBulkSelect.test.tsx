@@ -10,8 +10,8 @@
  * - Single `onRefresh` invocation after batch completion.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { FullAdminUser } from '../types/adminCommandCenter.types';
 import { AdminUsersControlTab } from '../components/tabs/AdminUsersControlTab';
 
@@ -118,6 +118,10 @@ const FIXTURE_USERS: FullAdminUser[] = [
 ];
 
 describe('AdminUsersControlTab — Multi-User Bulk Selection & Batch Runner', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockSetRestrictions.mockResolvedValue(undefined);

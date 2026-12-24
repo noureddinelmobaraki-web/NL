@@ -10,8 +10,8 @@
  * - Closes cleanly via Close button and Escape key.
  */
 
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import type { FullAdminUser } from '../types/adminCommandCenter.types';
 import { UserInspector360Drawer } from '../components/users/UserInspector360Drawer';
 
@@ -110,6 +110,10 @@ const TARGET_USER: FullAdminUser = {
 };
 
 describe('UserInspector360Drawer — 5 Tabs, Archive Embed & Unban Fix', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   beforeEach(() => {
     vi.clearAllMocks();
     mockSetRestrictions.mockResolvedValue(undefined);
@@ -152,7 +156,7 @@ describe('UserInspector360Drawer — 5 Tabs, Archive Embed & Unban Fix', () => {
     await waitFor(() => {
       expect(mockFetchArchive).toHaveBeenCalled();
     });
-    expect(screen.getByRole('button', { name: 'الكل' })).toBeTruthy();
+    expect(screen.getAllByRole('button', { name: 'الكل' }).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByRole('button', { name: 'فتح في الأرشيف الكامل' })).toBeTruthy();
 
     // Switch to Security tab and trigger unban -> must explicitly clear ban_reason & banned_until

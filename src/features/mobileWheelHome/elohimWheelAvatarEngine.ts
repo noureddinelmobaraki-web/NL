@@ -124,9 +124,11 @@ async function fetchSheetBlob(url: string, signal: AbortSignal): Promise<Blob | 
         const cache = await caches.open(WHEEL_AVATAR_CACHE_NAME);
         await cache.put(url, res.clone());
         const keys = await cache.keys();
-        while (keys.length > WHEEL_AVATAR_MAX_CACHE_ENTRIES) {
-          const oldest = keys.shift();
-          if (oldest) await cache.delete(oldest);
+        if (keys.length > WHEEL_AVATAR_MAX_CACHE_ENTRIES) {
+          const excess = keys.slice(0, keys.length - WHEEL_AVATAR_MAX_CACHE_ENTRIES);
+          for (const oldest of excess) {
+            await cache.delete(oldest);
+          }
         }
       } catch {
         // Ignore CacheStorage quota or privacy-mode errors.
