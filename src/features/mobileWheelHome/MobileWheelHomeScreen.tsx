@@ -9,17 +9,6 @@ import {
   type MouseEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import {
-  Home,
-  LayoutGrid,
-  Phone,
-  Search,
-  ShieldCheck,
-  User,
-  Users,
-  Volume2,
-  VolumeX,
-} from 'lucide-react';
 import { introAudioController } from '../../audio/introAudioController';
 import { useIntroMusic } from '../../hooks/useIntroMusic';
 import { useAuthActionsOptional, useAuthSessionOptional } from '../../context/AuthContext';
@@ -28,7 +17,7 @@ import type { OpenHandler } from '../../components/launcher/graph.config';
 import { warmLauncherAction } from '../../components/launcher/launcher.prefetch';
 import { triggerLuminousFlash } from '../../transitions/luminousFlash';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
-import { ElohimWheelAvatarButton } from './ElohimWheelAvatarButton';
+import { WheelChromeHud } from './WheelChromeHud';
 import { MobileWheelAllWorldsSheet } from './MobileWheelAllWorldsSheet';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import { MobileWheelSearchSheet } from './MobileWheelSearchSheet';
@@ -49,6 +38,7 @@ import { WORLD_SKIN_META, resolveSliceSkin } from './worldSkinPreviews';
 import { SpiritConstellationStage } from './spiritCards/SpiritConstellationStage';
 import { prefetchSpiritSlice } from './spiritCards/hooks/useSpiritSliceLoader';
 import './mobileWheelHome.css';
+import './wheelChromeHud.css';
 import './worldSkinPreviews.css';
 import {
   registerPageCommandHandler,
@@ -785,169 +775,25 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
         />
       )}
 
-      <header className="mwh-topbar">
-        {isOverlay ? (
-          <div className="mwh-overlay-left">
-            <button
-              type="button"
-              data-compact-touch="true"
-              className="mwh-brand-pill mwh-overlay-home-btn"
-              aria-label="Open Classic Home"
-              onClick={handleOpenClassicHome}
-            >
-              <Home size={15} strokeWidth={2.3} aria-hidden="true" />
-              <span className="mwh-brand-mark">NL</span>
-            </button>
-            <ElohimWheelAvatarButton
-              variant="overlay"
-              active={isInteractive}
-              onClick={handleOpenElohimSanctum}
-            />
-            <span className="mwh-overlay-paused-pill">PAUSED · SWITCH WORLD</span>
-          </div>
-        ) : (
-          <div className="mwh-brand-pill">
-            <span className="mwh-brand-mark">NL</span>
-            <span className="mwh-brand-sep" aria-hidden="true" />
-            <span className="mwh-brand-sub">Worlds</span>
-          </div>
-        )}
-
-        <div className="mwh-top-actions">
-          <button
-            type="button"
-            data-compact-touch="true"
-            className="mwh-top-pill-btn"
-            aria-label="All Worlds"
-            aria-expanded={allWorldsOpen}
-            onClick={() => setAllWorldsOpen(true)}
-          >
-            <LayoutGrid size={16} strokeWidth={2.2} aria-hidden="true" />
-            <span className="mwh-top-pill-label">All Worlds</span>
-            <span className="mwh-top-pill-count">{totalDestinations}</span>
-          </button>
-
-          <button
-            type="button"
-            data-compact-touch="true"
-            className="mwh-top-btn"
-            aria-label="Search destinations"
-            aria-expanded={searchOpen}
-            onClick={() => setSearchOpen(true)}
-          >
-            <Search size={18} strokeWidth={2.2} aria-hidden="true" />
-          </button>
-
-          {isOverlay ? (
-            <>
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn"
-                aria-label="Open AI Hotline"
-                onClick={handleHotlineAction}
-              >
-                <Phone size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn"
-                aria-label="Open Accounts"
-                title="Accounts (/accounts)"
-                onPointerDown={() => warmHandlerOnce('openAccounts')}
-                onClick={handleAccountsClick}
-              >
-                <Users size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn"
-                aria-label={auth?.user ? 'Open Profile' : 'Sign In'}
-                title={auth?.user ? 'Profile' : 'Sign In'}
-                onClick={handleProfileAction}
-              >
-                <User size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                data-compact-touch="true"
-                className={`mwh-top-btn${isIntroPlaying ? '' : ' is-muted'}`}
-                aria-label={isIntroPlaying ? 'Mute background music' : 'Play background music'}
-                aria-pressed={isIntroPlaying}
-                title={isIntroPlaying ? 'Background music on' : 'Play background music'}
-                onClick={toggleIntro}
-              >
-                {isIntroPlaying ? (
-                  <Volume2 size={18} strokeWidth={2.2} aria-hidden="true" />
-                ) : (
-                  <VolumeX size={18} strokeWidth={2.2} aria-hidden="true" />
-                )}
-              </button>
-
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn mwh-home-nav-btn"
-                aria-label="Open Classic Home"
-                title="Classic Home (/home)"
-                onClick={handleOpenClassicHome}
-              >
-                <Home size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-
-              <ElohimWheelAvatarButton
-                variant="topbar"
-                active={isInteractive}
-                onClick={handleOpenElohimSanctum}
-              />
-
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn"
-                aria-label="Open Accounts"
-                title="Accounts (/accounts)"
-                onPointerDown={() => warmHandlerOnce('openAccounts')}
-                onClick={handleAccountsClick}
-              >
-                <Users size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn"
-                aria-label={auth?.user ? 'Open Profile' : 'Sign In'}
-                title={auth?.user ? 'Profile' : 'Sign In'}
-                onClick={handleProfileAction}
-              >
-                <User size={18} strokeWidth={2.2} aria-hidden="true" />
-              </button>
-            </>
-          )}
-        </div>
-        {isAdminUser && (
-          <button
-            type="button"
-            data-compact-touch="true"
-            data-nl-admin-wheel-btn="true"
-            className="mwh-admin-quick-btn"
-            aria-label="Open Admin Command Center"
-            title="Admin Command Center (/admin)"
-            onClick={handleAdminClick}
-          >
-            <ShieldCheck size={14} strokeWidth={2.2} aria-hidden="true" />
-            <span className="mwh-admin-quick-label">Admin</span>
-          </button>
-        )}
-      </header>
+      <WheelChromeHud
+        isOverlay={isOverlay}
+        isInteractive={isInteractive}
+        isAdminUser={isAdminUser}
+        allWorldsOpen={allWorldsOpen}
+        searchOpen={searchOpen}
+        totalDestinations={totalDestinations}
+        isIntroPlaying={isIntroPlaying}
+        onOpenAllWorlds={() => setAllWorldsOpen(true)}
+        onOpenSearch={() => setSearchOpen(true)}
+        onToggleIntro={toggleIntro}
+        onOpenHotline={handleHotlineAction}
+        onOpenClassicHome={handleOpenClassicHome}
+        onOpenElohimSanctum={handleOpenElohimSanctum}
+        onWarmAccounts={() => warmHandlerOnce('openAccounts')}
+        onOpenAccounts={handleAccountsClick}
+        onOpenProfile={handleProfileAction}
+        onOpenAdmin={handleAdminClick}
+      />
 
       <main className="mwh-orbital-layout">
         <div ref={spring.wheelStageRef} className="mwh-wheel-stage">

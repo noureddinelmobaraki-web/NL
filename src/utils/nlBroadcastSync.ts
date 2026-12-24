@@ -95,10 +95,20 @@ function maybeCloseUnusedChannel(): void {
 }
 
 /**
- * Broadcasts a typed platform sync event to all other open tabs on the same origin.
- * Gracefully no-ops in environments without BroadcastChannel support.
+ * Broadcasts a typed platform sync event to same-tab subscribers immediately and
+ * to all other open tabs on the same origin via BroadcastChannel.
+ * Gracefully no-ops BroadcastChannel delivery when unavailable.
  */
 export function broadcastNlEvent(event: NlSyncEvent): void {
+  // Notify same-tab subscribers immediately (BroadcastChannel only delivers to other tabs)
+  subscribers.forEach((fn) => {
+    try {
+      fn(event);
+    } catch {
+      // Isolate individual subscriber errors
+    }
+  });
+
   if (typeof BroadcastChannel === 'undefined') return;
   try {
     if (sharedChannel) {
@@ -114,15 +124,14 @@ export function broadcastNlEvent(event: NlSyncEvent): void {
 }
 
 /**
- * Subscribes to cross-tab NL sync events.
+ * Subscribes to same-tab and cross-tab NL sync events.
  * Always call the returned unsubscribe function on unmount to prevent memory leaks.
  */
 export function subscribeNlEvents(handler: NlSyncEventHandler): () => void {
-  if (typeof BroadcastChannel === 'undefined') {
-    return () => {};
-  }
   subscribers.add(handler);
-  getOrCreateChannel();
+  if (typeof BroadcastChannel !== 'undefined') {
+    getOrCreateChannel();
+  }
   return () => {
     subscribers.delete(handler);
     maybeCloseUnusedChannel();

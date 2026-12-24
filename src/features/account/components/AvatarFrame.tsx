@@ -25,7 +25,7 @@ export const FRAME_LABELS: Record<FrameId, string> = {
   emerald: 'Emerald', orange: 'Orange',
 };
 
-const FRAME_GLOWS: Record<FrameId, [string, string]> = {
+export const FRAME_GLOWS: Record<FrameId, [string, string]> = {
   none: ['#85ced1', '#bb2649'],
   wood: ['#8b5e34', '#caa06a'],
   copper: ['#b87333', '#ffd9a0'],

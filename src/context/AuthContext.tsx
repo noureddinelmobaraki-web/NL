@@ -16,6 +16,7 @@ import { startKeepAlive, stopKeepAlive } from '../config/supabaseKeepAlive'
 import { isAdmin } from '../config/admin'
 import { useBackToClose } from '../hooks/useBackToClose'
 import { buildNlUrl, parseNlLocation } from '../utils/nlRouter'
+import { subscribeNlEvents } from '../utils/nlBroadcastSync'
 import type {
   AccountEnforcementState,
   UserRestrictedFeatures,
@@ -161,6 +162,8 @@ export interface AuthContextType {
   accountEnforcement: AccountEnforcementState
   profileDisplayName: string | null
   profileAvatarUrl: string | null
+  profileAvatarThumbhash?: string | null
+  profileFrame?: string | null
   // دوال المصادقة
   signInWithPassword: (email: string, password: string) => Promise<AuthResult>
   signUpWithPassword: (email: string, password: string, displayName?: string) => Promise<AuthResult>
@@ -184,6 +187,8 @@ export interface AuthSessionContextType {
   accountEnforcement: AccountEnforcementState
   profileDisplayName: string | null
   profileAvatarUrl: string | null
+  profileAvatarThumbhash?: string | null
+  profileFrame?: string | null
 }
 
 export interface AuthOverlayContextType {
@@ -231,6 +236,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   })
   const [profileDisplayName, setProfileDisplayName] = useState<string | null>(null)
   const [profileAvatarUrl, setProfileAvatarUrl] = useState<string | null>(null)
+  const [profileAvatarThumbhash, setProfileAvatarThumbhash] = useState<string | null>(null)
+  const [profileFrame, setProfileFrame] = useState<string | null>(null)
 
   const prevUrlBeforeProfileRef = useRef<string | null>(null)
 
@@ -396,6 +403,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setProfileOpen(false)
       setProfileDisplayName(null)
       setProfileAvatarUrl(null)
+      setProfileAvatarThumbhash(null)
+      setProfileFrame(null)
       setAccountEnforcement({
         checked: true,
         isBanned: false,
@@ -405,6 +414,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       })
     }
   }, [user])
+
+  useEffect(() => {
+    if (!userId) return undefined
+    return subscribeNlEvents((event) => {
+      if (event.type !== 'PROFILE_UPDATED' || event.userId !== userId) return
+      const { patch } = event
+      if (patch.display_name !== undefined) setProfileDisplayName(patch.display_name ?? null)
+      if (patch.avatar_url !== undefined) setProfileAvatarUrl(patch.avatar_url ?? null)
+      if (patch.avatar_thumbhash !== undefined) setProfileAvatarThumbhash(patch.avatar_thumbhash ?? null)
+      if (patch.frame !== undefined) setProfileFrame(patch.frame ?? null)
+    })
+  }, [userId])
 
   const openAuthModal = useCallback(() => {
     saveAuthReturnPath()
@@ -469,16 +490,35 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
         const selectColumns = isAdminUser
+          ? 'display_name, avatar_url, avatar_thumbhash, frame'
+          : 'display_name, avatar_url, avatar_thumbhash, frame, display_name_changed_at, is_banned, ban_reason, banned_until, restricted_features'
+        const fallbackSelectColumns = isAdminUser
           ? 'display_name, avatar_url'
           : 'display_name, avatar_url, display_name_changed_at, is_banned, ban_reason, banned_until, restricted_features'
-        const { data, error } = await client
+
+        const primaryRes = await client
           .from('profiles')
           .select(selectColumns)
           .eq('id', activeUser.id)
           .maybeSingle()
 
+        let profileData: unknown = primaryRes.data
+        let profileError: unknown = primaryRes.error
+
+        if (!cancelled && profileError) {
+          const fallbackRes = await client
+            .from('profiles')
+            .select(fallbackSelectColumns)
+            .eq('id', activeUser.id)
+            .maybeSingle()
+          if (!fallbackRes.error) {
+            profileData = fallbackRes.data
+            profileError = null
+          }
+        }
+
         if (cancelled) return
-        if (error || !data) {
+        if (profileError || !profileData) {
           if (!isAdminUser) {
             setAccountEnforcement({
               checked: true,
@@ -491,9 +531,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return
         }
 
-        const rawRow = data as {
+        const rawRow = profileData as {
           display_name?: string | null
           avatar_url?: string | null
+          avatar_thumbhash?: string | null
+          frame?: string | null
           display_name_changed_at?: string | null
           is_banned?: boolean | null
           ban_reason?: string | null
@@ -503,6 +545,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
         setProfileDisplayName(rawRow.display_name ?? null)
         setProfileAvatarUrl(rawRow.avatar_url ?? null)
+        setProfileAvatarThumbhash(rawRow.avatar_thumbhash ?? null)
+        setProfileFrame(rawRow.frame ?? null)
 
         if (isAdminUser) return
 
@@ -801,8 +845,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       accountEnforcement,
       profileDisplayName,
       profileAvatarUrl,
+      profileAvatarThumbhash,
+      profileFrame,
     }),
-    [session, user, loading, accountEnforcement, profileDisplayName, profileAvatarUrl],
+    [
+      session,
+      user,
+      loading,
+      accountEnforcement,
+      profileDisplayName,
+      profileAvatarUrl,
+      profileAvatarThumbhash,
+      profileFrame,
+    ],
   )
 
   const overlayValue = useMemo<AuthOverlayContextType>(

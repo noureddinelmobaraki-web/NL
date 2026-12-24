@@ -1,0 +1,354 @@
+/* ==========================================================================
+   NL World Wheel — Unified Zero-JS Fluid Corner/Notch HUD (Home + Overlay)
+   - Pure 5x4 fixed CSS Grid (zero JS ResizeObserver, zero layout thrashing)
+   - Physical LTR corner pinning (immune to RTL document mirroring)
+   - Zero transform-centering (immune to touch-fixes.css :active snap)
+   - Zero GPU blur filters (60fps on low-end mobile/desktop devices)
+   ========================================================================== */
+
+.mwh-root {
+  --mwh-focus-ring: 2px solid rgba(255, 255, 255, 0.88);
+}
+
+.mwh-root .mwh-topbar.mwh-hud-grid,
+.mwh-root.mwh-desktop .mwh-topbar.mwh-hud-grid,
+.nl-gta-wheel-overlay .mwh-topbar.mwh-hud-grid {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  max-width: none;
+  width: auto;
+  height: auto;
+  margin: 0;
+  direction: ltr;
+  contain: none;
+  pointer-events: none;
+  display: grid;
+  grid-template-columns: var(--mwh-corner-w) minmax(0, 1fr) auto minmax(0, 1fr) var(--mwh-corner-w);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  column-gap: var(--mwh-gap);
+  row-gap: var(--mwh-gap);
+  align-items: start;
+}
+
+.mwh-topbar.mwh-hud-grid button {
+  pointer-events: auto;
+}
+
+.mwh-topbar.mwh-hud-grid .mwh-overlay-paused-pill {
+  pointer-events: none;
+}
+
+/* Identity-bound painterly silhouettes (replaces fragile :nth-child rules) */
+.mwh-topbar.mwh-hud-grid .mwh-top-btn:nth-child(1),
+.mwh-topbar.mwh-hud-grid .mwh-top-btn:nth-child(2),
+.mwh-topbar.mwh-hud-grid .mwh-top-btn:nth-child(3) {
+  clip-path: none;
+}
+
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--search,
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--accounts {
+  clip-path: polygon(7% 3%, 55% 2%, 96% 8%, 98% 54%, 92% 96%, 46% 98%, 4% 92%, 2% 45%);
+}
+
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--home,
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--hotline {
+  clip-path: polygon(4% 8%, 50% 2%, 95% 5%, 99% 48%, 95% 94%, 49% 99%, 5% 95%, 1% 52%);
+}
+
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--profile:not(.mwh-profile-avatar-btn),
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--audio {
+  clip-path: polygon(5% 6%, 48% 1%, 94% 7%, 99% 50%, 93% 94%, 52% 99%, 6% 93%, 1% 49%);
+}
+
+/* Live User Avatar Profile Button (zero canvas/rAF/blur GPU overhead) */
+.mwh-topbar.mwh-hud-grid .mwh-profile-avatar-btn {
+  clip-path: none;
+  border-radius: 999px;
+  padding: 2px;
+  border: 1.5px solid var(--mwh-profile-ring, rgba(255, 255, 255, 0.36));
+  background: rgba(12, 14, 22, 0.92);
+  overflow: hidden;
+}
+
+.mwh-profile-avatar-frame {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 999px;
+  overflow: hidden;
+  contain: layout style paint;
+}
+
+.mwh-profile-avatar-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  border-radius: 999px;
+}
+
+/* Admin quick chip normalized inside grid */
+.mwh-topbar.mwh-hud-grid .mwh-admin-quick-btn.mwh-hud-slot--admin {
+  position: static;
+  top: auto;
+  left: auto;
+  right: auto;
+  bottom: auto;
+}
+
+/* Shared Top-Right Corner Arc: Home beside Profile, Accounts curving below */
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--home {
+  grid-column: 5;
+  grid-row: 1;
+  justify-self: start;
+  align-self: start;
+}
+
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--profile {
+  grid-column: 5;
+  grid-row: 1;
+  justify-self: end;
+  align-self: start;
+}
+
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--accounts {
+  grid-column: 5;
+  grid-row: 2;
+  justify-self: end;
+  align-self: start;
+}
+
+/* Shared Bottom-Right Corner: Mute (Home) / Hotline (Overlay) */
+.mwh-topbar.mwh-hud-grid .mwh-hud-slot--audio {
+  grid-column: 5;
+  grid-row: 4;
+  justify-self: end;
+  align-self: end;
+}
+
+/* ==========================================================================
+   DESKTOP (>= 601px) — Home & Overlay
+   ========================================================================== */
+@media (min-width: 601px) {
+  .mwh-root {
+    --mwh-edge: clamp(14px, 1.8vw, 28px);
+    --mwh-btn: clamp(38px, 3.2vw, 46px);
+    --mwh-elohim: clamp(44px, 3.8vw, 56px);
+    --mwh-pill-h: clamp(38px, 3.1vw, 44px);
+    --mwh-gap: clamp(8px, 1vw, 12px);
+    --mwh-corner-w: calc(var(--mwh-btn) * 2 + var(--mwh-gap));
+    padding-top: calc(max(var(--mwh-edge), env(safe-area-inset-top)) + var(--mwh-elohim) + 10px);
+  }
+
+  .mwh-root .mwh-topbar.mwh-hud-grid,
+  .mwh-root.mwh-desktop .mwh-topbar.mwh-hud-grid {
+    padding:
+      max(var(--mwh-edge), env(safe-area-inset-top))
+      max(var(--mwh-edge), env(safe-area-inset-right))
+      max(var(--mwh-edge), env(safe-area-inset-bottom))
+      max(var(--mwh-edge), env(safe-area-inset-left));
+  }
+
+  .nl-gta-wheel-overlay .mwh-topbar.mwh-hud-grid {
+    padding-right: calc(max(var(--mwh-edge), env(safe-area-inset-right)) + 52px);
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn {
+    width: var(--mwh-btn);
+    height: var(--mwh-btn);
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-elohim-glass-btn {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    align-self: start;
+    width: var(--mwh-elohim);
+    height: var(--mwh-elohim);
+    clip-path: none;
+    border-radius: 999px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--allworlds {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: center;
+    align-self: start;
+    height: var(--mwh-pill-h);
+    margin-top: calc(max(var(--mwh-edge), env(safe-area-inset-top)) * -1 + 8px);
+    padding: 0 clamp(14px, 1.4vw, 18px);
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--search {
+    grid-column: 4;
+    grid-row: 1;
+    justify-self: center;
+    align-self: start;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--paused {
+    grid-column: 1 / span 2;
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+  }
+
+  .mwh-topbar.mwh-hud-grid[data-hud-mode="home"] .mwh-hud-slot--admin {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+  }
+
+  .mwh-topbar.mwh-hud-grid[data-hud-mode="overlay"] .mwh-hud-slot--admin {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+    align-self: start;
+  }
+
+  .mwh-root .mwh-bottom-hint {
+    left: 76px;
+    right: 76px;
+  }
+}
+
+@media (max-width: 899px) {
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--paused {
+    display: none;
+  }
+
+  .mwh-topbar.mwh-hud-grid[data-hud-mode="overlay"] .mwh-hud-slot--admin {
+    grid-row: 2;
+  }
+}
+
+/* ==========================================================================
+   MOBILE (<= 600px) — Home & Overlay
+   ========================================================================== */
+@media (max-width: 600px) {
+  .mwh-root {
+    --mwh-edge: 12px;
+    --mwh-btn: 34px;
+    --mwh-elohim: 42px;
+    --mwh-gap: 6px;
+    --mwh-corner-w: calc(var(--mwh-btn) * 2 + var(--mwh-gap));
+    padding:
+      calc(max(10px, env(safe-area-inset-top)) + 44px)
+      max(12px, env(safe-area-inset-right))
+      max(8px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .mwh-root .mwh-topbar.mwh-hud-grid {
+    padding:
+      max(10px, env(safe-area-inset-top))
+      max(12px, env(safe-area-inset-right))
+      max(12px, env(safe-area-inset-bottom))
+      max(12px, env(safe-area-inset-left));
+  }
+
+  .nl-gta-wheel-overlay .mwh-topbar.mwh-hud-grid {
+    padding-right: calc(max(10px, env(safe-area-inset-right)) + 44px);
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn {
+    width: var(--mwh-btn);
+    height: var(--mwh-btn);
+    border-radius: 999px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--allworlds {
+    grid-column: 1;
+    grid-row: 1;
+    justify-self: start;
+    align-self: start;
+    height: var(--mwh-btn);
+    padding: 0 8px;
+    gap: 4px;
+    border-radius: 999px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--allworlds .mwh-top-pill-label {
+    display: none;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--search {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: start;
+    align-self: start;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-elohim-glass-btn {
+    grid-column: 3;
+    grid-row: 1;
+    justify-self: center;
+    align-self: start;
+    width: var(--mwh-elohim);
+    height: var(--mwh-elohim);
+    margin-top: -2px;
+    clip-path: none;
+    border-radius: 999px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-hud-slot--admin,
+  .mwh-topbar.mwh-hud-grid[data-hud-mode="overlay"] .mwh-hud-slot--admin {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: start;
+    align-self: start;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+  }
+
+  .mwh-root .mwh-bottom-hint {
+    left: 56px;
+    right: 56px;
+  }
+
+  .mwh-root .mwh-spirit-arc-grid {
+    padding-bottom: max(56px, calc(env(safe-area-inset-bottom) + 52px));
+  }
+}
+
+@media (max-width: 360px) {
+  .mwh-root {
+    --mwh-elohim: 40px;
+  }
+}
+
+/* Focus-visible rings, touch anti-warp & reduced motion */
+.mwh-topbar.mwh-hud-grid button:focus-visible {
+  outline: var(--mwh-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .mwh-topbar.mwh-hud-grid .mwh-top-pill-btn,
+  .mwh-topbar.mwh-hud-grid .mwh-elohim-glass-btn,
+  .mwh-topbar.mwh-hud-grid .mwh-profile-avatar-btn {
+    overflow: clip;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    backface-visibility: hidden;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-pill-btn:active,
+  .mwh-topbar.mwh-hud-grid .mwh-elohim-glass-btn:active,
+  .mwh-topbar.mwh-hud-grid .mwh-profile-avatar-btn:active {
+    transform: none !important;
+    opacity: 0.82;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mwh-topbar.mwh-hud-grid button,
+  .mwh-topbar.mwh-hud-grid button:active {
+    transition: none;
+    transform: none;
+  }
+}
