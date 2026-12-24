@@ -38,6 +38,16 @@ html.nl-modal-open .nl-wheel-dock-bar {
   transition: border-color 160ms ease, background-color 160ms ease, gap 160ms ease;
 }
 
+.nl-wheel-dock-bar .nl-bridge-bar-pill {
+  pointer-events: auto;
+}
+
+.nl-wheel-dock-bar.is-overlay-open .nl-bridge-bar-pill,
+body[data-hide-notch='true'] .nl-wheel-dock-bar .nl-bridge-bar-pill,
+html.nl-modal-open .nl-wheel-dock-bar .nl-bridge-bar-pill {
+  pointer-events: none;
+}
+
 .nl-wheel-pill-cluster:focus-within {
   border-color: rgba(255, 255, 255, 0.32);
   background: rgba(16, 19, 31, 0.94);

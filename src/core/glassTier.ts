@@ -23,7 +23,7 @@ interface NavigatorBrand {
   version?: string;
 }
 
-interface NavigatorWithExtras extends Navigator {
+interface NavigatorWithExtras extends Omit<Navigator, 'connection'> {
   deviceMemory?: number;
   connection?: {
     saveData?: boolean;

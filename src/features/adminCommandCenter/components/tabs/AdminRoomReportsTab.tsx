@@ -187,12 +187,15 @@ export const AdminRoomReportsTab: React.FC<AdminRoomReportsTabProps> = ({
 
       try {
         const rangeEnd = offset + REPORTS_PAGE_LIMIT - 1;
-        let { data, error: fetchErr } = await supabase
+        const initialRes = await supabase
           .from('room_wall_reports')
           .select(ROOM_REPORTS_SELECT)
           .order('created_at', { ascending: false })
           .range(offset, rangeEnd)
           .limit(REPORTS_PAGE_LIMIT);
+
+        let data: unknown[] | null = initialRes.data;
+        let fetchErr = initialRes.error;
 
         if (
           fetchErr &&

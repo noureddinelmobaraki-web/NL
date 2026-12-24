@@ -387,10 +387,13 @@ export async function fetchRoomItemsPage(
       query = query.or('is_hidden.is.null,is_hidden.eq.false');
     }
 
-    let { data, error } = await query
+    const initialRes = await query
       .order('created_at', { ascending: true })
       .order('id', { ascending: true })
       .range(safeOffset, safeOffset + safeLimit - 1);
+
+    let data: unknown[] | null = initialRes.data;
+    let error = initialRes.error;
 
     if (
       error &&
@@ -935,11 +938,14 @@ export async function createRoomItem(
     ...(mediaThumbhashes ? { media_thumbhashes: mediaThumbhashes } : {}),
   };
 
-  let { data, error } = await supabase
+  const initialRes = await supabase
     .from('room_wall_items')
     .insert(insertPayload)
     .select(ROOM_ITEM_COLUMNS)
     .single();
+
+  let data: unknown = initialRes.data;
+  let error = initialRes.error;
 
   if (
     error &&

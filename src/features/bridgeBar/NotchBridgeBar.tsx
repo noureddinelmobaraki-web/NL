@@ -45,7 +45,7 @@ export const NotchBridgeBar: React.FC<NotchBridgeBarProps> = ({
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="hidden sm:inline-flex items-center gap-0.5 rounded-full border border-white/12 bg-[#121216]/85 sm:backdrop-blur-md px-1 py-0.5 text-white shadow-lg"
+      className="nl-bridge-bar-pill hidden sm:inline-flex items-center gap-0.5 rounded-full border border-white/12 bg-[#121216]/85 sm:backdrop-blur-md px-1 py-0.5 text-white shadow-lg"
     >
       {hasBack && (
         <button
