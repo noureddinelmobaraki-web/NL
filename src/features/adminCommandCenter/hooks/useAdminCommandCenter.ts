@@ -5,8 +5,9 @@
  * Master state & lazy tab data orchestrator for the full-screen `/admin` Command Center.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { isAdmin } from '../../../config/admin';
+import { isSupabaseConfigured, supabase } from '../../../config/supabase';
 import { useAuthSessionOptional } from '../../../context/AuthContext';
 import {
   clearLiveErrorLogs,
@@ -19,9 +20,11 @@ import {
   saveSiteControlSettings,
   toggleAnnouncementActive,
 } from '../services/adminCommandService';
+import { computeAdminBadges } from '../utils/adminNavRegistry';
 import { broadcastSiteControlSettings } from './useSiteControlRuntime';
 import {
   DEFAULT_SITE_CONTROL_SETTINGS,
+  type AdminBadgeCounts,
   type AdminSectionId,
   type FullAdminUser,
   type LiveErrorLog,
@@ -37,35 +40,30 @@ export function useAdminCommandCenter() {
 
   const [activeSection, setActiveSection] = useState<AdminSectionId>('overview');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
 
-  // Users state
   const [users, setUsers] = useState<FullAdminUser[]>([]);
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [usersLoaded, setUsersLoaded] = useState(false);
 
-  // Announcements state
   const [announcements, setAnnouncements] = useState<SiteAnnouncement[]>([]);
   const [announcementsLoading, setAnnouncementsLoading] = useState(false);
   const [announcementsError, setAnnouncementsError] = useState<string | null>(null);
   const [announcementsLoaded, setAnnouncementsLoaded] = useState(false);
 
-  // Site control state
-  const [siteControl, setSiteControl] = useState<SiteControlSettings>(
-    DEFAULT_SITE_CONTROL_SETTINGS,
-  );
+  const [siteControl, setSiteControl] = useState<SiteControlSettings>(DEFAULT_SITE_CONTROL_SETTINGS);
   const [siteControlLoading, setSiteControlLoading] = useState(false);
   const [siteControlSaving, setSiteControlSaving] = useState(false);
   const [siteControlError, setSiteControlError] = useState<string | null>(null);
   const [siteControlLoaded, setSiteControlLoaded] = useState(false);
 
-  // Logs state
   const [logs, setLogs] = useState<LiveErrorLog[]>([]);
   const [logsLoading, setLogsLoading] = useState(false);
   const [logsError, setLogsError] = useState<string | null>(null);
   const [logsLoaded, setLogsLoaded] = useState(false);
 
-  // Cross-tab user archive jump target
+  const [openRoomReportsCount, setOpenRoomReportsCount] = useState<number>(0);
   const [archiveTargetUserKey, setArchiveTargetUserKey] = useState<string | null>(null);
 
   const loadUsers = useCallback(async () => {
@@ -129,12 +127,27 @@ export function useAdminCommandCenter() {
     }
   }, [adminAuthorized]);
 
-  // Lazy-load data as sections are visited
+  const refreshOpenRoomReportsCount = useCallback(async () => {
+    if (!adminAuthorized || !isSupabaseConfigured) return;
+    try {
+      const { count } = await supabase
+        .from('room_wall_reports')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'open');
+      if (typeof count === 'number') setOpenRoomReportsCount(count);
+    } catch {
+      /* non-fatal badge poll */
+    }
+  }, [adminAuthorized]);
+
   useEffect(() => {
     if (!adminAuthorized) return;
-    if ((activeSection === 'overview' || activeSection === 'users') && !usersLoaded) {
-      void loadUsers();
-    }
+    void refreshOpenRoomReportsCount();
+  }, [adminAuthorized, refreshOpenRoomReportsCount]);
+
+  useEffect(() => {
+    if (!adminAuthorized) return;
+    if ((activeSection === 'overview' || activeSection === 'users') && !usersLoaded) void loadUsers();
     if ((activeSection === 'overview' || activeSection === 'broadcast') && !announcementsLoaded) {
       void loadAnnouncements();
     }
@@ -146,9 +159,7 @@ export function useAdminCommandCenter() {
     ) {
       void loadSiteControl();
     }
-    if ((activeSection === 'overview' || activeSection === 'logs') && !logsLoaded) {
-      void loadLogs();
-    }
+    if ((activeSection === 'overview' || activeSection === 'logs') && !logsLoaded) void loadLogs();
   }, [
     activeSection,
     adminAuthorized,
@@ -161,6 +172,17 @@ export function useAdminCommandCenter() {
     siteControlLoaded,
     usersLoaded,
   ]);
+
+  const refreshAll = useCallback(async () => {
+    if (!adminAuthorized) return;
+    await Promise.allSettled([
+      loadUsers(),
+      loadAnnouncements(),
+      loadSiteControl(),
+      loadLogs(),
+      refreshOpenRoomReportsCount(),
+    ]);
+  }, [adminAuthorized, loadUsers, loadAnnouncements, loadSiteControl, loadLogs, refreshOpenRoomReportsCount]);
 
   const handleSaveSiteControl = useCallback(
     async (next: SiteControlSettings): Promise<boolean> => {
@@ -188,12 +210,11 @@ export function useAdminCommandCenter() {
       setAnnouncementsError(null);
       try {
         const saved = await saveAnnouncement(draft);
-        setAnnouncements((prev) => {
-          const exists = prev.some((a) => a.id === saved.id);
-          return exists
+        setAnnouncements((prev) =>
+          prev.some((a) => a.id === saved.id)
             ? prev.map((a) => (a.id === saved.id ? saved : a))
-            : [saved, ...prev];
-        });
+            : [saved, ...prev],
+        );
         return true;
       } catch (err) {
         setAnnouncementsError(err instanceof Error ? err.message : 'تعذر حفظ الإعلان.');
@@ -207,9 +228,7 @@ export function useAdminCommandCenter() {
     async (id: string, nextActive: boolean): Promise<void> => {
       if (!adminAuthorized) return;
       await toggleAnnouncementActive(id, nextActive);
-      setAnnouncements((prev) =>
-        prev.map((a) => (a.id === id ? { ...a, is_active: nextActive } : a)),
-      );
+      setAnnouncements((prev) => prev.map((a) => (a.id === id ? { ...a, is_active: nextActive } : a)));
     },
     [adminAuthorized],
   );
@@ -228,9 +247,7 @@ export function useAdminCommandCenter() {
       if (!adminAuthorized) return;
       await clearLiveErrorLogs(filterType);
       setLogs((prev) =>
-        filterType && filterType !== 'all'
-          ? prev.filter((l) => l.log_type !== filterType)
-          : [],
+        filterType && filterType !== 'all' ? prev.filter((l) => l.log_type !== filterType) : [],
       );
     },
     [adminAuthorized],
@@ -241,6 +258,18 @@ export function useAdminCommandCenter() {
     setActiveSection('archive');
   }, []);
 
+  const badgeCounts: AdminBadgeCounts = useMemo(
+    () =>
+      computeAdminBadges({
+        users,
+        announcements,
+        siteControl,
+        logs,
+        openRoomReports: openRoomReportsCount,
+      }),
+    [users, announcements, siteControl, logs, openRoomReportsCount],
+  );
+
   return {
     adminAuthorized,
     adminEmail: userEmail,
@@ -248,6 +277,13 @@ export function useAdminCommandCenter() {
     setActiveSection,
     sidebarCollapsed,
     setSidebarCollapsed,
+    commandPaletteOpen,
+    setCommandPaletteOpen,
+    badgeCounts,
+    openRoomReportsCount,
+    setOpenRoomReportsCount,
+    refreshOpenRoomReportsCount,
+    refreshAll,
     users,
     usersLoading,
     usersError,

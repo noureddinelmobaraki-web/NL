@@ -14,6 +14,7 @@ import {
   LayoutGrid,
   Phone,
   Search,
+  ShieldCheck,
   User,
   Users,
   Volume2,
@@ -27,6 +28,7 @@ import type { OpenHandler } from '../../components/launcher/graph.config';
 import { warmLauncherAction } from '../../components/launcher/launcher.prefetch';
 import { triggerLuminousFlash } from '../../transitions/luminousFlash';
 import { PageSkinBackdrop } from '../shared/PageSkinBackdrop';
+import { ElohimWheelAvatarButton } from './ElohimWheelAvatarButton';
 import { MobileWheelAllWorldsSheet } from './MobileWheelAllWorldsSheet';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import { MobileWheelSearchSheet } from './MobileWheelSearchSheet';
@@ -719,6 +721,20 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
     }
   }, [auth?.user, authActions, onCloseOverlay]);
 
+  const handleAdminClick = useCallback(() => {
+    if (!isAdminUser) return;
+    onCloseOverlay?.({ navigated: true });
+    playLaunchChord(soundEnabledRef.current);
+    try {
+      introAudioController.fadeOut(450);
+    } catch {
+      /* never block navigation */
+    }
+    app.openAdminCommandCenter();
+    app.setTheme('midnight');
+    app.setLoaded(true);
+  }, [isAdminUser, onCloseOverlay, app]);
+
   const handleCloseSearch = useCallback(() => {
     setSearchOpen(false);
     setSearchQuery('');
@@ -782,21 +798,11 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
               <Home size={15} strokeWidth={2.3} aria-hidden="true" />
               <span className="mwh-brand-mark">NL</span>
             </button>
-            <button
-              type="button"
-              data-compact-touch="true"
-              className="mwh-elohim-glass-btn mwh-elohim-glass-btn--overlay"
-              aria-label="Open Elohim Concierge"
-              title="Elohim Concierge"
+            <ElohimWheelAvatarButton
+              variant="overlay"
+              active={isInteractive}
               onClick={handleOpenElohimSanctum}
-            >
-              <img
-                src="/assets/elohim/base_idle.webp"
-                alt=""
-                className="mwh-elohim-glass-avatar"
-                draggable={false}
-              />
-            </button>
+            />
             <span className="mwh-overlay-paused-pill">PAUSED · SWITCH WORLD</span>
           </div>
         ) : (
@@ -896,21 +902,11 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
                 <Home size={18} strokeWidth={2.2} aria-hidden="true" />
               </button>
 
-              <button
-                type="button"
-                data-compact-touch="true"
-                className="mwh-top-btn mwh-elohim-glass-btn"
-                aria-label="Open Elohim Concierge"
-                title="Elohim Concierge"
+              <ElohimWheelAvatarButton
+                variant="topbar"
+                active={isInteractive}
                 onClick={handleOpenElohimSanctum}
-              >
-                <img
-                  src="/assets/elohim/base_idle.webp"
-                  alt=""
-                  className="mwh-elohim-glass-avatar"
-                  draggable={false}
-                />
-              </button>
+              />
 
               <button
                 type="button"
@@ -937,6 +933,20 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
             </>
           )}
         </div>
+        {isAdminUser && (
+          <button
+            type="button"
+            data-compact-touch="true"
+            data-nl-admin-wheel-btn="true"
+            className="mwh-admin-quick-btn"
+            aria-label="Open Admin Command Center"
+            title="Admin Command Center (/admin)"
+            onClick={handleAdminClick}
+          >
+            <ShieldCheck size={14} strokeWidth={2.2} aria-hidden="true" />
+            <span className="mwh-admin-quick-label">Admin</span>
+          </button>
+        )}
       </header>
 
       <main className="mwh-orbital-layout">

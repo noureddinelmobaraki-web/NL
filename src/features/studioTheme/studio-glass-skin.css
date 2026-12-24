@@ -312,15 +312,40 @@
 }
 }
 
-/* Mobile / reduced-motion performance guard */
+/* Mobile / reduced-motion performance guard (skip when glass-lite disables blur) */
 @media (max-width: 768px), (prefers-reduced-motion: reduce) {
-  .nl-studio-glass-panel,
-  .nl-studio-glass-surface,
-  .nl-studio-glass-header,
-  .nl-studio-glass-btn {
+  :root:not([data-nl-glass-tier="lite"]) .nl-studio-glass-panel,
+  :root:not([data-nl-glass-tier="lite"]) .nl-studio-glass-surface,
+  :root:not([data-nl-glass-tier="lite"]) .nl-studio-glass-header,
+  :root:not([data-nl-glass-tier="lite"]) .nl-studio-glass-btn {
     backdrop-filter: blur(8px) saturate(135%);
     -webkit-backdrop-filter: blur(8px) saturate(135%);
   }
+}
+
+/* Glass-Lite hardware tier: disable backdrop-filter and use crisp opaque dark surfaces */
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-panel,
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-surface,
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-header,
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-btn {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-panel {
+  background: linear-gradient(165deg, #101420 0%, #0b0e17 100%) !important;
+}
+
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-surface {
+  background: linear-gradient(135deg, #121726 0%, #0d111c 100%) !important;
+}
+
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-header {
+  background: #0c101b !important;
+}
+
+:root[data-nl-glass-tier="lite"] .nl-studio-glass-btn {
+  background: #171d2e;
 }
 
 /* Scoped automatic optical-glass harmonization for existing dark cards inside StudioGlassShell */

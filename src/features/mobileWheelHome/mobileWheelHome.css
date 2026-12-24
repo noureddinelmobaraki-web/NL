@@ -1245,7 +1245,7 @@
   }
 }
 
-/* ── Light Frosted-Glass Elohim Quick-Access Button ── */
+/* -- Light Frosted-Glass Elohim Quick-Access Button -- */
 
 .mwh-elohim-glass-btn {
   position: relative;
@@ -1256,6 +1256,7 @@
   height: 40px;
   padding: 2px;
   border-radius: 999px;
+  clip-path: none;
   border: 1px solid rgba(255, 255, 255, 0.44);
   background:
     radial-gradient(circle at 30% 24%, rgba(255, 255, 255, 0.56) 0%, rgba(226, 255, 242, 0.24) 48%, rgba(16, 46, 36, 0.34) 100%);
@@ -1264,12 +1265,12 @@
     inset 0 -2px 6px rgba(0, 255, 136, 0.16),
     0 4px 16px rgba(0, 0, 0, 0.32),
     0 0 18px rgba(0, 255, 136, 0.16);
-  backdrop-filter: blur(var(--nl-glass-blur-sm, 10px));
-  -webkit-backdrop-filter: blur(var(--nl-glass-blur-sm, 10px));
+  backdrop-filter: var(--nl-glass-blur-sm, none);
+  -webkit-backdrop-filter: var(--nl-glass-blur-sm, none);
   overflow: hidden;
   cursor: pointer;
   flex-shrink: 0;
-  transition: transform 160ms ease, border-color 180ms ease, box-shadow 180ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), border-color 160ms ease, opacity 140ms ease;
 }
 
 .mwh-elohim-glass-btn::after {
@@ -1296,15 +1297,52 @@
   height: 40px;
 }
 
-.mwh-elohim-glass-avatar {
+.mwh-elohim-glass-avatar-frame {
+  position: relative;
+  z-index: 1;
+  display: block;
   width: 100%;
   height: 100%;
-  border-radius: 999px;
-  object-fit: cover;
-  object-position: 50% 18%;
+  border-radius: 50%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.mwh-elohim-glass-avatar {
+  position: absolute;
+  width: 235.71%;
+  height: 285.71%;
+  left: -66.07%;
+  top: -58.93%;
+  max-width: none;
   display: block;
   pointer-events: none;
-  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.38));
+  user-select: none;
+  filter: none;
+}
+
+.mwh-elohim-glass-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: block;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 220ms ease;
+}
+
+.mwh-elohim-glass-canvas.is-ready {
+  opacity: 1;
+}
+
+:root[data-nl-glass-tier="lite"] .mwh-elohim-glass-btn {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: rgba(16, 46, 36, 0.92);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.32);
+  border-color: rgba(167, 243, 208, 0.42);
 }
 
 @media (hover: hover) {
@@ -1352,11 +1390,90 @@
   .mwh-top-btn,
   .mwh-top-pill-btn,
   .mwh-elohim-glass-btn,
+  .mwh-elohim-glass-canvas,
   .mwh-wedge-path,
   .mwh-wedge-dry,
   .mwh-wedge-speck,
   .mwh-brush-group,
   .mwh-hub {
+    transition: none;
+  }
+}
+
+/* Admin-Only Quick-Access Chip (out-of-flow: zero shift to topbar buttons) */
+.mwh-admin-quick-btn {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  z-index: 22;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding: 0 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(248, 113, 113, 0.34);
+  background: rgba(20, 12, 16, 0.88);
+  color: #fca5a5;
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+@media (hover: hover) {
+  .mwh-admin-quick-btn:hover {
+    background: rgba(127, 29, 29, 0.42);
+    border-color: rgba(248, 113, 113, 0.65);
+    color: #fecaca;
+  }
+}
+
+.mwh-admin-quick-btn:active {
+  transform: scale(0.93);
+}
+
+.mwh-admin-quick-btn:focus-visible {
+  outline: 2px solid rgba(248, 113, 113, 0.85);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .mwh-admin-quick-btn {
+    top: calc(100% + 4px);
+    width: 28px;
+    height: 28px;
+    padding: 0;
+  }
+
+  .mwh-admin-quick-label {
+    display: none;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .mwh-admin-quick-btn {
+    overflow: clip;
+    -webkit-mask-image: -webkit-radial-gradient(white, black);
+    backface-visibility: hidden;
+  }
+
+  .mwh-admin-quick-btn:active {
+    transform: none !important;
+    opacity: 0.82;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mwh-admin-quick-btn {
     transition: none;
   }
 }

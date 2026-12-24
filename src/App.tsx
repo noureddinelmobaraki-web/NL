@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import { useEffect, useState, Suspense, memo, lazy } from "react";
+import { useEffect, useRef, useState, Suspense, memo, lazy } from "react";
 import { lazyWithRetry } from './utils/lazyWithRetry';
 import { savePrefs } from './utils/userPrefs';
 import { applyTheme as applyThemeUtil } from './utils/themeSwitcher';
@@ -291,6 +291,7 @@ function AppStageRouter() {
     closeAiStyleLab,
     closeAdminCommandCenter,
     navigateTo,
+    returnToWelcome,
     endTransition,
     openMusic,
   } = useAppActions();
@@ -305,6 +306,7 @@ function AppStageRouter() {
 
   const [elohimDismissed, setElohimDismissed] = useState<boolean>(() => shouldBypassElohimEntry());
   const openSanctumNonce = useElohimMediaStageStore((s) => s.openSanctumNonce);
+  const handledSanctumNonceRef = useRef<number>(0);
   useEffect(() => {
     if (!elohimDismissed && activePage !== 'home') {
       setElohimDismissed(true);
@@ -312,12 +314,13 @@ function AppStageRouter() {
   }, [elohimDismissed, activePage]);
 
   useEffect(() => {
-    if (openSanctumNonce <= 0) return;
-    if (activePage !== 'home') {
-      navigateTo('home');
-    }
+    if (openSanctumNonce <= handledSanctumNonceRef.current) return;
+    handledSanctumNonceRef.current = openSanctumNonce;
     setElohimDismissed(false);
-  }, [openSanctumNonce, activePage, navigateTo]);
+    if (activePage !== 'home' || loaded) {
+      returnToWelcome();
+    }
+  }, [openSanctumNonce, activePage, loaded, returnToWelcome]);
 
   const [callHostMounted, setCallHostMounted] = useState(false);
   useEffect(() => {

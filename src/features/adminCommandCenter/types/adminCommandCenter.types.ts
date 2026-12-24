@@ -28,6 +28,36 @@ export type AdminSectionId =
   | 'musicBattle'
   | 'logs';
 
+export type AdminNavGroupId = 'command' | 'community' | 'content' | 'platform';
+
+export interface AdminNavGroupMeta {
+  id: AdminNavGroupId;
+  labelAr: string;
+  order: number;
+}
+
+export interface AdminNavItemMeta {
+  id: AdminSectionId;
+  groupId: AdminNavGroupId;
+  labelAr: string;
+  labelEn: string;
+  hintAr: string;
+  keywords: string[];
+}
+
+export interface AdminBadgeCounts {
+  totalUsers: number;
+  bannedUsers: number;
+  restrictedUsers: number;
+  activeAnnouncements: number;
+  openRoomReports: number;
+  errorLogs: number;
+  disabledStudios: number;
+  maintenanceSections: number;
+  hiddenSolarOrbs: number;
+  maintenanceGlobal: boolean;
+}
+
 export type AnnouncementSeverity = 'info' | 'success' | 'warning' | 'urgent';
 
 export type ArchiveViewerMode = 'byUser' | 'byStudio';
