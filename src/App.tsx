@@ -20,6 +20,7 @@ import {
 } from './context/AppContext';
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { useRouteSeo } from './hooks/useRouteSeo';
+import { useBrowserChromeTheme } from './hooks/useBrowserChromeTheme';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
 import { useDeviceType } from './hooks/useDeviceType';
 import { isTimeFrozen } from './utils/timeFreezeController';
@@ -478,7 +479,17 @@ function AppStageRouter() {
                                                             : null;
 
   const isAnyPageActive = activeOverlayId !== null;
+  const hasSearchParam =
+    typeof window !== 'undefined' &&
+    new URLSearchParams(window.location.search).has('q');
+  const showElohimEntry = !loaded && !elohimDismissed && !hasSearchParam;
+
   useRouteSeo(activeOverlayId, isSeriesOpen, liquidGlassMode);
+  useBrowserChromeTheme(!loaded ? 'welcome' : activeOverlayId ?? 'home', {
+    showElohimEntry,
+    isSeriesOpen,
+    liquidGlassMode,
+  });
 
   useEffect(() => {
     if (isAnyPageActive) {
@@ -758,44 +769,36 @@ function AppStageRouter() {
         </div>
       ) : (
         <div className="nl-time-freeze-stage">
-          {(() => {
-            const hasSearchParam =
-              typeof window !== 'undefined' &&
-              new URLSearchParams(window.location.search).has('q');
-            const showElohimEntry = !loaded && !elohimDismissed && !hasSearchParam;
-            return (
-              <SectionErrorBoundary
-                sectionName={
-                  showElohimEntry
-                    ? 'ElohimConcierge'
-                    : !loaded
-                      ? isMobile
-                        ? 'MobileWheelHome'
-                        : 'DesktopWheelHome'
-                      : 'MainHomeScreen'
-                }
-              >
-                <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
-                  {showElohimEntry ? (
-                    <LazyElohimConciergeScreen
-                      onSkipToWheel={(alwaysSkip) => {
-                        if (alwaysSkip) persistAlwaysSkipPreference(true);
-                        setElohimDismissed(true);
-                      }}
-                      onDismissForNavigation={() => setElohimDismissed(true)}
-                      onStartVoiceCall={() => {
-                        setCallHostMounted(true);
-                      }}
-                    />
-                  ) : !loaded && !hasSearchParam ? (
-                    <LazyMobileWheelHomeScreen variant={isMobile ? 'mobile' : 'desktop'} />
-                  ) : (
-                    <LazyMainHomeScreen />
-                  )}
-                </Suspense>
-              </SectionErrorBoundary>
-            );
-          })()}
+          <SectionErrorBoundary
+            sectionName={
+              showElohimEntry
+                ? 'ElohimConcierge'
+                : !loaded
+                  ? isMobile
+                    ? 'MobileWheelHome'
+                    : 'DesktopWheelHome'
+                  : 'MainHomeScreen'
+            }
+          >
+            <Suspense fallback={<NlStagLoader variant="fullscreen" />}>
+              {showElohimEntry ? (
+                <LazyElohimConciergeScreen
+                  onSkipToWheel={(alwaysSkip) => {
+                    if (alwaysSkip) persistAlwaysSkipPreference(true);
+                    setElohimDismissed(true);
+                  }}
+                  onDismissForNavigation={() => setElohimDismissed(true)}
+                  onStartVoiceCall={() => {
+                    setCallHostMounted(true);
+                  }}
+                />
+              ) : !loaded && !hasSearchParam ? (
+                <LazyMobileWheelHomeScreen variant={isMobile ? 'mobile' : 'desktop'} />
+              ) : (
+                <LazyMainHomeScreen />
+              )}
+            </Suspense>
+          </SectionErrorBoundary>
         </div>
       )}
     </>

@@ -6,6 +6,7 @@ import {
   type MouseEvent,
 } from 'react';
 import { resolveItemSkin } from '../worldSkinPreviews';
+import { isNativeMultiTabClick, resolveWheelDestinationHref } from '../wheelDestinationLink';
 import {
   resolveSpiritPalette,
   type MobileWheelItem,
@@ -83,29 +84,8 @@ const SpiritFallbackGlyph = memo(function SpiritFallbackGlyph({
   );
 });
 
-const SpiritLaunchArrow = memo(function SpiritLaunchArrow() {
-  return (
-    <svg
-      className="mwh-spirit-launch-cue"
-      width="12"
-      height="12"
-      viewBox="0 0 14 14"
-      fill="none"
-      aria-hidden="true"
-    >
-      <path
-        d="M3.5 10.5L10.5 3.5M10.5 3.5H5.25M10.5 3.5V8.75"
-        stroke="currentColor"
-        strokeWidth="1.65"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
-});
-
 export const SpiritCardFrame = memo(
-  forwardRef<HTMLButtonElement, SpiritCardFrameProps>(function SpiritCardFrame(
+  forwardRef<HTMLAnchorElement, SpiritCardFrameProps>(function SpiritCardFrame(
     {
       item,
       sliceId,
@@ -163,14 +143,19 @@ export const SpiritCardFrame = memo(
       .filter(Boolean)
       .join(' ');
 
-    const handleClick = (e: MouseEvent<HTMLButtonElement>) => {
+    const resolvedHref = resolveWheelDestinationHref(item.route);
+
+    const handleClick = (e: MouseEvent<HTMLAnchorElement>) => {
+      if (isNativeMultiTabClick(e)) return;
+      e.preventDefault();
       onLaunch(item, { clientX: e.clientX, clientY: e.clientY });
     };
 
     return (
-      <button
+      <a
         ref={ref}
-        type="button"
+        href={resolvedHref}
+        draggable={false}
         className={className}
         style={cardStyle}
         data-spirit-id={item.id}
@@ -235,7 +220,6 @@ export const SpiritCardFrame = memo(
                 {item.label}
                 {isHidden && <span className="mwh-admin-hidden-tag"> (Hidden)</span>}
               </span>
-              <SpiritLaunchArrow />
             </span>
 
             <span className="mwh-spirit-sub">{item.sub}</span>
@@ -245,7 +229,7 @@ export const SpiritCardFrame = memo(
           {/* L3: GPU-only organic focus & hover luminous halo */}
           <span className="mwh-spirit-focus-halo" aria-hidden="true" />
         </span>
-      </button>
+      </a>
     );
   }),
 );

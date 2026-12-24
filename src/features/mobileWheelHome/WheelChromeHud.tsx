@@ -79,7 +79,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
         <button
           type="button"
           data-compact-touch="true"
-          className="mwh-top-pill-btn mwh-hud-slot--allworlds"
+          className="mwh-top-pill-btn mwh-hud-slot--allworlds mwh-optic-invert"
           aria-label="All Worlds"
           aria-haspopup="dialog"
           aria-expanded={allWorldsOpen}
@@ -93,7 +93,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
         <button
           type="button"
           data-compact-touch="true"
-          className="mwh-top-btn mwh-hud-slot--search"
+          className="mwh-top-btn mwh-hud-slot--search mwh-optic-invert"
           aria-label="Search destinations"
           aria-haspopup="dialog"
           aria-expanded={searchOpen}
@@ -105,7 +105,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
         <button
           type="button"
           data-compact-touch="true"
-          className="mwh-top-btn mwh-home-nav-btn mwh-hud-slot--home"
+          className="mwh-top-btn mwh-home-nav-btn mwh-hud-slot--home mwh-optic-invert"
           aria-label="Open Classic Home"
           title="Classic Home (/home)"
           onClick={onOpenClassicHome}
@@ -118,7 +118,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
         <button
           type="button"
           data-compact-touch="true"
-          className="mwh-top-btn mwh-hud-slot--accounts"
+          className="mwh-top-btn mwh-hud-slot--accounts mwh-optic-invert"
           aria-label="Open Accounts"
           title="Accounts (/accounts)"
           onPointerDown={onWarmAccounts}
@@ -131,7 +131,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
           <button
             type="button"
             data-compact-touch="true"
-            className="mwh-top-btn mwh-hud-slot--audio mwh-hud-slot--hotline"
+            className="mwh-top-btn mwh-hud-slot--audio mwh-hud-slot--hotline mwh-optic-invert"
             aria-label="Open AI Hotline"
             title="AI Hotline"
             onClick={onOpenHotline}
@@ -142,7 +142,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
           <button
             type="button"
             data-compact-touch="true"
-            className={`mwh-top-btn mwh-hud-slot--audio${isIntroPlaying ? '' : ' is-muted'}`}
+            className={`mwh-top-btn mwh-hud-slot--audio mwh-optic-invert${isIntroPlaying ? '' : ' is-muted'}`}
             aria-label={isIntroPlaying ? 'Mute background music' : 'Play background music'}
             aria-pressed={isIntroPlaying}
             title={isIntroPlaying ? 'Background music on' : 'Play background music'}

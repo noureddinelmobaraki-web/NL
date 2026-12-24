@@ -161,6 +161,9 @@
   color: var(--spirit-ink, #f8fafc);
   font: inherit;
   text-align: start;
+  display: block;
+  text-decoration: none;
+  -webkit-user-drag: none;
   cursor: pointer;
   pointer-events: auto;
   overflow: hidden;
@@ -525,28 +528,6 @@
   text-overflow: ellipsis;
 }
 
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-launch-cue {
-  flex-shrink: 0;
-  color: var(--spirit-accent, #d4a574);
-  opacity: 0;
-  transform: translate3d(-4px, 3px, 0);
-  transition:
-    opacity 180ms cubic-bezier(0.22, 1, 0.36, 1),
-    transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:focus-visible .mwh-spirit-launch-cue,
-[data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card.is-hovered .mwh-spirit-launch-cue {
-  opacity: 0.96;
-  transform: translate3d(0, 0, 0);
-}
-@media (hover: hover) {
-  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-card:hover .mwh-spirit-launch-cue {
-  opacity: 0.96;
-  transform: translate3d(0, 0, 0);
-}
-}
-
 [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-sub {
   font-size: 0.73rem;
   font-weight: 460;
@@ -843,7 +824,6 @@
   [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-artwork,
   [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-focus-halo,
   [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-hotkey,
-  [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-launch-cue,
   [data-nl-skin="world-wheel-spirit-cards"] .mwh-spirit-accent-trace {
     transition: opacity 120ms ease !important;
   }

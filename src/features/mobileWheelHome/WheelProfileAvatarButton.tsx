@@ -56,7 +56,7 @@ export const WheelProfileAvatarButton: React.FC<WheelProfileAvatarButtonProps> =
     const classes = [
       'mwh-top-btn',
       'mwh-hud-slot--profile',
-      hasAvatar ? 'mwh-profile-avatar-btn' : '',
+      hasAvatar ? 'mwh-profile-avatar-btn' : 'mwh-optic-invert',
       className ?? '',
     ]
       .filter(Boolean)

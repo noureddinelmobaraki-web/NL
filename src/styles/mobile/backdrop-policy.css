@@ -34,7 +34,7 @@
   .hero-window,
   .song-card,
   .mwh-topbar,
-  .mwh-top-btn,
+  .mwh-top-btn:not(.mwh-optic-invert),
   .mwh-overlay-paused-pill,
   .nl-wheel-pill-cluster,
   .nl-wheel-emergency-close,

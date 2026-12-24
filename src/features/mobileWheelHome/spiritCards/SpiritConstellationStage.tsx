@@ -23,7 +23,7 @@ export interface SpiritConstellationStageProps {
   isLocked?: boolean;
   isAdminUser?: boolean;
   hiddenOrbSet?: ReadonlySet<string>;
-  dockFirstCardRef?: Ref<HTMLButtonElement>;
+  dockFirstCardRef?: Ref<HTMLAnchorElement>;
   onWarmItem: (item: MobileWheelItem) => void;
   onLaunchItem: (item: MobileWheelItem, origin?: SpiritLaunchOrigin) => void;
 }

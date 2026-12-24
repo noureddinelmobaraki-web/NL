@@ -39,6 +39,7 @@ import { SpiritConstellationStage } from './spiritCards/SpiritConstellationStage
 import { prefetchSpiritSlice } from './spiritCards/hooks/useSpiritSliceLoader';
 import './mobileWheelHome.css';
 import './wheelChromeHud.css';
+import './wheelNegativeGlass.css';
 import './worldSkinPreviews.css';
 import {
   registerPageCommandHandler,
@@ -184,7 +185,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
   const slicesRef = useRef(slices);
   slicesRef.current = slices;
   const warmedHandlersRef = useRef<Set<OpenHandler>>(new Set());
-  const dockFirstCardRef = useRef<HTMLButtonElement | null>(null);
+  const dockFirstCardRef = useRef<HTMLAnchorElement | null>(null);
   const focusTimerRef = useRef<number | null>(null);
   const hoverIntentTimerRef = useRef<number | null>(null);
   const pointerTrailRef = useRef<Array<{ x: number; y: number; t: number }>>([]);

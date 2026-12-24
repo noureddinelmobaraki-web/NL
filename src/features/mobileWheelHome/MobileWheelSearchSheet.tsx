@@ -2,6 +2,7 @@ import { memo, useEffect, useMemo, useRef, type MouseEvent } from 'react';
 import { Search, X } from 'lucide-react';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import type { MobileWheelItem, MobileWheelSlice } from './mobileWheelCatalog';
+import { isNativeMultiTabClick, resolveWheelDestinationHref } from './wheelDestinationLink';
 import { normalize } from '../music/utils/search';
 
 interface SearchEntry {
@@ -18,7 +19,7 @@ export interface MobileWheelSearchSheetProps {
   isAdminUser: boolean;
   hiddenOrbSet: ReadonlySet<string>;
   onWarmItem: (item: MobileWheelItem) => void;
-  onLaunchItem: (item: MobileWheelItem, e: MouseEvent<HTMLButtonElement>) => void;
+  onLaunchItem: (item: MobileWheelItem, e: MouseEvent<HTMLAnchorElement>) => void;
 }
 
 export const MobileWheelSearchSheet = memo(function MobileWheelSearchSheet({
@@ -114,12 +115,15 @@ export const MobileWheelSearchSheet = memo(function MobileWheelSearchSheet({
             filteredEntries.map(({ item, worldTitle }) => {
               const isAdminHidden = isAdminUser && hiddenOrbSet.has(item.id);
               return (
-                <button
+                <a
                   key={`${worldTitle}:${item.id}`}
-                  type="button"
+                  href={resolveWheelDestinationHref(item.route)}
                   className="mwh-search-row"
                   onPointerDown={() => onWarmItem(item)}
+                  onFocus={() => onWarmItem(item)}
                   onClick={(e) => {
+                    if (isNativeMultiTabClick(e)) return;
+                    e.preventDefault();
                     onClose();
                     onLaunchItem(item, e);
                   }}
@@ -137,7 +141,7 @@ export const MobileWheelSearchSheet = memo(function MobileWheelSearchSheet({
                     </div>
                   </div>
                   <span className="mwh-search-row-world">{worldTitle}</span>
-                </button>
+                </a>
               );
             })
           )}

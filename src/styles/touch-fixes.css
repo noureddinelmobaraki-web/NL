@@ -31,7 +31,7 @@
   .ios-btn,
   .lg-close-btn,
   .lg-back-orbs-btn,
-  .mwh-top-btn,
+  .mwh-top-btn:not(.mwh-optic-invert),
   .nl-glass-close,
   .nl-accounts__close,
   .icon-btn,

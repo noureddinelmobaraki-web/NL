@@ -31,7 +31,7 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     await playSlice.focus();
     await playSlice.press('Enter');
 
-    const gamesDestination = page.locator('[data-spirit-id="games"], button:has-text("Games")').first();
+    const gamesDestination = page.locator('[data-spirit-id="games"], a:has-text("Games")').first();
     await expect(gamesDestination).toBeVisible({ timeout: 15000 });
     await gamesDestination.click();
 
@@ -62,7 +62,7 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
     await utilitiesSlice.press('Enter');
 
     const converterLink = switcherDialog
-      .locator('[data-spirit-id="converter"], button:has-text("Converter")')
+      .locator('[data-spirit-id="converter"], a:has-text("Converter")')
       .first();
     await expect(converterLink).toBeVisible({ timeout: 15000 });
     await converterLink.click();

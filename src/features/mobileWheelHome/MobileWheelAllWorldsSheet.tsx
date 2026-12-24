@@ -3,6 +3,7 @@ import { ArrowUpRight, Search, X } from 'lucide-react';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import type { MobileWheelItem, MobileWheelSlice } from './mobileWheelCatalog';
 import { resolveItemSkin } from './worldSkinPreviews';
+import { isNativeMultiTabClick, resolveWheelDestinationHref } from './wheelDestinationLink';
 import { normalize } from '../music/utils/search';
 
 export interface MobileWheelAllWorldsSheetProps {
@@ -67,7 +68,9 @@ export function MobileWheelAllWorldsSheet({
       .filter((slice) => slice.items.length > 0);
   }, [filter, slices]);
 
-  const handleCardClick = (item: MobileWheelItem, e: MouseEvent<HTMLButtonElement>) => {
+  const handleCardClick = (item: MobileWheelItem, e: MouseEvent<HTMLAnchorElement>) => {
+    if (isNativeMultiTabClick(e)) return;
+    e.preventDefault();
     onClose();
     onLaunchItem(item, { clientX: e.clientX, clientY: e.clientY });
   };
@@ -135,9 +138,9 @@ export function MobileWheelAllWorldsSheet({
                     {slice.items.map((item) => {
                       const isHidden = isAdminUser && hiddenOrbSet.has(item.id);
                       return (
-                        <button
+                        <a
                           key={item.id}
-                          type="button"
+                          href={resolveWheelDestinationHref(item.route)}
                           className="mwh-allworlds-card"
                           data-skin-preview={resolveItemSkin(item.id)}
                           onPointerEnter={() => onWarmItem(item)}
@@ -156,9 +159,8 @@ export function MobileWheelAllWorldsSheet({
                           </span>
                           <span className="mwh-allworlds-card-route">
                             <span>{item.route}</span>
-                            <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
                           </span>
-                        </button>
+                        </a>
                       );
                     })}
                   </div>

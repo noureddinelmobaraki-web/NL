@@ -2,6 +2,8 @@
 html {
   scroll-behavior: smooth;
   overscroll-behavior: contain;
+  background-color: #050507;
+  color-scheme: dark;
 }
 
 #retro-tv-section {

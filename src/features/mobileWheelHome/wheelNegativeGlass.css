@@ -1,0 +1,104 @@
+/* ============================================================================
+   NL World Wheel — Real-Time Chromatic Inversion ("Negative Optical Glass")
+   Applies strictly to .mwh-optic-invert HUD controls:
+     Profile (when no user photo avatar), Accounts, Home, Search,
+     All Worlds, Mute/Play, and Hotline.
+   Strictly excludes Elohim (.mwh-elohim-glass-btn), signed-in Profile photo
+   (.mwh-profile-avatar-btn), and Admin chip (.mwh-admin-quick-btn).
+
+   Performance & Compositor Contract:
+   - Uses blur-free `backdrop-filter: invert(1) contrast(1.08)` (1-pass per-pixel
+     color matrix op; ZERO Gaussian blur convolution kernel -> 60fps on weak GPUs).
+   - Explicitly clears `clip-path` and `-webkit-mask-image` (which create Backdrop
+     Roots / offscreen mask buffers that break backdrop-filter in Chromium/WebKit)
+     and uses pure `border-radius: 999px` circular/pill optical lenses.
+   - Foreground SVG icons and All Worlds text use `mix-blend-mode: difference`
+     against `#ffffff` so they stay razor-sharp on BOTH dark and bright inverted
+     video/image regions, while `.mwh-top-pill-count` isolates its crimson badge.
+   ============================================================================ */
+
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+  background: transparent;
+  background-color: transparent;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 999px;
+  clip-path: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+  backface-visibility: visible;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  -webkit-backdrop-filter: invert(1) contrast(1.08);
+  backdrop-filter: invert(1) contrast(1.08);
+  color: #ffffff;
+  transition:
+    border-color 0.16s ease,
+    box-shadow 0.16s ease,
+    transform 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+  color: #ffffff;
+  mix-blend-mode: difference;
+}
+
+/* Preserve vivid crimson badge inside All Worlds pill */
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert .mwh-top-pill-count {
+  isolation: isolate;
+  mix-blend-mode: normal;
+  background: rgba(220, 31, 26, 0.94);
+  color: #ffffff;
+}
+
+/* Keep transparent optical lens on hover / focus-visible / active */
+.mwh-root.mwh-desktop .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover,
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover {
+  background: transparent;
+  background-color: transparent;
+  border-color: rgba(255, 255, 255, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 0 0 1px rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+}
+
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert:focus-visible {
+  background: transparent;
+  background-color: transparent;
+  border-color: rgba(255, 255, 255, 0.78);
+}
+
+.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert.is-muted > svg {
+  opacity: 0.72;
+}
+
+/* Graceful fallback if browser lacks backdrop-filter: invert() */
+@supports not ((backdrop-filter: invert(1)) or (-webkit-backdrop-filter: invert(1))) {
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+    background: rgba(10, 12, 20, 0.72);
+    border-color: rgba(255, 255, 255, 0.24);
+  }
+
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+    mix-blend-mode: normal;
+    color: #f8fafc;
+  }
+}
+
+/* Accessibility: respect reduced-transparency preference */
+@media (prefers-reduced-transparency: reduce) {
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    background: rgba(10, 12, 20, 0.88);
+    border-color: rgba(255, 255, 255, 0.34);
+  }
+
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+    mix-blend-mode: normal;
+    color: #f8fafc;
+  }
+}
