@@ -113,6 +113,11 @@
   flex-direction: column;
   gap: 10px;
   z-index: 30;
+  pointer-events: none;
+}
+
+.lg-topbar-shell > * {
+  pointer-events: auto;
 }
 
 .lg-topbar-primary-row {
@@ -434,7 +439,8 @@
     top: 0;
     z-index: 25;
     width: 100%;
-    padding-left: 48px;
+    padding-top: 46px;
+    padding-left: 0;
     padding-right: 0;
   }
 
@@ -525,8 +531,9 @@
 
 @media (max-width: 640px) {
   .lg-topbar-shell {
-    padding-left: 52px;
-    padding-right: 52px;
+    padding-top: 46px;
+    padding-left: 0;
+    padding-right: 0;
   }
   .lg-search-capsule__clear {
     min-width: 44px;

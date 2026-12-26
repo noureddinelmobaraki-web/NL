@@ -84,6 +84,14 @@
   cursor: pointer;
   transition: all 0.2s ease;
 }
+@media (pointer: coarse), (max-width: 1024px) {
+  .nl-accounts__close {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
 @media (hover: hover) {
   .nl-accounts__close:hover {
   background: rgba(255, 255, 255, 0.12);
@@ -263,6 +271,7 @@
   width: 100%;
   max-width: 440px;
   max-height: 90vh;
+  max-height: 90dvh;
   overflow-y: auto;
   position: relative;
   display: flex;

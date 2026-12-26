@@ -183,6 +183,8 @@ export function DosEngineView({
           title="MS-DOS Archive Emulator"
           allow="autoplay; fullscreen; gamepad"
           allowFullScreen
+          sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+          referrerPolicy="no-referrer"
           onLoad={() => {
             setStatus('ready');
             onReadyStateChange(true);

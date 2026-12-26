@@ -142,7 +142,7 @@ export function CinemaDetailModal({
     <AnimatePresence>
       {selectedItemId !== null && (
         <div
-          className={`nl-detail-wrap fixed inset-0 z-[10100] flex items-center justify-center p-2 sm:p-5 overflow-y-auto ${
+          className={`nl-detail-wrap fixed inset-0 z-[10100] flex items-center justify-center p-2 sm:p-5 overflow-hidden ${
             isWatchingInGallery || showHeroTrailer ? "nl-detail-wrap--watching " : ""
           }${
             isWatchingInGallery
@@ -186,7 +186,7 @@ export function CinemaDetailModal({
               />
 
               {!isWatchingInGallery && (
-                <div className="p-5 sm:p-7 flex flex-col gap-5 overflow-y-auto">
+                <div className="p-5 sm:p-7 flex flex-col gap-5 overflow-y-auto overscroll-contain">
                   <div className="flex flex-col gap-3 pb-4 border-b border-white/12">
                     <div className="min-h-[4rem] sm:min-h-[5rem] flex items-center justify-between gap-3">
                       {activeClearLogo ? (

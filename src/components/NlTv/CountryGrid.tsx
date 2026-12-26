@@ -123,6 +123,7 @@ export function CountryGrid({
                     ? "is-selected bg-red-500/10 border-red-500/40 text-white"
                     : "bg-white/5 border-transparent hover:bg-white/10 hover:border-white/10 text-zinc-300 hover:text-white"
                 }`}
+                style={{ contentVisibility: "auto", containIntrinsicSize: "auto 48px" }}
               >
                 <div className="flex items-center gap-3">
                   <CountryFlagGlassIcon code={c.code} name={c.name} size={20} />

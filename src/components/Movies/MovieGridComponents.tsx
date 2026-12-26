@@ -8,6 +8,7 @@ import {
   type CinemaItem,
   type Media,
 } from "./moviesDataClient";
+import { buildTmdbUrl } from "../../config/tmdbClient";
 import { buildNlUrl } from "../../utils/nlRouter";
 import { SmartLink } from "../common/SmartLink";
 
@@ -240,10 +241,11 @@ export const MoviePosterCard = React.memo(
               el.src = `https://i.ytimg.com/vi/${item.trailerKey}/hqdefault.jpg`;
             } else if (!el.dataset.fbTmdb && item.title) {
               el.dataset.fbTmdb = "1";
-              const q = encodeURIComponent(item.originalTitle || item.title);
-              void fetch(
-                `https://api.themoviedb.org/3/search/multi?api_key=3fd2be6f0c70a2a598f084ddfb75487c&query=${q}&include_adult=false`,
-              )
+              const searchUrl = buildTmdbUrl("/search/multi", {
+                query: item.originalTitle || item.title,
+                include_adult: "false",
+              });
+              if (searchUrl) void fetch(searchUrl)
                 .then((r) => (r.ok ? r.json() : null))
                 .then((data) => {
                   const hit = (data?.results || []).find(

@@ -104,8 +104,8 @@ function parseSizeBytesFromText(
 
 function parseSeedersFromText(text: string): number {
   const peerMatch =
-    text.match(/👤\s*(\d+)/) ||
-    text.match(/🌱\s*(\d+)/) ||
+    text.match(/\u{1F464}\s*(\d+)/u) ||
+    text.match(/\u{1F331}\s*(\d+)/u) ||
     text.match(/S:\s*(\d+)/i) ||
     text.match(/seeds?:\s*(\d+)/i);
   if (peerMatch) {

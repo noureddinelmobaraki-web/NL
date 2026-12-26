@@ -115,6 +115,7 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
               width={344}
               align="left"
               maxHeightPx={460}
+              ariaLabel="Arena filters and options"
             >
               <div
                 role="dialog"

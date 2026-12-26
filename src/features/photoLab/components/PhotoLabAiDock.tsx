@@ -55,6 +55,7 @@ import {
 import { InpaintMaskCanvas } from './InpaintMaskCanvas';
 import { ExpandPreviewFrame } from './ExpandPreviewFrame';
 import { BeforeAfterResultCard } from './BeforeAfterResultCard';
+import { useIsFinePointer } from '../../../hooks/useMediaQuery';
 
 export interface PhotoLabAiDockProps {
   locale: PhotoLabLocale;
@@ -92,6 +93,7 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
   onSaveToVault,
 }) => {
   const isAr = locale === 'ar';
+  const isFinePointer = useIsFinePointer();
   const [activeTool, setActiveTool] = useState<PhotoLabToolId>('bg_remove');
   const [progress, setProgress] = useState<PhotoLabProgressState>({
     active: false,
@@ -421,7 +423,13 @@ export const PhotoLabAiDock: React.FC<PhotoLabAiDockProps> = ({
               >
                 <Upload size={18} />
                 <span className="text-xs font-semibold text-[#111111]">
-                  {isAr ? 'ارفع صورة أو الصق Ctrl+V' : 'Upload image or paste Ctrl+V'}
+                  {isAr
+                    ? isFinePointer
+                      ? 'ارفع صورة أو الصق Ctrl+V'
+                      : 'ارفع صورة'
+                    : isFinePointer
+                      ? 'Upload image or paste Ctrl+V'
+                      : 'Upload image'}
                 </span>
                 <span className="pl-mono text-[10px] text-[#595959]">PNG / JPG / WEBP</span>
               </button>

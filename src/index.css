@@ -136,12 +136,6 @@ button, a, [role="button"], input, select, textarea, label {
   touch-action: manipulation;
 }
 
-/* focus واضح للتنقّل بلوحة المفاتيح (a11y) — كيبان فقط مع keyboard، ماشي مع الماوس */
-:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: 2px;
-}
-
 /* iOS: منع التكبير التلقائي ملي كتدوز على input (خاص font-size >= 16px) */
 @supports (-webkit-touch-callout: none) {
   input, select, textarea {
@@ -151,18 +145,27 @@ button, a, [role="button"], input, select, textarea, label {
 
 
 .nl-skeleton-card {
+  position: relative;
+  overflow: hidden;
+  background-color: var(--skeleton-base, rgba(148, 163, 184, 0.14));
+}
+.nl-skeleton-card::after {
+  content: "";
+  position: absolute;
+  inset: 0;
   background-image: linear-gradient(
     90deg,
-    var(--skeleton-base, rgba(148, 163, 184, 0.14)) 0px,
-    var(--skeleton-highlight, rgba(148, 163, 184, 0.28)) 40px,
-    var(--skeleton-base, rgba(148, 163, 184, 0.14)) 80px
+    transparent 0%,
+    var(--skeleton-highlight, rgba(148, 163, 184, 0.28)) 50%,
+    transparent 100%
   );
-  background-size: 200% 100%;
+  transform: translateX(-100%);
   animation: nl-skeleton-loading 1.5s infinite ease-in-out;
+  pointer-events: none;
 }
 @keyframes nl-skeleton-loading {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
 }
 
 html.nl-modal-open,

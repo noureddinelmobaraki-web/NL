@@ -189,6 +189,11 @@
       transparent 70%
     );
 }
+@media (max-width: 767px) {
+  .nl-studio-optical-beams {
+    mix-blend-mode: normal;
+  }
+}
 
 /* Primary Glass Window / Card with optical caustic bleed & illuminated rim */
 .nl-studio-glass-panel {
@@ -387,6 +392,7 @@
   .nl-studio-mode-embedded {
     max-width: 100%;
     overflow-x: hidden;
+    overflow-x: clip;
   }
   .nl-studio-dna-content {
     width: 100%;

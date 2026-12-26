@@ -20,6 +20,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
+import { useIsFinePointer } from '../../../hooks/useMediaQuery';
 import type {
   PhotoCraftEngineStatus,
   PhotoLabAssetItem,
@@ -46,6 +47,7 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
   onFocusAiDock,
 }) => {
   const isAr = locale === 'ar';
+  const isFinePointer = useIsFinePointer();
   const [forceMobileCanvas, setForceMobileCanvas] = useState(false);
   const [zoomPct, setZoomPct] = useState(100);
   const [checkerBg, setCheckerBg] = useState(true);
@@ -139,6 +141,8 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
           title="PhotoCraft WebAssembly Photo Editor"
           className="w-full flex-1 min-h-[500px] border-0 bg-white"
           allow="clipboard-read; clipboard-write; fullscreen"
+          sandbox="allow-scripts allow-same-origin allow-downloads allow-popups"
+          referrerPolicy="no-referrer"
         />
       </div>
     );
@@ -213,7 +217,13 @@ export const PhotoLabCanvasStage: React.FC<PhotoLabCanvasStageProps> = ({
               <Upload size={22} />
               <div className="space-y-1">
                 <p className="pl-headline text-sm">
-                  {isAr ? 'أسقط صورة هنا أو الصق بـ Ctrl+V' : 'Drop an image here or paste with Ctrl+V'}
+                  {isAr
+                    ? isFinePointer
+                      ? 'أسقط صورة هنا أو الصق بـ Ctrl+V'
+                      : 'اختر صورة للبدء'
+                    : isFinePointer
+                      ? 'Drop an image here or paste with Ctrl+V'
+                      : 'Choose an image to start'}
                 </p>
                 <p className="text-xs text-[#595959]">
                   {isAr

@@ -1,4 +1,6 @@
+import { useRef } from 'react'
 import { createPortal } from 'react-dom'
+import { useDialogA11y } from '../../hooks/useDialogA11y'
 import { useAuthForm } from './useAuthForm'
 import AuthTabs from './AuthTabs'
 import AuthOAuthButtons from './AuthOAuthButtons'
@@ -33,8 +35,20 @@ export default function AuthModal() {
     backToPassword,
   } = useAuthForm()
 
+  const dialogRef = useRef<HTMLDivElement | null>(null)
+  useDialogA11y({
+    active: true,
+    onClose: closeAuthModal,
+    containerRef: dialogRef,
+    priority: 30,
+    layerId: 'auth-modal',
+    closeOnEscape: false,
+  })
+
   return createPortal(
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       data-nl-agent-ignore="true"
       className="auth-overlay"
       role="dialog"

@@ -78,7 +78,7 @@
 .btn-accent:disabled,.btn-ghost:disabled,.btn-danger:disabled,.icon-btn:disabled{opacity:.6;cursor:not-allowed}
 /* favorites grid */
 .fav-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:14px}
-.fav-card{display:flex;flex-direction:column;gap:8px;background:transparent;border:none;cursor:pointer;text-align:start;color:#fff;padding:0}
+.fav-card{display:flex;flex-direction:column;gap:8px;min-width:0;background:transparent;border:none;cursor:pointer;text-align:start;color:#fff;padding:0}
 .fav-cover,.fav-poster{position:relative;aspect-ratio:1;border-radius:14px;overflow:hidden;display:grid;place-items:center}
 .fav-poster{aspect-ratio:2/3}
 .fav-cover img,.fav-poster img{width:100%;height:100%;object-fit:cover}
@@ -90,9 +90,9 @@
 .fav-star{position:absolute;top:6px;inset-inline-start:6px;display:grid;place-items:center;width:22px;height:22px;
   border-radius:50%;background:var(--nl-grad);color:#0c0d11}
 .fav-badge{position:absolute;bottom:6px;inset-inline-start:6px;font-size:10px;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.6);color:#fff}
-.fav-meta{display:flex;flex-direction:column}
-.fav-title{font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.fav-artist{font-size:11px;color:#9aa0aa;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-meta{display:flex;flex-direction:column;min-width:0;max-width:100%}
+.fav-title{font-size:13px;font-weight:600;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fav-artist{font-size:11px;color:#9aa0aa;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .profile-empty{display:flex;flex-direction:column;align-items:center;gap:8px;color:#8b909a;padding:24px;font-size:13px}
 .profile-skeleton-grid{height:120px;border-radius:14px;background:linear-gradient(90deg,rgba(255,255,255,.04),rgba(255,255,255,.09),rgba(255,255,255,.04));
   background-size:200% 100%;animation:nl-shimmer 1.2s infinite}
@@ -305,6 +305,7 @@
   z-index: 2;
   height: 100%;
   width: 78%;
+  min-width: 0;
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -320,6 +321,8 @@
   color: #fff;
   line-height: 1.2;
   text-shadow: 0 1px 6px rgba(0, 0, 0, 0.9);
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -331,6 +334,8 @@
   color: rgba(255, 245, 220, 0.85);
   line-height: 1.2;
   text-shadow: 0 1px 5px rgba(0, 0, 0, 0.9);
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

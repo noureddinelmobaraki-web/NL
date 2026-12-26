@@ -9,9 +9,10 @@
  * - Saved Ayah Bookmarks list
  */
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { AnimatePresence, m } from 'framer-motion';
 import { Bookmark, CheckCircle2, Pin, Trash2, X } from 'lucide-react';
+import { useDialogA11y } from '../../../hooks/useDialogA11y';
 import { getSurahByNumber, toArabicIndicDigits, TOTAL_MUSHAF_PAGES } from '../constants/quranSurahMeta';
 import type { HizbMeta, JuzMeta, KhatmahState } from '../types/quran.types';
 
@@ -42,6 +43,14 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
   onJumpToPage,
   onRemoveBookmark,
 }) => {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useDialogA11y({
+    active: open,
+    onClose,
+    containerRef: dialogRef,
+    priority: 40,
+    layerId: 'quran-progress-drawer',
+  });
   const [tab, setTab] = useState<'juz' | 'hizb' | 'bookmarks'>('juz');
   const pinnedSurah = getSurahByNumber(khatmahState.pinnedSurah);
 
@@ -60,6 +69,11 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
           className="fixed inset-0 z-50 flex justify-start bg-black/70 backdrop-blur-sm"
         >
           <m.aside
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quran-progress-drawer-title"
+            tabIndex={-1}
             dir="rtl"
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
@@ -71,7 +85,10 @@ export const QuranProgressDrawer: React.FC<QuranProgressDrawerProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between border-b border-amber-200/15 px-5 py-4">
               <div>
-                <h2 className="nl-quran-title-ruqaa text-2xl font-bold text-amber-200">
+                <h2
+                  id="quran-progress-drawer-title"
+                  className="nl-quran-title-ruqaa text-2xl font-bold text-amber-200"
+                >
                   متابعة الختمة القرآنية
                 </h2>
                 <p className="text-xs text-amber-100/65">

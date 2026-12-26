@@ -162,7 +162,7 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-h-[44px] flex-wrap items-center gap-2 sm:min-h-[36px]">
             {allSurahAyahs.length > 0 ? (
               <button
                 type="button"
@@ -276,29 +276,32 @@ export const TafsirBookStandaloneView: React.FC<TafsirBookStandaloneViewProps> =
         />
 
         {/* Ornamental Surah Banner inside the Tafsir Book */}
-        <div className="relative z-10 mb-6 flex flex-wrap items-center justify-between gap-2 border-b-2 border-[#c99e3c]/45 pb-4">
+        <div className="relative z-10 mb-6 flex min-h-[76px] flex-wrap items-center justify-between gap-2 border-b-2 border-[#c99e3c]/45 pb-4">
           <div>
             <span className="text-xs font-bold text-[#0f4733]">
               ۞ {surahMeta.revelationType === 'Meccan' ? 'سورة مكية' : 'سورة مدنية'} · عدد آياتها{' '}
               {toArabicIndicDigits(surahMeta.ayahCount)}
             </span>
-            <h2 className="nl-quran-title-ruqaa mt-0.5 text-2xl font-bold text-[#0f4733] sm:text-3xl">
+            <h2 className="nl-quran-title-ruqaa mt-0.5 min-h-[36px] text-2xl font-bold leading-snug text-[#0f4733] sm:min-h-[42px] sm:text-3xl">
               تفسير سورة {surahMeta.arabicName}
             </h2>
           </div>
 
-          <div className="rounded-full border border-[#c99e3c]/60 bg-[#f4e4bc] px-4 py-1 text-xs font-bold text-[#4a371c]">
+          <div className="min-w-[116px] rounded-full border border-[#c99e3c]/60 bg-[#f4e4bc] px-4 py-1 text-center text-xs font-bold text-[#4a371c]">
             عرض {toArabicIndicDigits(filteredItems.length)} من{' '}
             {toArabicIndicDigits(surahMeta.ayahCount)} آية
           </div>
         </div>
 
         {isLoading ? (
-          <div className="relative z-10 flex min-h-[360px] flex-col items-center justify-center gap-3 text-[#5b4830]">
-            <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#c99e3c] border-t-transparent" />
-            <span className="text-sm font-semibold">
-              جارٍ فتح {bookSpec.titleAr} — سورة {surahMeta.arabicName}...
-            </span>
+          <div className="relative z-10 flex min-h-[560px] flex-col items-center justify-start gap-4 pt-2 text-[#5b4830]">
+            <div className="h-[260px] w-full rounded-2xl border border-[#c99e3c]/30 bg-[#fbf3df]/70" aria-hidden="true" />
+            <div className="flex flex-col items-center justify-center gap-3 py-6">
+              <div className="h-9 w-9 animate-spin rounded-full border-2 border-[#c99e3c] border-t-transparent" />
+              <span className="text-sm font-semibold">
+                جارٍ فتح {bookSpec.titleAr} — سورة {surahMeta.arabicName}...
+              </span>
+            </div>
           </div>
         ) : error ? (
           <div className="relative z-10 rounded-2xl border border-rose-500/40 bg-rose-950/15 p-6 text-center text-sm font-semibold text-rose-900">

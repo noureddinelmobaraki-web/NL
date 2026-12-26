@@ -163,6 +163,7 @@ export function TvPlayer({
           className="w-full h-full border-0 pointer-events-auto"
           allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
           allowFullScreen
+          referrerPolicy="no-referrer"
           onLoad={() => {
             setLoading(false);
             setError(false);

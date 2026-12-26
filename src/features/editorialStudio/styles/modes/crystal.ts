@@ -87,7 +87,7 @@ export const crystalStylePlugin: StyleRendererPlugin = {
         };
 
         if (activeInterrupt) {
-          activePhase = '⚡ HARD CUT INTERRUPT (1.6x)';
+          activePhase = 'HARD CUT INTERRUPT (1.6x)';
           const intRtl = hasArabicText(activeInterrupt.text);
           const intFs = effectiveFs * S * (cfg.typography.interruptScale || 1.6);
           const disp = edFormatWordText(activeInterrupt.text, intRtl, cfg);

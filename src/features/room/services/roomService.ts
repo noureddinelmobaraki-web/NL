@@ -927,7 +927,8 @@ export async function createRoomItem(
     song_meta: draft.songMeta ?? null,
     signature: draft.signature ?? null,
     hf_paths: hfPaths,
-    author_user_id: userId ?? null,
+    author_user_id:
+      (await supabase.auth.getSession()).data.session?.user?.id ?? userId ?? null,
   };
 
   const insertPayload = {
@@ -1022,10 +1023,13 @@ export async function reportRoomItem(
     throw new Error('Please enter a report reason.');
   }
 
+  const {
+    data: { session: reporterSession },
+  } = await supabase.auth.getSession();
   const { error } = await supabase.from('room_wall_reports').insert({
     item_id: itemId,
     reason: trimmedReason,
-    reporter_user_id: userId ?? null,
+    reporter_user_id: reporterSession?.user?.id ?? userId ?? null,
   });
 
   if (error) {
@@ -1039,6 +1043,13 @@ export async function adminUpdateRoomSignature(
 ): Promise<RoomItem> {
   if (!isSupabaseConfigured) {
     throw new Error('Supabase is not configured.');
+  }
+
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session || !isAdmin(session.user?.email)) {
+    throw new Error('Admin privileges required.');
   }
 
   const { data, error } = await supabase
@@ -1062,6 +1073,14 @@ export async function adminDeleteRoomItem(item: RoomItem): Promise<void> {
     throw new Error('Supabase is not configured.');
   }
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const callerIsAdmin = isAdmin(session?.user?.email);
+  if (!session || !callerIsAdmin) {
+    throw new Error('Admin privileges required.');
+  }
+
   const { error } = await supabase
     .from('room_wall_items')
     .delete()
@@ -1072,12 +1091,7 @@ export async function adminDeleteRoomItem(item: RoomItem): Promise<void> {
   }
 
   clearRoomPageCache();
-
-  const {
-    data: { session },
-  } = await supabase.auth.getSession();
-  const accessToken = session?.access_token ?? '';
-  const callerIsAdmin = isAdmin(session?.user?.email);
+  const accessToken = session.access_token ?? '';
 
   // Always purge Room edge cache immediately after delete
   void purgeEdgeCacheTags(['room-items'], accessToken || null);

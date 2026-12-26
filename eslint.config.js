@@ -33,7 +33,14 @@ export default tseslint.config(
     },
   },
   {
-    files: ['src/features/liquid-glass/**/*.{ts,tsx}'],
+    // Ratcheted clean directories (all files safely under 400 non-blank, non-comment lines).
+    files: [
+      'src/features/liquid-glass/**/*.{ts,tsx}',
+      'src/features/{bridgeBar,commandPalette,elohimConcierge,onboarding,portrait,search,sendTo,sharat,songLyrics,songVideo,studioAssist,studioTheme,youtube}/**/*.{ts,tsx}',
+      'src/components/*.{ts,tsx}',
+      'src/components/{AeroGallery,Contact,Drawings,Lens,MeBit,MySongs,NowPlaying,RetroWorld,Series,WindowsXp,common,dev,layout,lyrics,sections,shared,songs}/**/*.{ts,tsx}',
+      'src/{constants,core,home,hooks,i18n,motion,quality,system,test,transitions,types}/**/*.{ts,tsx}',
+    ],
     rules: {
       'max-lines': ['error', { max: 400, skipBlankLines: true, skipComments: true }],
     },

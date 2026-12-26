@@ -30,7 +30,6 @@ import { AppNavGrid } from './AppNavGrid';
 import { AppMobileNav } from './AppMobileNav';
 import { LAUNCHER_ENABLED } from '../launcher/launcher.config';
 import { useDeviceType } from '../../hooks/useDeviceType';
-import { useKeyboardDetection } from '../../hooks/useKeyboardDetection';
 import { useResolvedTheme } from '../../hooks/useResolvedTheme';
 import { useGalleryState } from '../../hooks/useGalleryState';
 import { useAudioController } from '../../hooks/useAudioController';
@@ -95,7 +94,6 @@ const YouTubePortal = lazy(() => import('../../features/youtube/YouTubePortal'))
 
 export function MainHomeScreen() {
   const { isMobile, isTablet } = useDeviceType();
-  useKeyboardDetection();
   useNavigationAudioRecovery();
   const { loaded } = useAppNavigation();
   const { activeSong, currentPage, ambientColor, audioIntent } = useAppUi();
@@ -137,6 +135,17 @@ export function MainHomeScreen() {
     getActiveContext,
   } = useGalleryState();
   const [hubAlbum, setHubAlbum] = useState<AeroAlbum | null>(null);
+  const [hasSearchQuery, setHasSearchQuery] = useState<boolean>(
+    () => typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('q'),
+  );
+
+  useEffect(() => {
+    const syncSearchParam = () => {
+      setHasSearchQuery(new URLSearchParams(window.location.search).has('q'));
+    };
+    window.addEventListener('popstate', syncSearchParam);
+    return () => window.removeEventListener('popstate', syncSearchParam);
+  }, []);
 
   const activeModalContext = getActiveContext() || 'page';
   const isAnyModalOpen = getActiveContext() !== null;
@@ -368,7 +377,7 @@ export function MainHomeScreen() {
             transition: isAutomated ? 'none' : 'opacity 500ms ease-in',
           }}
         >
-          <div className="min-h-screen w-full relative flex flex-col items-center py-10 px-4 sm:px-8 md:px-10 lg:px-10 overflow-x-hidden">
+          <div className="min-h-screen min-h-[100dvh] w-full relative flex flex-col items-center py-10 px-4 sm:px-8 md:px-10 lg:px-10 overflow-x-hidden">
             <AeroImageViewer
               open={isGalleryOpen || isLensGalleryOpen}
               album={isLensGalleryOpen ? 'lens' : 'mebit'}
@@ -380,22 +389,24 @@ export function MainHomeScreen() {
               }}
             />
 
-            <AeroGalleryHub
-              album={hubAlbum}
-              meBitImages={ME_BIT_IMAGES}
-              lensImages={ASSETS.profile.lens}
-              isGalleryOpen={isGalleryOpen}
-              isLensGalleryOpen={isLensGalleryOpen}
-              onSwitchAlbum={setHubAlbum}
-              onClose={() => {
-                setHubAlbum(null);
-                handleGalleryClose();
-                closeLens();
-              }}
-              onOpenMeBit={handleGalleryOpen}
-              onOpenLens={(index?: number) => openLens(index ?? 0)}
-              onPrefetchMeBit={ensureMeBitLoaded}
-            />
+            {hubAlbum !== null && (
+              <AeroGalleryHub
+                album={hubAlbum}
+                meBitImages={ME_BIT_IMAGES}
+                lensImages={ASSETS.profile.lens}
+                isGalleryOpen={isGalleryOpen}
+                isLensGalleryOpen={isLensGalleryOpen}
+                onSwitchAlbum={setHubAlbum}
+                onClose={() => {
+                  setHubAlbum(null);
+                  handleGalleryClose();
+                  closeLens();
+                }}
+                onOpenMeBit={handleGalleryOpen}
+                onOpenLens={(index?: number) => openLens(index ?? 0)}
+                onPrefetchMeBit={ensureMeBitLoaded}
+              />
+            )}
 
             <m.div
               variants={containerVariants}
@@ -540,13 +551,14 @@ export function MainHomeScreen() {
       ) : null}
       <SongVideoTether />
       <SongLyricsTether />
-      {new URLSearchParams(window.location.search).has('q') ? (
+      {hasSearchQuery ? (
         <SearchOverlay
           onClose={() => {
             const p = new URLSearchParams(window.location.search);
             p.delete('q');
             const qs = p.toString();
             window.history.replaceState(null, '', window.location.pathname + (qs ? '?' + qs : ''));
+            setHasSearchQuery(false);
             window.dispatchEvent(new Event('popstate'));
           }}
         />

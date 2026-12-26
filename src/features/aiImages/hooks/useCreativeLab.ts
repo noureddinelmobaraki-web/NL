@@ -15,10 +15,8 @@ function resolveCreativeLabAdminHeaders(adminEmail?: string | null): Record<stri
   const cleanEmail = adminEmail ? adminEmail.trim() : '';
   if (!isAdmin(cleanEmail)) return headers;
   headers['X-NL-Admin-Email'] = cleanEmail;
-  let token =
-    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      ?.VITE_ADMIN_AUDIO_TOKEN?.trim() || '';
-  if (!token && typeof window !== 'undefined') {
+  let token = '';
+  if (typeof window !== 'undefined') {
     try {
       token = (window.localStorage.getItem('nl_admin_token') || '').trim();
     } catch {

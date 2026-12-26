@@ -1390,7 +1390,7 @@ export function MoviesPage({
                       setSelectedGenreId(null);
                     }
                   }}
-                  className="lg-cinema-icon-pill flex-shrink-0"
+                  className="lg-cinema-icon-pill max-lg:!w-11 max-lg:!h-11 max-lg:!min-w-[44px] max-lg:!min-h-[44px] flex-shrink-0"
                   aria-label={currentLang === "ar" ? "رجوع" : "Back"}
                   title={currentLang === "ar" ? "رجوع" : "Back"}
                 >
@@ -1402,7 +1402,7 @@ export function MoviesPage({
                 <button
                   type="button"
                   onClick={() => setActiveTab("movies")}
-                  className={`px-3.5 py-1.5 text-[11px] sm:text-xs font-black rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-1.5 max-lg:min-h-[44px] text-[11px] sm:text-xs font-black rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
                     activeTab === "movies"
                       ? "lg-cinema-pill-btn--active"
                       : "text-white/75 hover:text-white"
@@ -1414,7 +1414,7 @@ export function MoviesPage({
                 <button
                   type="button"
                   onClick={() => setActiveTab("series")}
-                  className={`px-3.5 py-1.5 text-[11px] sm:text-xs font-black rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
+                  className={`px-3.5 py-1.5 max-lg:min-h-[44px] text-[11px] sm:text-xs font-black rounded-full transition-all flex items-center gap-1.5 cursor-pointer ${
                     activeTab === "series"
                       ? "lg-cinema-pill-btn--active"
                       : "text-white/75 hover:text-white"
@@ -1493,7 +1493,7 @@ export function MoviesPage({
                           }}
                           onChange={(e) => setSearchQuery(e.target.value)}
                           dir="auto"
-                          className="w-full px-3 py-1.5 bg-white/10 border border-white/20 text-white placeholder-white/45 rounded-full text-xs focus:outline-none focus:border-white/45 backdrop-blur-md me-1.5"
+                          className="w-full px-3 py-1.5 bg-white/10 border border-white/20 text-white placeholder-white/45 rounded-full text-base lg:text-xs focus:outline-none focus:border-white/45 backdrop-blur-md me-1.5"
                         />
                       </m.div>
                     )}
@@ -1504,7 +1504,7 @@ export function MoviesPage({
                       aria-hidden={isMobile && searchOpen ? true : undefined}
                       tabIndex={isMobile && searchOpen ? -1 : undefined}
                       onClick={() => setSearchOpen(!searchOpen)}
-                      className={`lg-cinema-icon-pill ${
+                      className={`lg-cinema-icon-pill max-lg:!w-11 max-lg:!h-11 max-lg:!min-w-[44px] max-lg:!min-h-[44px] ${
                         searchOpen || searchQuery ? "border-white/40 bg-white/15" : ""
                       } ${isMobile && searchOpen ? "invisible pointer-events-none" : ""}`}
                       aria-label={currentLang === "ar" ? "بحث" : "Search"}
@@ -1546,7 +1546,7 @@ export function MoviesPage({
                             }
                           }}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          className="w-full px-3.5 py-1.5 bg-white/10 border border-white/25 text-white placeholder-white/50 rounded-full text-xs outline-none focus:border-white/50 backdrop-blur-md tracking-tight"
+                          className="w-full px-3.5 py-1.5 bg-white/10 border border-white/25 text-white placeholder-white/50 rounded-full text-base lg:text-xs outline-none focus:border-white/50 backdrop-blur-md tracking-tight"
                         />
                       </m.div>
                     )}
@@ -1556,7 +1556,7 @@ export function MoviesPage({
                       aria-hidden={isMobile && searchOpen ? true : undefined}
                       tabIndex={isMobile && searchOpen ? -1 : undefined}
                       onClick={() => setSearchOpen(!searchOpen)}
-                      className={`lg-cinema-icon-pill ${
+                      className={`lg-cinema-icon-pill max-lg:!w-11 max-lg:!h-11 max-lg:!min-w-[44px] max-lg:!min-h-[44px] ${
                         searchOpen || searchQuery ? "border-white/40 bg-white/15" : ""
                       } ${isMobile && searchOpen ? "invisible pointer-events-none" : ""}`}
                       aria-label={currentLang === "ar" ? "بحث" : "Search"}
@@ -1588,7 +1588,7 @@ export function MoviesPage({
                   aria-pressed={showWatchlist}
                   aria-label={currentLang === "ar" ? "مكتبتي" : "My Library"}
                   title={currentLang === "ar" ? "مكتبتي" : "My Library"}
-                  className={`lg-cinema-icon-pill relative ${
+                  className={`lg-cinema-icon-pill max-lg:!w-11 max-lg:!h-11 max-lg:!min-w-[44px] max-lg:!min-h-[44px] relative ${
                     showWatchlist ? "!bg-amber-500/35 !border-amber-300/60 text-amber-200" : ""
                   }`}
                 >
@@ -1607,7 +1607,7 @@ export function MoviesPage({
                 type="button"
                 data-compact-touch="true"
                 onClick={toggleMute}
-                className="lg-cinema-icon-pill"
+                className="lg-cinema-icon-pill max-lg:!w-11 max-lg:!h-11 max-lg:!min-w-[44px] max-lg:!min-h-[44px]"
                 aria-label={
                   isMuted
                     ? currentLang === "ar"
@@ -1638,7 +1638,7 @@ export function MoviesPage({
                 type="button"
                 data-compact-touch="true"
                 onClick={onClose}
-                className="lg-cinema-icon-pill hover:!bg-rose-600/40 hover:!border-rose-400/60"
+                className="lg-cinema-icon-pill max-lg:!w-11 max-lg:!h-11 max-lg:!min-w-[44px] max-lg:!min-h-[44px] hover:!bg-rose-600/40 hover:!border-rose-400/60"
                 aria-label={currentLang === "ar" ? "إغلاق" : "Close"}
                 title={currentLang === "ar" ? "إغلاق" : "Close"}
               >
@@ -1714,10 +1714,10 @@ export function MoviesPage({
               <button
                 type="button"
                 onClick={() => setSelectedGenreId(null)}
-                className={`text-[11px] font-bold px-3.5 py-1 flex-shrink-0 rounded-full transition-all cursor-pointer border backdrop-blur-md ${
+                className={`min-h-[44px] text-[11px] font-bold px-3.5 py-2 inline-flex items-center justify-center flex-shrink-0 rounded-full transition-colors cursor-pointer border ${
                   selectedGenreId === null
                     ? "text-white bg-white/20 border-white/40 shadow-[0_4px_12px_rgba(255,255,255,0.12)]"
-                    : "text-white/70 bg-white/6 border-white/12"
+                    : "text-white/70 bg-white/10 border-white/15"
                 }`}
               >
                 {t("movies.all") || (currentLang === "ar" ? "الكل" : "All")}
@@ -1727,10 +1727,10 @@ export function MoviesPage({
                   type="button"
                   key={g.id}
                   onClick={() => setSelectedGenreId(g.id)}
-                  className={`text-[11px] font-bold px-3.5 py-1 flex-shrink-0 rounded-full transition-all cursor-pointer border backdrop-blur-md ${
+                  className={`min-h-[44px] text-[11px] font-bold px-3.5 py-2 inline-flex items-center justify-center flex-shrink-0 rounded-full transition-colors cursor-pointer border ${
                     selectedGenreId === g.id
                       ? "text-white bg-white/20 border-white/40 shadow-[0_4px_12px_rgba(255,255,255,0.12)]"
-                      : "text-white/70 bg-white/6 border-white/12"
+                      : "text-white/70 bg-white/10 border-white/15"
                   }`}
                 >
                   {g.name}

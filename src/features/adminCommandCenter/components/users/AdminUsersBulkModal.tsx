@@ -233,7 +233,7 @@ export const AdminUsersBulkModal: React.FC<AdminUsersBulkModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="nl-studio-glass-panel w-full max-w-2xl max-h-[calc(100vh-4rem)] flex flex-col rounded-3xl border border-white/15 overflow-hidden"
+        className="nl-studio-glass-panel w-full max-w-2xl max-h-[calc(100vh-4rem)] max-h-[calc(100dvh-4rem)] flex flex-col rounded-3xl border border-white/15 overflow-hidden"
       >
         <header className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
           <div className="min-w-0">

@@ -93,7 +93,7 @@ const TransparentVideoSurface = memo(function TransparentVideoSurface({
         className="elohim-stage-iframe"
         allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
         allowFullScreen
-        referrerPolicy="origin"
+        referrerPolicy="no-referrer"
         onClick={(e) => e.stopPropagation()}
       />
     );

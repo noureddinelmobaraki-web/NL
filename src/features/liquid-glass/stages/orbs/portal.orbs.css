@@ -706,6 +706,21 @@
   }
 }
 
+@media (max-width: 767px), (pointer: coarse) {
+  .lg-section-banner {
+    box-shadow:
+      0px 0 14px rgba(255, 255, 255, 0.18),
+      18px 0px 26px #00000088 inset;
+  }
+
+  .lg-section-banner-sun {
+    animation: lgSunRotate 30s linear 0s infinite;
+    box-shadow:
+      0px 0px 28px 12px rgba(255, 140, 0, 0.72),
+      18px 0px 36px 14px #bb6d01aa inset;
+  }
+}
+
 .lg-curved-corner-star {
   display: flex;
   position: relative;

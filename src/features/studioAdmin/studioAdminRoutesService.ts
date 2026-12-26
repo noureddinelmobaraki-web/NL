@@ -7,6 +7,7 @@
  */
 
 import { isAdmin } from '../../config/admin';
+import { isSupabaseConfigured, supabase } from '../../config/supabase';
 import { WORKER_STUDIO_BASE } from '../../config/studioWorker';
 import type {
   AdminModelRouteDescriptor,
@@ -17,19 +18,30 @@ import type {
 export const SAFE_ADMIN_SPACE_ID_RE =
   /^[A-Za-z0-9._-]{1,80}\/[A-Za-z0-9._-]{1,120}$/;
 
-function buildAdminHeaders(adminEmail: string): Record<string, string> {
+async function buildAdminHeaders(adminEmail: string): Promise<Record<string, string>> {
   const cleanEmail = adminEmail.trim();
   const headers: Record<string, string> = {
     'X-NL-Admin-Email': cleanEmail,
   };
 
+  if (isSupabaseConfigured) {
+    try {
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (session?.access_token) {
+        headers.Authorization = `Bearer ${session.access_token}`;
+      }
+      if (session?.user?.email) {
+        headers['X-NL-Admin-Email'] = session.user.email.trim();
+      }
+    } catch {
+      // fall back to runtime token if session lookup fails
+    }
+  }
+
   let token = '';
-  const envToken = (
-    import.meta as unknown as { env?: Record<string, string | undefined> }
-  ).env?.VITE_ADMIN_AUDIO_TOKEN;
-  if (envToken && envToken.trim()) {
-    token = envToken.trim();
-  } else if (typeof window !== 'undefined') {
+  if (typeof window !== 'undefined') {
     try {
       token = (window.localStorage.getItem('nl_admin_token') || '').trim();
     } catch {
@@ -59,7 +71,7 @@ export async function fetchAdminStudioRoutes(
       cache: 'no-store',
       headers: {
         Accept: 'application/json',
-        ...buildAdminHeaders(adminEmail),
+        ...(await buildAdminHeaders(adminEmail)),
       },
       signal,
     },
@@ -122,7 +134,7 @@ export async function probeAdminSpaceRoute(
     headers: {
       'Content-Type': 'application/json',
       Accept: 'application/json',
-      ...buildAdminHeaders(adminEmail),
+      ...(await buildAdminHeaders(adminEmail)),
     },
     body: JSON.stringify(params),
     signal,
@@ -199,7 +211,7 @@ export async function fetchAdminBatch2Health(
       cache: 'no-store',
       headers: {
         Accept: 'application/json',
-        ...buildAdminHeaders(adminEmail),
+        ...(await buildAdminHeaders(adminEmail)),
       },
       signal,
     });

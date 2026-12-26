@@ -43,14 +43,14 @@ export const QuranLibraryShelf: React.FC<QuranLibraryShelfProps> = ({
       className="relative z-10 flex min-h-[100dvh] w-full flex-col items-center justify-center px-4 pb-[calc(env(safe-area-inset-bottom,0px)+7rem)] pt-[calc(env(safe-area-inset-top,0px)+5rem)] sm:min-h-screen sm:px-8 sm:pb-32 sm:pt-20"
     >
       {/* Ambient Hero Sanctuary Header */}
-      <div className="mb-8 text-center">
-        <div className="mb-2 inline-flex items-center gap-2 rounded-full border border-amber-200/25 bg-black/45 px-4 py-1 text-xs font-medium text-amber-200/90 backdrop-blur-md">
+      <div className="mb-8 flex min-h-[84px] flex-col items-center justify-center text-center sm:min-h-[96px]">
+        <div className="mb-2 inline-flex min-h-[26px] items-center gap-2 rounded-full border border-amber-200/25 bg-black/45 px-4 py-1 text-xs font-medium text-amber-200/90 backdrop-blur-md">
           <span aria-hidden="true" className="text-amber-300">
             ۞
           </span>
           <span>مصحف المدينة المنورة · ٦٠٤ صفحات · ٥ تفاسير معتمدة</span>
         </div>
-        <h1 className="nl-quran-title-ruqaa text-4xl font-bold text-amber-50 drop-shadow-[0_4px_20px_rgba(0,0,0,0.8)] sm:text-5xl">
+        <h1 className="nl-quran-title-ruqaa min-h-[44px] text-4xl font-bold leading-tight text-amber-50 drop-shadow-[0_4px_20px_rgba(0,0,0,0.8)] sm:min-h-[56px] sm:text-5xl">
           القرآن الكريم
         </h1>
       </div>

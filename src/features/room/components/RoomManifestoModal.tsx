@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { Flame } from 'lucide-react';
 
 export interface RoomManifestoModalProps {
   open: boolean;
@@ -46,7 +47,10 @@ export const RoomManifestoModal = memo(function RoomManifestoModal({
             className="nl-manifesto-btn is-lit"
             onClick={onEnterLit}
           >
-            Ignite Torches &amp; Enter 🔥
+            <span className="inline-flex items-center gap-1.5">
+              Ignite Torches &amp; Enter
+              <Flame className="w-4 h-4" aria-hidden="true" />
+            </span>
           </button>
         </div>
       </div>

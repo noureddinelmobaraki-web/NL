@@ -308,11 +308,19 @@ export function parseGlbBinaryMesh(buffer: ArrayBuffer, maxTrianglesCap = 18000)
   };
 }
 
+function isMobileViewportOrCoarsePointer(): boolean {
+  if (typeof window === 'undefined') return false;
+  return (
+    window.innerWidth <= 767 ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+  );
+}
+
 export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptLabel }) => {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [meshData, setMeshData] = useState<ParsedMeshData | null>(null);
   const [wireframe, setWireframe] = useState(false);
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [autoRotate, setAutoRotate] = useState(() => !isMobileViewportOrCoarsePointer());
   const [lightingId, setLightingId] = useState<LightingPresetId>('noir_studio');
   const [zoom, setZoom] = useState(1.0);
 
@@ -334,11 +342,12 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
       .arrayBuffer()
       .then((buf) => {
         if (cancelled) return;
-        const isCompactOrLite =
-          typeof window !== 'undefined' &&
-          (window.innerWidth <= 767 ||
-            document.documentElement?.getAttribute('data-nl-glass-tier') !== 'liquid');
-        const parsed = parseGlbBinaryMesh(buf, isCompactOrLite ? 6000 : 18000);
+        const isMobile = isMobileViewportOrCoarsePointer();
+        const isLiteTier =
+          typeof document !== 'undefined' &&
+          document.documentElement?.getAttribute('data-nl-glass-tier') !== 'liquid';
+        const maxTrianglesCap = isMobile ? 4000 : isLiteTier ? 6000 : 18000;
+        const parsed = parseGlbBinaryMesh(buf, maxTrianglesCap);
         setMeshData(parsed);
       })
       .catch(() => {
@@ -491,9 +500,6 @@ export const GlbOrbitViewer: React.FC<GlbOrbitViewerProps> = ({ glbBlob, promptL
         } else {
           ctx.fillStyle = `rgb(${r}, ${g}, ${b})`;
           ctx.fill();
-          ctx.strokeStyle = `rgb(${r}, ${g}, ${b})`;
-          ctx.lineWidth = 0.45;
-          ctx.stroke();
         }
       }
 

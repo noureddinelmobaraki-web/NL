@@ -310,7 +310,7 @@ export const DrawingsAndPixelTab: React.FC<DrawingsAndPixelTabProps> = ({
                   </span>
                   <button
                     type="button"
-                    className="absolute bottom-2.5 right-2.5 p-2 rounded-full bg-fuchsia-500 text-slate-950 opacity-0 group-hover:opacity-100 transition-opacity"
+                    className="absolute bottom-2.5 right-2.5 p-2 rounded-full bg-fuchsia-500 text-slate-950 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition-opacity"
                     aria-label="معاينة الرسمة"
                   >
                     <ZoomIn size={15} />

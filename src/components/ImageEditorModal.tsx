@@ -54,13 +54,13 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-2 md:p-6 bg-black/70 backdrop-blur-sm pointer-events-auto">
-      <div className="w-full max-w-5xl h-[85vh] max-h-[850px] shadow-2xl flex flex-col">
+      <div className="w-full max-w-5xl h-[85vh] h-[85dvh] max-h-[850px] shadow-2xl flex flex-col">
         <OsWindow
           title={t('lens.edit_photo', 'Image95 - Photo Editor')}
           onClose={onClose}
           icon={getLocalAssetUrl('image95/assets/icons8-windows-95-144.png')}
           contentPadding={0}
-          className="w-full max-w-[920px] h-[640px] max-h-[90vh] flex flex-col"
+          className="w-full max-w-[920px] h-[640px] max-h-[90vh] max-h-[90dvh] flex flex-col"
         >
           <div className="w-full h-full bg-[#c0c0c0] flex flex-col">
             <iframe
@@ -68,6 +68,8 @@ export const ImageEditorModal: React.FC<ImageEditorModalProps> = ({
               src={srcUrl}
               title="Image95"
               className="w-full h-full border-none flex-1"
+              sandbox="allow-scripts allow-downloads allow-forms"
+              referrerPolicy="no-referrer"
             />
           </div>
         </OsWindow>

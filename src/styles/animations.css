@@ -49,24 +49,22 @@
 }
 
 @keyframes pulse-spotify {
-  0%, 100% { 
+  0%, 100% {
     transform: scale(1) rotate(-1deg);
-    filter: drop-shadow(0 0 10px rgba(29, 185, 84, 0.4));
+    opacity: 0.9;
   }
-  50% { 
+  50% {
     transform: scale(1.1) rotate(1deg);
-    filter: drop-shadow(0 0 25px rgba(29, 185, 84, 0.8));
+    opacity: 1;
   }
 }
 
 @keyframes flicker {
   0%, 19.999%, 22%, 62.999%, 64%, 64.999%, 70%, 100% {
     opacity: 0.99;
-    filter: drop-shadow(0 0 8px rgba(29, 185, 84, 0.6));
   }
   20%, 21.999%, 63%, 63.999%, 65%, 69.999% {
     opacity: 0.4;
-    filter: drop-shadow(0 0 2px rgba(29, 185, 84, 0.1));
   }
 }
 
@@ -86,11 +84,11 @@
 }
 
 @keyframes tv-static {
-  0%   { background-position: 0 0; }
-  25%  { background-position: -15px 8px; }
-  50%  { background-position: 8px -15px; }
-  75%  { background-position: -8px 15px; }
-  100% { background-position: 15px -8px; }
+  0%   { transform: translate3d(0, 0, 0); }
+  25%  { transform: translate3d(-15px, 8px, 0); }
+  50%  { transform: translate3d(8px, -15px, 0); }
+  75%  { transform: translate3d(-8px, 15px, 0); }
+  100% { transform: translate3d(15px, -8px, 0); }
 }
 
 @keyframes blink {
@@ -167,5 +165,13 @@
 .nl-gods-eye-chroma {
   animation: nl-gods-eye-chroma 8s ease-in-out infinite;
   will-change: filter;
+}
+
+@media (max-width: 767px), (pointer: coarse), (prefers-reduced-motion: reduce) {
+  .nl-gods-eye-chroma {
+    animation: none;
+    will-change: auto;
+    filter: none;
+  }
 }
 

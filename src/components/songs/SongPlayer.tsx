@@ -183,7 +183,7 @@ export function useSongPlayer({
         ms.setActionHandler('seekto', null);
       } catch {}
     };
-    // ❗ deps فارغة — لا re-register أبداً خلال life-cycle الكومبوننت
+    // IMPORTANT: deps فارغة — لا re-register أبداً خلال life-cycle الكومبوننت
   }, []);
 
   // ─── Hard cleanup on unmount ────────────────────────────────────────────

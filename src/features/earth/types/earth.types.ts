@@ -295,6 +295,7 @@ export interface EarthLayerDataBundle {
 export interface EarthBookmark {
   id: string;
   label: string;
+  iso2?: string;
   lat: number;
   lon: number;
   zoom: number;

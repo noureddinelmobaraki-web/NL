@@ -213,7 +213,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
             className="w-full h-full border-0"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
             allowFullScreen
-            referrerPolicy="origin"
+            referrerPolicy="no-referrer"
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-sm text-slate-400">

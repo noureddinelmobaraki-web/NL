@@ -167,6 +167,8 @@ export const WindowsXpPage: React.FC<WindowsXpPageProps> = ({ onClose }) => {
           title="Windows XP Simulator"
           className="xp-iframe"
           allow="autoplay; fullscreen; clipboard-read; clipboard-write; gamepad; pointer-lock"
+          sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-downloads allow-popups allow-forms"
+          referrerPolicy="no-referrer"
           loading="eager"
         />
       </div>

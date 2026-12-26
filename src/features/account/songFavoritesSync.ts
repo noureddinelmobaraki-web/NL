@@ -1,5 +1,5 @@
 // مساعدات خالصة بلا اعتماديّات لمزامنة مفضّلة NL Music مع Supabase.
-// ⚠️ لا تستورد أي شيء من src/features/music هنا.
+// WARNING: لا تستورد أي شيء من src/features/music هنا.
 // معرّفات المفضّلة هي معرّفات المسارات الأصلية (مثل "fv-2"، "fv-1044").
 
 export interface FavoriteRow {

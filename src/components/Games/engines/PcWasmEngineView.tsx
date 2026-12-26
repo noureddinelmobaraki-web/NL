@@ -125,6 +125,8 @@ export function PcWasmEngineView({
         className="nl-html5-iframe"
         allow="autoplay; fullscreen; gamepad; pointer-lock; cross-origin-isolated; clipboard-read; clipboard-write"
         allowFullScreen
+        sandbox="allow-scripts allow-same-origin allow-pointer-lock allow-forms"
+        referrerPolicy="no-referrer"
         onLoad={() => {
           setLoaded(true);
           onReadyStateChange(true);

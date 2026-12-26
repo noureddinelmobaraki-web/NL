@@ -10,10 +10,11 @@
  * - City preset selector + custom city input + optional 1-click GPS geolocation
  */
 
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, m } from 'framer-motion';
 import { Compass, LocateFixed, MapPin, RefreshCw, X } from 'lucide-react';
 import { useAuthSessionOptional } from '../../../context/AuthContext';
+import { useDialogA11y } from '../../../hooks/useDialogA11y';
 import {
   computeNextPrayer,
   fetchPrayerPrefsFromVault,
@@ -39,6 +40,14 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
   open,
   onClose,
 }) => {
+  const dialogRef = useRef<HTMLElement | null>(null);
+  useDialogA11y({
+    active: open,
+    onClose,
+    containerRef: dialogRef,
+    priority: 40,
+    layerId: 'quran-prayer-drawer',
+  });
   const auth = useAuthSessionOptional();
   const authUser = auth?.user ?? null;
 
@@ -209,6 +218,11 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
           className="fixed inset-0 z-50 flex justify-start bg-black/70 backdrop-blur-sm"
         >
           <m.aside
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="quran-prayer-drawer-title"
+            tabIndex={-1}
             dir="rtl"
             initial={{ x: '-100%' }}
             animate={{ x: 0 }}
@@ -220,7 +234,10 @@ export const QuranPrayerTimesDrawer: React.FC<QuranPrayerTimesDrawerProps> = ({
             {/* Header */}
             <div className="flex items-center justify-between border-b border-amber-200/15 px-5 py-4">
               <div>
-                <h2 className="nl-quran-title-ruqaa text-2xl font-bold text-amber-200">
+                <h2
+                  id="quran-prayer-drawer-title"
+                  className="nl-quran-title-ruqaa text-2xl font-bold text-amber-200"
+                >
                   مواقيت الصلاة والقبلة
                 </h2>
                 <p className="text-xs text-amber-100/70">

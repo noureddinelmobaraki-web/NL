@@ -314,8 +314,7 @@ async function upsertRemotePlaylists(
 
     let playlistId = normalized.remoteId
     if (metaChanged) {
-      const payload = {
-        user_id: userId,
+      const updatePayload = {
         title: normalized.title.slice(0, MAX_TITLE),
         description: normalized.description?.slice(0, MAX_DESCRIPTION) ?? null,
         color: normalized.color ?? null,
@@ -325,7 +324,7 @@ async function upsertRemotePlaylists(
       if (playlistId) {
         const res = await supabase
           .from('music_playlists')
-          .update(payload)
+          .update(updatePayload)
           .eq('id', playlistId)
           .eq('user_id', userId)
           .select('id')
@@ -334,7 +333,7 @@ async function upsertRemotePlaylists(
       } else {
         const res = await supabase
           .from('music_playlists')
-          .insert(payload)
+          .insert({ ...updatePayload, user_id: userId })
           .select('id')
           .single()
         if (res.error) throw res.error

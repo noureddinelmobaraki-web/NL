@@ -119,12 +119,12 @@ export async function upsertPoetPortraitOverride(
   if (!cleanId) throw new Error('معرّف الشاعر غير صالح.');
   if (!cleanUrl) throw new Error('يرجى إدخال رابط صورة صالح يبدأ بـ https://');
 
+  void updatedBy;
   const { error } = await supabase.from('poet_portrait_overrides').upsert(
     {
       poet_id: cleanId,
       poet_name: cleanName,
       portrait_url: cleanUrl,
-      updated_by: updatedBy ?? null,
       updated_at: new Date().toISOString(),
     },
     { onConflict: 'poet_id' },

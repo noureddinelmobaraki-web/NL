@@ -5,9 +5,10 @@
  * Detached 114-Surah Matrix Modal for instant 0ms navigation across the entire Quran.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import { m, AnimatePresence } from 'framer-motion';
 import { Search, X } from 'lucide-react';
+import { useDialogA11y } from '../../../hooks/useDialogA11y';
 import {
   normalizeArabicForSearch,
   QURAN_SURAH_META,
@@ -27,6 +28,14 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
   onSelectSurah,
   onClose,
 }) => {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y({
+    active: open,
+    onClose,
+    containerRef: dialogRef,
+    priority: 40,
+    layerId: 'quran-surah-matrix',
+  });
   const [filterText, setFilterText] = useState('');
   const [revelationFilter, setRevelationFilter] = useState<'all' | 'Meccan' | 'Medinan'>('all');
 
@@ -56,6 +65,11 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
           onClick={onClose}
         >
           <m.div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="surah-matrix-modal-title"
+            tabIndex={-1}
             dir="rtl"
             initial={{ opacity: 0, scale: 0.94, y: 16 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
@@ -67,7 +81,10 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
             {/* Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-200/15 px-5 py-4">
               <div>
-                <h2 className="nl-quran-title-ruqaa text-2xl font-bold text-amber-200">
+                <h2
+                  id="surah-matrix-modal-title"
+                  className="nl-quran-title-ruqaa text-2xl font-bold text-amber-200"
+                >
                   فهرس سور القرآن الكريم (١١٤ سورة)
                 </h2>
                 <p className="mt-0.5 text-xs text-amber-100/65">
@@ -131,6 +148,7 @@ export const SurahMatrixModal: React.FC<SurahMatrixModalProps> = ({
                       onSelectSurah(surah.number);
                       onClose();
                     }}
+                    style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 84px' }}
                     className={`group flex flex-col justify-between rounded-2xl border p-3 text-right transition ${
                       isActive
                         ? 'border-amber-300 bg-amber-400/20 shadow-[0_0_20px_rgba(236,208,132,0.22)]'

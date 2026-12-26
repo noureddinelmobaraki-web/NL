@@ -119,13 +119,20 @@ const QuranResponsivePopover: React.FC<{
   useEffect(() => {
     if (!isMobile) return;
     const prevOverflow = document.body.style.overflow;
+    const prevHideNotch = document.body.dataset.hideNotch;
     document.body.style.overflow = 'hidden';
+    document.body.dataset.hideNotch = 'true';
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       document.body.style.overflow = prevOverflow;
+      if (prevHideNotch === undefined) {
+        delete document.body.dataset.hideNotch;
+      } else {
+        document.body.dataset.hideNotch = prevHideNotch;
+      }
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isMobile, onClose]);
@@ -135,18 +142,21 @@ const QuranResponsivePopover: React.FC<{
   }
 
   return createPortal(
-    <div dir="rtl" className="fixed inset-0 z-[100] flex items-end justify-center sm:hidden">
+    <div
+      dir="rtl"
+      className="fixed inset-0 z-[var(--nl-z-portal-sheet,10150)] flex items-end justify-center overscroll-contain sm:hidden"
+    >
       <button
         type="button"
         aria-label="إغلاق القائمة"
         onClick={onClose}
-        className="absolute inset-0 bg-black/65 backdrop-blur-sm"
+        className="absolute inset-0 bg-black/65"
       />
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="relative z-[101] flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border-x border-t border-amber-300/35 bg-[#150f09]/98 px-3.5 pt-2 text-right text-amber-50 shadow-[0_-20px_50px_rgba(0,0,0,0.85)] backdrop-blur-2xl pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]"
+        className="relative z-10 flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-3xl border-x border-t border-amber-300/35 bg-[#150f09]/98 px-3.5 pt-2 text-right text-amber-50 shadow-[0_-20px_50px_rgba(0,0,0,0.85)] pb-[max(0.875rem,env(safe-area-inset-bottom,0px))]"
       >
         <div className="mx-auto mb-2 h-1 w-10 shrink-0 rounded-full bg-amber-200/30" aria-hidden="true" />
         <div className="mb-2.5 flex shrink-0 items-center justify-between border-b border-amber-200/15 pb-2">

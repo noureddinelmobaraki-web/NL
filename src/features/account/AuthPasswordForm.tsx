@@ -47,6 +47,7 @@ export default function AuthPasswordForm({
         inputMode="email"
         autoComplete="email"
         placeholder="Email"
+        aria-label="Email"
         value={email}
         onChange={(e) => onEmail(e.target.value)}
         disabled={busy}
@@ -56,6 +57,7 @@ export default function AuthPasswordForm({
           type={showPassword ? 'text' : 'password'}
           autoComplete={tab === 'signin' ? 'current-password' : 'new-password'}
           placeholder="Password"
+          aria-label="Password"
           value={password}
           onChange={(e) => onPassword(e.target.value)}
           disabled={busy}
@@ -63,8 +65,8 @@ export default function AuthPasswordForm({
         <button
           type="button"
           className="auth-eye"
-          tabIndex={-1}
           aria-label={showPassword ? 'Hide password' : 'Show password'}
+          aria-pressed={showPassword}
           onClick={() => setShowPassword((v) => !v)}
         >
           {showPassword ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}

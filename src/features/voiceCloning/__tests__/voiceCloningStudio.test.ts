@@ -95,7 +95,7 @@ describe('Voice Cloning Studio Registry & Saved Profiles Contract (Part 1 + Stag
     const profileInput: SavedVoiceProfile = {
       id: `vp_test_${now}`,
       name: 'الراوي الوثائقي',
-      avatarEmojiOrColor: '🎙️',
+      avatarEmojiOrColor: '#e11d48',
       category: 'narrator',
       language: 'ar',
       referenceTranscript: 'بسم الله الرحمن الرحيم، أهلاً بكم في هذا الوثائقي.',

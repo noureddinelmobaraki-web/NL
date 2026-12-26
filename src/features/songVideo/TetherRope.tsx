@@ -5,7 +5,7 @@ const svgStyle: CSSProperties = {
   position: 'fixed',
   inset: 0,
   width: '100vw',
-  height: '100vh',
+  height: '100%',
   pointerEvents: 'none',
   zIndex: 10070,
 };

@@ -7,8 +7,8 @@
 .nl-gate.is-leaving{ animation:nl-gate-out .6s ease forwards; }
 @keyframes nl-gate-in{ from{opacity:0} to{opacity:1} }
 @keyframes nl-gate-out{
-  from{opacity:1; backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px)}
-  to{opacity:0; backdrop-filter:blur(0); -webkit-backdrop-filter:blur(0)}
+  from{opacity:1}
+  to{opacity:0}
 }
 
 .nl-gate__card{
@@ -98,4 +98,7 @@
   }
 }
 
-@media (prefers-reduced-motion:reduce){ .nl-gate,.nl-gate__card,.nl-gate__primary::after{ animation:none } }
+@media (prefers-reduced-motion:reduce){
+  .nl-gate,.nl-gate__card,.nl-gate__primary::after{ animation:none }
+  .nl-gate,.nl-gate__card{ backdrop-filter:none; -webkit-backdrop-filter:none }
+}

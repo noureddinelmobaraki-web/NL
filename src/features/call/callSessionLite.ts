@@ -1,6 +1,7 @@
 export {
   getActiveCallVideoStream,
   getCallMeterSnapshot,
+  getCallOutputRms,
   isCallPhaseActive,
   registerCallSiteControlBridge,
   resumeActiveCallAudioContexts,

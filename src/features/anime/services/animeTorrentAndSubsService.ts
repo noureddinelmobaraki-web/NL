@@ -169,8 +169,8 @@ export async function fetchStremioAnimeStreams(
           const infoHash = String(st?.infoHash || '').toLowerCase();
           const isSeaDex = Boolean(infoHash && seaDexBestHashes?.has(infoHash));
           const resMatch = `${st?.name || ''} ${rawTitle}`.match(/\b(2160p|4k|1080p|720p|480p)\b/i);
-          const seedMatch = rawTitle.match(/👤\s*(\d+)/);
-          const sizeMatch = rawTitle.match(/💾\s*([\d.]+\s*(?:GB|MB))/i);
+          const seedMatch = rawTitle.match(/\u{1F464}\s*(\d+)/u);
+          const sizeMatch = rawTitle.match(/\u{1F4BE}\s*([\d.]+\s*(?:GB|MB))/iu);
 
           return {
             id: `${source}-${infoHash || Math.random().toString(36).slice(2, 8)}`,

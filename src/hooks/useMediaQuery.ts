@@ -27,3 +27,4 @@ export function useMediaQuery(query: string): boolean {
 
 export const useIsPhone = (): boolean => useMediaQuery('(max-width: 640px)');
 export const useIsTouch = (): boolean => useMediaQuery('(pointer: coarse)');
+export const useIsFinePointer = (): boolean => useMediaQuery('(hover: hover) and (pointer: fine)');

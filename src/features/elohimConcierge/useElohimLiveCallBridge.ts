@@ -10,7 +10,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  getCallMeterSnapshot,
+  getCallOutputRms,
   isCallPhaseActive,
   useCallSessionStore,
 } from '../call/callSessionLite';
@@ -21,6 +21,7 @@ import type { ElohimMouthLayer } from './elohimTypes';
 const MOUTH_OPEN_THRESHOLD = 0.13;
 const MOUTH_SMALL_THRESHOLD = 0.038;
 const MOUTH_HYSTERESIS_MS = 85;
+const SAMPLE_INTERVAL_MS = 33;
 
 export interface UseElohimLiveCallBridgeOptions {
   onMountCallHost: () => void;
@@ -91,24 +92,29 @@ export function useElohimLiveCallBridge({
     let rafId = 0;
     let currentMouth: ElohimMouthLayer = 'none';
     let lastSwitchMs = 0;
+    let lastSampleMs = 0;
 
     const tick = (now: number) => {
       if (document.hidden) {
         rafId = 0;
         return;
       }
-      const { outputLevel } = getCallMeterSnapshot();
-      const target: ElohimMouthLayer =
-        outputLevel >= MOUTH_OPEN_THRESHOLD
-          ? 'mouth_open'
-          : outputLevel >= MOUTH_SMALL_THRESHOLD
-            ? 'mouth_small'
-            : 'none';
 
-      if (target !== currentMouth && now - lastSwitchMs >= MOUTH_HYSTERESIS_MS) {
-        currentMouth = target;
-        lastSwitchMs = now;
-        setLiveMouth(target);
+      if (now - lastSampleMs >= SAMPLE_INTERVAL_MS) {
+        lastSampleMs = now;
+        const outputLevel = getCallOutputRms();
+        const target: ElohimMouthLayer =
+          outputLevel >= MOUTH_OPEN_THRESHOLD
+            ? 'mouth_open'
+            : outputLevel >= MOUTH_SMALL_THRESHOLD
+              ? 'mouth_small'
+              : 'none';
+
+        if (target !== currentMouth && now - lastSwitchMs >= MOUTH_HYSTERESIS_MS) {
+          currentMouth = target;
+          lastSwitchMs = now;
+          setLiveMouth(target);
+        }
       }
 
       if (!document.hidden) {

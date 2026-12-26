@@ -385,6 +385,10 @@ export async function adminAdjustMusicBattlePlayer(
   rankTier?: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured) return { ok: false, error: 'Supabase not configured' };
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) return { ok: false, error: 'Authentication required' };
   const { error } = await supabase.rpc('admin_music_battle_adjust_player', {
     p_target_user_id: targetUserId,
     p_delta_xp: Math.round(deltaXp),
@@ -398,6 +402,10 @@ export async function adminResetMusicBattleSeason(
   confirmPhrase: string,
 ): Promise<{ ok: boolean; error?: string }> {
   if (!isSupabaseConfigured) return { ok: false, error: 'Supabase not configured' };
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session) return { ok: false, error: 'Authentication required' };
   const { error } = await supabase.rpc('admin_music_battle_reset_season', {
     p_confirm_phrase: confirmPhrase,
   });

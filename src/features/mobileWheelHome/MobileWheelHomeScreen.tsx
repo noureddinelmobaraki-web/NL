@@ -756,6 +756,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       data-mode={mode}
       data-wheel-hud-style={wheelHudStyle}
       data-slice-locked={lockedSliceIdx !== null ? 'true' : undefined}
+      data-modal-open={searchOpen || allWorldsOpen ? 'true' : undefined}
       aria-label={isOverlay ? 'NL World Switcher' : isDesktop ? 'NL Radial Worlds Home' : 'NL Mobile Radial Home'}
       onPointerDown={(e) => {
         backdropPointerDownRef.current = isBackdropElement(e.target);
@@ -799,7 +800,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
         onOpenAdmin={handleAdminClick}
       />
 
-      <main className="mwh-orbital-layout">
+      <main className="mwh-orbital-layout" aria-hidden={searchOpen || allWorldsOpen || undefined}>
         <div ref={spring.wheelStageRef} className="mwh-wheel-stage">
           <div
             ref={spring.wheelMoverRef}

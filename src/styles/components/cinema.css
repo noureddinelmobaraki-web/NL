@@ -913,13 +913,22 @@
 
 .lg-cinema-player-controls--fullscreen {
   position: fixed !important;
-  bottom: 1.25rem;
-  left: 1rem;
-  right: 1rem;
+  bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px));
+  left: calc(1rem + env(safe-area-inset-left, 0px));
+  right: calc(1rem + env(safe-area-inset-right, 0px));
   max-width: 56rem;
   margin-left: auto;
   margin-right: auto;
   z-index: 10600 !important;
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .lg-cinema-player-controls--fullscreen {
+    bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
+    left: max(0.75rem, env(safe-area-inset-left, 0px));
+    right: max(0.75rem, env(safe-area-inset-right, 0px));
+    padding: 0.5rem 0.75rem;
+  }
 }
 
 .lg-cinema-seek-slider {

@@ -25,6 +25,78 @@ const FILTER_TABS: readonly { id: PaletteFilter; labelAr: string; labelEn: strin
   { id: 'actions', labelAr: 'أوامر', labelEn: 'Actions' },
 ];
 
+const FOCUSABLE_SELECTOR =
+  'input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+
+function usePaletteDialogLifecycle(
+  open: boolean,
+  dialogRef: React.RefObject<HTMLDivElement | null>,
+  inputRef: React.RefObject<HTMLInputElement | null>,
+): void {
+  useEffect(() => {
+    if (!open || typeof document === 'undefined') return undefined;
+
+    const previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevHideNotch = document.body.dataset.hideNotch;
+    const prevOverflow = document.body.style.overflow;
+
+    document.body.dataset.hideNotch = 'true';
+    document.body.style.overflow = 'hidden';
+
+    const isFinePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: fine)').matches;
+
+    const focusTimer = window.setTimeout(() => {
+      if (isFinePointer) {
+        inputRef.current?.focus();
+      } else {
+        dialogRef.current?.focus();
+      }
+    }, 10);
+
+    const onTrapTab = (e: KeyboardEvent) => {
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+      const focusables = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR),
+      ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+      if (focusables.length === 0) return;
+
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+
+      if (e.shiftKey) {
+        if (active === first || !dialogRef.current.contains(active)) {
+          e.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !dialogRef.current.contains(active)) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+
+    window.addEventListener('keydown', onTrapTab, true);
+
+    return () => {
+      window.clearTimeout(focusTimer);
+      window.removeEventListener('keydown', onTrapTab, true);
+      document.body.style.overflow = prevOverflow;
+      if (prevHideNotch === undefined) {
+        delete document.body.dataset.hideNotch;
+      } else {
+        document.body.dataset.hideNotch = prevHideNotch;
+      }
+      if (previousFocus && previousFocus.isConnected) {
+        previousFocus.focus();
+      }
+    };
+  }, [open, dialogRef, inputRef]);
+}
+
 export const GlobalCommandPalette: React.FC = () => {
   const open = useCommandPaletteStore((s) => s.open);
   const query = useCommandPaletteStore((s) => s.query);
@@ -40,32 +112,25 @@ export const GlobalCommandPalette: React.FC = () => {
 
   const [items, setItems] = useState<CommandItem[]>([]);
   const [loading, setLoading] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listboxRef = useRef<HTMLDivElement>(null);
 
   const isRtl =
     typeof document !== 'undefined' &&
     document.documentElement.getAttribute('dir') !== 'ltr';
 
+  const isFinePointer =
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(pointer: fine)').matches;
+
   useBackToClose(open, closePalette, { priority: 35, layerId: 'nl-command-palette' });
+  usePaletteDialogLifecycle(open, dialogRef, inputRef);
 
   useEffect(() => {
-    if (!open || typeof document === 'undefined') return undefined;
-    const prev = document.body.dataset.hideNotch;
-    document.body.dataset.hideNotch = 'true';
-    return () => {
-      if (prev === undefined) {
-        delete document.body.dataset.hideNotch;
-      } else {
-        document.body.dataset.hideNotch = prev;
-      }
-    };
-  }, [open]);
-
-  useEffect(() => {
-    if (!open) return undefined;
-    const id = window.setTimeout(() => inputRef.current?.focus(), 10);
-    return () => window.clearTimeout(id);
-  }, [open]);
+    setActiveIndex(0);
+  }, [query, filter, setActiveIndex]);
 
   useEffect(() => {
     if (!open) return undefined;
@@ -96,6 +161,14 @@ export const GlobalCommandPalette: React.FC = () => {
     if (filter === 'all') return items;
     return items.filter((item) => item.category === filter);
   }, [items, filter]);
+
+  useEffect(() => {
+    if (visibleItems.length === 0 && activeIndex !== 0) {
+      setActiveIndex(0);
+    } else if (visibleItems.length > 0 && activeIndex >= visibleItems.length) {
+      setActiveIndex(0);
+    }
+  }, [visibleItems.length, activeIndex, setActiveIndex]);
 
   const executeItem = useCallback(
     (item: CommandItem) => {
@@ -144,18 +217,28 @@ export const GlobalCommandPalette: React.FC = () => {
         closePalette();
         return;
       }
+      if (e.isComposing || e.keyCode === 229) {
+        return;
+      }
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setActiveIndex(visibleItems.length > 0 ? (activeIndex + 1) % visibleItems.length : 0);
+        const next = visibleItems.length > 0 ? (activeIndex + 1) % visibleItems.length : 0;
+        setActiveIndex(next);
+        listboxRef.current
+          ?.querySelector<HTMLElement>(`[data-palette-idx="${next}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
         return;
       }
       if (e.key === 'ArrowUp') {
         e.preventDefault();
-        setActiveIndex(
+        const next =
           visibleItems.length > 0
             ? (activeIndex - 1 + visibleItems.length) % visibleItems.length
-            : 0,
-        );
+            : 0;
+        setActiveIndex(next);
+        listboxRef.current
+          ?.querySelector<HTMLElement>(`[data-palette-idx="${next}"]`)
+          ?.scrollIntoView({ block: 'nearest' });
         return;
       }
       if (e.key === 'Enter' && visibleItems[activeIndex]) {
@@ -169,6 +252,14 @@ export const GlobalCommandPalette: React.FC = () => {
 
   if (!open) return null;
 
+  const placeholderText = isRtl
+    ? isFinePointer
+      ? 'ابحث عن أي أداة، صفحة، أغنية أو أمر… (Ctrl+K)'
+      : 'ابحث عن أي أداة، صفحة، أغنية أو أمر…'
+    : isFinePointer
+      ? 'Search any tool, page, song or command… (Ctrl+K)'
+      : 'Search any tool, page, song or command…';
+
   return (
     <div
       data-nl-command-palette="true"
@@ -178,46 +269,51 @@ export const GlobalCommandPalette: React.FC = () => {
       dir={isRtl ? 'rtl' : 'ltr'}
       onClick={closePalette}
       style={{ zIndex: 'var(--nl-z-palette, 10800)' as unknown as React.CSSProperties['zIndex'] }}
-      className="fixed inset-0 flex items-end sm:items-start justify-center bg-black/65 sm:backdrop-blur-md p-2 sm:pt-[10vh] sm:px-4"
+      className="fixed inset-0 flex items-end sm:items-start [@media(max-height:500px)]:items-center justify-center bg-black/65 sm:backdrop-blur-md p-2 pb-[max(0.5rem,env(safe-area-inset-bottom,0px))] sm:px-4 [@media(min-height:501px)]:sm:pt-[10vh] overscroll-contain"
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#121216]/95 text-[#f5f1e8] shadow-2xl overflow-hidden flex flex-col max-h-[82dvh]"
+        className="w-full max-w-2xl rounded-2xl border border-white/15 bg-[#121216]/95 text-[#f5f1e8] shadow-2xl overflow-hidden flex flex-col max-h-[85dvh] [@media(max-height:500px)]:max-h-[calc(100dvh-1rem)] overscroll-contain outline-none"
       >
-        <div className="flex items-center gap-2.5 px-4 py-3 border-b border-white/10">
+        <div className="flex shrink-0 items-center gap-2.5 px-4 py-2.5 [@media(max-height:500px)]:py-1.5 border-b border-white/10 transition focus-within:ring-2 focus-within:ring-white/35 focus-within:ring-inset">
           <Search className="w-4 h-4 text-white/60 shrink-0" aria-hidden="true" />
           <input
             ref={inputRef}
             type="search"
+            autoComplete="off"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={
-              isRtl
-                ? 'ابحث عن أي أداة، صفحة، أغنية أو أمر... (Ctrl+K)'
-                : 'Search any tool, page, song or command... (Ctrl+K)'
-            }
+            placeholder={placeholderText}
             aria-label={isRtl ? 'البحث في لوحة الأوامر' : 'Command palette search'}
-            className="w-full bg-transparent text-sm text-white placeholder:text-white/45 outline-none"
+            className="w-full min-w-0 bg-transparent text-base text-white placeholder:text-white/45 outline-none"
           />
           <button
             type="button"
             onClick={closePalette}
             aria-label={isRtl ? 'إغلاق لوحة الأوامر' : 'Close command palette'}
-            className="p-1.5 rounded-lg text-white/70 hover:bg-white/10 cursor-pointer"
+            className="inline-flex shrink-0 items-center justify-center min-h-[44px] min-w-[44px] [@media(pointer:fine)]:min-h-8 [@media(pointer:fine)]:min-w-8 p-1.5 rounded-lg text-white/70 hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 cursor-pointer"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="flex items-center gap-1.5 px-3 py-2 border-b border-white/10 overflow-x-auto">
+        <div
+          role="tablist"
+          aria-label={isRtl ? 'تصفية النتائج' : 'Filter results'}
+          className="flex shrink-0 items-center gap-1.5 px-3 py-1.5 [@media(max-height:500px)]:py-1 border-b border-white/10 overflow-x-auto overscroll-x-contain"
+        >
           {FILTER_TABS.map((tab) => {
             const active = filter === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
+                role="tab"
+                aria-selected={active}
                 onClick={() => setFilter(tab.id)}
-                className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer shrink-0 ${
+                className={`inline-flex items-center justify-center min-h-[44px] [@media(pointer:fine)]:min-h-7 px-3 py-1 rounded-lg text-xs font-bold transition cursor-pointer shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 ${
                   active
                     ? 'bg-white text-black'
                     : 'bg-white/5 text-white/75 hover:bg-white/10'
@@ -227,14 +323,23 @@ export const GlobalCommandPalette: React.FC = () => {
               </button>
             );
           })}
-          {loading && (
-            <span className="ms-auto text-[11px] text-white/50">
-              {isRtl ? 'جاري البحث...' : 'Searching...'}
-            </span>
-          )}
+          <span role="status" aria-live="polite" className="ms-auto shrink-0 text-[11px] text-white/50">
+            {loading ? (
+              isRtl ? 'جاري البحث…' : 'Searching…'
+            ) : (
+              <span className="sr-only">
+                {isRtl ? `${visibleItems.length} نتيجة` : `${visibleItems.length} results`}
+              </span>
+            )}
+          </span>
         </div>
 
-        <div role="listbox" className="overflow-y-auto divide-y divide-white/5 p-1.5">
+        <div
+          ref={listboxRef}
+          role="listbox"
+          aria-label={isRtl ? 'نتائج البحث والأوامر' : 'Search and command results'}
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-white/5 p-1.5"
+        >
           {visibleItems.length === 0 ? (
             <div className="py-10 text-center text-xs text-white/55">
               {isRtl ? 'لا توجد نتائج مطابقة.' : 'No matching results.'}
@@ -247,6 +352,7 @@ export const GlobalCommandPalette: React.FC = () => {
                   key={item.id}
                   type="button"
                   role="option"
+                  data-palette-idx={idx}
                   aria-selected={selected}
                   onMouseEnter={() => {
                     setActiveIndex(idx);
@@ -260,7 +366,7 @@ export const GlobalCommandPalette: React.FC = () => {
                     }
                   }}
                   onClick={() => executeItem(item)}
-                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-start transition cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-start transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/45 ${
                     selected ? 'bg-white/12 text-white' : 'text-white/85 hover:bg-white/8'
                   }`}
                 >
@@ -286,7 +392,7 @@ export const GlobalCommandPalette: React.FC = () => {
           )}
         </div>
 
-        <div className="hidden sm:flex items-center justify-between px-4 py-2 border-t border-white/10 text-[11px] text-white/50">
+        <div className="hidden sm:flex [@media(max-height:500px)]:!hidden [@media(pointer:coarse)]:!hidden shrink-0 items-center justify-between px-4 py-2 border-t border-white/10 text-[11px] text-white/50">
           <span className="inline-flex items-center gap-1.5">
             <Command className="w-3 h-3" aria-hidden="true" />
             <span>

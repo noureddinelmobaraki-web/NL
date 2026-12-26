@@ -19,9 +19,9 @@ export function useOutsideClose(opts: {
       const root = rootRef.current;
       if (!root) return;
       const path = (e.composedPath?.() ?? []) as EventTarget[];
-      if (path.length && path.includes(root)) return;      // ✅ نُقِر داخل الجذر
+      if (path.length && path.includes(root)) return;      // نُقِر داخل الجذر
       const t = e.target as Node | null;
-      if (t && !(t as ChildNode).isConnected) return;      // ✅ عقدة منفصلة = تجاهل
+      if (t && !(t as ChildNode).isConnected) return;      // عقدة منفصلة = تجاهل
       if (t && root.contains(t)) return;
       onClose();
     };

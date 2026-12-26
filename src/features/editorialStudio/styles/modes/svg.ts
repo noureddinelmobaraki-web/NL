@@ -130,7 +130,7 @@ export const svgStylePlugin: StyleRendererPlugin = {
         const effectiveFs = cfg.typography.fontSizePx * (cfg.typography.fontSizeScale || 1.0);
 
         if (activeInterrupt) {
-          activePhase = '⚡ HARD CUT INTERRUPT (SVG Turbulence)';
+          activePhase = 'HARD CUT INTERRUPT (SVG Turbulence)';
           const intRtl = hasArabicText(activeInterrupt.text);
           const intFs = effectiveFs * S * (cfg.typography.interruptScale || 1.6);
           const disp = edFormatWordText(activeInterrupt.text, intRtl, cfg);

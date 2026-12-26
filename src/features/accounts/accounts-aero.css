@@ -200,8 +200,14 @@
   transition: opacity 0.15s, transform 0.15s, background 0.15s;
 }
 
-.nl-pub-song-card.is-playing .nl-pub-song-play {
+.nl-pub-song-card.is-playing .nl-pub-song-play,
+.nl-pub-song-play:focus-visible {
   opacity: 1;
+}
+@media (hover: none) {
+  .nl-pub-song-play {
+    opacity: 1;
+  }
 }
 @media (hover: hover) {
   .nl-pub-song-card:hover .nl-pub-song-play {

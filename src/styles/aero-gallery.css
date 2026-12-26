@@ -415,10 +415,12 @@ body.nl-aero-active .fab-slot-bottom-right {
   pointer-events: none !important;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .nlag-rainbow {
     display: none;
     animation: none;
+    filter: none;
+    mix-blend-mode: normal;
   }
   .nlag-bg-glass,
   .nlag-tabs,

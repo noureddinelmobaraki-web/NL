@@ -329,6 +329,7 @@ body.nlav-open .fab-slot-bottom-right {
   .nlav-frame {
     width: 96vw;
     height: 82vh;
+    height: 82dvh;
     border-radius: 14px;
   }
 }

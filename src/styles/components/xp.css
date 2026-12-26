@@ -12,8 +12,8 @@
 }
 .xp-exit-btn {
   position: fixed;
-  top: 14px;
-  left: 14px;
+  top: calc(14px + env(safe-area-inset-top, 0px));
+  left: calc(14px + env(safe-area-inset-left, 0px));
   z-index: var(--nl-z-xp-top, 2147483601);
   display: inline-flex;
   align-items: center;
@@ -32,7 +32,7 @@
 }
 .xp-desktop-notice {
   position: fixed;
-  top: 6px;
+  top: calc(6px + env(safe-area-inset-top, 0px));
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--nl-z-xp-top, 2147483601);
@@ -68,4 +68,19 @@ body.force-desktop-mode .xp-exit-btn {
 body.force-desktop-mode .xp-desktop-notice {
   top: max(68px, calc(env(safe-area-inset-top, 0px) + 64px));
   max-width: calc(100vw - 2rem);
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  .xp-exit-btn {
+    top: max(8px, env(safe-area-inset-top, 0px));
+    left: max(8px, env(safe-area-inset-left, 0px));
+    width: 36px;
+    height: 36px;
+  }
+
+  .xp-desktop-notice {
+    top: max(6px, env(safe-area-inset-top, 0px));
+    padding: 6px 12px;
+    font-size: 12px;
+  }
 }

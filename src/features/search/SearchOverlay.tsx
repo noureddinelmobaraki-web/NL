@@ -21,6 +21,7 @@ const wrap: React.CSSProperties = {
   background: '#080a14',
   color: '#e8eaf0',
   overflowY: 'auto',
+  overscrollBehavior: 'contain',
   paddingTop: 'max(20px, env(safe-area-inset-top, 0px))',
   paddingRight: 'max(20px, env(safe-area-inset-right, 0px))',
   paddingBottom: 'max(20px, env(safe-area-inset-bottom, 0px))',
@@ -99,6 +100,24 @@ export default function SearchOverlay({
   const [searchFocused, setSearchFocused] = useState<boolean>(false)
   const [searchRefreshKey, setSearchRefreshKey] = useState<number>(0)
   const lastRecordedRef = useRef<string>('')
+  const requestIdRef = useRef<number>(0)
+  const mountedRef = useRef<boolean>(true)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    mountedRef.current = true
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: fine)').matches
+    ) {
+      inputRef.current?.focus()
+    }
+    return () => {
+      mountedRef.current = false
+      requestIdRef.current += 1
+    }
+  }, [])
 
   const handleClose = useCallback(() => {
     onClose?.()
@@ -134,8 +153,18 @@ export default function SearchOverlay({
   }, [onClose])
 
   const doSearch = useCallback((term: string) => {
+    const reqId = ++requestIdRef.current
     setLoading(true)
-    runSearch(term).then((r) => { setHits(r); setLoading(false) })
+    void runSearch(term)
+      .then((r) => {
+        if (!mountedRef.current || reqId !== requestIdRef.current) return
+        setHits(r)
+        setLoading(false)
+      })
+      .catch(() => {
+        if (!mountedRef.current || reqId !== requestIdRef.current) return
+        setLoading(false)
+      })
   }, [])
 
   useEffect(() => {
@@ -204,12 +233,15 @@ export default function SearchOverlay({
   )
 
   return (
-    <div style={wrap} role="dialog" aria-label="بحث NL">
+    <div style={wrap} role="dialog" aria-modal="true" aria-label="بحث NL">
       <div style={box}>
         <div style={header}>
           <div className="relative flex-1 min-w-0" style={{ minWidth: 0 }}>
             <input
-              autoFocus
+              ref={inputRef}
+              type="search"
+              aria-label="ابحث عن أغنية أو أداة أو قسم"
+              autoComplete="off"
               data-nl-input="global-search"
               style={{ ...inputStyle, width: '100%' }}
               value={q}
@@ -217,6 +249,7 @@ export default function SearchOverlay({
               onFocus={() => setSearchFocused(true)}
               onBlur={() => setSearchFocused(false)}
               onKeyDown={(e) => {
+                if (e.nativeEvent.isComposing || e.keyCode === 229) return
                 if (e.key === 'Enter') {
                   commitSearchLog(q)
                   setSearchFocused(false)
@@ -236,10 +269,12 @@ export default function SearchOverlay({
             />
           </div>
           <AdminArchiveDrawerButton toolScope="search" />
-          <button style={closeBtn} onClick={onClose} aria-label="إغلاق"><X size={16} /></button>
+          <button type="button" style={closeBtn} onClick={onClose} aria-label="إغلاق"><X size={16} aria-hidden="true" /></button>
         </div>
-        {loading ? <p>جارٍ البحث…</p> : null}
-        {!loading && q && hits.length === 0 ? <p>لا نتائج لـ«{q}».</p> : null}
+        <div role="status" aria-live="polite">
+          {loading ? <p>جارٍ البحث…</p> : null}
+          {!loading && q && hits.length === 0 ? <p>لا نتائج لـ«{q}».</p> : null}
+        </div>
         {hits.map((h) => {
           const { href, isInternal } = resolveSearchHref(h)
           if (isInternal) {
@@ -261,7 +296,7 @@ export default function SearchOverlay({
                   handleOpenInternal(href)
                 }}
               >
-                {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
+                {h.cover ? <img src={h.cover} alt={h.title} width={52} height={52} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
                 <span>
                   <strong>{h.title}</strong>
                   {h.artist ? <span style={artistStyle}> — {h.artist}</span> : null}
@@ -272,7 +307,7 @@ export default function SearchOverlay({
           }
           return (
             <a key={h.t + ':' + h.id} href={href} style={rowStyle} target="_blank" rel="noopener noreferrer" onClick={() => commitSearchLog(q)}>
-              {h.cover ? <img src={h.cover} alt={h.title} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
+              {h.cover ? <img src={h.cover} alt={h.title} width={52} height={52} style={imgStyle} loading="lazy" /> : <span style={imgStyle} />}
               <span>
                 <strong>{h.title}</strong>
                 {h.artist ? <span style={artistStyle}> — {h.artist}</span> : null}

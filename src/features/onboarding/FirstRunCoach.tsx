@@ -11,6 +11,7 @@ import { navigateWithTransition } from '../../core/transitionRouter';
 import { isAutomatedEnv } from '../../utils/env';
 import { readStore, writeStore } from '../../utils/storage';
 import { getVisibleStartHerePaths, type StartHerePath } from './startHereCatalog';
+import { useIsFinePointer, useIsPhone } from '../../hooks/useMediaQuery';
 
 export const FIRST_RUN_STORAGE_KEY = 'nl_first_run_coach_v1';
 
@@ -19,29 +20,52 @@ const coachStateSchema = z.object({
   dismissed: z.boolean(),
 });
 
-const COACH_STEPS = [
-  {
-    id: 'wheel',
-    titleAr: '1. تنقّل بعجلة العوالم',
-    titleEn: '1. Spin the World Wheel',
-    bodyAr: 'اضغط على أي شريحة أو اسحب العجلة لاكتشاف 47 أداة وعالماً، أو اضغط Shift+M من أي صفحة.',
-    bodyEn: 'Tap or drag any slice to explore 47 tools and worlds, or press Shift+M anywhere.',
-  },
-  {
-    id: 'palette',
-    titleAr: '2. ابحث فوراً بـ Ctrl+K',
-    titleEn: '2. Jump Anywhere with Ctrl+K',
-    bodyAr: 'افتح لوحة الأوامر السريعة بالضغط على Ctrl+K أو / للوصول لأي أداة أو أغنية بالعربية والإنجليزية.',
-    bodyEn: 'Press Ctrl+K or / to search any tool, page, or song in Arabic or English.',
-  },
-  {
-    id: 'bridge',
-    titleAr: '3. شريط الجسر العلوي',
-    titleEn: '3. Contextual Bridge Bar',
-    bodyAr: 'استخدم أزرار الرجوع والبحث والأدوات المرتبطة بجانب حبة NL للتنقل السلس دون فقدان عملك.',
-    bodyEn: 'Use Back, Search, and Related Tools next to the NL pill to move without losing flow.',
-  },
-] as const;
+interface CoachStep {
+  readonly id: string;
+  readonly titleAr: string;
+  readonly titleEn: string;
+  readonly bodyAr: string;
+  readonly bodyEn: string;
+}
+
+function getCoachSteps(isFinePointer: boolean, isPhone: boolean): CoachStep[] {
+  const steps: CoachStep[] = [
+    {
+      id: 'wheel',
+      titleAr: '1. تنقّل بعجلة العوالم',
+      titleEn: '1. Spin the World Wheel',
+      bodyAr: isFinePointer
+        ? 'اضغط على أي شريحة أو اسحب العجلة لاكتشاف 47 أداة وعالماً، أو اضغط Shift+M من أي صفحة.'
+        : 'اضغط على أي شريحة أو اسحب العجلة لاكتشاف 47 أداة وعالماً، أو المس حبة NL من أي صفحة.',
+      bodyEn: isFinePointer
+        ? 'Tap or drag any slice to explore 47 tools and worlds, or press Shift+M anywhere.'
+        : 'Tap or drag any slice to explore 47 tools and worlds, or tap the NL pill from any page.',
+    },
+    {
+      id: 'palette',
+      titleAr: isFinePointer ? '2. ابحث فوراً بـ Ctrl+K' : '2. ابحث فوراً',
+      titleEn: isFinePointer ? '2. Jump Anywhere with Ctrl+K' : '2. Jump Anywhere with Search',
+      bodyAr: isFinePointer
+        ? 'افتح لوحة الأوامر السريعة بالضغط على Ctrl+K أو / للوصول لأي أداة أو أغنية بالعربية والإنجليزية.'
+        : 'المس أيقونة البحث بجانب حبة NL للوصول السريع لأي أداة أو صفحة أو أغنية بالعربية والإنجليزية.',
+      bodyEn: isFinePointer
+        ? 'Press Ctrl+K or / to search any tool, page, or song in Arabic or English.'
+        : 'Tap the Search button next to the NL pill to find any tool, page, or song in Arabic or English.',
+    },
+  ];
+
+  if (!isPhone) {
+    steps.push({
+      id: 'bridge',
+      titleAr: '3. شريط الجسر العلوي',
+      titleEn: '3. Contextual Bridge Bar',
+      bodyAr: 'استخدم أزرار الرجوع والبحث والأدوات المرتبطة بجانب حبة NL للتنقل السلس دون فقدان عملك.',
+      bodyEn: 'Use Back, Search, and Related Tools next to the NL pill to move without losing flow.',
+    });
+  }
+
+  return steps;
+}
 
 export const FirstRunCoach: React.FC = () => {
   const automated = isAutomatedEnv();
@@ -63,6 +87,12 @@ export const FirstRunCoach: React.FC = () => {
     document.documentElement.getAttribute('dir') !== 'ltr';
 
   const quickPaths = useMemo(() => getVisibleStartHerePaths().slice(0, 3), []);
+  const isFinePointer = useIsFinePointer();
+  const isPhone = useIsPhone();
+  const coachSteps = useMemo(
+    () => getCoachSteps(isFinePointer, isPhone),
+    [isFinePointer, isPhone],
+  );
 
   if (automated || dismissed) return null;
 
@@ -89,8 +119,9 @@ export const FirstRunCoach: React.FC = () => {
     );
   };
 
-  const step = COACH_STEPS[stepIdx];
-  const isLast = stepIdx >= COACH_STEPS.length - 1;
+  const activeIdx = Math.min(stepIdx, coachSteps.length - 1);
+  const step = coachSteps[activeIdx];
+  const isLast = activeIdx >= coachSteps.length - 1;
 
   return (
     <aside
@@ -103,9 +134,9 @@ export const FirstRunCoach: React.FC = () => {
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
-          {stepIdx === 0 ? (
+          {activeIdx === 0 ? (
             <Compass className="w-4 h-4 text-emerald-400 shrink-0" aria-hidden="true" />
-          ) : stepIdx === 1 ? (
+          ) : activeIdx === 1 ? (
             <Search className="w-4 h-4 text-sky-400 shrink-0" aria-hidden="true" />
           ) : (
             <Sparkles className="w-4 h-4 text-amber-400 shrink-0" aria-hidden="true" />
@@ -146,11 +177,11 @@ export const FirstRunCoach: React.FC = () => {
 
       <div className="mt-3 flex items-center justify-between gap-2">
         <div className="flex items-center gap-1">
-          {COACH_STEPS.map((s, idx) => (
+          {coachSteps.map((s, idx) => (
             <span
               key={s.id}
               className={`h-1.5 rounded-full transition-all ${
-                idx === stepIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/25'
+                idx === activeIdx ? 'w-4 bg-white' : 'w-1.5 bg-white/25'
               }`}
             />
           ))}
@@ -165,7 +196,7 @@ export const FirstRunCoach: React.FC = () => {
           </button>
           <button
             type="button"
-            onClick={() => (isLast ? handleDismiss() : setStepIdx((i) => i + 1))}
+            onClick={() => (isLast ? handleDismiss() : setStepIdx(activeIdx + 1))}
             className="px-3 py-1 rounded-lg bg-white text-black text-[11px] font-bold hover:bg-white/90 cursor-pointer"
           >
             {isLast ? (isRtl ? 'ابدأ الآن' : 'Got it') : isRtl ? 'التالي' : 'Next'}

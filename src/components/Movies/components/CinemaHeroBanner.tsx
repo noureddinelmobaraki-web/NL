@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { Star } from "lucide-react";
 import { ServerBranchesInline } from "../MovieSourcesModal";
 import { CinemaDownloadTriggerButton } from "../../../features/cinemaDownload";
+import { buildTmdbUrl } from "../../../config/tmdbClient";
 import { useFanartClearLogo } from "../../../services/fanartClient";
 import {
   TMDB_IMAGE_BASE,
@@ -77,12 +78,11 @@ export function CinemaHeroBanner({
         : `${TMDB_IMAGE_BASE}/w780${activeHeroItem.posterPath}`;
     } else if (!el.dataset.fbTmdb && activeHeroItem.title) {
       el.dataset.fbTmdb = "1";
-      const q = encodeURIComponent(
-        activeHeroItem.originalTitle || activeHeroItem.title,
-      );
-      void fetch(
-        `https://api.themoviedb.org/3/search/multi?api_key=3fd2be6f0c70a2a598f084ddfb75487c&query=${q}&include_adult=false`,
-      )
+      const searchUrl = buildTmdbUrl("/search/multi", {
+        query: activeHeroItem.originalTitle || activeHeroItem.title,
+        include_adult: "false",
+      });
+      if (searchUrl) void fetch(searchUrl)
         .then((r) => (r.ok ? r.json() : null))
         .then((data) => {
           const hit = (data?.results || []).find(

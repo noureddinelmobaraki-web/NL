@@ -33,6 +33,8 @@ import {
   subscribeDeepLink,
 } from '../../context/profileDeepLinkBus';
 import { useOverlayPageFrame } from '../../hooks/useOverlayPageFrame';
+import { useBackToClose } from '../../hooks/useBackToClose';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import { parseNlLocation, syncCleanUrl } from '../../utils/nlRouter';
 import { lazyWithRetry } from '../../utils/lazyWithRetry';
 import { useUserLibrary, type UserLibraryItem } from '../account/useUserLibrary';
@@ -334,10 +336,66 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
     }
   }, [selectedWork]);
 
+  const isArchiveReaderOpen = Boolean(
+    selectedWork &&
+      (selectedWork.source === 'archive' ||
+        Boolean(selectedWork.archiveIdentifier) ||
+        selectedWork.mangadexId.startsWith('archive:')),
+  );
+
+  const continueDrawerRef = useRef<HTMLDivElement | null>(null);
+  const archiveReaderRef = useRef<HTMLDivElement | null>(null);
+
+  const closeContinueDrawer = useCallback(() => {
+    setContinueDrawerOpen(false);
+  }, []);
+
+  const closeArchiveReader = useCallback(() => {
+    setSelectedWork(null);
+    syncCleanUrl({ page: 'manga' });
+  }, []);
+
+  const closeMobileFilters = useCallback(() => {
+    setMobileFiltersOpen(false);
+  }, []);
+
+  useDialogA11y({
+    active: continueDrawerOpen,
+    onClose: closeContinueDrawer,
+    containerRef: continueDrawerRef,
+    priority: 40,
+    layerId: 'manga-continue-drawer',
+  });
+
+  useDialogA11y({
+    active: isArchiveReaderOpen,
+    onClose: closeArchiveReader,
+    containerRef: archiveReaderRef,
+    priority: 20,
+    layerId: 'manga-archive-reader',
+  });
+
+  useBackToClose(mobileFiltersOpen, closeMobileFilters, {
+    priority: 40,
+    layerId: 'manga-mobile-filters',
+  });
+
+  useEffect(() => {
+    if (!mobileFiltersOpen) return undefined;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
+        e.preventDefault();
+        closeMobileFilters();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [mobileFiltersOpen, closeMobileFilters]);
+
   useOverlayPageFrame({
     onClose,
     isInnerLayerOpen: () =>
-      Boolean(readerState || selectedWork || continueDrawerOpen),
+      Boolean(readerState || selectedWork || continueDrawerOpen || mobileFiltersOpen),
   });
 
   const handleToggleFavorite = useCallback(
@@ -672,14 +730,14 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
         style={{ WebkitOverflowScrolling: 'touch' }}
       >
         {/* Sticky Liquid Glass Top Bar */}
-        <header className="sticky top-0 z-30 px-2.5 sm:px-8 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 sm:py-3 bg-slate-950/80 sm:bg-slate-950/60 nl-manga-glass-window border-b border-white/14">
+        <header className="sticky top-0 z-30 px-2.5 sm:px-8 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-2 sm:pb-3 lg:py-3 bg-slate-950/80 sm:bg-slate-950/60 nl-manga-glass-window border-b border-white/14">
           <div className="max-w-7xl mx-auto flex items-center justify-between gap-2 md:flex-wrap md:gap-3">
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               <button
                 type="button"
                 onClick={onClose}
                 aria-label="إغلاق المكتبة والمانجا"
-                className="w-8 h-8 md:w-10 md:h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
+                className="w-11 h-11 lg:w-10 lg:h-10 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
               >
                 <X size={16} className="md:w-[18px] md:h-[18px]" />
               </button>
@@ -726,6 +784,7 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
               type="button"
               onClick={() => setMobileFiltersOpen((prev) => !prev)}
               aria-expanded={mobileFiltersOpen}
+              aria-controls="manga-mobile-filters-panel"
               aria-label="تصفية المكتبة"
               className={`md:hidden relative inline-flex items-center gap-1 px-3 py-1.5 min-h-[44px] rounded-full border text-[11px] font-bold shrink-0 cursor-pointer transition ${
                 mobileFiltersOpen ||
@@ -807,7 +866,12 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
 
           {/* Mobile-only Collapsible Filter Panel */}
           {mobileFiltersOpen && (
-            <div className="md:hidden mt-2.5 pt-2.5 border-t border-white/12 space-y-2.5 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain">
+            <div
+              id="manga-mobile-filters-panel"
+              role="region"
+              aria-label="تصفية المكتبة"
+              className="md:hidden mt-2.5 pt-2.5 border-t border-white/12 space-y-2.5 max-h-[calc(100dvh-6rem)] overflow-y-auto overscroll-contain"
+            >
               <div className="flex flex-wrap items-center gap-1.5">
                 <div className="inline-flex items-center gap-0.5 p-0.5 rounded-full bg-white/8 border border-white/15">
                   {LANGUAGE_PILLS.map((pill) => {
@@ -1189,12 +1253,17 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
       {/* Continue Reading & Bookmarks Quick Drawer */}
       {continueDrawerOpen && (
         <div
+          ref={continueDrawerRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label="سجل المتابعة والإشارات"
           className="fixed inset-0 z-[10085] bg-slate-950/65 nl-manga-glass-sm flex justify-end"
-          onClick={() => setContinueDrawerOpen(false)}
+          onClick={closeContinueDrawer}
           dir="rtl"
         >
           <aside
-            className="w-full max-w-md h-full bg-slate-950/92 nl-manga-glass-window border-r border-white/18 px-5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:p-5 flex flex-col gap-5 overflow-y-auto"
+            className="w-full max-w-md h-full bg-slate-950/92 nl-manga-glass-window border-r border-white/18 px-5 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:pb-5 lg:p-5 flex flex-col gap-5 overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between border-b border-white/12 pb-3">
@@ -1327,20 +1396,19 @@ export const MangaPage: React.FC<MangaPageProps> = ({ onClose }) => {
 
             return (
               <div
+                ref={archiveReaderRef}
+                tabIndex={-1}
                 className="fixed inset-0 z-[10095] bg-slate-950/90 nl-manga-glass-window flex flex-col"
                 dir="rtl"
                 role="dialog"
                 aria-modal="true"
                 aria-label={selectedWork.arabicTitle || selectedWork.title}
               >
-                <header className="px-4 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-3 sm:py-3 bg-slate-950/85 border-b border-white/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
+                <header className="px-4 sm:px-6 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-3 lg:py-3 bg-slate-950/85 border-b border-white/15 flex flex-wrap items-center justify-between gap-3 shrink-0">
                   <div className="flex items-center gap-3 min-w-0">
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedWork(null);
-                        syncCleanUrl({ page: 'manga' });
-                      }}
+                      onClick={closeArchiveReader}
                       aria-label="إغلاق قارئ الأرشيف"
                       className="w-11 h-11 sm:w-9 sm:h-9 rounded-full bg-white/10 hover:bg-white/20 border border-white/18 flex items-center justify-center transition cursor-pointer shrink-0"
                     >

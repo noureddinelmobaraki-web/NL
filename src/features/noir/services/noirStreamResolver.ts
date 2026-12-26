@@ -18,8 +18,7 @@ import {
   buildArchiveTorrentUrl,
 } from '../../../services/archive/archiveUrlBuilder';
 
-const PUBLIC_TMDB_KEY = '3fd2be6f0c70a2a598f084ddfb75487c';
-const TMDB_BASE = 'https://api.themoviedb.org/3';
+import { buildTmdbUrl } from '../../../config/tmdbClient';
 const TMDB_IMG_W500 = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_W1280 = 'https://image.tmdb.org/t/p/w1280';
 
@@ -225,10 +224,9 @@ export async function enrichNoirCatalogPosters(
       if (!film.tmdbId) return film;
 
       try {
-        const res = await fetch(
-          `${TMDB_BASE}/movie/${film.tmdbId}?api_key=${PUBLIC_TMDB_KEY}&language=en-US`,
-          { signal: AbortSignal.timeout(5000) },
-        );
+        const tmdbUrl = buildTmdbUrl(`/movie/${film.tmdbId}`, { language: 'en-US' });
+        if (!tmdbUrl) return film;
+        const res = await fetch(tmdbUrl, { signal: AbortSignal.timeout(5000) });
         if (res.ok) {
           const data = await res.json();
           if (data?.poster_path) {

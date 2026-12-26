@@ -251,9 +251,16 @@ export async function upsertReview(
   const trimmedBody = input.body.trim().slice(0, 1000);
 
   try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const verifiedUserId = session?.user?.id;
+    if (!verifiedUserId) {
+      throw new Error('Authentication required to post a review.');
+    }
     const { error } = await supabase.from('media_reviews').upsert(
       {
-        user_id: input.userId,
+        user_id: verifiedUserId,
         hub: input.hub,
         item_id: String(input.itemId),
         media_type: input.mediaType,
@@ -289,10 +296,18 @@ export async function deleteReview(
   }
 
   try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const verifiedUserId = session?.user?.id;
+    if (!verifiedUserId) {
+      throw new Error('Authentication required to delete a review.');
+    }
     const { error } = await supabase
       .from('media_reviews')
       .delete()
-      .eq('id', reviewId);
+      .eq('id', reviewId)
+      .eq('user_id', verifiedUserId);
 
     if (error) {
       throw translateReviewError(error, 'Failed to delete review');
@@ -318,17 +333,24 @@ export async function toggleReviewLike(
   }
 
   try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    const verifiedUserId = session?.user?.id ?? userId;
+    if (!verifiedUserId) {
+      throw new Error('Authentication required to like a review.');
+    }
     if (currentlyLiked) {
       const { error } = await supabase
         .from('media_review_likes')
         .delete()
         .eq('review_id', reviewId)
-        .eq('user_id', userId);
+        .eq('user_id', verifiedUserId);
       if (error) throw translateReviewError(error, 'Failed to unlike review');
     } else {
       const { error } = await supabase
         .from('media_review_likes')
-        .insert({ review_id: reviewId, user_id: userId });
+        .insert({ review_id: reviewId, user_id: verifiedUserId });
       if (error) throw translateReviewError(error, 'Failed to like review');
     }
 

@@ -139,13 +139,21 @@ export async function castServerVote(input: CastServerVoteInput): Promise<void> 
     throw new Error('Account features are currently disabled.');
   }
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const verifiedUserId = session?.user?.id;
+  if (!verifiedUserId) {
+    throw new Error('Authentication required to vote.');
+  }
+
   const itemKey = String(input.itemId);
 
   if (input.vote === null) {
     const { error } = await supabase
       .from('server_votes')
       .delete()
-      .eq('user_id', input.userId)
+      .eq('user_id', verifiedUserId)
       .eq('hub', input.hub)
       .eq('item_id', itemKey)
       .eq('server_id', input.serverId);
@@ -154,9 +162,12 @@ export async function castServerVote(input: CastServerVoteInput): Promise<void> 
       throw new Error(error.message || 'Failed to remove server vote');
     }
   } else {
+    if (input.vote !== 1 && input.vote !== -1) {
+      throw new Error('Invalid vote value.');
+    }
     const { error } = await supabase.from('server_votes').upsert(
       {
-        user_id: input.userId,
+        user_id: verifiedUserId,
         hub: input.hub,
         item_id: itemKey,
         server_id: input.serverId,

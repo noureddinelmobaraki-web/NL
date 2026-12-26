@@ -44,6 +44,8 @@ export function Html5EmbedEngineView({
         title={title || 'Web Game'}
         className="nl-html5-iframe"
         allow="autoplay; fullscreen; gamepad"
+        sandbox="allow-scripts allow-same-origin"
+        referrerPolicy="no-referrer"
         onLoad={() => {
           setLoaded(true);
           onReadyStateChange(true);

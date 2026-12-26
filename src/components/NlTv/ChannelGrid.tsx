@@ -147,6 +147,7 @@ export function ChannelGrid({
                       ? "is-selected bg-red-500/15 border-red-500/60 shadow-lg text-white"
                       : "bg-white/5 border-transparent hover:bg-white/10 hover:border-white/10 text-zinc-300 hover:text-white"
                   }`}
+                  style={{ contentVisibility: "auto", containIntrinsicSize: "auto 105px" }}
                 >
                   {/* Channel Logo / Fallback */}
                   <div className="w-10 h-10 rounded-xl bg-neutral-900/50 border border-white/5 flex items-center justify-center overflow-hidden transition-all duration-300 group-hover:scale-105">

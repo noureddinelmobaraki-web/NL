@@ -127,7 +127,7 @@
   position: fixed;
   top: max(16px, env(safe-area-inset-top));
   right: max(16px, env(safe-area-inset-right));
-  z-index: 30;
+  z-index: 45;
   width: 44px;
   height: 44px;
   cursor: pointer;
@@ -137,7 +137,7 @@
   position: fixed;
   top: max(16px, env(safe-area-inset-top));
   left: max(16px, env(safe-area-inset-left));
-  z-index: 30;
+  z-index: 45;
   width: 44px;
   height: 44px;
   cursor: pointer;

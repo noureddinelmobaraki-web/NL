@@ -645,7 +645,14 @@ export function ThemeSongPicker({
 
   return createPortal(
     <div className="nl-tsp-overlay" onMouseDown={close}>
-      <div className="nl-tsp" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        className="nl-tsp"
+        dir="rtl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={mode === 'select' ? 'اختيار أغنية' : 'أغنية البروفايل'}
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <header className="nl-tsp__head">
           <h3>
             <Music2 size={17} /> {mode === 'select' ? 'اختيار أغنية' : 'أغنية البروفايل'}

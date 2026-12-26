@@ -35,6 +35,7 @@ import { AvatarCropModal } from './components/AvatarCropModal';
 import { ProfileActivityReport } from './components/ProfileActivityReport';
 import { useProfileViewport } from './hooks/useProfileViewport';
 import { useCoverPlaylistRotator } from './hooks/useCoverPlaylistRotator';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import {
   useProfilePageState,
   BIO_MAX,
@@ -413,6 +414,15 @@ export default function ProfilePage() {
     };
   }, []);
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y({
+    active: Boolean(user),
+    onClose: closeProfile,
+    containerRef: dialogRef,
+    priority: 20,
+    layerId: 'profile-page-modal',
+  });
+
   if (!user) return null;
 
   const showWelcomeNameModal =
@@ -427,7 +437,7 @@ export default function ProfilePage() {
     });
 
   return createPortal(
-    <div className="nl-profile-overlay" onMouseDown={closeProfile}>
+    <div ref={dialogRef} className="nl-profile-overlay" onMouseDown={closeProfile}>
       <ProfileBackdrop />
 
       <section

@@ -352,7 +352,7 @@ export const ManuscriptSpreadModal: React.FC<ManuscriptSpreadModalProps> = ({
             <img
               src={manuscript.rightPage.imageUrl}
               alt={`صفحة ${manuscript.rightPage.pageNumber}`}
-              className="max-h-[72vh] w-auto object-contain rounded-lg shadow-2xl border border-amber-500/20"
+              className="max-h-[72dvh] w-auto object-contain rounded-lg shadow-2xl border border-amber-500/20"
               loading="lazy"
             />
           )}
@@ -360,7 +360,7 @@ export const ManuscriptSpreadModal: React.FC<ManuscriptSpreadModalProps> = ({
             <img
               src={manuscript.leftPage.imageUrl}
               alt={`صفحة ${manuscript.leftPage.pageNumber}`}
-              className="max-h-[72vh] w-auto object-contain rounded-lg shadow-2xl border border-amber-500/20"
+              className="max-h-[72dvh] w-auto object-contain rounded-lg shadow-2xl border border-amber-500/20"
               loading="lazy"
             />
           )}

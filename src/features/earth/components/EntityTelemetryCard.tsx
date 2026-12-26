@@ -265,6 +265,7 @@ const HlsStreamStage: React.FC<StreamStageProps> = ({
             title={title}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
+            sandbox="allow-scripts allow-same-origin allow-presentation"
             className="aspect-video w-full border-0 bg-black"
           />
         ) : (
@@ -459,7 +460,14 @@ const CountryTvPanel: React.FC<{
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-300">
         <div className="flex items-center gap-1.5">
-          <span className="text-base leading-none">{hub.flag}</span>
+          <img
+            src={`https://flagcdn.com/w40/${hub.countryCode.toLowerCase()}.png`}
+            alt={hub.countryCode}
+            width={20}
+            height={14}
+            loading="lazy"
+            className="h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-white/20"
+          />
           <span className="font-semibold text-white">{hub.countryNameAr}</span>
           <span className="text-slate-400">· {hub.countryNameEn}</span>
         </div>
@@ -839,6 +847,7 @@ const WebcamMediaStage: React.FC<{
             title={cam.title}
             allow="autoplay; encrypted-media; picture-in-picture; fullscreen"
             allowFullScreen
+            sandbox="allow-scripts allow-same-origin allow-presentation"
             className="aspect-video w-full border-0 bg-black"
           />
         ) : isMp4Clip ? (
@@ -860,6 +869,7 @@ const WebcamMediaStage: React.FC<{
             title={`${cam.title} — Windy Player`}
             allow="autoplay; fullscreen"
             allowFullScreen
+            sandbox="allow-scripts allow-same-origin allow-presentation"
             className="aspect-video w-full border-0 bg-black"
           />
         ) : isSafeHttpUrl(displayedImgSrc) && !imgFailed ? (
@@ -1331,8 +1341,19 @@ export const EntityTelemetryCard: React.FC<EntityTelemetryCardProps> = ({ data }
               {selectedEntity.kind === 'chokepoint' && selectedEntity.data.name}
               {selectedEntity.kind === 'launch' && selectedEntity.data.name}
               {selectedEntity.kind === 'webcam' && selectedEntity.data.title}
-              {selectedEntity.kind === 'country_tv' &&
-                `${selectedEntity.data.flag} تلفزيون ${selectedEntity.data.countryNameAr}`}
+              {selectedEntity.kind === 'country_tv' && (
+                <span className="inline-flex items-center gap-1.5">
+                  <img
+                    src={`https://flagcdn.com/w40/${selectedEntity.data.countryCode.toLowerCase()}.png`}
+                    alt={selectedEntity.data.countryCode}
+                    width={16}
+                    height={12}
+                    loading="lazy"
+                    className="h-3 w-4 shrink-0 rounded-[2px] object-cover ring-1 ring-white/20"
+                  />
+                  <span>{`تلفزيون ${selectedEntity.data.countryNameAr}`}</span>
+                </span>
+              )}
               {selectedEntity.kind === 'live_news' && selectedEntity.data.name}
               {selectedEntity.kind === 'radio_live' && selectedEntity.data.name}
               {selectedEntity.kind === 'place' && selectedEntity.data.name}

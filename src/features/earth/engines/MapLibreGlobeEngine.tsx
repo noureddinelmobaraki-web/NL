@@ -103,6 +103,7 @@ function drawSolarTerminatorOverlay(
   height: number,
   center: maplibregl.LngLat,
   zoom: number,
+  isMobile = false,
 ): void {
   const subsolar = computeSubsolarPoint(new Date());
   const sunVec = latLonToVec3(subsolar.lat, subsolar.lon);
@@ -139,14 +140,18 @@ function drawSolarTerminatorOverlay(
     const limb: LimbSample[] = [];
     let limbCosSum = 0;
 
-    for (let az = 0; az < 360; az += 7.5) {
+    const azStep = isMobile ? 15 : 7.5;
+    const alphaStep = isMobile ? 8 : 4;
+    const fineDeltas = isMobile ? [-2, 2] : [-2, -1, 1, 2];
+
+    for (let az = 0; az < 360; az += azStep) {
       let bestDistSq = -1;
       let bestAlpha = 70;
       let bestX = centerPx.x;
       let bestY = centerPx.y;
       let bestGeo = { lat: center.lat, lon: center.lng };
 
-      for (let alpha = 40; alpha <= 89; alpha += 4) {
+      for (let alpha = 40; alpha <= 89; alpha += alphaStep) {
         const g = destinationPoint(center.lat, center.lng, az, alpha);
         const pt = map.project([g.lon, g.lat]);
         if (!Number.isFinite(pt.x) || !Number.isFinite(pt.y)) continue;
@@ -163,7 +168,7 @@ function drawSolarTerminatorOverlay(
       }
 
       // Fine-tune ±2° around peak horizon angle
-      for (const delta of [-2, -1, 1, 2]) {
+      for (const delta of fineDeltas) {
         const alpha = Math.max(20, Math.min(89.5, bestAlpha + delta));
         const g = destinationPoint(center.lat, center.lng, az, alpha);
         const pt = map.project([g.lon, g.lat]);
@@ -219,7 +224,7 @@ function drawSolarTerminatorOverlay(
 
     const delta = Math.acos(Math.max(-1, Math.min(1, avgLimbCos / R)));
     const termPts: Array<{ x: number; y: number }> = [];
-    const steps = 64;
+    const steps = isMobile ? 32 : 64;
     for (let i = 0; i <= steps; i += 1) {
       const th = theta0 - delta + (2 * delta * i) / steps;
       const geo = vec3ToLatLon(sampleTerminatorVec(th));
@@ -278,8 +283,10 @@ function drawSolarTerminatorOverlay(
       ctx.lineWidth = 2;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
-      ctx.shadowColor = 'rgba(251, 191, 36, 0.72)';
-      ctx.shadowBlur = 8;
+      if (!isMobile) {
+        ctx.shadowColor = 'rgba(251, 191, 36, 0.72)';
+        ctx.shadowBlur = 8;
+      }
       ctx.beginPath();
       ctx.moveTo(termPts[0].x, termPts[0].y);
       for (let i = 1; i < termPts.length; i += 1) {
@@ -296,7 +303,8 @@ function drawSolarTerminatorOverlay(
   const tanDec = Math.tan(safeDec * DEG2RAD);
   const segPts: Array<{ x: number; y: number; lat: number; lon: number }> = [];
 
-  for (let lon = -180; lon <= 180; lon += 2) {
+  const lonStep = isMobile ? 4 : 2;
+  for (let lon = -180; lon <= 180; lon += lonStep) {
     const ha = (lon - subsolar.lon) * DEG2RAD;
     const lat = Math.max(-85, Math.min(85, Math.atan(-Math.cos(ha) / tanDec) * RAD2DEG));
     if (computeSphericalCosAngle(center.lat, center.lng, lat, lon) < 0.15) continue;
@@ -391,8 +399,10 @@ function drawSolarTerminatorOverlay(
   ctx.lineWidth = 2;
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.shadowColor = 'rgba(251, 191, 36, 0.72)';
-  ctx.shadowBlur = 8;
+  if (!isMobile) {
+    ctx.shadowColor = 'rgba(251, 191, 36, 0.72)';
+    ctx.shadowBlur = 8;
+  }
   ctx.beginPath();
   ctx.moveTo(visSeg[0].x, visSeg[0].y);
   for (let i = 1; i < visSeg.length; i += 1) {
@@ -414,6 +424,7 @@ function drawAuroraOvalsOverlay(
   center: maplibregl.LngLat,
   zoom: number,
   kpIndex: number,
+  isMobile = false,
 ): void {
   const kp = Number.isFinite(kpIndex) ? kpIndex : 2;
   let radiusDeg = 18;
@@ -448,7 +459,8 @@ function drawAuroraOvalsOverlay(
     let prev: { x: number; y: number } | null = null;
     let hasSeg = false;
 
-    for (let az = 0; az <= 360; az += 5) {
+    const azStep = isMobile ? 10 : 5;
+    for (let az = 0; az <= 360; az += azStep) {
       const geo = destinationPoint(poleLat, poleLon, az, ringDeg);
       if (applyCull && computeSphericalCosAngle(center.lat, center.lng, geo.lat, geo.lon) < 0.14) {
         prev = null;
@@ -475,8 +487,10 @@ function drawAuroraOvalsOverlay(
     ctx.lineWidth = lineWidth;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.shadowColor = glowColor;
-    ctx.shadowBlur = shadowBlur;
+    if (!isMobile && shadowBlur > 0) {
+      ctx.shadowColor = glowColor;
+      ctx.shadowBlur = shadowBlur;
+    }
     ctx.stroke(path);
     ctx.restore();
   };
@@ -582,7 +596,9 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     const height = mapCanvas.clientHeight || canvas.clientHeight;
     if (width <= 0 || height <= 0) return;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const isMobileViewport =
+      window.innerWidth < 768 || Boolean(window.matchMedia?.('(pointer: coarse)').matches);
+    const dpr = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
     const targetW = Math.round(width * dpr);
     const targetH = Math.round(height * dpr);
     if (canvas.width !== targetW || canvas.height !== targetH) {
@@ -704,12 +720,20 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
 
     // 0a. Solar Terminator Day/Night Shadow + Golden Twilight Line (drawn on canvas so globe never occludes it)
     if (layers.solar_terminator) {
-      drawSolarTerminatorOverlay(ctx, map, width, height, center, zoom);
+      drawSolarTerminatorOverlay(ctx, map, width, height, center, zoom, isMobileViewport);
     }
 
     // 0b. Live Geomagnetic Space Weather (North & South Aurora Ovals scaled by NOAA Kp)
     if (layers.space_weather) {
-      drawAuroraOvalsOverlay(ctx, map, width, center, zoom, curData.spaceWeather?.kpIndex ?? 2);
+      drawAuroraOvalsOverlay(
+        ctx,
+        map,
+        width,
+        center,
+        zoom,
+        curData.spaceWeather?.kpIndex ?? 2,
+        isMobileViewport,
+      );
     }
 
     // 1. Submarine Cables (glowing cyan/colored polylines, skipping antimeridian jumps)
@@ -955,11 +979,21 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         ctx.globalAlpha = pt.edgeAlpha;
         ctx.drawImage(sprites.tvCountrySprite, pt.x - half, pt.y - half, size, size);
 
-        // Crisp country flag badge at top-right of TV icon
-        ctx.font = zoom >= 5 ? '12px sans-serif' : '10px sans-serif';
+        // Crisp ISO-2 country code badge at top-right of TV icon
+        const bx = pt.x + half * 0.62;
+        const by = pt.y - half * 0.55;
+        ctx.font =
+          zoom >= 5
+            ? '700 8px ui-monospace, SFMono-Regular, monospace'
+            : '700 7px ui-monospace, SFMono-Regular, monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(hub.flag, pt.x + half * 0.65, pt.y - half * 0.55);
+        const bw = zoom >= 5 ? 16 : 14;
+        const bh = zoom >= 5 ? 11 : 9;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+        ctx.fillRect(bx - bw / 2, by - bh / 2, bw, bh);
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.96)';
+        ctx.fillText(hub.countryCode, bx, by + 0.5);
         if (showLabel) {
           ctx.font = '600 10px system-ui, -apple-system, sans-serif';
           ctx.textBaseline = 'top';
@@ -1336,9 +1370,22 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       markReady();
     }
 
+    let rafOverlay = 0;
+    let overlayDirty = false;
+    const scheduleOverlayDraw = () => {
+      overlayDirty = true;
+      if (rafOverlay) return;
+      rafOverlay = window.requestAnimationFrame(() => {
+        rafOverlay = 0;
+        if (!overlayDirty) return;
+        overlayDirty = false;
+        drawOverlay();
+      });
+    };
+
     let rafViewport = 0;
     const syncViewport = () => {
-      drawOverlay();
+      scheduleOverlayDraw();
       if (rafViewport) return;
       rafViewport = window.requestAnimationFrame(() => {
         rafViewport = 0;
@@ -1346,7 +1393,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       });
     };
 
-    map.on('render', drawOverlay);
+    map.on('render', scheduleOverlayDraw);
     map.on('move', syncViewport);
 
     // Double-click: smooth zoom-in (+1.5) centered on clicked point
@@ -1423,10 +1470,15 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
         window.clearTimeout(ofmOverlayTimer);
         ofmOverlayTimer = null;
       }
+      if (rafOverlay) {
+        window.cancelAnimationFrame(rafOverlay);
+        rafOverlay = 0;
+      }
+      overlayDirty = false;
       if (rafViewport) window.cancelAnimationFrame(rafViewport);
       map.off('style.load', markReady);
       map.off('load', onLoad);
-      map.off('render', drawOverlay);
+      map.off('render', scheduleOverlayDraw);
       map.off('move', syncViewport);
       map.off('dblclick', onDblClick);
       map.off('dragstart', releaseLockOnUserDrag);
@@ -1481,16 +1533,40 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     if (!shouldAnimatePulses) return;
     let rafId = 0;
     let lastTick = 0;
+    const stopLoop = () => {
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+    };
     const step = (ts: number) => {
+      if (document.hidden) {
+        rafId = 0;
+        return;
+      }
       if (ts - lastTick >= 33) {
         lastTick = ts;
         drawOverlay();
       }
       rafId = window.requestAnimationFrame(step);
     };
-    rafId = window.requestAnimationFrame(step);
+    const startLoop = () => {
+      if (rafId || document.hidden) return;
+      lastTick = 0;
+      rafId = window.requestAnimationFrame(step);
+    };
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        stopLoop();
+      } else {
+        startLoop();
+      }
+    };
+    startLoop();
+    document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
-      if (rafId) window.cancelAnimationFrame(rafId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      stopLoop();
     };
   }, [shouldAnimatePulses, drawOverlay]);
 

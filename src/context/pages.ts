@@ -449,7 +449,7 @@ export const PAGES: Record<Exclude<PageId, 'home'>, PageDescriptor> = {
     key: 'room-screen',
     sectionName: 'room',
     loaderType: 'cinema',
-    wrapperClassName: 'relative w-full min-h-screen z-[8500]',
+    wrapperClassName: 'relative w-full min-h-screen min-h-[100dvh] z-[8500]',
     component: RoomPage,
   },
   accounts: {

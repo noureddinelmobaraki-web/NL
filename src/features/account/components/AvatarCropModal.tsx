@@ -2,9 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { X, Check, Loader2, ZoomIn } from 'lucide-react';
 import { cropToSquareWebp, loadImageElement } from '../utils/imageResize';
+import { useDialogA11y } from '../../../hooks/useDialogA11y';
 import '../../../styles/components/avatar-crop.css';
 
-const VIEWPORT = 300; // px مربّع المعاينة
+const MAX_VIEWPORT = 300; // px مربّع المعاينة
+const MIN_VIEWPORT = 160;
+
+function computeViewportSize(): number {
+  if (typeof window === 'undefined') return MAX_VIEWPORT;
+  return Math.max(
+    MIN_VIEWPORT,
+    Math.min(
+      MAX_VIEWPORT,
+      Math.floor(window.innerWidth - 68),
+      Math.floor(window.innerHeight - 210),
+    ),
+  );
+}
 
 interface Props {
   file: File;
@@ -18,10 +32,32 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: Props) {
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [viewportSize, setViewportSize] = useState<number>(computeViewportSize);
   const dragRef = useRef<{ x: number; y: number } | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogA11y({
+    active: true,
+    onClose: () => {
+      if (!busy) onCancel();
+    },
+    containerRef: dialogRef,
+    priority: 40,
+    layerId: 'avatar-crop-modal',
+  });
+
+  useEffect(() => {
+    const onResize = () => setViewportSize(computeViewportSize());
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+    };
+  }, []);
 
   // baseScale: يجعل الصورة تغطّي المربّع (cover)
-  const baseScale = img ? VIEWPORT / Math.min(img.naturalWidth, img.naturalHeight) : 1;
+  const baseScale = img ? viewportSize / Math.min(img.naturalWidth, img.naturalHeight) : 1;
   const dispW = img ? img.naturalWidth * baseScale * scale : 0;
   const dispH = img ? img.naturalHeight * baseScale * scale : 0;
 
@@ -41,10 +77,10 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: Props) {
   }, [file]);
 
   const clamp = useCallback((o: { x: number; y: number }) => {
-    const maxX = Math.max(0, (dispW - VIEWPORT) / 2);
-    const maxY = Math.max(0, (dispH - VIEWPORT) / 2);
+    const maxX = Math.max(0, (dispW - viewportSize) / 2);
+    const maxY = Math.max(0, (dispH - viewportSize) / 2);
     return { x: Math.min(maxX, Math.max(-maxX, o.x)), y: Math.min(maxY, Math.max(-maxY, o.y)) };
-  }, [dispW, dispH]);
+  }, [dispW, dispH, viewportSize]);
 
   useEffect(() => {
     setOffset((o) => clamp(o));
@@ -69,7 +105,7 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: Props) {
     try {
       // تحويل موضع/تكبير المعاينة إلى مستطيل قصّ بإحداثيات المصدر الطبيعية.
       const totalScale = baseScale * scale;              // مصدر → بكسل معاينة
-      const cropSizeSrc = VIEWPORT / totalScale;         // ضلع القصّ بإحداثيات المصدر
+      const cropSizeSrc = viewportSize / totalScale;     // ضلع القصّ بإحداثيات المصدر
       const centerSrcX = img.naturalWidth / 2 - offset.x / totalScale;
       const centerSrcY = img.naturalHeight / 2 - offset.y / totalScale;
       const sx = centerSrcX - cropSizeSrc / 2;
@@ -85,14 +121,23 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: Props) {
 
   return createPortal(
     <div className="nl-crop-overlay" onMouseDown={onCancel}>
-      <div className="nl-crop aero-glass" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={dialogRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="nl-crop-title"
+        className="nl-crop aero-glass"
+        dir="rtl"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <div className="aero-bubbles" aria-hidden />
         <button type="button" className="nl-crop__close" onClick={onCancel} aria-label="Close"><X size={18} /></button>
-        <h3 className="nl-crop__title">Crop your picture (Square)</h3>
+        <h3 id="nl-crop-title" className="nl-crop__title">Crop your picture (Square)</h3>
 
         <div
           className="nl-crop__viewport"
-          style={{ width: VIEWPORT, height: VIEWPORT }}
+          style={{ width: viewportSize, height: viewportSize }}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -117,9 +162,10 @@ export function AvatarCropModal({ file, onCancel, onConfirm }: Props) {
         </div>
 
         <label className="nl-crop__zoom">
-          <ZoomIn size={16} />
+          <ZoomIn size={16} aria-hidden="true" />
           <input
             type="range"
+            aria-label="Zoom"
             min={1}
             max={3}
             step={0.01}

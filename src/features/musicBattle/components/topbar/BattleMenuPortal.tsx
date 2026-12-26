@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useDialogA11y } from '../../../../hooks/useDialogA11y';
 
 export interface BattleMenuPortalProps {
   open: boolean;
@@ -9,6 +10,7 @@ export interface BattleMenuPortalProps {
   align?: 'left' | 'right';
   maxHeightPx?: number;
   presentation?: 'popover' | 'sheet';
+  ariaLabel?: string;
   children: React.ReactNode;
 }
 
@@ -120,6 +122,7 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
   align = 'left',
   maxHeightPx = 380,
   presentation = 'popover',
+  ariaLabel,
   children,
 }) => {
   const portalRef = useRef<HTMLDivElement | null>(null);
@@ -128,6 +131,18 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
 
   const [pos, setPos] = useState<PortalPosition | null>(null);
   const [portalId, setPortalId] = useState<number>(0);
+
+  const isMobileSheet = Boolean(pos?.isMobileSheet);
+  const isMobileSheetOpen = open && portalId > 0 && isMobileSheet;
+
+  useDialogA11y({
+    active: isMobileSheetOpen,
+    onClose: () => onCloseRef.current(),
+    containerRef: portalRef,
+    priority: 40,
+    layerId: portalId ? `battle-menu-sheet-${portalId}` : undefined,
+    closeOnEscape: false,
+  });
 
   const updatePosition = useCallback(() => {
     const triggerEl = triggerRef.current;
@@ -171,7 +186,7 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
       });
     };
 
-    const handlePointerDown = (event: MouseEvent): void => {
+    const handlePointerDown = (event: PointerEvent): void => {
       const target = event.target as Node | null;
       if (!target) return;
       if (triggerRef.current?.contains(target)) return;
@@ -197,22 +212,26 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
 
     const vv = window.visualViewport;
     window.addEventListener('resize', scheduleReposition);
-    window.addEventListener('scroll', scheduleReposition, true);
+    if (!isMobileSheet) {
+      window.addEventListener('scroll', scheduleReposition, { capture: true, passive: true });
+      vv?.addEventListener('scroll', scheduleReposition, { passive: true });
+    }
     vv?.addEventListener('resize', scheduleReposition);
-    vv?.addEventListener('scroll', scheduleReposition);
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
 
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', scheduleReposition);
-      window.removeEventListener('scroll', scheduleReposition, true);
+      if (!isMobileSheet) {
+        window.removeEventListener('scroll', scheduleReposition, true);
+        vv?.removeEventListener('scroll', scheduleReposition);
+      }
       vv?.removeEventListener('resize', scheduleReposition);
-      vv?.removeEventListener('scroll', scheduleReposition);
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [open, portalId, triggerRef, updatePosition]);
+  }, [open, portalId, isMobileSheet, triggerRef, updatePosition]);
 
   if (!open || !portalId || typeof document === 'undefined' || !pos) return null;
 
@@ -260,6 +279,10 @@ export const BattleMenuPortal: React.FC<BattleMenuPortalProps> = ({
       ) : null}
       <div
         ref={portalRef}
+        tabIndex={pos.isMobileSheet ? -1 : undefined}
+        role={pos.isMobileSheet ? 'dialog' : undefined}
+        aria-modal={pos.isMobileSheet ? true : undefined}
+        aria-label={pos.isMobileSheet ? ariaLabel : undefined}
         data-nl-skin={pos.skin}
         data-battle-menu-portal="true"
         data-portal-id={portalId}

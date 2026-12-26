@@ -197,12 +197,14 @@
 @media (max-width: 767px) {
   .hero-titlebar-main {
     overflow-x: hidden;
+    overflow-x: clip;
   }
   .hero-titlebar-dots {
     gap: 2px;
   }
   .hero-menubar {
     overflow-x: hidden;
+    overflow-x: clip;
   }
   .hero-profile-container {
     width: 60vw !important;

@@ -134,7 +134,13 @@ export function InboxPanel({ onClose, onRefreshCount }: InboxPanelProps) {
   };
 
   return (
-    <div className="nl-inbox-panel absolute inset-0 z-[100] flex flex-col bg-slate-950/98 text-white p-6 justify-between select-none" dir="rtl">
+    <div
+      className="nl-inbox-panel absolute inset-0 z-[100] flex flex-col bg-slate-950/98 text-white p-6 justify-between select-none"
+      dir="rtl"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Music Suggestion Box"
+    >
       {/* Header */}
       <div className="flex items-center justify-between border-b border-white/10 pb-4 shrink-0">
         <div className="flex items-center gap-2">
@@ -150,8 +156,10 @@ export function InboxPanel({ onClose, onRefreshCount }: InboxPanelProps) {
               Mark all as read
             </button>
           )}
-          <button 
-            onClick={onClose} 
+          <button
+            type="button"
+            aria-label="Close"
+            onClick={onClose}
             className="p-1 hover:bg-white/10 rounded-full transition-colors text-slate-400 hover:text-white"
           >
             <X size={20} />
@@ -219,6 +227,8 @@ export function InboxPanel({ onClose, onRefreshCount }: InboxPanelProps) {
                       </h4>
                       <div className="flex items-center gap-1.5 shrink-0">
                         <button
+                          type="button"
+                          aria-label="Delete"
                           disabled={deletingId === item.id}
                           onClick={() => handleDelete(item.id)}
                           className="p-1 hover:bg-rose-500/15 text-slate-400 hover:text-rose-400 rounded transition-colors"

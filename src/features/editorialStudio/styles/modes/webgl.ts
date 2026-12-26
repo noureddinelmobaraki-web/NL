@@ -51,7 +51,7 @@ export const webglStylePlugin: StyleRendererPlugin = {
         const effectiveFs = cfg.typography.fontSizePx * (cfg.typography.fontSizeScale || 1.0);
 
         if (activeInterrupt) {
-          activePhase = '⚡ HARD CUT INTERRUPT (1.6x)';
+          activePhase = 'HARD CUT INTERRUPT (1.6x)';
           const intRtl = hasArabicText(activeInterrupt.text);
           const intFs = effectiveFs * S * (cfg.typography.interruptScale || 1.6);
           const disp = edFormatWordText(activeInterrupt.text, intRtl, cfg);

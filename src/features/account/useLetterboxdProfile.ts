@@ -579,7 +579,7 @@ export async function logToDiary(
 }
 
 export async function deleteDiaryEntry(userId: string, entryId: string): Promise<void> {
-  const { error } = await supabase.from('media_diary').delete().eq('id', entryId);
+  const { error } = await supabase.from('media_diary').delete().eq('id', entryId).eq('user_id', userId);
   if (error) {
     throw new Error(error.message || 'Failed to delete diary entry');
   }
@@ -627,7 +627,7 @@ export async function createUserList(
 }
 
 export async function deleteUserList(userId: string, listId: string): Promise<void> {
-  const { error } = await supabase.from('user_lists').delete().eq('id', listId);
+  const { error } = await supabase.from('user_lists').delete().eq('id', listId).eq('user_id', userId);
   if (error) {
     throw new Error(error.message || 'Failed to delete list');
   }

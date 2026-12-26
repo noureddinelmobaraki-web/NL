@@ -3,19 +3,31 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { createPortal } from 'react-dom';
 import type { LucideIcon } from 'lucide-react';
 import { useIsPhone } from '../../../hooks/useMediaQuery';
+import { useDialogA11y } from '../../../hooks/useDialogA11y';
 
 export interface FilterSheetProps {
   open: boolean;
   onClose: () => void;
+  ariaLabel?: string;
   children: React.ReactNode;
 }
 
-export function FilterSheet({ open, onClose, children }: FilterSheetProps) {
+export function FilterSheet({ open, onClose, ariaLabel = 'Filters', children }: FilterSheetProps) {
   const isPhone = useIsPhone();
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogA11y({
+    active: open && isPhone,
+    onClose,
+    containerRef: sheetRef,
+    priority: 40,
+    layerId: 'lg-filter-sheet',
+  });
+
   if (!open) return null;
 
   if (!isPhone) {
@@ -29,9 +41,12 @@ export function FilterSheet({ open, onClose, children }: FilterSheetProps) {
   return createPortal(
     <div className="lg-sheet-backdrop" onClick={onClose}>
       <div
+        ref={sheetRef}
+        tabIndex={-1}
         className="lg-sheet"
         role="dialog"
         aria-modal="true"
+        aria-label={ariaLabel}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="lg-sheet__handle" />

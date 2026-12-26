@@ -52,18 +52,11 @@ function resolveSignedInAdminHeaders(
   if (isAdmin(candidateEmail)) {
     headers['X-NL-Admin-Email'] = candidateEmail;
     let token = adminToken ? adminToken.trim() : '';
-    if (!token) {
-      const envToken = (
-        import.meta as unknown as { env?: Record<string, string | undefined> }
-      ).env?.VITE_ADMIN_AUDIO_TOKEN;
-      if (envToken && envToken.trim()) {
-        token = envToken.trim();
-      } else if (typeof window !== 'undefined') {
-        try {
-          token = (window.localStorage.getItem('nl_admin_token') || '').trim();
-        } catch {
-          // ignore
-        }
+    if (!token && typeof window !== 'undefined') {
+      try {
+        token = (window.localStorage.getItem('nl_admin_token') || '').trim();
+      } catch {
+        // ignore
       }
     }
     if (token) {

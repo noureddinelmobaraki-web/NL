@@ -7,6 +7,7 @@
   position: relative;
   width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: clip;
   direction: ltr;
   color: #f6ead6;
@@ -41,6 +42,7 @@
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   pointer-events: none;
   z-index: 18;
   image-rendering: auto;
@@ -51,6 +53,7 @@
   inset: 0;
   width: 100vw;
   height: 100vh;
+  height: 100dvh;
   pointer-events: none;
   z-index: 21;
   mix-blend-mode: screen;
@@ -340,7 +343,7 @@
 }
 
 /* Disable live SVG feTurbulence plaster layers on mobile & lite tier (desktop liquid keeps 3-layer plaster) */
-@media (max-width: 767px) {
+@media (max-width: 767px), (pointer: coarse) {
   .nl-room-root .nl-room-stage {
     background-image: repeating-linear-gradient(180deg, rgba(255, 224, 178, 0.03) 0px, rgba(40, 20, 8, 0.04) 240px, rgba(255, 224, 178, 0.03) 480px);
     background-repeat: repeat;

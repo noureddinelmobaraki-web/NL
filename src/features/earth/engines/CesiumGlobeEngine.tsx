@@ -1053,7 +1053,7 @@ export function CesiumGlobeEngine({ data }: CesiumGlobeEngineProps) {
           28,
           { kind: 'country_tv', data: hub },
           undefined,
-          `${hub.flag} ${hub.countryNameAr}`,
+          `${hub.countryCode} · ${hub.countryNameAr}`,
         );
       }
     });

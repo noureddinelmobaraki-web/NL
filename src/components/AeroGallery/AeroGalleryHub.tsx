@@ -136,7 +136,11 @@ export function AeroGalleryHub({
       audioManager.pause('mebit');
       audioManager.play('lens');
     }
-    return () => { audioManager.releaseBg('aero-gallery'); };
+    return () => {
+      audioManager.pause('mebit');
+      audioManager.pause('lens');
+      audioManager.releaseBg('aero-gallery');
+    };
   }, [open, album, onPrefetchMeBit]);
 
   // Resume the album song if a fullscreen viewer closes but the hub stays open.

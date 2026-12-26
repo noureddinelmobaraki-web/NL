@@ -202,10 +202,10 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
     audio,
   ]);
 
-  // Keyboard navigation inside Mushaf or Standalone Tafsir Book
+  // Keyboard navigation for overlays, Mushaf, or Standalone Tafsir Book
   useEffect(() => {
-    if (viewMode === 'shelf') return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       const tag = (e.target as HTMLElement | null)?.tagName;
       if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
@@ -214,9 +214,11 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
           setIsSurahMatrixOpen(false);
         } else if (isProgressDrawerOpen) {
           setIsProgressDrawerOpen(false);
+        } else if (isPrayerDrawerOpen) {
+          setIsPrayerDrawerOpen(false);
         } else if (viewMode === 'mushaf' && activeTafsirBook) {
           setActiveTafsirBook(null);
-        } else {
+        } else if (viewMode !== 'shelf') {
           setViewMode('shelf');
         }
       } else if (viewMode === 'mushaf' && e.key === 'ArrowLeft') {
@@ -233,6 +235,7 @@ export const QuranPage: React.FC<QuranPageProps> = ({ onClose }) => {
     viewMode,
     isSurahMatrixOpen,
     isProgressDrawerOpen,
+    isPrayerDrawerOpen,
     activeTafsirBook,
     isMobileViewport,
     mushaf,

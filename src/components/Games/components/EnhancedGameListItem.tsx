@@ -46,13 +46,13 @@ export function EnhancedGameListItem({
           className="absolute inset-0 z-[1] rounded-[inherit]"
         />
         <img
-          className="nl-game-thumb"
+          className="nl-game-thumb aspect-square shrink-0"
           src={imgSrc}
           onError={() => {
             if (imgSrc !== FALLBACK_POSTER) setImgSrc(FALLBACK_POSTER);
           }}
-          width={320}
-          height={180}
+          width={46}
+          height={46}
           alt=""
           loading="lazy"
           decoding="async"

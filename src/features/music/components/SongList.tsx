@@ -164,10 +164,17 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
   return (
     <div className="flex flex-col h-full min-h-0">
       {/* Tabs */}
-      <div className="flex items-center gap-1.5 px-1 pb-2 overflow-x-auto scrollbar-hide">
+      <div
+        role="tablist"
+        aria-label="Music library tabs"
+        className="flex items-center gap-1.5 px-1 pb-2 overflow-x-auto scrollbar-hide"
+      >
         {tabsToShow.map((t) => (
           <button
             key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
             onClick={() => { setTab(t); if (t === 'playlists') exitSelect(); }}
             className={
               'shrink-0 rounded-full font-bold whitespace-nowrap transition-all duration-300 ease-out transform origin-center min-h-[44px] inline-flex items-center justify-center lg:min-h-0 ' +
@@ -194,8 +201,10 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
           {/* Search + select toggle */}
           <div className="flex items-center gap-2 px-1 pb-2">
             <div className="relative flex-1">
-              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" />
+              <Search size={16} aria-hidden="true" className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-600" />
               <input
+                type="text"
+                aria-label="Search for a song or artist"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search for a song or artist..."
@@ -203,25 +212,31 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
               />
               {query && (
                 <button
+                  type="button"
                   aria-label="Clear search"
                   onClick={() => setQuery('')}
                   className="absolute right-0 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] flex items-center justify-center lg:right-3 lg:min-w-0 lg:min-h-0 text-slate-600 hover:text-slate-800"
                 >
-                  <X size={16} />
+                  <X size={16} aria-hidden="true" />
                 </button>
               )}
             </div>
             {online && (
               <button
+                type="button"
+                aria-label="Suggest Song"
                 onClick={() => setSuggestOpen(true)}
                 className="shrink-0 flex items-center justify-center gap-1 px-3 py-2 min-w-[44px] min-h-[44px] lg:min-w-0 lg:min-h-0 rounded-2xl border bg-white/60 text-slate-800 border-white/60 hover:bg-white/80 transition-colors text-sm font-bold"
                 title="Suggest Song"
               >
-                <Lightbulb size={16} className="text-[#FF7A1A]" />
+                <Lightbulb size={16} aria-hidden="true" className="text-[#FF7A1A]" />
                 <span className="hidden xs:inline">Suggest Song</span>
               </button>
             )}
             <button
+              type="button"
+              aria-label={selectMode ? 'Cancel selection' : 'Select multiple'}
+              aria-pressed={selectMode}
               onClick={() => (selectMode ? exitSelect() : setSelectMode(true))}
               className={
                 'shrink-0 p-2 min-w-[44px] min-h-[44px] flex items-center justify-center lg:min-w-0 lg:min-h-0 rounded-2xl border transition-colors ' +
@@ -229,7 +244,7 @@ export function SongList({ onOpenPlayer }: { onOpenPlayer?: () => void }) {
               }
               title={selectMode ? 'Cancel selection' : 'Select multiple'}
             >
-              <CheckSquare size={18} />
+              <CheckSquare size={18} aria-hidden="true" />
             </button>
           </div>
 

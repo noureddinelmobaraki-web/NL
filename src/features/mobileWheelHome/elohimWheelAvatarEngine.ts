@@ -79,20 +79,43 @@ export function pickNextWheelAvatarClip(rng: () => number = Math.random): Elohim
   return result.selected;
 }
 
+export function readIsCompactMobile(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return (
+    window.matchMedia('(max-width: 767px)').matches ||
+    window.matchMedia('(pointer: coarse)').matches
+  );
+}
+
 export function evaluateWheelAvatarEligibility(input: {
   isVisible: boolean;
   network: NetworkPolicy;
   glassTier: GlassTier;
   reducedMotion: boolean;
+  isCompactMobile?: boolean;
 }): boolean {
+  const isCompactMobile = input.isCompactMobile ?? false;
   return (
-    input.isVisible && input.network.online && !input.network.saveData &&
-    !input.network.isSlow && input.glassTier !== 'lite' && !input.reducedMotion
+    input.isVisible &&
+    input.network.online &&
+    !input.network.saveData &&
+    !input.network.isSlow &&
+    input.glassTier !== 'lite' &&
+    !input.reducedMotion &&
+    (input.glassTier === 'liquid' || !isCompactMobile)
   );
 }
 
 export function getWheelAvatarRuntimeEligibility(isVisible: boolean, reducedMotion: boolean): boolean {
-  return evaluateWheelAvatarEligibility({ isVisible, network: getNetworkPolicy(), glassTier: getGlassTier(), reducedMotion });
+  return evaluateWheelAvatarEligibility({
+    isVisible,
+    network: getNetworkPolicy(),
+    glassTier: getGlassTier(),
+    reducedMotion,
+    isCompactMobile: readIsCompactMobile(),
+  });
 }
 
 async function readCachedBlob(cacheName: string, url: string): Promise<Blob | null> {

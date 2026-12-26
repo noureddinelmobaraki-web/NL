@@ -88,6 +88,8 @@ function LichessDailyView() {
           title="Lichess Daily Puzzle"
           className="nl-html5-iframe"
           allow="fullscreen"
+          sandbox="allow-scripts allow-same-origin"
+          referrerPolicy="no-referrer"
         />
       </div>
     </div>

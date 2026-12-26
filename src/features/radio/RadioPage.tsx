@@ -680,7 +680,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
 
       <div className="relative z-20 w-full h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-28 max-sm:pb-[calc(env(safe-area-inset-bottom,0px)+5rem)]">
         {/* Top Glass Header */}
-        <header className="nl-radio-header sticky top-0 z-30 px-4 sm:px-8 py-3 max-sm:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/70 border-b border-white/14">
+        <header className="nl-radio-header sticky top-0 z-30 px-4 sm:px-8 py-3 max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] bg-slate-950/70 border-b border-white/14">
           <div className="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
               <button
@@ -724,7 +724,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ابحث عن محطة، نوع موسيقي..."
                   aria-label="البحث في محطات الراديو"
-                  className="w-full h-10 max-sm:h-11 pr-9 pl-3 rounded-xl bg-white/8 border border-white/16 text-base sm:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
+                  className="w-full h-10 max-lg:h-11 pr-9 pl-3 rounded-xl bg-white/8 border border-white/16 text-base lg:text-sm text-white placeholder:text-slate-400 focus:outline-none focus:border-sky-400"
                 />
               </div>
 
@@ -732,7 +732,7 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
                 value={countryFilter}
                 onChange={(e) => setCountryFilter(e.target.value)}
                 aria-label="تصفية حسب الدولة"
-                className="h-10 max-sm:h-11 px-3 rounded-xl bg-slate-900/80 border border-white/16 text-xs max-sm:text-base font-semibold text-white focus:outline-none focus:border-sky-400 cursor-pointer"
+                className="h-10 max-lg:h-11 px-3 rounded-xl bg-slate-900/80 border border-white/16 text-xs max-lg:text-base font-semibold text-white focus:outline-none focus:border-sky-400 cursor-pointer"
               >
                 {RADIO_QUICK_COUNTRIES.map((c) => (
                   <option key={c.code || 'all'} value={c.code}>

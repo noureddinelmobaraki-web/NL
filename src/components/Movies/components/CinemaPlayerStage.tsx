@@ -1110,7 +1110,7 @@ export function CinemaPlayerStage({
                   height="100%"
                   frameBorder="0"
                   scrolling="no"
-                  referrerPolicy="origin"
+                  referrerPolicy="no-referrer"
                   allow="autoplay; fullscreen; encrypted-media; picture-in-picture"
                   allowFullScreen
                   onLoad={() => {
@@ -1338,6 +1338,8 @@ export function CinemaPlayerStage({
                   frameBorder="0"
                   allow="autoplay; encrypted-media; fullscreen"
                   allowFullScreen
+                  sandbox="allow-scripts allow-same-origin allow-presentation"
+                  referrerPolicy="no-referrer"
                   onLoad={() => setImdbTrailerLoaded(true)}
                 />
                 {detailedItem.trailerKey && (
@@ -1361,6 +1363,8 @@ export function CinemaPlayerStage({
                 frameBorder="0"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
                 allowFullScreen
+                sandbox="allow-scripts allow-same-origin allow-presentation"
+                referrerPolicy="no-referrer"
               />
             ) : (
               <div className="w-full h-full flex items-center justify-center">

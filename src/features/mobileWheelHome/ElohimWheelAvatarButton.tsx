@@ -15,6 +15,7 @@ import {
   evaluateWheelAvatarEligibility,
   loadBakedFaceAtlas,
   pickNextWheelAvatarClip,
+  readIsCompactMobile,
   type BakedFaceAtlas,
 } from './elohimWheelAvatarEngine';
 
@@ -63,6 +64,7 @@ export function ElohimWheelAvatarButton({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [atlasReady, setAtlasReady] = useState(false);
   const [reducedMotion, setReducedMotion] = useState<boolean>(readPrefersReducedMotion);
+  const [isCompactMobile, setIsCompactMobile] = useState<boolean>(readIsCompactMobile);
   const [isTabVisible, setIsTabVisible] = useState<boolean>(() =>
     typeof document === 'undefined' ? true : !document.hidden,
   );
@@ -97,12 +99,32 @@ export function ElohimWheelAvatarButton({
     return undefined;
   }, [active]);
 
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return undefined;
+    }
+    const mqCompact = window.matchMedia('(max-width: 767px)');
+    const mqCoarse = window.matchMedia('(pointer: coarse)');
+    const handleChange = () => setIsCompactMobile(mqCompact.matches || mqCoarse.matches);
+    handleChange();
+    if (typeof mqCompact.addEventListener === 'function' && typeof mqCoarse.addEventListener === 'function') {
+      mqCompact.addEventListener('change', handleChange);
+      mqCoarse.addEventListener('change', handleChange);
+      return () => {
+        mqCompact.removeEventListener('change', handleChange);
+        mqCoarse.removeEventListener('change', handleChange);
+      };
+    }
+    return undefined;
+  }, [active]);
+
   const isButtonActive = active && isTabVisible;
   const canAnimate = evaluateWheelAvatarEligibility({
     isVisible: isButtonActive,
     network: getNetworkPolicy(),
     glassTier,
     reducedMotion,
+    isCompactMobile,
   });
 
   useEffect(() => {

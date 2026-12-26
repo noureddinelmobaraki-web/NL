@@ -418,6 +418,9 @@ export async function saveStudioModelConfig(
         headers: {
           'Content-Type': 'application/json',
           'X-NL-Admin-Email': sessionEmail,
+          ...(sessionData.session?.access_token
+            ? { Authorization: `Bearer ${sessionData.session.access_token}` }
+            : {}),
         },
         body: JSON.stringify(saved),
       },

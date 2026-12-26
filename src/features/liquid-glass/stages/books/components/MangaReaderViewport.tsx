@@ -190,7 +190,7 @@ export const MangaReaderViewport: React.FC<MangaReaderViewportProps> = ({
               alt={`Page ${reader.currentPageIdx + 1}`}
               referrerPolicy="no-referrer"
               onClick={reader.nextPage}
-              className="max-h-[78vh] w-auto object-contain rounded-lg shadow-2xl cursor-pointer"
+              className="max-h-[78dvh] w-auto object-contain rounded-lg shadow-2xl cursor-pointer"
             />
           </div>
         )}

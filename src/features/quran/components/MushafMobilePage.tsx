@@ -133,7 +133,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
       className="relative z-10 mx-auto flex w-full max-w-2xl flex-col px-2.5 pb-[calc(env(safe-area-inset-bottom,0px)+7rem)] pt-2 sm:pb-32"
     >
       {/* Mobile Quick Bar */}
-      <div className="mb-2.5 flex items-center justify-between gap-2 rounded-2xl border border-amber-200/20 bg-black/50 px-3 py-2 text-amber-50 backdrop-blur-md">
+      <div className="mb-2.5 flex min-h-[60px] items-center justify-between gap-2 rounded-2xl border border-amber-200/20 bg-black/50 px-3 py-2 text-amber-50 backdrop-blur-md">
         <button
           type="button"
           onClick={onOpenSurahMatrix}
@@ -156,7 +156,12 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
             <Volume2 className="h-3.5 w-3.5" />
             <span>تلاوة</span>
           </button>
-        ) : null}
+        ) : (
+          <span
+            aria-hidden="true"
+            className="inline-block min-h-[44px] w-[72px] shrink-0"
+          />
+        )}
       </div>
 
       {/* Selected Ayah Touch Quick-Action Strip */}
@@ -231,7 +236,7 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
           className="pointer-events-none absolute inset-2 rounded-xl border border-[#c99e3c]/65"
         />
 
-        <div className="relative z-10 mb-3 flex items-center justify-between border-b border-[#c99e3c]/35 pb-2 text-xs font-semibold text-[#3f311e]">
+        <div className="relative z-10 mb-3 flex min-h-[28px] items-center justify-between border-b border-[#c99e3c]/35 pb-2 text-xs font-semibold text-[#3f311e]">
           <span>
             {juz.arabicLabel} · {hizb.arabicLabel}
           </span>
@@ -244,9 +249,18 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
         </div>
 
         {isLoading && !pageData ? (
-          <div className="flex min-h-[340px] flex-col items-center justify-center gap-3 text-[#5b4830]">
-            <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#c99e3c] border-t-transparent" />
-            <span className="text-xs font-medium">جارٍ تحميل الصفحة...</span>
+          <div className="flex min-h-[600px] flex-col items-center justify-start gap-4 pt-4 text-[#5b4830]">
+            <div className="h-11 w-full rounded-xl border border-[#b58a2d]/30 bg-[#0f4733]/8" aria-hidden="true" />
+            <div className="w-full space-y-3" aria-hidden="true">
+              <div className="h-4 w-full rounded bg-[#c99e3c]/18" />
+              <div className="h-4 w-11/12 rounded bg-[#c99e3c]/15" />
+              <div className="h-4 w-full rounded bg-[#c99e3c]/18" />
+              <div className="h-4 w-10/12 rounded bg-[#c99e3c]/15" />
+            </div>
+            <div className="mt-auto flex flex-col items-center justify-center gap-3 pb-24">
+              <div className="h-7 w-7 animate-spin rounded-full border-2 border-[#c99e3c] border-t-transparent" />
+              <span className="text-xs font-medium">جارٍ تحميل الصفحة...</span>
+            </div>
           </div>
         ) : pageData ? (
           <div className="relative z-10 space-y-4">
@@ -268,13 +282,13 @@ export const MushafMobilePage: React.FC<MushafMobilePageProps> = ({
                   <React.Fragment key={key}>
                     {ayah.isSurahStart ? (
                       <div className="my-3 block text-center">
-                        <div className="rounded-xl border border-[#b58a2d]/70 bg-[#0f4733]/10 px-3 py-1.5">
-                          <div className="nl-quran-title-ruqaa text-lg font-bold text-[#0f4733]">
+                        <div className="flex min-h-[44px] items-center justify-center rounded-xl border border-[#b58a2d]/70 bg-[#0f4733]/10 px-3 py-1.5">
+                          <div className="nl-quran-title-ruqaa text-lg font-bold leading-snug text-[#0f4733]">
                             سورة {ayah.surahArabicName}
                           </div>
                         </div>
                         {showBasmala ? (
-                          <div className="nl-quran-uthmani mt-2 text-center text-lg text-[#2c2115]">
+                          <div className="nl-quran-uthmani mt-2 flex min-h-[42px] items-center justify-center text-center text-lg text-[#2c2115]">
                             بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ
                           </div>
                         ) : null}

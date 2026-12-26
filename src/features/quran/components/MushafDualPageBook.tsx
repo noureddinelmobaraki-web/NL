@@ -167,7 +167,7 @@ const ParchmentSingleLeaf: React.FC<{
       />
 
       {/* Top Running Header */}
-      <div className="relative z-10 mb-3 flex items-center justify-between border-b border-[#c99e3c]/35 px-3 pb-2 text-xs font-semibold text-[#3f311e]">
+      <div className="relative z-10 mb-3 flex min-h-[36px] items-center justify-between border-b border-[#c99e3c]/35 px-3 pb-2 text-xs font-semibold text-[#3f311e]">
         <span className="whitespace-nowrap">
           {juz.arabicLabel} · {hizb.arabicLabel}
         </span>
@@ -229,11 +229,11 @@ const ParchmentSingleLeaf: React.FC<{
                     {ayah.isSurahStart ? (
                       <div className="my-3 block text-center">
                         {/* Ornamental Surah Header Cartouche */}
-                        <div className="mx-auto flex max-w-md items-center justify-between rounded-xl border-2 border-[#b58a2d]/70 bg-gradient-to-r from-[#0f4733]/12 via-[#f4e4bc] to-[#0f4733]/12 px-4 py-2 shadow-sm">
+                        <div className="mx-auto flex min-h-[52px] max-w-md items-center justify-between rounded-xl border-2 border-[#b58a2d]/70 bg-gradient-to-r from-[#0f4733]/12 via-[#f4e4bc] to-[#0f4733]/12 px-4 py-2 shadow-sm">
                           <span className="text-xs font-semibold text-[#0f4733]">
                             ۞ {ayah.surahRevelationType === 'Meccan' ? 'مكية' : 'مدنية'}
                           </span>
-                          <span className="nl-quran-title-ruqaa text-xl font-bold text-[#0f4733]">
+                          <span className="nl-quran-title-ruqaa text-xl font-bold leading-snug text-[#0f4733]">
                             سورة {ayah.surahArabicName}
                           </span>
                           <span className="text-xs font-semibold text-[#6c4f13]">
@@ -245,7 +245,7 @@ const ParchmentSingleLeaf: React.FC<{
                         </div>
                         {showBasmala ? (
                           <div
-                            className="nl-quran-uthmani mt-2 text-center font-medium text-[#2c2115]"
+                            className="nl-quran-uthmani mt-2 flex min-h-[48px] items-center justify-center text-center font-medium text-[#2c2115]"
                             style={{ fontSize: `${(1.32 * fontScale).toFixed(3)}rem` }}
                           >
                             بِسْمِ ٱللَّهِ ٱلرَّحْمَٰنِ ٱلرَّحِيمِ

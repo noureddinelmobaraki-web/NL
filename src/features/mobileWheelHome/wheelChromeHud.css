@@ -90,7 +90,7 @@
 
 /* Admin quick chip normalized inside grid */
 .mwh-topbar.mwh-hud-grid .mwh-admin-quick-btn.mwh-hud-slot--admin {
-  position: static;
+  position: relative;
   top: auto;
   left: auto;
   right: auto;
@@ -343,6 +343,79 @@
   .mwh-topbar.mwh-hud-grid .mwh-profile-avatar-btn:active {
     transform: none !important;
     opacity: 0.82;
+  }
+}
+
+/* MOB-15: Non-overlapping >=44x44px coarse-pointer hit-slop expanders (zero visual size change) */
+@media (pointer: coarse) {
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn,
+  .mwh-topbar.mwh-hud-grid .mwh-top-pill-btn.mwh-hud-slot--allworlds,
+  .mwh-topbar.mwh-hud-grid .mwh-admin-quick-btn.mwh-hud-slot--admin {
+    position: relative;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  /* Elohim uses ::after for its specular sheen (mobileWheelHome.css:1305); use ::before for hit-slop */
+  .mwh-topbar.mwh-hud-grid .mwh-elohim-glass-btn {
+    position: relative;
+    overflow: visible;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn:not(.mwh-elohim-glass-btn)::after,
+  .mwh-topbar.mwh-hud-grid .mwh-top-pill-btn.mwh-hud-slot--allworlds::after,
+  .mwh-topbar.mwh-hud-grid .mwh-admin-quick-btn.mwh-hud-slot--admin::after {
+    content: '';
+    position: absolute;
+    inset: -3px;
+  }
+
+  /* Desktop/tablet (>=601px): --mwh-btn >=38px (+6=44px), --mwh-gap >=8px (3+3=6px, 0 overlap) */
+  .mwh-topbar.mwh-hud-grid .mwh-admin-quick-btn.mwh-hud-slot--admin::after {
+    inset: -8px -2px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-elohim-glass-btn::before {
+    content: '';
+    position: absolute;
+    inset: -2px;
+  }
+}
+
+/* Mobile (<=600px, incl. 360px): asymmetric insets match 6px grid gaps & overlay emergency close */
+@media (pointer: coarse) and (max-width: 600px) {
+  /* Col 1 vertical stack (6px row-gaps): allworlds 34+8+2=44, search 34+4+6=44, admin 28+0+16=44 */
+  .mwh-topbar.mwh-hud-grid .mwh-top-pill-btn.mwh-hud-slot--allworlds::after {
+    inset: -8px -4px -2px -4px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn.mwh-hud-slot--search::after {
+    inset: -4px -5px -6px -5px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-admin-quick-btn.mwh-hud-slot--admin::after {
+    inset: 0 -8px -16px -8px;
+  }
+
+  /* Col 5 cluster (6px col/row-gaps; clears .nl-wheel-emergency-close::after at x=310px on 360px overlay) */
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn.mwh-hud-slot--home::after {
+    inset: -7px 0 -3px -10px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn.mwh-hud-slot--profile::after {
+    inset: -7px -4px -3px -6px;
+  }
+
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn.mwh-hud-slot--accounts::after {
+    inset: -3px -4px -7px -6px;
+  }
+
+  /* Bottom-right corner (isolated): 34+5+5=44px */
+  .mwh-topbar.mwh-hud-grid .mwh-top-btn.mwh-hud-slot--audio::after {
+    inset: -5px;
   }
 }
 

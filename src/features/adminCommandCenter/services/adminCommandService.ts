@@ -424,19 +424,7 @@ export async function setAdminUserRestrictions(input: AdminUserRestrictionsInput
   });
 
   if (error) {
-    // Fallback to direct update if RPC signature differs
-    const { error: updateErr } = await supabase
-      .from('profiles')
-      .update({
-        is_banned: input.is_banned,
-        ban_reason: input.ban_reason?.trim() || null,
-        banned_until: input.banned_until || null,
-        restricted_features: input.restricted_features,
-      })
-      .eq('id', input.targetUserId);
-    if (updateErr) {
-      throw new Error(updateErr.message || error.message);
-    }
+    throw new Error(error.message || 'تعذر تحديث قيود المستخدم عبر RPC.');
   }
 
   invalidateProfile(input.targetUserId);
@@ -637,6 +625,11 @@ export async function saveSiteControlSettings(
       ? [...cleanHiddenOrbs, WHEEL_HUD_INVERT_SENTINEL]
       : cleanHiddenOrbs;
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  const resolvedActor = session?.user?.email ?? actorEmail ?? null;
+
   const row = {
     id: 'global',
     maintenance_global: Boolean(settings.maintenance_global),
@@ -648,7 +641,7 @@ export async function saveSiteControlSettings(
     disabled_studios: Array.from(new Set(settings.disabled_studios)),
     featured_items: sanitizedFeatured,
     updated_at: new Date().toISOString(),
-    ...(actorEmail ? { updated_by: actorEmail } : {}),
+    ...(resolvedActor ? { updated_by: resolvedActor } : {}),
   };
 
   const { data, error } = await supabase
@@ -694,12 +687,15 @@ export async function logAdminAuditEvent(params: {
   metadata?: Record<string, unknown>;
 }): Promise<void> {
   try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
     await supabase.from('nl_live_error_logs').insert({
       log_type: params.logType ?? 'audit',
       source: params.source.slice(0, 80),
       action: params.action.slice(0, 80),
       message: params.message.slice(0, 500),
-      actor_email: params.actorEmail ?? null,
+      actor_email: session?.user?.email ?? params.actorEmail ?? null,
       target_id: params.targetId ?? null,
       metadata: params.metadata ?? null,
     });

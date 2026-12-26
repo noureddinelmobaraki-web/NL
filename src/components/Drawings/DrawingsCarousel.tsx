@@ -56,7 +56,7 @@ export const DrawingsCarousel = ({
 
           {/* Carousel area — 70vh, clips overflow so neighbor cards peek in */}
           <div 
-            className="relative w-full h-[70vh] flex items-center justify-center overflow-hidden"
+            className="relative w-full h-[70vh] h-[70dvh] flex items-center justify-center overflow-hidden"
             style={{ touchAction: 'pan-x', overscrollBehaviorX: 'contain' }}
           >
             {videos.map((video, idx) => (

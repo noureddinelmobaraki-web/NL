@@ -646,6 +646,7 @@
   display: flex;
   flex-direction: column;
   max-height: min(76vh, 560px);
+  max-height: min(76dvh, 560px);
   width: 100%;
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.97), rgba(240, 243, 250, 0.95));
   color: #0a0a0f;
@@ -700,8 +701,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border: none;
   border-radius: 10px;
   background: rgba(15, 23, 42, 0.08);
@@ -709,6 +710,11 @@
   cursor: pointer;
   outline: none;
   flex-shrink: 0;
+}
+
+.mwh-search-close:focus-visible {
+  outline: 2px solid #0f172a;
+  outline-offset: 2px;
 }
 
 .mwh-search-close:active {
@@ -804,6 +810,16 @@
   font-weight: 700;
   color: #dc1f1a;
   letter-spacing: 0.02em;
+}
+
+/* Dim and disable underlying HUD & wheel controls while Search or All Worlds sheet is open */
+.mwh-root[data-modal-open='true'] .mwh-topbar.mwh-hud-grid,
+.mwh-root[data-modal-open='true'] .mwh-topbar.mwh-hud-grid button,
+.mwh-root[data-modal-open='true'] .mwh-orbital-layout,
+.mwh-root[data-modal-open='true'] .mwh-bottom-hint {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none !important;
 }
 
 /* ── All Worlds Categorized Directory Modal ──────────────────────────────── */
@@ -904,14 +920,19 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 38px;
-  height: 38px;
+  width: 44px;
+  height: 44px;
   border-radius: 999px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   background: rgba(255, 255, 255, 0.08);
   color: #f8fafc;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.mwh-allworlds-close:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.88);
+  outline-offset: 2px;
 }
 @media (hover: hover) {
   .mwh-allworlds-close:hover {
@@ -921,6 +942,8 @@
 }
 
 .mwh-allworlds-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 18px 20px 22px;
@@ -948,6 +971,8 @@
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(255, 255, 255, 0.035);
   contain: layout style;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
 }
 
 .mwh-allworlds-group-head {
@@ -1006,6 +1031,8 @@
   text-align: start;
   text-decoration: none;
   cursor: pointer;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
   transition: background-color 130ms ease, border-color 130ms ease, transform 130ms ease;
 }
 @media (hover: hover) {

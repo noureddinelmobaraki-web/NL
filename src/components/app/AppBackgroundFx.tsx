@@ -27,8 +27,8 @@ const CODED_BG_CSS = `
 .nl-cbg-midnight .royal-red-vignette {
   position: absolute; inset: 0;
   background:
-    radial-gradient(ellipse 78% 72% at 50% 46%, transparent 32%, rgba(28, 2, 7, 0.62) 74%, rgba(8, 0, 2, 0.92) 100%);
-  box-shadow: inset 0 0 130px rgba(5, 0, 2, 0.85);
+    radial-gradient(ellipse 78% 72% at 50% 46%, transparent 32%, rgba(28, 2, 7, 0.62) 74%, rgba(8, 0, 2, 0.92) 100%),
+    radial-gradient(ellipse 96% 94% at 50% 50%, transparent 56%, rgba(5, 0, 2, 0.85) 100%);
 }
 `;
 

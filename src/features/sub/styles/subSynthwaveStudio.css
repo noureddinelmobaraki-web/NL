@@ -377,6 +377,9 @@
   z-index: 100;
   display: block;
   width: 100%;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
   background: rgba(10, 10, 46, 0.92);
   border-bottom: 1px solid rgba(0, 255, 255, 0.24);
   backdrop-filter: blur(12px);
@@ -659,5 +662,11 @@
 
   [data-nl-skin="sub-synthwave-studio"] .sw-telemetry-pill {
     background: rgba(20, 16, 72, 0.92);
+  }
+}
+
+@media (max-height: 520px) and (orientation: landscape) {
+  [data-nl-skin="sub-synthwave-studio"] .sw-header {
+    position: static;
   }
 }

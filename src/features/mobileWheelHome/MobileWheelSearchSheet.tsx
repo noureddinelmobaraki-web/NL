@@ -35,6 +35,13 @@ export const MobileWheelSearchSheet = memo(function MobileWheelSearchSheet({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
+    if (
+      typeof window === 'undefined' ||
+      typeof window.matchMedia !== 'function' ||
+      !window.matchMedia('(pointer: fine)').matches
+    ) {
+      return undefined;
+    }
     const timer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 30);

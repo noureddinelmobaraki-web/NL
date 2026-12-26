@@ -44,6 +44,8 @@ export const RelatedToolsPopover: React.FC<RelatedToolsPopoverProps> = ({
   const { navigateTo, openLiquidGlass, openArt, openMusicBattle } = useAppActions();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuItemRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const tools = useMemo(
     () => getRelatedTools(activePage, hiddenOrbs).filter(isNavigableNode).slice(0, 6),
@@ -52,7 +54,7 @@ export const RelatedToolsPopover: React.FC<RelatedToolsPopoverProps> = ({
 
   useEffect(() => {
     if (!open) return undefined;
-    const onPointerDown = (e: MouseEvent) => {
+    const onPointerDown = (e: PointerEvent) => {
       if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
@@ -62,15 +64,39 @@ export const RelatedToolsPopover: React.FC<RelatedToolsPopoverProps> = ({
         e.preventDefault();
         e.stopImmediatePropagation();
         setOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (
+        (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Home' || e.key === 'End') &&
+        rootRef.current?.contains(document.activeElement)
+      ) {
+        const items = menuItemRefs.current
+          .slice(0, tools.length)
+          .filter((el): el is HTMLButtonElement => el !== null);
+        if (items.length === 0) return;
+        e.preventDefault();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        let nextIdx = 0;
+        if (e.key === 'ArrowDown') {
+          nextIdx = activeIdx < 0 ? 0 : (activeIdx + 1) % items.length;
+        } else if (e.key === 'ArrowUp') {
+          nextIdx = activeIdx < 0 ? items.length - 1 : (activeIdx - 1 + items.length) % items.length;
+        } else if (e.key === 'Home') {
+          nextIdx = 0;
+        } else {
+          nextIdx = items.length - 1;
+        }
+        items[nextIdx]?.focus();
       }
     };
-    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('keydown', onKeyDown, true);
     return () => {
-      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('keydown', onKeyDown, true);
     };
-  }, [open]);
+  }, [open, tools.length]);
 
   if (tools.length === 0) return null;
 
@@ -95,13 +121,14 @@ export const RelatedToolsPopover: React.FC<RelatedToolsPopoverProps> = ({
   return (
     <div ref={rootRef} className="relative inline-flex">
       <button
+        ref={triggerRef}
         type="button"
         data-compact-touch="true"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label={isRtl ? 'أدوات مرتبطة' : 'Related tools'}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-full text-[11px] font-bold text-white/90 hover:bg-white/12 transition cursor-pointer"
+        className="relative inline-flex items-center gap-1 min-h-[34px] px-2.5 rounded-full text-[11px] font-bold text-white/90 hover:bg-white/12 transition cursor-pointer [@media(pointer:coarse)]:before:content-[''] [@media(pointer:coarse)]:before:absolute [@media(pointer:coarse)]:before:left-1/2 [@media(pointer:coarse)]:before:top-1/2 [@media(pointer:coarse)]:before:-translate-x-1/2 [@media(pointer:coarse)]:before:-translate-y-1/2 [@media(pointer:coarse)]:before:w-full [@media(pointer:coarse)]:before:h-full [@media(pointer:coarse)]:before:min-w-[44px] [@media(pointer:coarse)]:before:min-h-[44px]"
       >
         <Layers className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
         <span className="hidden sm:inline">{isRtl ? 'مرتبطة' : 'Related'}</span>
@@ -122,11 +149,15 @@ export const RelatedToolsPopover: React.FC<RelatedToolsPopoverProps> = ({
           <div className="px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider text-white/50">
             {isRtl ? 'أدوات مرتبطة' : 'Related Tools'}
           </div>
-          {tools.map((tool) => (
+          {tools.map((tool, index) => (
             <button
               key={tool.id}
+              ref={(el) => {
+                menuItemRefs.current[index] = el;
+              }}
               type="button"
               role="menuitem"
+              tabIndex={-1}
               onPointerEnter={() => prefetchPage(tool.page, { trigger: 'pointerenter' })}
               onTouchStart={() => prefetchPage(tool.page, { trigger: 'touchstart' })}
               onClick={() => handleOpenTool(tool)}

@@ -675,16 +675,12 @@ export async function generateStudioImage(
   if (params.adminEmail && params.adminEmail.trim()) {
     reqHeaders['X-NL-Admin-Email'] = params.adminEmail.trim();
     try {
-      const envAdminToken = (
-        import.meta as unknown as { env?: Record<string, string | undefined> }
-      ).env?.VITE_ADMIN_AUDIO_TOKEN;
       const storedAdminToken =
         typeof window !== 'undefined'
           ? (window.localStorage.getItem('nl_admin_token') || '').trim()
           : '';
-      const resolvedAdminToken = (envAdminToken && envAdminToken.trim()) || storedAdminToken;
-      if (resolvedAdminToken) {
-        reqHeaders['X-NL-Admin-Token'] = resolvedAdminToken;
+      if (storedAdminToken) {
+        reqHeaders['X-NL-Admin-Token'] = storedAdminToken;
       }
     } catch {
       // ignore storage errors

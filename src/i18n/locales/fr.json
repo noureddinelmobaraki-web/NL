@@ -139,7 +139,7 @@
     "fullscreen": "Plein écran",
     "back": "Retour",
     "controls": "Commandes tactiles",
-    "desktopNotice": "Meilleure expérience sur ordinateur 💻"
+    "desktopNotice": "Meilleure expérience sur ordinateur"
   },
   "buttons": {
     "changeLanguage": "Changer la langue"
@@ -175,7 +175,7 @@
   "xp": {
     "nav": "Windows XP",
     "exit": "Fermer le simulateur",
-    "desktopNotice": "💻 Meilleure expérience sur ordinateur — pour la nostalgie seulement ✨"
+    "desktopNotice": "Meilleure expérience sur ordinateur — pour la nostalgie seulement"
   },
   "music": {
     "title": "NL Musique",

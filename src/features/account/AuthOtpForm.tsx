@@ -14,9 +14,11 @@ export default function AuthOtpForm({ otp, busy, onOtp, onSubmit }: Props) {
       <input
         type="text"
         inputMode="numeric"
+        autoComplete="one-time-code"
         pattern="[0-9]*"
         maxLength={8}
         placeholder="••••••"
+        aria-label="Verification code"
         className="auth-otp"
         value={otp}
         onChange={(e) => onOtp(e.target.value)}

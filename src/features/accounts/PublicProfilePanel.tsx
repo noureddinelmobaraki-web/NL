@@ -21,6 +21,7 @@ import {
 import { ProfileCoverMedia } from '../account/components/ProfileCoverMedia';
 import { useCoverPlaylistRotator } from '../account/hooks/useCoverPlaylistRotator';
 import { acquireProfileFullscreenLock } from '../account/utils/fullscreenLayerLock';
+import { useDialogA11y } from '../../hooks/useDialogA11y';
 import type { ProfileCoverPlaylist } from '../account/utils/coverPlaylistTypes';
 import type { ThemeSongMeta } from '../account/themeSongTypes';
 import {
@@ -445,6 +446,15 @@ export function PublicProfilePanel({
     onClose();
   };
 
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y({
+    active: true,
+    onClose: handleClose,
+    containerRef: dialogRef,
+    priority: 20,
+    layerId: 'public-profile-panel',
+  });
+
   const handleEditOwnProfile = () => {
     handleClose();
     openProfile();
@@ -466,7 +476,7 @@ export function PublicProfilePanel({
   };
 
   return createPortal(
-    <div className="nl-profile-overlay max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]" onMouseDown={handleClose}>
+    <div ref={dialogRef} className="nl-profile-overlay max-lg:pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] max-lg:pb-[max(1rem,env(safe-area-inset-bottom,0px))]" onMouseDown={handleClose}>
       <ProfileBackdrop />
 
       <section

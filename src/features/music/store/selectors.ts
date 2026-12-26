@@ -2,7 +2,7 @@ import { MusicState } from './musicStore';
 import { Track } from '../engine/types';
 
 /**
- * ⚠️ zustand v5: أي محدّد يُعيد مصفوفة/كائنًا جديدًا (مثل .map/.filter)
+ * WARNING: zustand v5: أي محدّد يُعيد مصفوفة/كائنًا جديدًا (مثل .map/.filter)
  * يجب استخدامه دائمًا عبر useMusicStore(useShallow(selector))
  * وإلا تحدث حلقة إعادة عرض لا نهائية (Maximum update depth exceeded).
  */

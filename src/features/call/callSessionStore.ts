@@ -196,6 +196,10 @@ export function getCallMeterSnapshot(): AudioMeterSnapshot {
   return activeClient?.getMeterSnapshot() ?? EMPTY_METER;
 }
 
+export function getCallOutputRms(): number {
+  return activeClient?.getOutputRms() ?? 0;
+}
+
 export async function resumeActiveCallAudioContexts(): Promise<void> {
   await activeClient?.resumeAudioContexts();
 }

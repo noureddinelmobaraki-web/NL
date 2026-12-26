@@ -183,6 +183,7 @@
     0 20px 44px rgba(22, 39, 54, 0.24);
   color: #162736;
   max-height: calc(100vh - 5.5rem);
+  max-height: calc(100dvh - 5.5rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }

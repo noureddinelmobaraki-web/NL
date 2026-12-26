@@ -3,7 +3,7 @@
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  */
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   Check,
@@ -30,6 +30,7 @@ import type {
 import { MangaCoverArtwork } from './MangaCoverArtwork';
 import { PinToRoomButton } from '../../room/components/PinToRoomButton';
 import { buildNlUrl } from '../../../utils/nlRouter';
+import { useDialogA11y } from '../../../hooks/useDialogA11y';
 
 export interface MangaDetailModalProps {
   work: MangaWork | null;
@@ -91,6 +92,14 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
   const [animeAdaptation, setAnimeAdaptation] = useState<MangaAnimeAdaptation | null>(
     work?.animeAdaptation ?? null,
   );
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useDialogA11y({
+    active: Boolean(work),
+    onClose,
+    containerRef: dialogRef,
+    priority: 20,
+    layerId: 'manga-detail-modal',
+  });
 
   useEffect(() => {
     setResolvedWork(work);
@@ -193,6 +202,8 @@ export const MangaDetailModal: React.FC<MangaDetailModalProps> = ({
 
   return (
     <div
+      ref={dialogRef}
+      tabIndex={-1}
       className="fixed inset-0 z-[10090] flex items-center justify-center p-3 sm:p-6 bg-slate-950/75 backdrop-blur-xl"
       role="dialog"
       aria-modal="true"

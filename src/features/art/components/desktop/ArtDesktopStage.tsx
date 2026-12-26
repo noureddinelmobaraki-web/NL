@@ -57,7 +57,7 @@ export const ArtDesktopStage: React.FC<ArtDesktopStageProps> = ({
   children,
 }) => {
   return (
-    <div className="min-h-screen w-full bg-[#050811] text-white flex flex-col">
+    <div className="min-h-screen min-h-[100dvh] w-full bg-[#050811] text-white flex flex-col">
       {/* Desktop Glass Header */}
       <header className="sticky top-0 z-40 border-b border-white/10 bg-slate-950/80 backdrop-blur-2xl px-6 py-4">
         <div className="max-w-7xl mx-auto flex items-center justify-between gap-6">

@@ -23,6 +23,7 @@
   box-shadow: none;
   pointer-events: none;
   max-height: calc(100vh - 7.5rem);
+  max-height: calc(100dvh - 7.5rem);
   overflow: visible;
 }
 

@@ -139,7 +139,7 @@
     "fullscreen": "Fullscreen",
     "back": "Back",
     "controls": "On-screen controls",
-    "desktopNotice": "Best experienced on desktop 💻"
+    "desktopNotice": "Best experienced on desktop"
   },
   "buttons": {
     "changeLanguage": "Change Language"
@@ -175,7 +175,7 @@
   "xp": {
     "nav": "Windows XP",
     "exit": "Close simulator and return",
-    "desktopNotice": "💻 Best experienced on desktop — for nostalgia vibes only ✨"
+    "desktopNotice": "Best experienced on desktop — for nostalgia vibes only"
   },
   "music": {
     "title": "NL Music",

@@ -21,6 +21,7 @@ import {
 import { usePendingSongDeepLink } from './hooks/usePendingSongDeepLink';
 import { useRouteSeo } from './hooks/useRouteSeo';
 import { useBrowserChromeTheme } from './hooks/useBrowserChromeTheme';
+import { useKeyboardDetection } from './hooks/useKeyboardDetection';
 import { initLiquidGlassPhysics } from './utils/liquidGlassPhysics';
 import { useDeviceType } from './hooks/useDeviceType';
 import { isTimeFrozen } from './utils/timeFreezeController';
@@ -484,6 +485,7 @@ function AppStageRouter() {
     isSeriesOpen,
     liquidGlassMode,
   });
+  useKeyboardDetection();
 
   useEffect(() => {
     if (isAnyPageActive) {

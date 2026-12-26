@@ -25,7 +25,7 @@ import {
   type GroundingLink,
 } from './callTypes';
 import { stopActiveSfx } from './sfxPlayer';
-import { isAnySiteMediaPlaying } from './callAudioIsolation';
+import { isOrbAudioCurrentlyPlaying } from './callOrbAudioController';
 import { isElohimAnimId } from '../elohimConcierge/elohimAnimations';
 import { emitElohimReaction } from '../elohimConcierge/elohimReactionBus';
 import { resolveElohimMood } from '../elohimConcierge/elohimSpriteManifest';
@@ -287,18 +287,20 @@ export class GeminiLiveCallClient {
   private isThinkingInProgress = false;
   private phase: CallPhase = 'idle';
 
+  // Shared audio context (24 kHz playback, resampled to 16 kHz for mic capture)
+  private audioCtx: AudioContext | null = null;
+
   // Microphone pipeline
   private micStream: MediaStream | null = null;
-  private inputCtx: AudioContext | null = null;
   private inputSource: MediaStreamAudioSourceNode | null = null;
   private inputAnalyser: AnalyserNode | null = null;
+  private inputWorkletNode: AudioWorkletNode | null = null;
   private inputProcessor: ScriptProcessorNode | null = null;
   private inputMuteGain: GainNode | null = null;
   private pending16kSamples: number[] = [];
   private muted = false;
 
   // Output playback pipeline (24 kHz PCM)
-  private outputCtx: AudioContext | null = null;
   private outputAnalyser: AnalyserNode | null = null;
   private outputRecordDest: MediaStreamAudioDestinationNode | null = null;
   private nextPlaybackTime = 0;
@@ -313,8 +315,9 @@ export class GeminiLiveCallClient {
   // Video pipeline (1 fps JPEG)
   private videoStream: MediaStream | null = null;
   private videoElement: HTMLVideoElement | null = null;
-  private videoCanvas: HTMLCanvasElement | null = null;
+  private videoCanvas: HTMLCanvasElement | OffscreenCanvas | null = null;
   private videoIntervalId: number | null = null;
+  private videoEncodeInFlight = false;
 
   // Captions accumulator
   private userCaptionBuffer = '';
@@ -324,10 +327,69 @@ export class GeminiLiveCallClient {
   private lastActivityEmitAt = 0;
   private memoryContext = '';
   private micGateOpenUntilMs = 0;
+  private activeSiteMediaElements = new Set<HTMLMediaElement>();
+  private cachedSiteMediaPlaying = false;
+  private mediaListenersAttached = false;
   private activeToolAbort: AbortController | null = null;
   private toolEpoch = 0;
   private goAwayTimer: number | null = null;
   private captionClearTimer: number | null = null;
+
+  private readonly onDocumentMediaStateChange = (ev: Event): void => {
+    const target = ev.target;
+    if (!(target instanceof HTMLMediaElement)) return;
+    if (ev.type === 'play') {
+      if (
+        target.getAttribute('data-nl-call-sfx') === 'true' ||
+        target.getAttribute('data-nl-call-media') === 'true' ||
+        target.getAttribute('data-nl-call-preview') === 'true' ||
+        (target.muted && target.srcObject)
+      ) {
+        return;
+      }
+      if (!target.paused && !target.ended && !target.muted) {
+        this.activeSiteMediaElements.add(target);
+      }
+    } else {
+      this.activeSiteMediaElements.delete(target);
+    }
+    this.cachedSiteMediaPlaying = this.activeSiteMediaElements.size > 0;
+  };
+
+  private attachMediaStateListeners(): void {
+    if (this.mediaListenersAttached || typeof document === 'undefined') return;
+    this.activeSiteMediaElements.clear();
+    const nodes = document.querySelectorAll<HTMLMediaElement>('audio, video');
+    for (let i = 0; i < nodes.length; i += 1) {
+      const el = nodes[i];
+      if (
+        el.getAttribute('data-nl-call-sfx') === 'true' ||
+        el.getAttribute('data-nl-call-media') === 'true' ||
+        el.getAttribute('data-nl-call-preview') === 'true' ||
+        (el.muted && el.srcObject)
+      ) {
+        continue;
+      }
+      if (!el.paused && !el.ended && !el.muted) {
+        this.activeSiteMediaElements.add(el);
+      }
+    }
+    this.cachedSiteMediaPlaying = this.activeSiteMediaElements.size > 0;
+    document.addEventListener('play', this.onDocumentMediaStateChange, true);
+    document.addEventListener('pause', this.onDocumentMediaStateChange, true);
+    document.addEventListener('ended', this.onDocumentMediaStateChange, true);
+    this.mediaListenersAttached = true;
+  }
+
+  private detachMediaStateListeners(): void {
+    if (!this.mediaListenersAttached || typeof document === 'undefined') return;
+    document.removeEventListener('play', this.onDocumentMediaStateChange, true);
+    document.removeEventListener('pause', this.onDocumentMediaStateChange, true);
+    document.removeEventListener('ended', this.onDocumentMediaStateChange, true);
+    this.activeSiteMediaElements.clear();
+    this.cachedSiteMediaPlaying = false;
+    this.mediaListenersAttached = false;
+  }
 
   private cancelInFlightTools(): void {
     this.toolEpoch += 1;
@@ -457,16 +519,9 @@ export class GeminiLiveCallClient {
   }
 
   public async resumeAudioContexts(): Promise<void> {
-    if (this.inputCtx && this.inputCtx.state === 'suspended') {
+    if (this.audioCtx && this.audioCtx.state === 'suspended') {
       try {
-        await this.inputCtx.resume();
-      } catch {
-        /* ignore */
-      }
-    }
-    if (this.outputCtx && this.outputCtx.state === 'suspended') {
-      try {
-        await this.outputCtx.resume();
+        await this.audioCtx.resume();
       } catch {
         /* ignore */
       }
@@ -525,6 +580,17 @@ export class GeminiLiveCallClient {
       mid: Math.max(outStats.mid, inStats.mid * 0.7),
       treble: Math.max(outStats.treble, inStats.treble * 0.7),
     };
+  }
+
+  public getOutputRms(): number {
+    if (!this.outputAnalyser || !this.outTimeBuf) return 0;
+    this.outputAnalyser.getByteTimeDomainData(this.outTimeBuf);
+    let sumSq = 0;
+    for (let i = 0; i < this.outTimeBuf.length; i += 1) {
+      const centered = (this.outTimeBuf[i] - 128) / 128;
+      sumSq += centered * centered;
+    }
+    return Math.min(1, Math.sqrt(sumSq / this.outTimeBuf.length) * 2.4);
   }
 
   private setPhase(next: CallPhase): void {
@@ -595,153 +661,178 @@ export class GeminiLiveCallClient {
       throw new Error('واجهة الصوت غير مدعومة في هذا المتصفح.');
     }
 
-    if (!this.inputCtx) {
+    if (!this.audioCtx) {
       try {
-        this.inputCtx = new AudioCtx({ sampleRate: INPUT_SAMPLE_RATE });
+        this.audioCtx = new AudioCtx({ sampleRate: OUTPUT_SAMPLE_RATE });
       } catch {
-        this.inputCtx = new AudioCtx();
+        this.audioCtx = new AudioCtx();
       }
     }
-    if (this.inputCtx.state === 'suspended') {
-      await this.inputCtx.resume();
+    if (this.audioCtx.state === 'suspended') {
+      await this.audioCtx.resume();
     }
     if (this.intentionalClose) {
-      if (this.inputCtx) {
+      if (this.audioCtx) {
         try {
-          await this.inputCtx.close();
+          await this.audioCtx.close();
         } catch {}
-        this.inputCtx = null;
+        this.audioCtx = null;
       }
       return;
     }
 
-    if (!this.inputSource && this.micStream) {
-      this.inputSource = this.inputCtx.createMediaStreamSource(this.micStream);
-      this.inputAnalyser = this.inputCtx.createAnalyser();
-      this.inputAnalyser.fftSize = 256;
-      this.inputAnalyser.smoothingTimeConstant = 0.78;
-      this.inFreqBuf = new Uint8Array(this.inputAnalyser.frequencyBinCount);
-      this.inTimeBuf = new Uint8Array(this.inputAnalyser.fftSize);
-
-      this.inputProcessor = this.inputCtx.createScriptProcessor(2048, 1, 1);
-      this.inputMuteGain = this.inputCtx.createGain();
-      this.inputMuteGain.gain.value = 0;
-
-      this.inputSource.connect(this.inputAnalyser);
-      this.inputAnalyser.connect(this.inputProcessor);
-      this.inputProcessor.connect(this.inputMuteGain);
-      this.inputMuteGain.connect(this.inputCtx.destination);
-
-      this.inputProcessor.onaudioprocess = (ev) => {
-        if (!this.setupComplete || this.muted || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
-          return;
-        }
-        const raw = ev.inputBuffer.getChannelData(0);
-        let energySum = 0;
-        const step = Math.max(1, Math.floor(raw.length / 64));
-        let samplesCount = 0;
-        for (let i = 0; i < raw.length; i += step) {
-          const v = raw[i];
-          energySum += v * v;
-          samplesCount += 1;
-        }
-        if (samplesCount > 0 && Math.sqrt(energySum / samplesCount) > 0.045) {
-          this.emitActivity('user');
-        }
-        const sourceRate = this.inputCtx?.sampleRate || INPUT_SAMPLE_RATE;
-        const samples16k =
-          sourceRate === INPUT_SAMPLE_RATE
-            ? raw
-            : resampleMonoFloat32(raw, sourceRate, INPUT_SAMPLE_RATE);
-
-        for (let i = 0; i < samples16k.length; i += 1) {
-          this.pending16kSamples.push(samples16k[i]);
-        }
-
-        while (this.pending16kSamples.length >= CHUNK_SAMPLES_16K) {
-          const chunk = new Float32Array(this.pending16kSamples.splice(0, CHUNK_SAMPLES_16K));
-          let base64: string;
-
-          const isolationEnabled = this.settings.smartAudioIsolation !== false;
-          const mediaPlaying = isolationEnabled ? isAnySiteMediaPlaying() : false;
-          const modelSpeaking = this.isModelCurrentlySpeaking;
-
-          if (isolationEnabled && (mediaPlaying || modelSpeaking)) {
-            let chunkSq = 0;
-            for (let i = 0; i < chunk.length; i += 1) {
-              const s = chunk[i];
-              chunkSq += s * s;
-            }
-            const chunkRms = Math.sqrt(chunkSq / chunk.length);
-            const threshold =
-              mediaPlaying && modelSpeaking
-                ? MEDIA_AND_SPEAKING_GATE_THRESHOLD
-                : mediaPlaying
-                  ? MEDIA_PLAYING_GATE_THRESHOLD
-                  : SPEAKING_ONLY_GATE_THRESHOLD;
-            const nowMs = Date.now();
-            if (chunkRms >= threshold) {
-              this.micGateOpenUntilMs = nowMs + MIC_GATE_HANGOVER_MS;
-              const pcmBytes = float32ToInt16LeBytes(chunk);
-              base64 = uint8ToBase64(pcmBytes);
-            } else if (nowMs < this.micGateOpenUntilMs) {
-              const pcmBytes = float32ToInt16LeBytes(chunk);
-              base64 = uint8ToBase64(pcmBytes);
-            } else {
-              base64 = SILENT_PCM_16K_BASE64;
-            }
-          } else {
-            const pcmBytes = float32ToInt16LeBytes(chunk);
-            base64 = uint8ToBase64(pcmBytes);
-          }
-
-          try {
-            this.ws.send(
-              JSON.stringify({
-                realtimeInput: {
-                  audio: {
-                    mimeType: 'audio/pcm;rate=16000',
-                    data: base64,
-                  },
-                },
-              }),
-            );
-          } catch {
-            // Ignore transient send error; close handler manages recovery
-          }
-        }
-      };
-    }
-
-    if (!this.outputCtx) {
-      try {
-        this.outputCtx = new AudioCtx({ sampleRate: OUTPUT_SAMPLE_RATE });
-      } catch {
-        this.outputCtx = new AudioCtx();
-      }
-      this.outputAnalyser = this.outputCtx.createAnalyser();
+    if (!this.outputAnalyser) {
+      this.outputAnalyser = this.audioCtx.createAnalyser();
       this.outputAnalyser.fftSize = 256;
       this.outputAnalyser.smoothingTimeConstant = 0.74;
       this.outFreqBuf = new Uint8Array(this.outputAnalyser.frequencyBinCount);
       this.outTimeBuf = new Uint8Array(this.outputAnalyser.fftSize);
-      this.outputAnalyser.connect(this.outputCtx.destination);
+      this.outputAnalyser.connect(this.audioCtx.destination);
       try {
-        if (typeof this.outputCtx.createMediaStreamDestination === 'function') {
-          this.outputRecordDest = this.outputCtx.createMediaStreamDestination();
+        if (typeof this.audioCtx.createMediaStreamDestination === 'function') {
+          this.outputRecordDest = this.audioCtx.createMediaStreamDestination();
           this.outputAnalyser.connect(this.outputRecordDest);
         }
       } catch {
         this.outputRecordDest = null;
       }
     }
-    if (this.outputCtx.state === 'suspended') {
-      await this.outputCtx.resume();
+
+    if (!this.inputSource && this.micStream) {
+      this.attachMediaStateListeners();
+      const ctx = this.audioCtx;
+      this.inputSource = ctx.createMediaStreamSource(this.micStream);
+      this.inputAnalyser = ctx.createAnalyser();
+      this.inputAnalyser.fftSize = 256;
+      this.inputAnalyser.smoothingTimeConstant = 0.78;
+      this.inFreqBuf = new Uint8Array(this.inputAnalyser.frequencyBinCount);
+      this.inTimeBuf = new Uint8Array(this.inputAnalyser.fftSize);
+
+      this.inputMuteGain = ctx.createGain();
+      this.inputMuteGain.gain.value = 0;
+      this.inputSource.connect(this.inputAnalyser);
+
+      let useWorklet = false;
+      if (
+        ctx.audioWorklet &&
+        typeof ctx.audioWorklet.addModule === 'function' &&
+        typeof AudioWorkletNode === 'function'
+      ) {
+        try {
+          await ctx.audioWorklet.addModule('/pcm-capture-worklet.js');
+          if (this.intentionalClose || !this.audioCtx || this.audioCtx !== ctx) {
+            return;
+          }
+          const workletNode = new AudioWorkletNode(ctx, 'nl-pcm-capture-processor', {
+            numberOfInputs: 1,
+            numberOfOutputs: 1,
+            channelCount: 1,
+          });
+          workletNode.port.onmessage = (ev: MessageEvent<Float32Array>) => {
+            if (ev.data instanceof Float32Array) {
+              this.handleInputPcmChunk(ev.data);
+            }
+          };
+          this.inputWorkletNode = workletNode;
+          this.inputAnalyser.connect(workletNode);
+          workletNode.connect(this.inputMuteGain);
+          this.inputMuteGain.connect(ctx.destination);
+          useWorklet = true;
+        } catch {
+          useWorklet = false;
+        }
+      }
+
+      if (!useWorklet && !this.intentionalClose && this.audioCtx === ctx && this.inputAnalyser && this.inputMuteGain) {
+        this.inputProcessor = ctx.createScriptProcessor(2048, 1, 1);
+        this.inputAnalyser.connect(this.inputProcessor);
+        this.inputProcessor.connect(this.inputMuteGain);
+        this.inputMuteGain.connect(ctx.destination);
+        this.inputProcessor.onaudioprocess = (ev) => {
+          this.handleInputPcmChunk(ev.inputBuffer.getChannelData(0));
+        };
+      }
     }
-    if (this.intentionalClose && this.outputCtx) {
+  }
+
+  private handleInputPcmChunk(raw: Float32Array): void {
+    if (!this.setupComplete || this.muted || !this.ws || this.ws.readyState !== WebSocket.OPEN) {
+      return;
+    }
+    let energySum = 0;
+    const step = Math.max(1, Math.floor(raw.length / 64));
+    let samplesCount = 0;
+    for (let i = 0; i < raw.length; i += step) {
+      const v = raw[i];
+      energySum += v * v;
+      samplesCount += 1;
+    }
+    if (samplesCount > 0 && Math.sqrt(energySum / samplesCount) > 0.045) {
+      this.emitActivity('user');
+    }
+    const sourceRate = this.audioCtx?.sampleRate || INPUT_SAMPLE_RATE;
+    const samples16k =
+      sourceRate === INPUT_SAMPLE_RATE
+        ? raw
+        : resampleMonoFloat32(raw, sourceRate, INPUT_SAMPLE_RATE);
+
+    for (let i = 0; i < samples16k.length; i += 1) {
+      this.pending16kSamples.push(samples16k[i]);
+    }
+
+    while (this.pending16kSamples.length >= CHUNK_SAMPLES_16K) {
+      const chunk = new Float32Array(this.pending16kSamples.splice(0, CHUNK_SAMPLES_16K));
+      let base64: string;
+
+      const isolationEnabled = this.settings.smartAudioIsolation !== false;
+      const mediaPlaying = isolationEnabled
+        ? isOrbAudioCurrentlyPlaying() || this.cachedSiteMediaPlaying
+        : false;
+      const modelSpeaking = this.isModelCurrentlySpeaking;
+
+      if (isolationEnabled && (mediaPlaying || modelSpeaking)) {
+        let chunkSq = 0;
+        for (let i = 0; i < chunk.length; i += 1) {
+          const s = chunk[i];
+          chunkSq += s * s;
+        }
+        const chunkRms = Math.sqrt(chunkSq / chunk.length);
+        const threshold =
+          mediaPlaying && modelSpeaking
+            ? MEDIA_AND_SPEAKING_GATE_THRESHOLD
+            : mediaPlaying
+              ? MEDIA_PLAYING_GATE_THRESHOLD
+              : SPEAKING_ONLY_GATE_THRESHOLD;
+        const nowMs = Date.now();
+        if (chunkRms >= threshold) {
+          this.micGateOpenUntilMs = nowMs + MIC_GATE_HANGOVER_MS;
+          const pcmBytes = float32ToInt16LeBytes(chunk);
+          base64 = uint8ToBase64(pcmBytes);
+        } else if (nowMs < this.micGateOpenUntilMs) {
+          const pcmBytes = float32ToInt16LeBytes(chunk);
+          base64 = uint8ToBase64(pcmBytes);
+        } else {
+          base64 = SILENT_PCM_16K_BASE64;
+        }
+      } else {
+        const pcmBytes = float32ToInt16LeBytes(chunk);
+        base64 = uint8ToBase64(pcmBytes);
+      }
+
       try {
-        await this.outputCtx.close();
-      } catch {}
-      this.outputCtx = null;
+        this.ws.send(
+          JSON.stringify({
+            realtimeInput: {
+              audio: {
+                mimeType: 'audio/pcm;rate=16000',
+                data: base64,
+              },
+            },
+          }),
+        );
+      } catch {
+        // Ignore transient send error; close handler manages recovery
+      }
     }
   }
 
@@ -1589,21 +1680,21 @@ export class GeminiLiveCallClient {
 
   private enqueueOutputPcm(base64: string): void {
     this.emitActivity('assistant');
-    if (!this.outputCtx || !this.outputAnalyser) return;
-    if (this.outputCtx.state === 'suspended') {
-      void this.outputCtx.resume();
+    if (!this.audioCtx || !this.outputAnalyser) return;
+    if (this.audioCtx.state === 'suspended') {
+      void this.audioCtx.resume();
     }
     const samples = base64Int16LeToFloat32(base64);
     if (samples.length === 0) return;
 
-    const buffer = this.outputCtx.createBuffer(1, samples.length, OUTPUT_SAMPLE_RATE);
+    const buffer = this.audioCtx.createBuffer(1, samples.length, OUTPUT_SAMPLE_RATE);
     buffer.getChannelData(0).set(samples);
 
-    const source = this.outputCtx.createBufferSource();
+    const source = this.audioCtx.createBufferSource();
     source.buffer = buffer;
     source.connect(this.outputAnalyser);
 
-    const now = this.outputCtx.currentTime;
+    const now = this.audioCtx.currentTime;
     if (this.nextPlaybackTime < now) {
       this.nextPlaybackTime = now + 0.018;
     }
@@ -1615,6 +1706,12 @@ export class GeminiLiveCallClient {
 
     source.onended = () => {
       this.activeOutputSources.delete(source);
+      try {
+        source.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+      source.buffer = null;
       if (this.activeOutputSources.size === 0 && this.setupComplete && !this.intentionalClose) {
         this.setPhase(this.isThinkingInProgress ? 'thinking' : 'listening');
       }
@@ -1624,6 +1721,12 @@ export class GeminiLiveCallClient {
       source.start(startAt);
     } catch {
       this.activeOutputSources.delete(source);
+      try {
+        source.disconnect();
+      } catch {
+        // Ignore already disconnected node
+      }
+      source.buffer = null;
     }
   }
 
@@ -1655,16 +1758,20 @@ export class GeminiLiveCallClient {
     void videoEl.play().catch(() => {});
     this.videoElement = videoEl;
 
-    const canvas = document.createElement('canvas');
+    const canvas =
+      typeof OffscreenCanvas !== 'undefined'
+        ? new OffscreenCanvas(320, 240)
+        : document.createElement('canvas');
     this.videoCanvas = canvas;
 
     this.videoIntervalId = window.setInterval(() => {
-      this.captureAndSendVideoFrame();
+      void this.captureAndSendVideoFrame();
     }, VIDEO_FPS_INTERVAL_MS);
   }
 
-  private captureAndSendVideoFrame(): void {
+  private async captureAndSendVideoFrame(): Promise<void> {
     if (
+      this.videoEncodeInFlight ||
       !this.setupComplete ||
       !this.ws ||
       this.ws.readyState !== WebSocket.OPEN ||
@@ -1684,28 +1791,51 @@ export class GeminiLiveCallClient {
     if (this.videoCanvas.width !== w) this.videoCanvas.width = w;
     if (this.videoCanvas.height !== h) this.videoCanvas.height = h;
 
-    const ctx = this.videoCanvas.getContext('2d');
+    const ctx = this.videoCanvas.getContext('2d') as
+      | CanvasRenderingContext2D
+      | OffscreenCanvasRenderingContext2D
+      | null;
     if (!ctx) return;
     ctx.drawImage(this.videoElement, 0, 0, w, h);
-    const dataUrl = this.videoCanvas.toDataURL('image/jpeg', 0.65);
-    const commaIdx = dataUrl.indexOf(',');
-    if (commaIdx === -1) return;
-    const base64 = dataUrl.slice(commaIdx + 1);
-    if (!base64) return;
 
+    this.videoEncodeInFlight = true;
     try {
-      this.ws.send(
-        JSON.stringify({
-          realtimeInput: {
-            video: {
-              mimeType: 'image/jpeg',
-              data: base64,
+      const blob =
+        typeof OffscreenCanvas !== 'undefined' && this.videoCanvas instanceof OffscreenCanvas
+          ? await this.videoCanvas.convertToBlob({ type: 'image/jpeg', quality: 0.65 })
+          : await new Promise<Blob | null>((resolve) => {
+              (this.videoCanvas as HTMLCanvasElement).toBlob(resolve, 'image/jpeg', 0.65);
+            });
+      if (
+        !blob ||
+        this.intentionalClose ||
+        !this.setupComplete ||
+        !this.ws ||
+        this.ws.readyState !== WebSocket.OPEN
+      ) {
+        return;
+      }
+      const base64 = uint8ToBase64(new Uint8Array(await blob.arrayBuffer()));
+      if (!base64) return;
+
+      try {
+        this.ws.send(
+          JSON.stringify({
+            realtimeInput: {
+              video: {
+                mimeType: 'image/jpeg',
+                data: base64,
+              },
             },
-          },
-        }),
-      );
+          }),
+        );
+      } catch {
+        // Ignore transient send failure
+      }
     } catch {
-      // Ignore transient send failure
+      // Ignore transient frame encode failure
+    } finally {
+      this.videoEncodeInFlight = false;
     }
   }
 
@@ -1723,6 +1853,7 @@ export class GeminiLiveCallClient {
     }
     this.videoCanvas = null;
     this.videoStream = null;
+    this.videoEncodeInFlight = false;
   }
 
   public async stop(options?: { preserveErrorPhase?: boolean }): Promise<void> {
@@ -1742,6 +1873,7 @@ export class GeminiLiveCallClient {
       window.clearTimeout(this.captionClearTimer);
       this.captionClearTimer = null;
     }
+    this.detachMediaStateListeners();
     this.stopVideoCaptureLoop();
     this.flushOutputAudio();
     stopActiveSfx();
@@ -1757,6 +1889,13 @@ export class GeminiLiveCallClient {
       this.ws = null;
     }
 
+    if (this.inputWorkletNode) {
+      try {
+        this.inputWorkletNode.port.onmessage = null;
+        this.inputWorkletNode.disconnect();
+      } catch {}
+      this.inputWorkletNode = null;
+    }
     if (this.inputProcessor) {
       try {
         this.inputProcessor.onaudioprocess = null;
@@ -1790,12 +1929,6 @@ export class GeminiLiveCallClient {
       }
       this.micStream = null;
     }
-    if (this.inputCtx) {
-      try {
-        await this.inputCtx.close();
-      } catch {}
-      this.inputCtx = null;
-    }
 
     if (this.outputRecordDest) {
       try {
@@ -1809,11 +1942,11 @@ export class GeminiLiveCallClient {
       } catch {}
       this.outputAnalyser = null;
     }
-    if (this.outputCtx) {
+    if (this.audioCtx) {
       try {
-        await this.outputCtx.close();
+        await this.audioCtx.close();
       } catch {}
-      this.outputCtx = null;
+      this.audioCtx = null;
     }
 
     if (!options?.preserveErrorPhase) {

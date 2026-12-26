@@ -317,6 +317,8 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
             zIndex: 1,
           }}
           title="Retro World"
+          sandbox="allow-scripts allow-same-origin allow-pointer-lock"
+          referrerPolicy="no-referrer"
         />
       </div>
     </RetroViewportProvider>

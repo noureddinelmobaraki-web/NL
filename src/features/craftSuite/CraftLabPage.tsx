@@ -401,6 +401,8 @@ export const CraftLabPage: React.FC<CraftLabPageProps> = ({
           title={`${app.label} — ${app.craftSlug} WASM`}
           className="relative z-10 w-full h-full border-0 block bg-[#1a1a1a]"
           allow="clipboard-read; clipboard-write; fullscreen; autoplay"
+          sandbox="allow-scripts allow-same-origin allow-downloads allow-popups"
+          referrerPolicy="no-referrer"
         />
       )}
 

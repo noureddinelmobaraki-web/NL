@@ -16,6 +16,7 @@ import {
 import type { CraftSuitePageId } from '../craftSuiteRegistry';
 import type { HandoffReturnTo } from '../../../core/intentHandoffBus';
 import { downloadBlobSafe } from '../../converter/utils/downloadBlobSafe';
+import { useIsFinePointer } from '../../../hooks/useMediaQuery';
 
 export interface CraftHandoffItem {
   readonly id: string;
@@ -64,6 +65,7 @@ export const CraftHandoffTray: React.FC<CraftHandoffTrayProps> = ({
   const [collapsed, setCollapsed] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const isFinePointer = useIsFinePointer();
 
   useEffect(() => {
     if (!statusMessage) return undefined;
@@ -78,7 +80,15 @@ export const CraftHandoffTray: React.FC<CraftHandoffTrayProps> = ({
       if (item.text) {
         await navigator.clipboard.writeText(item.text);
         setCopiedId(item.id);
-        setStatusMessage(isRtl ? 'تم النسخ — اضغط Ctrl+V داخل المختبر' : 'Copied — press Ctrl+V in lab');
+        setStatusMessage(
+          isRtl
+            ? isFinePointer
+              ? 'تم النسخ — اضغط Ctrl+V داخل المختبر'
+              : 'تم النسخ إلى الحافظة'
+            : isFinePointer
+              ? 'Copied — press Ctrl+V in lab'
+              : 'Copied to clipboard',
+        );
         return;
       }
       let blob: Blob | null = item.file ?? null;
@@ -93,13 +103,37 @@ export const CraftHandoffTray: React.FC<CraftHandoffTrayProps> = ({
       } else if (typeof ClipboardItem !== 'undefined' && navigator.clipboard?.write) {
         await navigator.clipboard.write([new ClipboardItem({ [mime]: blob })]);
       } else {
-        setStatusMessage(isRtl ? 'استخدم زر التنزيل ثم Ctrl+O داخل المختبر' : 'Use Download then Ctrl+O in lab');
+        setStatusMessage(
+          isRtl
+            ? isFinePointer
+              ? 'استخدم زر التنزيل ثم Ctrl+O داخل المختبر'
+              : 'استخدم زر التنزيل لفتح الملف داخل المختبر'
+            : isFinePointer
+              ? 'Use Download then Ctrl+O in lab'
+              : 'Use Download to open in lab',
+        );
         return;
       }
       setCopiedId(item.id);
-      setStatusMessage(isRtl ? 'تم النسخ — اضغط Ctrl+V داخل المختبر' : 'Copied — press Ctrl+V in lab');
+      setStatusMessage(
+        isRtl
+          ? isFinePointer
+            ? 'تم النسخ — اضغط Ctrl+V داخل المختبر'
+            : 'تم النسخ إلى الحافظة'
+          : isFinePointer
+            ? 'Copied — press Ctrl+V in lab'
+            : 'Copied to clipboard',
+      );
     } catch {
-      setStatusMessage(isRtl ? 'تعذر النسخ — استخدم زر التنزيل ثم Ctrl+O' : 'Copy blocked — use Download then Ctrl+O');
+      setStatusMessage(
+        isRtl
+          ? isFinePointer
+            ? 'تعذر النسخ — استخدم زر التنزيل ثم Ctrl+O'
+            : 'تعذر النسخ — استخدم زر التنزيل'
+          : isFinePointer
+            ? 'Copy blocked — use Download then Ctrl+O'
+            : 'Copy blocked — use Download',
+      );
     }
   };
 
@@ -237,7 +271,15 @@ export const CraftHandoffTray: React.FC<CraftHandoffTrayProps> = ({
                     className="inline-flex items-center gap-1.5 min-h-[36px] lg:min-h-[30px] px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-[11px] font-bold cursor-pointer"
                   >
                     {isCopied ? <Check className="w-3.5 h-3.5" /> : <ClipboardCopy className="w-3.5 h-3.5" />}
-                    <span>{isRtl ? 'نسخ (Ctrl+V)' : 'Copy (Ctrl+V)'}</span>
+                    <span>
+                      {isRtl
+                        ? isFinePointer
+                          ? 'نسخ (Ctrl+V)'
+                          : 'نسخ'
+                        : isFinePointer
+                          ? 'Copy (Ctrl+V)'
+                          : 'Copy'}
+                    </span>
                   </button>
                 )}
                 <button
@@ -246,7 +288,15 @@ export const CraftHandoffTray: React.FC<CraftHandoffTrayProps> = ({
                   className="inline-flex items-center gap-1.5 min-h-[36px] lg:min-h-[30px] px-2.5 rounded-lg bg-white/15 hover:bg-white/20 text-[11px] font-bold cursor-pointer"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>{isRtl ? 'تنزيل (Ctrl+O)' : 'Download (Ctrl+O)'}</span>
+                  <span>
+                    {isRtl
+                      ? isFinePointer
+                        ? 'تنزيل (Ctrl+O)'
+                        : 'تنزيل'
+                      : isFinePointer
+                        ? 'Download (Ctrl+O)'
+                        : 'Download'}
+                  </span>
                 </button>
                 {item.returnTo && onReturnToSource && (
                   <button

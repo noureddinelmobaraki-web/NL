@@ -79,7 +79,14 @@ export function AvatarPickerModal({ onClose, onPickDefault, onUploadClick }: Pro
     // خلفية شبه شفافة — لا نافذة مرئية
     <div className="nl-avpick-overlay" onMouseDown={onClose}>
       <AccountsBackgroundVideo />
-      <div className="nl-avpick" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        className="nl-avpick"
+        dir="rtl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Choose avatar"
+        onMouseDown={(e) => e.stopPropagation()}
+      >
         <button type="button" className="nl-avpick__close" onClick={onClose} aria-label="Close"><X size={18} /></button>
 
         {/* زر الرفع: أيقونة فقط */}

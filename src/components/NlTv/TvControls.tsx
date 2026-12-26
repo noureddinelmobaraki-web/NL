@@ -107,22 +107,28 @@ export function TvControls({
             >
               {isMuted || volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
             </button>
-            <input
-              type="range"
-              aria-label="Volume"
-              min="0"
-              max="1"
-              step="0.05"
-              value={isMuted ? 0 : volume}
-              onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
-              className="hidden sm:block w-16 h-1 bg-zinc-800 rounded-lg appearance-none cursor-pointer accent-red-500"
-            />
+            <div className="hidden sm:flex relative items-center w-16 min-h-[44px]">
+              <div className="pointer-events-none w-full h-1 bg-zinc-800 rounded-lg" />
+              <input
+                type="range"
+                aria-label="Volume"
+                min="0"
+                max="1"
+                step="0.05"
+                value={isMuted ? 0 : volume}
+                onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+                className="absolute inset-0 w-full min-h-[44px] bg-transparent appearance-none cursor-pointer accent-red-500"
+              />
+            </div>
           </div>
 
           {/* Record Control */}
           {recordingSupported && (
             <button
+              type="button"
               onClick={onToggleRecording}
+              aria-pressed={isRecording}
+              aria-label={isRecording ? t("nltv.recording") || "Recording..." : t("nltv.record") || "Record"}
               className={`p-2 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center gap-1.5 text-xs font-semibold cursor-pointer transition ${
                 isRecording
                   ? "bg-red-500/20 text-red-500 border border-red-500/30 animate-pulse"

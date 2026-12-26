@@ -89,6 +89,9 @@ nav button, nav [role="button"] {
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  .nl-skeleton-card {
+    animation: none !important;
+  }
   .fade-in-section {
     opacity: 1;
     transform: none;

@@ -31,7 +31,8 @@ import type { EarthBookmark, EarthLayerDataBundle, EarthPlaceResult } from '../t
 const QUICK_BOOKMARKS: readonly EarthBookmark[] = [
   {
     id: 'morocco',
-    label: 'المغرب 🇲🇦',
+    label: 'المغرب',
+    iso2: 'MA',
     lat: 31.7917,
     lon: -7.0926,
     zoom: 5.2,
@@ -433,13 +434,23 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
               key={bm.id}
               type="button"
               onClick={() => handleBookmarkClick(bm)}
-              className={`shrink-0 whitespace-nowrap rounded-xl border px-2.5 py-1 text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_8px_20px_rgba(0,0,0,0.35)] backdrop-blur-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
+              className={`flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border px-2.5 py-1 text-[11px] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.16),0_8px_20px_rgba(0,0,0,0.35)] backdrop-blur-sm transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/60 ${
                 isActive
                   ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30'
                   : 'border-white/15 bg-slate-950/48 text-white/95 hover:border-cyan-400/45 hover:bg-white/[0.13] hover:text-white'
               }`}
             >
-              {bm.label}
+              {bm.iso2 && (
+                <img
+                  src={`https://flagcdn.com/w40/${bm.iso2.toLowerCase()}.png`}
+                  alt={bm.iso2}
+                  width={16}
+                  height={12}
+                  loading="lazy"
+                  className="h-3 w-4 shrink-0 rounded-[2px] object-cover ring-1 ring-white/20"
+                />
+              )}
+              <span>{bm.label}</span>
             </button>
           );
         })}
@@ -483,7 +494,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
       <nav
         dir="rtl"
         aria-label="أدوات التحكم في الكرة الأرضية"
-        className={`pointer-events-auto fixed bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-20 flex flex-col items-center gap-2 transition-[right] duration-200 ${
+        className={`pointer-events-auto fixed bottom-[calc(8.5rem+env(safe-area-inset-bottom,0px))] sm:bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] z-[25] flex flex-col items-center gap-2 transition-[right] duration-200 ${
           isDrawerOpen ? 'right-3 max-sm:hidden sm:right-[20.75rem]' : 'right-3'
         }`}
       >
@@ -551,7 +562,7 @@ export const EarthHudOverlay: React.FC<EarthHudOverlayProps> = ({ data, onClose 
           onClick={handleMyLocation}
           aria-label="موقعي الحالي"
           title="موقعي"
-          className={`flex h-10 items-center justify-center gap-1 rounded-2xl border px-2.5 text-[11px] font-medium shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-all duration-150 ${
+          className={`flex h-11 sm:h-10 items-center justify-center gap-1 rounded-2xl border px-2.5 text-[11px] font-medium shadow-[0_16px_48px_rgba(0,0,0,0.5),inset_0_1px_0_rgba(255,255,255,0.16)] backdrop-blur-sm transition-all duration-150 ${
             userLocation
               ? 'border-cyan-400/50 bg-cyan-500/20 text-cyan-100 ring-1 ring-cyan-400/30 hover:bg-cyan-500/30'
               : 'border-white/15 bg-slate-950/48 text-white/95 hover:border-cyan-400/45 hover:bg-white/[0.13] hover:text-cyan-100'

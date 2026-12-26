@@ -7,8 +7,7 @@ import type {
   CartoonSeriesItem,
 } from '../types/cartoon.types';
 
-const PUBLIC_TMDB_KEY = '3fd2be6f0c70a2a598f084ddfb75487c';
-const TMDB_BASE = 'https://api.themoviedb.org/3';
+import { buildTmdbUrl } from '../../../config/tmdbClient';
 const TMDB_IMG_W500 = 'https://image.tmdb.org/t/p/w500';
 const TMDB_IMG_W1280 = 'https://image.tmdb.org/t/p/w1280';
 const ANILIST_GQL = 'https://graphql.anilist.co';
@@ -152,11 +151,11 @@ export async function resolvePosterByTmdbOrMal(params: {
   if (params.tmdbId) {
     try {
       const endpoint = params.isMovie ? 'movie' : 'tv';
-      const res = await fetch(
-        `${TMDB_BASE}/${endpoint}/${params.tmdbId}?api_key=${PUBLIC_TMDB_KEY}`,
-        { signal: AbortSignal.timeout(5500) },
-      );
-      if (res.ok) {
+      const tmdbUrl = buildTmdbUrl(`/${endpoint}/${params.tmdbId}`);
+      const res = tmdbUrl
+        ? await fetch(tmdbUrl, { signal: AbortSignal.timeout(5500) })
+        : null;
+      if (res?.ok) {
         const data = await res.json();
         if (data?.poster_path) {
           const entry: PosterCacheEntry = {
@@ -190,11 +189,14 @@ export async function resolvePosterByTmdbOrMal(params: {
   // 4. Try TMDB search by English title
   if (params.titleEn) {
     try {
-      const res = await fetch(
-        `${TMDB_BASE}/search/multi?api_key=${PUBLIC_TMDB_KEY}&query=${encodeURIComponent(params.titleEn)}&include_adult=false`,
-        { signal: AbortSignal.timeout(5500) },
-      );
-      if (res.ok) {
+      const searchUrl = buildTmdbUrl('/search/multi', {
+        query: params.titleEn,
+        include_adult: 'false',
+      });
+      const res = searchUrl
+        ? await fetch(searchUrl, { signal: AbortSignal.timeout(5500) })
+        : null;
+      if (res?.ok) {
         const data = await res.json();
         const match = (data?.results || []).find((r: any) =>
           Boolean(r?.poster_path),

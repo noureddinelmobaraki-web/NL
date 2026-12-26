@@ -280,7 +280,11 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
       <PageSkinBackdrop pageId="anime" variant="bossa-nova-lounge" />
 
       <div
-        className="nl-cinema-scroll absolute inset-0 z-20 h-full w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-24 max-md:pb-32 pointer-events-auto"
+        className={`nl-cinema-scroll absolute inset-x-0 top-0 z-20 w-full overflow-y-auto overflow-x-hidden overscroll-contain pb-24 pointer-events-auto ${
+          controller.selectedItemId === null
+            ? 'bottom-0 h-full max-md:bottom-[calc(4.5rem+env(safe-area-inset-bottom,0px))] max-md:h-auto max-md:pb-6'
+            : 'bottom-0 h-full max-md:pb-[calc(5.5rem+env(safe-area-inset-bottom,0px))]'
+        }`}
         style={{ WebkitOverflowScrolling: 'touch', touchAction: 'pan-y' }}
       >
         {/* Top Bossa Nova Lounge Bar */}
@@ -317,7 +321,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                     setShowWatchlist(false);
                     setActiveTab(tab.id);
                   }}
-                  className="bn-nav-tab inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
+                  className="bn-nav-tab max-lg:!min-h-[44px] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
                 >
                   {renderBossaTabIcon(tab.id)}
                   <span>{tab.label}</span>
@@ -339,7 +343,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 data-side="sub"
                 data-active={audioMode === 'sub' ? 'true' : 'false'}
                 onClick={() => setAudioMode('sub')}
-                className="bn-vinyl-btn cursor-pointer inline-flex items-center gap-1.5"
+                className="bn-vinyl-btn max-lg:!min-h-[44px] max-lg:!min-w-[44px] justify-center cursor-pointer inline-flex items-center gap-1.5"
               >
                 <Disc3 size={13} strokeWidth={1.5} aria-hidden="true" />
                 <span>SUB</span>
@@ -350,7 +354,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 data-side="dub"
                 data-active={audioMode === 'dub' ? 'true' : 'false'}
                 onClick={() => setAudioMode('dub')}
-                className="bn-vinyl-btn cursor-pointer inline-flex items-center"
+                className="bn-vinyl-btn max-lg:!min-h-[44px] max-lg:!min-w-[44px] justify-center cursor-pointer inline-flex items-center"
               >
                 <span>DUB</span>
               </button>
@@ -415,7 +419,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 aria-pressed={showWatchlist}
                 aria-label="My Anime Library"
                 title="My Library"
-                className="bn-library-btn relative px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1.5"
+                className="bn-library-btn max-lg:!min-h-[44px] max-lg:!min-w-[44px] relative px-3.5 py-2 text-xs font-semibold cursor-pointer shrink-0 inline-flex items-center gap-1.5"
               >
                 <Bookmark
                   size={14}
@@ -438,7 +442,7 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 type="button"
                 onClick={onClose}
                 aria-label="Close"
-                className="bn-library-btn p-2.5 cursor-pointer shrink-0 inline-flex items-center justify-center"
+                className="bn-library-btn max-lg:!min-h-[44px] max-lg:!min-w-[44px] p-2.5 cursor-pointer shrink-0 inline-flex items-center justify-center"
               >
                 <X size={16} strokeWidth={1.5} aria-hidden="true" />
               </button>
@@ -643,6 +647,34 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                     />
                   ))}
                 </div>
+              ) : cinemaItems.length === 0 ? (
+                <div
+                  role="status"
+                  className="mx-2 my-6 flex flex-col items-center justify-center gap-3 rounded-2xl border border-[#D4A574]/25 bg-[#1B2838]/75 px-6 py-12 text-center"
+                >
+                  <p className="text-base font-bold text-[#FFF8E7]">
+                    {debouncedQuery
+                      ? `No results found for "${debouncedQuery}"`
+                      : 'No anime titles available right now.'}
+                  </p>
+                  <p className="text-sm text-[#D4A574]/90" dir="rtl">
+                    {debouncedQuery
+                      ? `لا توجد نتائج للبحث عن "${debouncedQuery}"`
+                      : 'لا تتوفر عناوين أنمي حالياً.'}
+                  </p>
+                  <p className="text-xs text-[#C8D6E5]/80">
+                    Check your connection or try another category.
+                  </p>
+                  {debouncedQuery ? (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="mt-1 min-h-[44px] rounded-full border border-[#D4A574]/40 bg-[#D4A574]/15 px-5 py-2 text-xs font-bold text-[#FFF8E7] hover:bg-[#D4A574]/25 cursor-pointer transition-colors"
+                    >
+                      Clear Search / مسح البحث
+                    </button>
+                  ) : null}
+                </div>
               ) : (
                 <div className="bn-catalog-grid flex flex-wrap gap-4 px-2">
                   {cinemaItems.map((item) => (
@@ -702,12 +734,13 @@ export const AnimePage: React.FC<AnimePageProps> = ({ onClose }) => {
                 type="button"
                 data-compact-touch="true"
                 data-active={active ? 'true' : 'false'}
+                aria-pressed={active}
                 onClick={() => {
                   setShowWatchlist(false);
                   setActiveTab(tab.id);
                   if (searchQuery) setSearchQuery('');
                 }}
-                className="bn-mobile-tab flex-1 min-w-fit px-3 py-2 rounded-full border border-transparent whitespace-nowrap shrink-0 transition-all cursor-pointer"
+                className="bn-mobile-tab !min-h-[44px] flex-1 min-w-fit px-3 py-2 rounded-full border border-transparent whitespace-nowrap shrink-0 transition-all cursor-pointer"
               >
                 {shortLabel}
               </button>

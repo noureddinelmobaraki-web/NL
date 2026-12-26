@@ -180,7 +180,7 @@ export const PhotosAndMuseumsTab: React.FC<PhotosAndMuseumsTabProps> = ({
                   </span>
                   <button
                     type="button"
-                    className="absolute bottom-2.5 right-2.5 p-2 rounded-full bg-cyan-500/80 text-slate-950 opacity-0 group-hover:opacity-100 transition-opacity shadow-lg"
+                    className="absolute bottom-2.5 right-2.5 p-2 rounded-full bg-cyan-500/80 text-slate-950 opacity-0 group-hover:opacity-100 [@media(hover:none)]:opacity-100 focus-visible:opacity-100 transition-opacity shadow-lg"
                     aria-label="تكبير اللوحة"
                   >
                     <ZoomIn size={15} />

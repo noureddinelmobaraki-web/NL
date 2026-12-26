@@ -34,14 +34,16 @@ window.NL_ICON_DEFS['clapperboard'] = {
   transform-box: view-box;
   transform-origin: 20px 10px;
 }
-:is(.nl-icon.is-hovered, .lum-orb-hit:hover, .lum-orb-hit.is-linked-lit, .mob-lum-orb-hit.is-focused, .orbit-wedge.is-expanded) .nl-icon-clapperboard .nl-clap-arm {
-  animation: nl-clapper-arm-hover 1.45s cubic-bezier(0.28, 0, 0.18, 1) infinite;
-}
-:is(.nl-icon.is-hovered, .lum-orb-hit:hover, .lum-orb-hit.is-linked-lit, .mob-lum-orb-hit.is-focused, .orbit-wedge.is-expanded) .nl-icon-clapperboard .nl-clap-body {
-  animation: nl-clapper-body-hover 1.45s ease-out infinite;
-}
-:is(.nl-icon.is-hovered, .lum-orb-hit:hover, .lum-orb-hit.is-linked-lit, .mob-lum-orb-hit.is-focused, .orbit-wedge.is-expanded) .nl-icon-clapperboard .nl-clap-spark {
-  animation: nl-clapper-spark-hover 1.45s ease-out infinite;
+@media (hover: hover) and (pointer: fine) {
+  :is(.nl-icon.is-hovered, .lum-orb-hit:hover, .lum-orb-hit.is-linked-lit, .mob-lum-orb-hit.is-focused, .orbit-wedge.is-expanded) .nl-icon-clapperboard .nl-clap-arm {
+    animation: nl-clapper-arm-hover 1.45s cubic-bezier(0.28, 0, 0.18, 1) infinite;
+  }
+  :is(.nl-icon.is-hovered, .lum-orb-hit:hover, .lum-orb-hit.is-linked-lit, .mob-lum-orb-hit.is-focused, .orbit-wedge.is-expanded) .nl-icon-clapperboard .nl-clap-body {
+    animation: nl-clapper-body-hover 1.45s ease-out infinite;
+  }
+  :is(.nl-icon.is-hovered, .lum-orb-hit:hover, .lum-orb-hit.is-linked-lit, .mob-lum-orb-hit.is-focused, .orbit-wedge.is-expanded) .nl-icon-clapperboard .nl-clap-spark {
+    animation: nl-clapper-spark-hover 1.45s ease-out infinite;
+  }
 }
 @keyframes nl-clapper-arm-idle {
   0%, 56%, 100% { transform: rotate(0deg); }

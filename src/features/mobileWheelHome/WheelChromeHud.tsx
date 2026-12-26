@@ -63,6 +63,7 @@ export const WheelChromeHud: React.FC<WheelChromeHudProps> = React.memo(
       <header
         className="mwh-topbar mwh-hud-grid"
         data-hud-mode={isOverlay ? 'overlay' : 'home'}
+        aria-hidden={searchOpen || allWorldsOpen || undefined}
       >
         <ElohimWheelAvatarButton
           variant="topbar"

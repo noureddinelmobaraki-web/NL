@@ -1276,7 +1276,7 @@ export function ChatPage({ onClose }: ChatPageProps) {
         {/* Main Chat Column */}
         <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-transparent">
           {/* Tactical Editorial Top Bar (md:pr-32 preserves global Login pill clearance on desktop) */}
-          <header className="nl-nb-topbar flex min-h-12 h-auto flex-wrap sm:flex-nowrap sm:h-16 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-1.5 sm:pt-0 sm:pb-0 shrink-0 items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:pl-4 md:pr-32">
+          <header className="nl-nb-topbar flex min-h-12 h-auto flex-wrap sm:flex-nowrap lg:h-16 pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] pb-1.5 sm:pt-[max(48px,calc(env(safe-area-inset-top,0px)+46px))] sm:pb-1.5 lg:pt-0 lg:pb-0 shrink-0 items-center justify-between gap-1.5 sm:gap-2 px-2.5 sm:pl-4 md:pr-32">
             <div className="flex min-w-0 items-center gap-1.5 sm:gap-2.5">
               <button
                 type="button"

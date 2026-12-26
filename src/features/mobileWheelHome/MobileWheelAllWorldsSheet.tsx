@@ -1,10 +1,20 @@
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import { ArrowUpRight, Search, X } from 'lucide-react';
+import { SmartLink } from '../../components/common/SmartLink';
+import { useAppActions } from '../../context/AppContext';
 import { MobileWheelIcon } from './MobileWheelIcon';
 import type { MobileWheelItem, MobileWheelSlice } from './mobileWheelCatalog';
 import { resolveItemSkin } from './worldSkinPreviews';
 import { isNativeMultiTabClick, resolveWheelDestinationHref } from './wheelDestinationLink';
 import { normalize } from '../music/utils/search';
+
+const FOOTER_PORTAL_LINKS = [
+  { route: '/accounts', label: 'Accounts · الحسابات', target: 'accounts' },
+  { route: '/portrait', label: 'Portrait · البورتريه', target: 'portrait' },
+  { route: '/portal', label: 'Portal · البوابة', target: 'portal' },
+  { route: '/videos', label: 'Videos · الفيديو', target: 'videos' },
+  { route: '/series', label: 'Series · المسلسلات', target: 'series' },
+] as const;
 
 export interface MobileWheelAllWorldsSheetProps {
   slices: readonly MobileWheelSlice[];
@@ -13,6 +23,60 @@ export interface MobileWheelAllWorldsSheetProps {
   hiddenOrbSet: ReadonlySet<string>;
   onWarmItem: (item: MobileWheelItem) => void;
   onLaunchItem: (item: MobileWheelItem, origin?: { clientX?: number; clientY?: number }) => void;
+}
+
+function AllWorldsFooter({ onClose }: { onClose: () => void }) {
+  const app = useAppActions();
+
+  const handleFooterNavigate = useCallback(
+    (target: (typeof FOOTER_PORTAL_LINKS)[number]['target']) => {
+      onClose();
+      switch (target) {
+        case 'accounts':
+          app.openAccounts();
+          break;
+        case 'portrait':
+          app.openPortrait();
+          break;
+        case 'portal':
+          app.openLiquidGlass('orbs');
+          break;
+        case 'videos':
+          app.openLiquidGlass('video');
+          break;
+        case 'series':
+          app.openSeries();
+          break;
+      }
+      app.setTheme('midnight');
+      app.setLoaded(true);
+    },
+    [app, onClose],
+  );
+
+  return (
+    <footer
+      className="mwh-allworlds-footer mt-4 pt-3 border-t border-white/10"
+      aria-label="Platform and Portals"
+    >
+      <div className="text-[11px] font-bold uppercase tracking-wider text-white/55 mb-2">
+        المنصة والبوابات · Platform &amp; Portals
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {FOOTER_PORTAL_LINKS.map((link) => (
+          <SmartLink
+            key={link.route}
+            href={resolveWheelDestinationHref(link.route)}
+            onNavigate={() => handleFooterNavigate(link.target)}
+            className="mwh-allworlds-footer-link inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:bg-white/12 text-xs font-semibold text-white/85 transition"
+          >
+            <span>{link.label}</span>
+            <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
+          </SmartLink>
+        ))}
+      </div>
+    </footer>
+  );
 }
 
 export function MobileWheelAllWorldsSheet({
@@ -27,7 +91,13 @@ export function MobileWheelAllWorldsSheet({
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
-    inputRef.current?.focus();
+    if (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: fine)').matches
+    ) {
+      inputRef.current?.focus();
+    }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
@@ -89,7 +159,9 @@ export function MobileWheelAllWorldsSheet({
         <div className="mwh-allworlds-header">
           <div className="mwh-allworlds-title-wrap">
             <span className="mwh-allworlds-eyebrow">ALL WORLDS MAP</span>
-            <h2 className="mwh-allworlds-title">{totalCount} Destinations across 7 Worlds</h2>
+            <h2 className="mwh-allworlds-title">
+              {totalCount} Destinations across {slices.length} Worlds
+            </h2>
           </div>
 
           <div className="mwh-allworlds-controls">
@@ -169,33 +241,7 @@ export function MobileWheelAllWorldsSheet({
             </div>
           )}
 
-          <footer
-            className="mwh-allworlds-footer mt-4 pt-3 border-t border-white/10"
-            aria-label="Platform and Portals"
-          >
-            <div className="text-[11px] font-bold uppercase tracking-wider text-white/55 mb-2">
-              المنصة والبوابات · Platform &amp; Portals
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {[
-                { href: '/accounts', label: 'Accounts · الحسابات' },
-                { href: '/portrait', label: 'Portrait · البورتريه' },
-                { href: '/portal', label: 'Portal · البوابة' },
-                { href: '/videos', label: 'Videos · الفيديو' },
-                { href: '/series', label: 'Series · المسلسلات' },
-              ].map((link) => (
-                <a
-                  key={link.href}
-                  href={link.href}
-                  onClick={() => onClose()}
-                  className="mwh-allworlds-footer-link inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-white/12 bg-white/5 hover:bg-white/12 text-xs font-semibold text-white/85 transition"
-                >
-                  <span>{link.label}</span>
-                  <ArrowUpRight size={12} strokeWidth={2.2} aria-hidden="true" />
-                </a>
-              ))}
-            </div>
-          </footer>
+          <AllWorldsFooter onClose={onClose} />
         </div>
       </div>
     </div>
