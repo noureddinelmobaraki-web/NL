@@ -91,12 +91,13 @@ export function useEmulatorLifecycle(selectedId: string | null) {
         unregisterExternalRef.current();
         unregisterExternalRef.current = null;
       }
+      const controller = activeControllerRef.current;
+      activeControllerRef.current = null;
       try {
-        activeControllerRef.current?.destroy?.();
+        controller?.destroy?.();
       } catch {
         // ignore
       }
-      activeControllerRef.current = null;
     };
   }, [selectedId]);
 

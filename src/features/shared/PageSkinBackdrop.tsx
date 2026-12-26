@@ -12,6 +12,7 @@
  */
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { shouldAutoplayVideo } from '../../utils/networkPolicy';
 import { thumbHashToDataURL } from '../../utils/thumbhash';
 import {
   clampVeilOpacity,
@@ -123,7 +124,8 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
   const isMobile = useIsMobileViewport();
   const prefersReducedMotion = usePrefersReducedMotion();
   const isDocumentVisible = useDocumentVisible();
-  const isVideoActive = !paused && isDocumentVisible && !prefersReducedMotion;
+  const allowAutoplayVideo = !isMobile && shouldAutoplayVideo();
+  const isVideoActive = allowAutoplayVideo && !paused && isDocumentVisible && !prefersReducedMotion;
 
   const thumbhashDataUrl = useMemo(() => {
     if (!entry?.thumbhash) return null;
@@ -141,7 +143,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
       if (!video.paused) {
         video.pause();
       }
-      if (prefersReducedMotion || paused) {
+      if (!allowAutoplayVideo || prefersReducedMotion || paused) {
         try {
           video.removeAttribute('src');
           video.load();
@@ -160,7 +162,7 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
         });
       }
     }
-  }, [isVideoActive, paused, prefersReducedMotion, entry?.url, entry?.mediaType, mediaError]);
+  }, [allowAutoplayVideo, isVideoActive, paused, prefersReducedMotion, entry?.url, entry?.mediaType, mediaError]);
 
   const renderBackdropMedia = (activeEntry: PageBackgroundEntry) => {
     if (activeEntry.mediaType === 'video') {

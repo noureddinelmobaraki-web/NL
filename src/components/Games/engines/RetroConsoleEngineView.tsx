@@ -60,7 +60,18 @@ export function RetroConsoleEngineView({
     if (!host || !romUrl) return;
 
     let cancelled = false;
+    let exited = false;
     let instance: NostalgistInstance | null = null;
+    const exitInstance = () => {
+      if (exited || !instance) return;
+      exited = true;
+      try {
+        instance.exit({ removeCanvas: true });
+      } catch {
+        // ignore
+      }
+      instance = null;
+    };
     setStatus('loading');
     onReadyStateChange(false);
 
@@ -95,7 +106,7 @@ export function RetroConsoleEngineView({
         });
 
         if (cancelled) {
-          instance.exit({ removeCanvas: true });
+          exitInstance();
           return;
         }
 
@@ -136,11 +147,7 @@ export function RetroConsoleEngineView({
             }
           },
           destroy: () => {
-            try {
-              instance?.exit({ removeCanvas: true });
-            } catch {
-              // ignore
-            }
+            exitInstance();
           },
         });
       } catch {
@@ -151,12 +158,7 @@ export function RetroConsoleEngineView({
     return () => {
       cancelled = true;
       registerController(null);
-      try {
-        instance?.exit({ removeCanvas: true });
-      } catch {
-        // ignore
-      }
-      instance = null;
+      exitInstance();
       try {
         host.replaceChildren();
       } catch {

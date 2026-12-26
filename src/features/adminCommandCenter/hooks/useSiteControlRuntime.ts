@@ -14,9 +14,11 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
   DEFAULT_SITE_CONTROL_SETTINGS,
+  WHEEL_HUD_INVERT_SENTINEL,
   sanitizeSafeHref,
   type FeaturedSiteItem,
   type SiteControlSettings,
+  type WheelHudStyle,
 } from '../types/adminCommandCenter.types';
 import { VALID_STUDIO_IDS, type StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import type { SolarOrbSpec } from '../../../components/launcher/solarCatalog';
@@ -42,6 +44,10 @@ function normalizeSiteControlRow(raw: Record<string, unknown> | null): SiteContr
   const rawHiddenOrbs = Array.isArray(raw.hidden_solar_orbs)
     ? raw.hidden_solar_orbs.map((s) => String(s)).filter(Boolean)
     : [];
+  const wheelHudStyle: WheelHudStyle = rawHiddenOrbs.includes(WHEEL_HUD_INVERT_SENTINEL)
+    ? 'invert'
+    : 'transparent';
+  const cleanHiddenOrbs = rawHiddenOrbs.filter((s) => !s.startsWith('__ui:'));
   const rawDisabledStudios = Array.isArray(raw.disabled_studios)
     ? raw.disabled_studios
         .map((s) => String(s))
@@ -68,9 +74,10 @@ function normalizeSiteControlRow(raw: Record<string, unknown> | null): SiteContr
         ? raw.maintenance_message_ar
         : DEFAULT_SITE_CONTROL_SETTINGS.maintenance_message_ar,
     maintenance_sections: rawSections,
-    hidden_solar_orbs: rawHiddenOrbs,
+    hidden_solar_orbs: cleanHiddenOrbs,
     disabled_studios: rawDisabledStudios,
     featured_items: rawFeatured,
+    wheel_hud_style: wheelHudStyle,
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : undefined,
     updated_by: typeof raw.updated_by === 'string' ? raw.updated_by : null,
   };
@@ -146,6 +153,13 @@ function loadInitialEnvelope(): {
     }
     const parsed = JSON.parse(raw) as Partial<SiteControlStorageEnvelope>;
     const data = parsed?.data && typeof parsed.data === 'object' ? parsed.data : null;
+    const rawCachedOrbs = Array.isArray(data?.hidden_solar_orbs)
+      ? data.hidden_solar_orbs.map((s) => String(s)).filter(Boolean)
+      : [];
+    const cachedWheelHudStyle: WheelHudStyle =
+      data?.wheel_hud_style === 'invert' || rawCachedOrbs.includes(WHEEL_HUD_INVERT_SENTINEL)
+        ? 'invert'
+        : 'transparent';
     const settings: SiteControlSettings = data
       ? {
           ...DEFAULT_SITE_CONTROL_SETTINGS,
@@ -153,13 +167,12 @@ function loadInitialEnvelope(): {
           maintenance_sections: Array.isArray(data.maintenance_sections)
             ? data.maintenance_sections
             : [],
-          hidden_solar_orbs: Array.isArray(data.hidden_solar_orbs)
-            ? data.hidden_solar_orbs
-            : [],
+          hidden_solar_orbs: rawCachedOrbs.filter((s) => !s.startsWith('__ui:')),
           disabled_studios: Array.isArray(data.disabled_studios)
             ? (data.disabled_studios as StudioConfigId[])
             : [],
           featured_items: Array.isArray(data.featured_items) ? data.featured_items : [],
+          wheel_hud_style: cachedWheelHudStyle,
         }
       : { ...DEFAULT_SITE_CONTROL_SETTINGS };
     const fetchedAt = typeof parsed.fetchedAt === 'number' ? parsed.fetchedAt : 0;
@@ -259,6 +272,7 @@ export interface SiteControlRuntimeState {
   hiddenSolarOrbs: string[];
   disabledStudios: StudioConfigId[];
   featuredItems: FeaturedSiteItem[];
+  wheelHudStyle: WheelHudStyle;
   loading: boolean;
   refresh: () => Promise<SiteControlSettings>;
 }
@@ -300,6 +314,7 @@ export function useSiteControlRuntime(): SiteControlRuntimeState {
     hiddenSolarOrbs: settings.hidden_solar_orbs,
     disabledStudios: settings.disabled_studios,
     featuredItems: settings.featured_items,
+    wheelHudStyle: settings.wheel_hud_style,
     loading,
     refresh,
   };

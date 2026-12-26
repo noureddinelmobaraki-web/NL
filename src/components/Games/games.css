@@ -361,6 +361,37 @@
   }
 }
 
+@media (max-width: 767px) {
+  .nl-games-window,
+  .nl-games-sidebar,
+  .nl-screen-overlay,
+  .nl-touch-btn,
+  .nl-screen-bar.is-floating,
+  .nl-touch-meta-btn,
+  .nl-pc-pill-btn,
+  .nl-pc-controls-bar,
+  .nl-pc-external-card,
+  .nl-pc-modal-backdrop {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+  .nl-games-window {
+    background: linear-gradient(180deg, rgba(12, 16, 24, 0.92), rgba(8, 10, 16, 0.97));
+  }
+  .nl-screen-overlay {
+    background: rgba(8, 6, 18, 0.84);
+  }
+  .nl-touch-btn {
+    background: rgba(16, 24, 38, 0.84);
+  }
+  .nl-touch-meta-btn {
+    background: rgba(16, 22, 34, 0.90);
+  }
+  .nl-screen-bar.is-floating {
+    background: linear-gradient(180deg, rgba(8, 10, 18, 0.92), rgba(8, 10, 18, 0));
+  }
+}
+
 :root[data-nl-glass-tier="lite"] .nl-games-window,
 :root[data-nl-glass-tier="lite"] .nl-games-sidebar,
 :root[data-nl-glass-tier="lite"] .nl-screen-overlay,

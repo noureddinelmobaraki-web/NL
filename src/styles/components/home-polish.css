@@ -60,11 +60,11 @@
 .nl-bottom-nav__item {
   position: relative;
   display: grid;
-  flex: 0 0 60px;
-  grid-template-rows: 31px 13px;
+  flex: 1 1 0;
+  grid-template-rows: 31px 14px;
   place-items: center;
   align-content: center;
-  min-width: 60px;
+  min-width: 48px;
   height: 54px;
   padding: 2px 3px;
   color: rgba(211,236,240,.64);
@@ -107,7 +107,7 @@
 .nl-bottom-nav__label {
   width: 100%;
   overflow: hidden;
-  font: 650 8.5px/1 ui-sans-serif, system-ui, sans-serif;
+  font: 650 10px/1.15 ui-sans-serif, system-ui, sans-serif;
   text-align: center;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -405,6 +405,35 @@ body.low-perf .nl-bottom-nav,
 body.low-perf .nl-contact-card {
   backdrop-filter: none !important;
   -webkit-backdrop-filter: none !important;
+}
+
+@media (max-width: 767px) {
+  html {
+    scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .nl-bottom-nav,
+  #station-songs .nl-songs-heading,
+  .nl-contact-card,
+  .nl-contact-mode,
+  .nl-contact-input,
+  .nl-contact-textarea {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  #station-songs .nl-songs-heading {
+    background: linear-gradient(135deg, rgba(24, 38, 54, 0.94) 0%, rgba(10, 18, 28, 0.97) 100%);
+  }
+
+  .nl-contact-mode {
+    background: rgba(14, 24, 38, 0.90);
+  }
+
+  .nl-contact-input,
+  .nl-contact-textarea {
+    background: rgba(8, 14, 24, 0.86);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

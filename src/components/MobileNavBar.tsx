@@ -1,4 +1,4 @@
-import { memo, useState, useEffect, useCallback, type MouseEvent } from "react";
+import { memo, useState, useEffect, useCallback, useRef, type MouseEvent } from "react";
 import { useDeviceType } from "../hooks/useDeviceType";
 import { Home, Music2, Camera, Aperture, Pause, Play, Gamepad2, Film, Monitor, AudioLines, Users, LayoutGrid, X } from 'lucide-react';
 import { useTranslation } from "react-i18next";
@@ -39,6 +39,10 @@ export const MobileNavBar = memo(function MobileNavBar({
   const { t, i18n } = useTranslation();
   const { openGames, openMovies, openXp, openMusic, openAccounts } = useAppActions();
   const [isMoreOpen, setIsMoreOpen] = useState(false);
+  const moreButtonRef = useRef<HTMLButtonElement | null>(null);
+  const closeButtonRef = useRef<HTMLButtonElement | null>(null);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const wasMoreOpenRef = useRef(false);
 
   const closeMore = useCallback(() => setIsMoreOpen(false), []);
   useBackToClose(isMoreOpen, closeMore, {
@@ -47,9 +51,34 @@ export const MobileNavBar = memo(function MobileNavBar({
   });
 
   useEffect(() => {
-    if (!isMoreOpen) return undefined;
+    if (!isMoreOpen) {
+      if (wasMoreOpenRef.current) {
+        wasMoreOpenRef.current = false;
+        moreButtonRef.current?.focus();
+      }
+      return undefined;
+    }
+    wasMoreOpenRef.current = true;
+    closeButtonRef.current?.focus();
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setIsMoreOpen(false);
+      if (e.key === 'Escape') {
+        setIsMoreOpen(false);
+        return;
+      }
+      if (e.key !== 'Tab' || !sheetRef.current) return;
+      const focusables = sheetRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])',
+      );
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -127,14 +156,15 @@ export const MobileNavBar = memo(function MobileNavBar({
     <>
       {isMoreOpen && (
         <div
-          className="fixed inset-0 z-[8990] bg-black/60 backdrop-blur-sm flex items-end justify-center"
+          className="fixed inset-0 z-[8990] bg-black/60 overscroll-contain flex items-end justify-center"
           onClick={() => setIsMoreOpen(false)}
           role="dialog"
           aria-modal="true"
           aria-label={moreLabel}
         >
           <div
-            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-zinc-950/90 backdrop-blur-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] shadow-2xl"
+            ref={sheetRef}
+            className="w-full max-w-md rounded-t-3xl border-t border-white/15 bg-zinc-950/90 backdrop-blur-xl px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom,0px))] shadow-2xl overscroll-contain"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between mb-3 px-1">
@@ -142,6 +172,7 @@ export const MobileNavBar = memo(function MobileNavBar({
                 {moreLabel}
               </span>
               <button
+                ref={closeButtonRef}
                 type="button"
                 onClick={() => setIsMoreOpen(false)}
                 aria-label="Close menu"
@@ -215,6 +246,7 @@ export const MobileNavBar = memo(function MobileNavBar({
             return (
               <button
                 key={tab.id}
+                ref={tab.isMore ? moreButtonRef : undefined}
                 type="button"
                 onClick={(e) => handleTabActivate(tab, e)}
                 aria-current={isActive && !tab.isMore ? 'page' : undefined}

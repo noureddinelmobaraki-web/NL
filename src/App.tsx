@@ -351,12 +351,6 @@ function AppStageRouter() {
   const showGlobalMaintenance = !adminUser && siteControl.maintenanceGlobal;
 
   const paletteOpen = useCommandPaletteStore((s) => s.open);
-  const [paletteMounted, setPaletteMounted] = useState(false);
-  useEffect(() => {
-    if (paletteOpen && !paletteMounted) {
-      setPaletteMounted(true);
-    }
-  }, [paletteOpen, paletteMounted]);
 
   useGlobalHotkeys({ enabled: !showGlobalMaintenance });
 
@@ -704,7 +698,7 @@ function AppStageRouter() {
           <LazyCallEngineHost />
         </Suspense>
       )}
-      {(paletteOpen || paletteMounted) && !showGlobalMaintenance && (
+      {paletteOpen && !showGlobalMaintenance && (
         <Suspense fallback={null}>
           <LazyGlobalCommandPalette />
         </Suspense>

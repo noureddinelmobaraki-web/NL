@@ -14,6 +14,15 @@ export default defineConfig(({ mode }) => {
     assetsInclude: ['**/*.xml'],
     plugins: [
       {
+        name: 'strip-legacy-woff',
+        enforce: 'pre' as const,
+        transform(code: string, id: string) {
+          if (!id.includes('@fontsource') || !id.endsWith('.css')) return null;
+          const next = code.replace(/,\s*url\([^)]+\.woff\)\s*format\(['"]woff['"]\)/g, '');
+          return next === code ? null : { code: next, map: null };
+        },
+      },
+      {
         name: 'stub-satellite-wasm',
         enforce: 'pre' as const,
         resolveId(source: string, importer?: string) {
@@ -116,11 +125,11 @@ export default defineConfig(({ mode }) => {
           main: path.resolve(__dirname, 'index.html'),
         },
         output: {
+          experimentalMinChunkSize: 16_000,
           manualChunks(id) {
             if (/node_modules\/(react|react-dom|scheduler)\//.test(id)) return 'vendor-react';
             if (/node_modules\/(i18next|react-i18next|i18next-browser-languagedetector)\//.test(id)) return 'vendor-i18n';
             if (id.includes('node_modules/@supabase/'))          return 'vendor-supabase';
-            if (id.includes('node_modules/@breezystack/lamejs')) return 'vendor-lamejs';
             if (id.includes('node_modules/@sentry/'))            return 'vendor-sentry';
             if (id.includes('node_modules/maplibre-gl'))         return 'vendor-maplibre';
             if (id.includes('node_modules/satellite.js'))        return 'vendor-satellite';

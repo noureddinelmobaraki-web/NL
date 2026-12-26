@@ -8,7 +8,6 @@
  * - Immediately releases all temporary buffers once transcription completes.
  */
 
-import { Mp3Encoder } from '@breezystack/lamejs';
 import { encodeMonoMp3InWorker } from '../../utils/mp3EncoderClient';
 import { normalizeAnyWordForMatch } from './alignmentEngine';
 import type {
@@ -29,7 +28,6 @@ export const BYPASS_WAV_CHUNK_MAX_BYTES = 23 * 1024 * 1024; // 23 MB
 export const MAX_BROWSER_DECODE_BYTES = 250 * 1024 * 1024; // 250 MB safety cap for in-browser decode
 const TARGET_SAMPLE_RATE = 16000;
 export const MP3_BITRATE_KBPS = 128;
-const MP3_FRAME_SAMPLES = 1152;
 const RMS_FRAME_SEC = 0.02; // 20ms RMS envelope
 const GROQ_MAX_CHUNK_SEC = 8 * 60; // 8 minutes (~7.5 MB at 128 kbps mono MP3)
 const WORKERS_AI_MAX_CHUNK_SEC = 24; // 24 seconds (~384 KB at 128 kbps mono MP3)
@@ -439,92 +437,21 @@ export function encodeMonoMp3Blob(
   samples: Float32Array,
   sampleRate = TARGET_SAMPLE_RATE,
   kbps = MP3_BITRATE_KBPS,
-): Blob {
-  const numSamples = samples.length;
-  const pcm16 = new Int16Array(numSamples);
-  for (let i = 0; i < numSamples; i++) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]));
-    pcm16[i] = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
-  }
-
-  const encoder = new Mp3Encoder(1, sampleRate, kbps);
-  const mp3Parts: Uint8Array<ArrayBuffer>[] = [];
-
-  for (let offset = 0; offset < numSamples; offset += MP3_FRAME_SAMPLES) {
-    const frame = pcm16.subarray(offset, Math.min(numSamples, offset + MP3_FRAME_SAMPLES));
-    const encoded = encoder.encodeBuffer(frame);
-    if (encoded.length > 0) {
-      mp3Parts.push(new Uint8Array(encoded));
-    }
-  }
-
-  const tail = encoder.flush();
-  if (tail.length > 0) {
-    mp3Parts.push(new Uint8Array(tail));
-  }
-
-  if (mp3Parts.length === 0) {
-    throw new Error('MP3 encoder produced empty output');
-  }
-
-  return new Blob(mp3Parts, { type: 'audio/mpeg' });
+): Promise<Blob> {
+  return encodeMonoMp3InWorker(samples, sampleRate, kbps);
 }
 
 /**
  * Non-blocking async MP3 encoder: offloads encoding to a dedicated Web Worker
- * (`mp3Encoder.worker.ts`) first, falling back to yielded main-thread encoding
- * only if the worker is unavailable.
+ * (`mp3Encoder.worker.ts`) with abort support.
  */
-async function encodeMonoMp3BlobAsync(
+function encodeMonoMp3BlobAsync(
   samples: Float32Array,
   sampleRate = TARGET_SAMPLE_RATE,
   kbps = MP3_BITRATE_KBPS,
   signal?: AbortSignal,
 ): Promise<Blob> {
-  try {
-    return await encodeMonoMp3InWorker(samples, sampleRate, kbps, { signal });
-  } catch (err) {
-    if ((err as Error)?.name === 'AbortError') throw err;
-  }
-
-  const numSamples = samples.length;
-  const pcm16 = new Int16Array(numSamples);
-  for (let i = 0; i < numSamples; i++) {
-    const clamped = Math.max(-1, Math.min(1, samples[i]));
-    pcm16[i] = clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff);
-    if (i > 0 && i % 250_000 === 0) {
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      await yieldToMain();
-    }
-  }
-
-  const encoder = new Mp3Encoder(1, sampleRate, kbps);
-  const mp3Parts: Uint8Array<ArrayBuffer>[] = [];
-  let frameCount = 0;
-
-  for (let offset = 0; offset < numSamples; offset += MP3_FRAME_SAMPLES) {
-    const frame = pcm16.subarray(offset, Math.min(numSamples, offset + MP3_FRAME_SAMPLES));
-    const encoded = encoder.encodeBuffer(frame);
-    if (encoded.length > 0) {
-      mp3Parts.push(new Uint8Array(encoded));
-    }
-    frameCount++;
-    if (frameCount % 40 === 0) {
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      await yieldToMain();
-    }
-  }
-
-  const tail = encoder.flush();
-  if (tail.length > 0) {
-    mp3Parts.push(new Uint8Array(tail));
-  }
-
-  if (mp3Parts.length === 0) {
-    throw new Error('MP3 encoder produced empty output');
-  }
-
-  return new Blob(mp3Parts, { type: 'audio/mpeg' });
+  return encodeMonoMp3InWorker(samples, sampleRate, kbps, { signal });
 }
 
 /**

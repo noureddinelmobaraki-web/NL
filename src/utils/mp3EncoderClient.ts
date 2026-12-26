@@ -44,6 +44,10 @@ async function encodeFallbackOnMainThread(
     throw new DOMException('Aborted', 'AbortError');
   }
 
+  if (import.meta.env.MODE !== 'test') {
+    throw new Error('MP3 encoding requires Web Worker support');
+  }
+
   const { Mp3Encoder } = await import('@breezystack/lamejs');
   if (options?.signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError');

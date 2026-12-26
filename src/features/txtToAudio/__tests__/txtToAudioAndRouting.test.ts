@@ -244,7 +244,7 @@ describe('Txt to Audio Studio — Extended Voice Library, Audio Utils, MP3 Encod
     for (let i = 0; i < floatSamples.length; i++) {
       floatSamples[i] = Math.sin((2 * Math.PI * 330 * i) / 16000) * 0.4;
     }
-    const subChunkMp3 = encodeMonoMp3Blob(floatSamples, 16000, 128);
+    const subChunkMp3 = await encodeMonoMp3Blob(floatSamples, 16000, 128);
     expect(subChunkMp3.type).toBe('audio/mpeg');
     expect(subChunkMp3.size).toBeGreaterThan(1000);
     expect(subChunkMp3.size).toBeLessThan(floatSamples.length * 2);

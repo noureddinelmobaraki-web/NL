@@ -10,7 +10,7 @@
  * FFmpeg.wasm with full WORKERFS streaming & telemetry.
  */
 
-import { Mp3Encoder } from '@breezystack/lamejs';
+import { encodeMonoMp3InWorker, encodeStereoMp3InWorker } from '../../utils/mp3EncoderClient';
 import { buildWavBlobFromPcm } from '../txtToAudio/ttsAudioUtils';
 import {
   type AudioConversionOptions,
@@ -20,17 +20,7 @@ import {
 } from './converter.types';
 import { convertAudioViaFfmpeg, getOutputExtForAudioTarget } from './ffmpegEngine';
 
-const MP3_FRAME_SAMPLES = 1152;
 const WEB_AUDIO_FAST_PATH_MAX_BYTES = 20 * 1024 * 1024;
-
-function floatToInt16(channelData: Float32Array): Int16Array {
-  const out = new Int16Array(channelData.length);
-  for (let i = 0; i < channelData.length; i++) {
-    const s = Math.max(-1, Math.min(1, channelData[i]));
-    out[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
-  }
-  return out;
-}
 
 function encodeAudioBufferToWavBlob(buffer: AudioBuffer): Blob {
   const channels = Math.min(2, Math.max(1, buffer.numberOfChannels));
@@ -56,34 +46,17 @@ function encodeAudioBufferToWavBlob(buffer: AudioBuffer): Blob {
   );
 }
 
-function encodeAudioBufferToMp3Blob(buffer: AudioBuffer, kbps: number): Blob {
+function encodeAudioBufferToMp3Blob(buffer: AudioBuffer, kbps: number): Promise<Blob> {
   const channels = Math.min(2, Math.max(1, buffer.numberOfChannels));
-  const encoder = new Mp3Encoder(channels, buffer.sampleRate, kbps);
-  const parts: Uint8Array<ArrayBuffer>[] = [];
-
   if (channels === 1) {
-    const mono = floatToInt16(buffer.getChannelData(0));
-    for (let offset = 0; offset < mono.length; offset += MP3_FRAME_SAMPLES) {
-      const slice = mono.subarray(offset, Math.min(mono.length, offset + MP3_FRAME_SAMPLES));
-      const enc = encoder.encodeBuffer(slice);
-      if (enc.length > 0) parts.push(new Uint8Array(enc));
-    }
-  } else {
-    const left = floatToInt16(buffer.getChannelData(0));
-    const right = floatToInt16(buffer.getChannelData(1));
-    for (let offset = 0; offset < left.length; offset += MP3_FRAME_SAMPLES) {
-      const end = Math.min(left.length, offset + MP3_FRAME_SAMPLES);
-      const enc = encoder.encodeBuffer(left.subarray(offset, end), right.subarray(offset, end));
-      if (enc.length > 0) parts.push(new Uint8Array(enc));
-    }
+    return encodeMonoMp3InWorker(buffer.getChannelData(0), buffer.sampleRate, kbps);
   }
-
-  const tail = encoder.flush();
-  if (tail.length > 0) {
-    parts.push(new Uint8Array(tail));
-  }
-
-  return new Blob(parts, { type: 'audio/mpeg' });
+  return encodeStereoMp3InWorker(
+    buffer.getChannelData(0),
+    buffer.getChannelData(1),
+    buffer.sampleRate,
+    kbps,
+  );
 }
 
 export function canUseWebAudioFastPath(file: File, options: AudioConversionOptions): boolean {
@@ -159,7 +132,7 @@ async function tryFastWebAudioConvert(
     return { blob: wavBlob, ext: 'wav' };
   }
 
-  const mp3Blob = encodeAudioBufferToMp3Blob(rendered, options.bitrateKbps);
+  const mp3Blob = await encodeAudioBufferToMp3Blob(rendered, options.bitrateKbps);
   onProgress?.(100);
   return { blob: mp3Blob, ext: 'mp3' };
 }

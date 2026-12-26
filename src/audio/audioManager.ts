@@ -133,7 +133,7 @@ class AudioManager {
     };
   }
 
-  setStateCallback(cb: (isPlaying: boolean) => void) {
+  setStateCallback(cb: ((isPlaying: boolean) => void) | null) {
     this.onStateChange = cb;
   }
 

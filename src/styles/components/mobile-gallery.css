@@ -294,6 +294,23 @@
   box-shadow: 0 16px 44px rgba(0,0,0,0.5) !important;
 }
 [data-theme="lite"] .me-bit-cta { border-radius: 14px; }
+@media (max-width: 767px) {
+  .ios-chrome-bar,
+  .ios-btn,
+  .ios-counter,
+  .gallery-nav-arrow,
+  [data-theme="midnight"] .gallery-nav-arrow,
+  [data-gallery-skin="midnight"] .gallery-nav-arrow,
+  [data-theme="midnight"] .me-bit-cta {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .ios-btn,
+  .ios-counter,
+  .gallery-nav-arrow {
+    background: rgba(14, 18, 28, 0.88);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .me-bit-cta { transition: none; }
 }

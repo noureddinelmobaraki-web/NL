@@ -2417,8 +2417,8 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
 @media (max-width: 768px) {
   :root,
   [data-theme="dark"] {
-    --lc-blur-window: blur(6px) saturate(135%);
-    --lc-blur-card: blur(5px) saturate(130%);
+    --lc-blur-window: none;
+    --lc-blur-card: none;
     --lc-glass-surface: linear-gradient(
       165deg,
       rgba(96, 165, 250, 0.30) 0%,
@@ -2436,8 +2436,8 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   }
 
   [data-theme="light"] {
-    --lc-blur-window: blur(6px) saturate(130%);
-    --lc-blur-card: blur(5px) saturate(125%);
+    --lc-blur-window: none;
+    --lc-blur-card: none;
     --lc-glass-surface: linear-gradient(
       165deg,
       rgba(255, 255, 255, 0.96) 0%,
@@ -2455,8 +2455,8 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   }
 
   [data-theme="midnight"] {
-    --lc-blur-window: blur(6px) saturate(140%);
-    --lc-blur-card: blur(5px) saturate(135%);
+    --lc-blur-window: none;
+    --lc-blur-card: none;
     --lc-glass-surface: linear-gradient(
       165deg,
       rgba(255, 92, 124, 0.32) 0%,
@@ -2474,8 +2474,8 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
   }
 
   [data-theme="bit"] {
-    --lc-blur-window: blur(6px) saturate(130%);
-    --lc-blur-card: blur(5px) saturate(125%);
+    --lc-blur-window: none;
+    --lc-blur-card: none;
     --lc-glass-surface: linear-gradient(
       165deg,
       rgba(110, 231, 183, 0.28) 0%,
@@ -2911,4 +2911,38 @@ button.di-foot-btn {
   gap: 8px !important;
   padding-top: 10px !important;
   border-top: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+@media (max-width: 767px) {
+  .nl-gallery-orb-btn,
+  .nl-hl-play,
+  .nl-tube-overlay,
+  .nl-tube-backdrop,
+  .nl-tube-tab,
+  .nl-tube-close,
+  .nl-tube-ctl,
+  .nl-tube-more,
+  .nl-tube-controls,
+  .nl-contact-mode,
+  .nl-contact-input,
+  .nl-contact-textarea,
+  .auth-overlay,
+  .nl-delete-overlay,
+  .nl-sound-btn {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+
+  .nl-tube-overlay,
+  .nl-tube-backdrop,
+  .auth-overlay,
+  .nl-delete-overlay {
+    background: rgba(4, 6, 14, 0.90) !important;
+  }
+
+  .nl-gallery-orb-btn,
+  .nl-hl-play,
+  .nl-sound-btn {
+    background: rgba(12, 18, 34, 0.90) !important;
+  }
 }

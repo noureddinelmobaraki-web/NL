@@ -48,6 +48,16 @@
 @import "./transitions/luminousFlash/luminousFlash.css" layer(features);
 @import "./styles/page-mode-layer.css" layer(features);
 
+/* Exclude non-UI directories and test files from Tailwind v4 utility scanning */
+@source not "../e2e";
+@source not "../scripts";
+@source not "../tools";
+@source not "../cloudflare";
+@source not "../supabase";
+@source not "../public";
+@source not "./**/*.test.*";
+@source not "./**/__tests__";
+
 /* MOBILE-ONLY GALLERY AND LENS IMMERSIVE STYLES */
 body.gallery-immersive nav[aria-label="Mobile Navigation"],
 body.gallery-immersive .app-mobile-nav,

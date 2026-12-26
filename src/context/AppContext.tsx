@@ -234,16 +234,10 @@ export interface AppActionsContextType {
   closeAdminCommandCenter: () => void;
 }
 
-export type AppContextType = AppThemeLangContextType &
-  AppNavigationContextType &
-  AppUiContextType &
-  AppActionsContextType;
-
 const AppThemeLangContext = createContext<AppThemeLangContextType | undefined>(undefined);
 const AppNavigationContext = createContext<AppNavigationContextType | undefined>(undefined);
 const AppUiContext = createContext<AppUiContextType | undefined>(undefined);
 const AppActionsContext = createContext<AppActionsContextType | undefined>(undefined);
-const AppContext = createContext<AppContextType | undefined>(undefined);
 
 const normalizeRouteUrl = (u: string) => {
   const [path, search] = u.split('?');
@@ -1236,25 +1230,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ],
   );
 
-  // ── 5. 100% Backward-Compatible Legacy Facade ──────────────────────────────
-  const legacyContextValue = useMemo<AppContextType>(
-    () => ({
-      ...themeLangValue,
-      ...navigationValue,
-      ...uiValue,
-      ...actionsValue,
-    }),
-    [themeLangValue, navigationValue, uiValue, actionsValue],
-  );
-
   return (
     <AppActionsContext.Provider value={actionsValue}>
       <AppThemeLangContext.Provider value={themeLangValue}>
         <AppNavigationContext.Provider value={navigationValue}>
           <AppUiContext.Provider value={uiValue}>
-            <AppContext.Provider value={legacyContextValue}>
-              {children}
-            </AppContext.Provider>
+            {children}
           </AppUiContext.Provider>
         </AppNavigationContext.Provider>
       </AppThemeLangContext.Provider>
@@ -1295,15 +1276,3 @@ export function useAppUi(): AppUiContextType {
   }
   return ctx;
 }
-
-// ── Backward-Compatible Facade Hooks (Zero Breaking Changes) ─────────────────
-
-export function useAppContext(): AppContextType {
-  const context = useContext(AppContext);
-  if (context === undefined) {
-    throw new Error('useAppContext must be used within an AppProvider');
-  }
-  return context;
-}
-
-export const useApp = useAppContext;

@@ -13,7 +13,10 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { ArrowLeftRight, Calendar, Columns2, Layers, Loader2, MoveHorizontal, X } from 'lucide-react';
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { WORKER_STUDIO_BASE } from '../../../config/studioWorker';
 import { fetchWaybackConfig, type EarthWaybackRelease } from '../services/earthApiService';
 import { useEarthStore } from '../store/useEarthStore';

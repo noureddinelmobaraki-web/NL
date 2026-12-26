@@ -12,6 +12,7 @@ import { useLightProfileImage } from '../../hooks/useLightProfileImage';
 import siteData from '../../../metadata.json';
 
 import { isAutomatedEnv } from '../../utils/env';
+import { shouldAutoplayVideo } from '../../utils/networkPolicy';
 import { useAppActions } from '../../context/AppContext';
 import { getGlassTier } from '../../core/glassTier';
 
@@ -23,14 +24,15 @@ export const HeroSection = memo(() => {
   const headerRef = useFadeInOnView<HTMLElement>();
   const bioVideoRef = useRef<HTMLVideoElement | null>(null);
   const isLiteTier = getGlassTier() === 'lite';
+  const canAutoplayBioVideo = !isMobile && !isLiteTier && shouldAutoplayVideo();
   const hasLoadedVideoRef = useRef(false);
   const [shouldLoadVideo, setShouldLoadVideo] = useState(
-    () => !isLiteTier && (isAutomated || typeof IntersectionObserver === 'undefined')
+    () => canAutoplayBioVideo && (isAutomated || typeof IntersectionObserver === 'undefined')
   );
   const [isInView, setIsInView] = useState(true);
 
   useEffect(() => {
-    if (isLiteTier) return;
+    if (!canAutoplayBioVideo) return;
     const video = bioVideoRef.current;
     if (!video) return;
     video.defaultMuted = true;
@@ -60,11 +62,11 @@ export const HeroSection = memo(() => {
     return () => {
       io.disconnect();
     };
-  }, [isLiteTier]);
+  }, [canAutoplayBioVideo]);
 
   useEffect(() => {
     const video = bioVideoRef.current;
-    if (!video || !shouldLoadVideo || isLiteTier) return;
+    if (!video || !shouldLoadVideo || !canAutoplayBioVideo) return;
 
     const syncPlayback = () => {
       if (isInView && document.visibilityState === 'visible') {
@@ -89,7 +91,7 @@ export const HeroSection = memo(() => {
     return () => {
       document.removeEventListener('visibilitychange', syncPlayback);
     };
-  }, [shouldLoadVideo, isInView, isLiteTier]);
+  }, [shouldLoadVideo, isInView, canAutoplayBioVideo]);
 
   // Light theme profile switching logic
   const lightProfileSrc = useLightProfileImage(resolvedTheme);
@@ -164,7 +166,7 @@ export const HeroSection = memo(() => {
           }`}
           id="header-card"
         >
-          {/* Bio Background Video with First-Frame Poster (WebM primary, MP4 fallback) */}
+          {/* Bio Background Video on Desktop / Static Poster Image on Mobile & Data-Saver */}
           <div 
             className={`hero-bio-video-wrap absolute inset-0 z-0 overflow-hidden pointer-events-none transition-transform duration-700 ${
               isMobile 
@@ -172,24 +174,34 @@ export const HeroSection = memo(() => {
                 : 'group-hover:scale-105'
             }`}
           >
-            <video
-              ref={bioVideoRef}
-              autoPlay
-              loop
-              muted
-              playsInline
-              preload="none"
-              poster={bioPosterUrl}
-              className="hero-bio-video"
-              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-            >
-              {shouldLoadVideo && (
-                <>
-                  <source src={bioWebmUrl} type="video/webm" />
-                  <source src={bioMp4Url} type="video/mp4" />
-                </>
-              )}
-            </video>
+            {canAutoplayBioVideo ? (
+              <video
+                ref={bioVideoRef}
+                autoPlay
+                loop
+                muted
+                playsInline
+                preload="none"
+                poster={bioPosterUrl}
+                className="hero-bio-video"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              >
+                {shouldLoadVideo && (
+                  <>
+                    <source src={bioWebmUrl} type="video/webm" />
+                    <source src={bioMp4Url} type="video/mp4" />
+                  </>
+                )}
+              </video>
+            ) : (
+              <img
+                src={bioPosterUrl}
+                alt=""
+                decoding="async"
+                className="hero-bio-video"
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            )}
           </div>
 
           {/* Subtle Glass Overlay for Text Legibility */}

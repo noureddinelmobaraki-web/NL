@@ -924,6 +924,19 @@
     -webkit-backdrop-filter: none;
   }
 
+  @media (max-width: 767px) {
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-turbulence-veil {
+      filter: none;
+    }
+
+    [data-nl-skin="elohim-sanctum"] .elohim-spotify-card,
+    [data-nl-skin="elohim-sanctum"] .elohim-edge-blur-veil,
+    [data-nl-skin="elohim-sanctum"] .elohim-crown-blur-curtain {
+      backdrop-filter: none;
+      -webkit-backdrop-filter: none;
+    }
+  }
+
   @media (prefers-reduced-motion: reduce) {
     [data-nl-skin="elohim-sanctum"] .elohim-matrix-digit,
     [data-nl-skin="elohim-sanctum"] .elohim-matrix-glow,

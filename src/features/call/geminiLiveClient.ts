@@ -199,16 +199,15 @@ async function resolveLiveWebSocketEndpoints(model: CallSettings['model']): Prom
   tokenDiagnostic?: LiveConnectionDiagnostic;
 }> {
   const fallbackRelay = getWorkerRelayWsUrl();
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 7000);
   try {
-    const controller = new AbortController();
-    const timer = window.setTimeout(() => controller.abort(), 7000);
     const res = await fetch(`${WORKER_STUDIO_BASE}/studio/live/token`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ model }),
       signal: controller.signal,
     });
-    window.clearTimeout(timer);
     let data: EphemeralTokenResponse | null = null;
     try {
       data = (await res.json()) as EphemeralTokenResponse;
@@ -237,6 +236,8 @@ async function resolveLiveWebSocketEndpoints(model: CallSettings['model']): Prom
         reason: err instanceof Error ? err.message.slice(0, 120) : 'token_fetch_failed',
       },
     };
+  } finally {
+    window.clearTimeout(timer);
   }
 }
 
@@ -325,6 +326,8 @@ export class GeminiLiveCallClient {
   private micGateOpenUntilMs = 0;
   private activeToolAbort: AbortController | null = null;
   private toolEpoch = 0;
+  private goAwayTimer: number | null = null;
+  private captionClearTimer: number | null = null;
 
   private cancelInFlightTools(): void {
     this.toolEpoch += 1;
@@ -996,7 +999,11 @@ export class GeminiLiveCallClient {
 
         if (msg.goAway && !this.intentionalClose && this.resumeHandle) {
           // Seamlessly cycle connection before 10-minute server boundary
-          window.setTimeout(() => {
+          if (this.goAwayTimer !== null) {
+            window.clearTimeout(this.goAwayTimer);
+          }
+          this.goAwayTimer = window.setTimeout(() => {
+            this.goAwayTimer = null;
             if (!this.intentionalClose) {
               void this.reconnectWithResume();
             }
@@ -1131,7 +1138,11 @@ export class GeminiLiveCallClient {
           }
           if (content.turnComplete && this.assistantCaptionBuffer) {
             // Keep visible until next assistant response starts
-            window.setTimeout(() => {
+            if (this.captionClearTimer !== null) {
+              window.clearTimeout(this.captionClearTimer);
+            }
+            this.captionClearTimer = window.setTimeout(() => {
+              this.captionClearTimer = null;
               if (this.activeOutputSources.size === 0) {
                 this.assistantCaptionBuffer = '';
               }
@@ -1298,6 +1309,12 @@ export class GeminiLiveCallClient {
 
             const workerHttpOrigin = getWorkerHttpOrigin();
             const controller = new AbortController();
+            const onParentAbort = () => controller.abort();
+            if (signal.aborted) {
+              controller.abort();
+            } else {
+              signal.addEventListener('abort', onParentAbort, { once: true });
+            }
             const timer = window.setTimeout(() => controller.abort(), 4500);
             try {
               const res = await fetch(
@@ -1308,7 +1325,6 @@ export class GeminiLiveCallClient {
                   signal: controller.signal,
                 },
               );
-              window.clearTimeout(timer);
               let data: { ok?: boolean; summary?: string; results?: unknown[]; error?: string } | null = null;
               try {
                 data = (await res.json()) as {
@@ -1344,7 +1360,6 @@ export class GeminiLiveCallClient {
                 },
               };
             } catch {
-              window.clearTimeout(timer);
               const offlinePayload = {
                 ok: false,
                 section: 'web_search',
@@ -1365,6 +1380,9 @@ export class GeminiLiveCallClient {
                   scheduling: 'WHEN_IDLE' as const,
                 },
               };
+            } finally {
+              window.clearTimeout(timer);
+              signal.removeEventListener('abort', onParentAbort);
             }
           }
 
@@ -1716,6 +1734,14 @@ export class GeminiLiveCallClient {
     this.resumeHandle = null;
 
     this.cancelInFlightTools();
+    if (this.goAwayTimer !== null) {
+      window.clearTimeout(this.goAwayTimer);
+      this.goAwayTimer = null;
+    }
+    if (this.captionClearTimer !== null) {
+      window.clearTimeout(this.captionClearTimer);
+      this.captionClearTimer = null;
+    }
     this.stopVideoCaptureLoop();
     this.flushOutputAudio();
     stopActiveSfx();

@@ -167,6 +167,10 @@ export interface FeaturedSiteItem {
   active: boolean;
 }
 
+export type WheelHudStyle = 'transparent' | 'invert';
+
+export const WHEEL_HUD_INVERT_SENTINEL = '__ui:wheel_hud_invert';
+
 export interface SiteControlSettings {
   id: string;
   maintenance_global: boolean;
@@ -175,6 +179,7 @@ export interface SiteControlSettings {
   hidden_solar_orbs: string[];
   disabled_studios: StudioConfigId[];
   featured_items: FeaturedSiteItem[];
+  wheel_hud_style: WheelHudStyle;
   updated_at?: string | null;
   updated_by?: string | null;
 }
@@ -234,6 +239,7 @@ export const DEFAULT_SITE_CONTROL_SETTINGS: SiteControlSettings = {
   hidden_solar_orbs: [],
   disabled_studios: [],
   featured_items: [],
+  wheel_hud_style: 'transparent',
   updated_at: null,
   updated_by: null,
 };

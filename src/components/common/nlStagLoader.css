@@ -283,11 +283,91 @@
   width: 122px;
 }
 
+@keyframes nl-stag-mobile-pulse {
+  0%,
+  100% {
+    opacity: 0.86;
+    transform: scale(0.985);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (max-width: 767px) {
+  .nl-stag-loader .nl-stag-svg,
+  .nl-stag-loader .nl-nl-svg,
+  .nl-stag-loader .nl-candle {
+    filter: none;
+  }
+
+  .nl-stag-loader .nl-poly,
+  .nl-stag-loader .nl-candle {
+    animation: none;
+    will-change: auto;
+  }
+
+  .nl-stag-loader .nl-poly {
+    transform: none;
+    opacity: 1;
+    fill: var(--cf);
+  }
+
+  .nl-stag-loader .nl-candle {
+    opacity: 0.35;
+    transform: scaleY(1);
+  }
+
+  .nl-stag-loader .nl-stag-center,
+  .nl-stag-loader--compact {
+    animation: nl-stag-mobile-pulse 2.4s ease-in-out infinite;
+    will-change: transform, opacity;
+  }
+}
+
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-stag-svg,
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-nl-svg,
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-candle {
+  filter: none;
+}
+
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-poly,
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-candle {
+  animation: none;
+  will-change: auto;
+}
+
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-poly {
+  transform: none;
+  opacity: 1;
+  fill: var(--cf);
+}
+
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-candle {
+  opacity: 0.35;
+  transform: scaleY(1);
+}
+
+:root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-stag-center,
+:root[data-nl-glass-tier="lite"] .nl-stag-loader--compact {
+  animation: nl-stag-mobile-pulse 2.4s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .nl-stag-loader .nl-stag-svg,
+  .nl-stag-loader .nl-nl-svg,
+  .nl-stag-loader .nl-candle {
+    filter: none;
+  }
   .nl-stag-loader .nl-poly,
   .nl-stag-loader .nl-candle,
-  .nl-stag-loader .nl-stag-bar-fill {
+  .nl-stag-loader .nl-stag-bar-fill,
+  .nl-stag-loader .nl-stag-center,
+  .nl-stag-loader--compact {
     animation: none;
+    will-change: auto;
   }
   .nl-stag-loader .nl-poly {
     transform: none;

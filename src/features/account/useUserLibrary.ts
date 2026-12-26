@@ -70,6 +70,7 @@ export const ALL_CATEGORIES: LibraryCategory[] = [
 ];
 
 const VALID_CATEGORY_RE = /^[a-z0-9_-]{1,32}$/i;
+const EMPTY_LIBRARY_ITEMS: UserLibraryItem[] = [];
 const HF_BACKUP_CATEGORIES: LibraryCategory[] = ['manga', 'radio'];
 const PAGE_SIZE = 120;
 const HF_ARCHIVE_TTL_MS = 5 * 60 * 1000;
@@ -689,8 +690,8 @@ export function useUserLibrary() {
 
   const getByCategory = useCallback(
     (category: LibraryCategory): UserLibraryItem[] => {
-      if (!userId || snap.userId !== userId) return [];
-      return snap.itemsByCategory[category] ?? [];
+      if (!userId || snap.userId !== userId) return EMPTY_LIBRARY_ITEMS;
+      return snap.itemsByCategory[category] ?? EMPTY_LIBRARY_ITEMS;
     },
     [userId, snap.userId, snap.itemsByCategory],
   );

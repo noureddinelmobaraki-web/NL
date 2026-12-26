@@ -76,4 +76,26 @@
   .nl-gate__guest:hover{ filter:brightness(1.1); transform:translateY(-1px); }
 }
 
+@keyframes nl-gate-out-mobile{
+  from{opacity:1}
+  to{opacity:0}
+}
+
+@media (max-width: 767px) {
+  .nl-gate,
+  .nl-gate__card {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .nl-gate {
+    background: rgba(8, 9, 12, 0.88);
+  }
+  .nl-gate.is-leaving {
+    animation: nl-gate-out-mobile .45s ease forwards;
+  }
+  .nl-gate__card {
+    background: linear-gradient(180deg, rgba(24, 30, 44, 0.95), rgba(12, 16, 26, 0.98));
+  }
+}
+
 @media (prefers-reduced-motion:reduce){ .nl-gate,.nl-gate__card,.nl-gate__primary::after{ animation:none } }

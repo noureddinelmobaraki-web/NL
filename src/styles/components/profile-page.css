@@ -448,5 +448,20 @@
   .udp-controls select,
   .udp-controls input,
   .udp-note textarea { font-size: 16px; min-height: 44px; }
+  .profile-overlay,
+  .profile-shell,
+  .udp-overlay,
+  .udp-panel {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .profile-overlay,
+  .udp-overlay {
+    background: rgba(6, 7, 10, 0.88);
+  }
+  .profile-shell,
+  .udp-panel {
+    background: rgba(14, 17, 26, 0.96);
+  }
 }
 

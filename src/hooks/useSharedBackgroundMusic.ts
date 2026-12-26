@@ -35,6 +35,7 @@ export function useSharedBackgroundMusic(
   const userEnabledRef = useRef(shouldAutoPlay);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const hlsBackedOffRef = useRef(false);
   const [isMuted, setIsMuted] = useState(!shouldAutoPlay);
 
   const isActiveRef = useRef(isActive);
@@ -63,6 +64,8 @@ export function useSharedBackgroundMusic(
       } catch {}
     };
 
+    hlsBackedOffRef.current = false;
+
     const audio = new Audio();
     audioRef.current = audio;
     audio.loop = true;
@@ -70,8 +73,8 @@ export function useSharedBackgroundMusic(
     audioManager.register(key, audio, volume);
 
     const onAudioError = (e: unknown) => {
-      console.error(
-        `[SharedBackgroundMusic:${key}] Audio source failed:`,
+      console.warn(
+        `[SharedBackgroundMusic:${key}] Audio source unavailable:`,
         url,
         e,
       );
@@ -97,8 +100,24 @@ export function useSharedBackgroundMusic(
         const hls = new Hls({ startPosition: -1 });
         hlsRef.current = hls;
         hls.on(Hls.Events.ERROR, (_, data) => {
-          console.error(
-            `[SharedBackgroundMusic:${key}] HLS error:`,
+          const isNetworkManifestFailure =
+            data.type === "networkError" &&
+            (data.details === "manifestLoadError" ||
+              data.details === "manifestLoadTimeOut");
+          if (isNetworkManifestFailure || data.fatal) {
+            if (!hlsBackedOffRef.current) {
+              hlsBackedOffRef.current = true;
+              console.warn(
+                `[SharedBackgroundMusic:${key}] Background stream unavailable (${data.type}: ${data.details}); backing off.`,
+              );
+            }
+            try {
+              hls.stopLoad();
+            } catch {}
+            return;
+          }
+          console.warn(
+            `[SharedBackgroundMusic:${key}] HLS warning:`,
             data.type,
             data.details,
           );
@@ -187,6 +206,12 @@ export function useSharedBackgroundMusic(
         setIsMuted(true);
       } else {
         userEnabledRef.current = true;
+        if (hlsBackedOffRef.current && hlsRef.current) {
+          hlsBackedOffRef.current = false;
+          try {
+            hlsRef.current.loadSource(url);
+          } catch {}
+        }
         audioManager.play(key).catch(() => {});
         setIsMuted(false);
       }

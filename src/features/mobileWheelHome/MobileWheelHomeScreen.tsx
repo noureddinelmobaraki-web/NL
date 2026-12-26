@@ -46,6 +46,7 @@ import {
   registerPageStateReader,
 } from '../agentControl/pageCapabilityRegistry';
 import { useElohimMediaStageStore } from '../elohimConcierge/elohimMediaStageStore';
+import { useSiteControlRuntime } from '../adminCommandCenter/hooks/useSiteControlRuntime';
 
 const WHEEL_VIEW_HALF = 170;
 const WHEEL_VIEW_SIZE = WHEEL_VIEW_HALF * 2;
@@ -745,6 +746,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
   );
 
   const activeSkinId = activeSlice ? resolveSliceSkin(activeSlice.id) : undefined;
+  const { wheelHudStyle } = useSiteControlRuntime();
 
   return (
     <div
@@ -752,6 +754,7 @@ export const MobileWheelHomeScreen = memo(function MobileWheelHomeScreen({
       className={`mwh-root${isDesktop ? ' mwh-desktop' : ''}${isDesktopSplit ? ' mwh-split-mode' : ' mwh-mobile-drawer-mode'}${isOverlay ? ' mwh-overlay-mode' : ''}`}
       data-variant={isDesktopSplit ? 'desktop' : 'mobile'}
       data-mode={mode}
+      data-wheel-hud-style={wheelHudStyle}
       data-slice-locked={lockedSliceIdx !== null ? 'true' : undefined}
       aria-label={isOverlay ? 'NL World Switcher' : isDesktop ? 'NL Radial Worlds Home' : 'NL Mobile Radial Home'}
       onPointerDown={(e) => {

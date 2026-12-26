@@ -17,6 +17,7 @@ import {
 import { VALID_STUDIO_IDS, type StudioConfigId } from '../../studioAdmin/studioAdminTypes';
 import {
   DEFAULT_SITE_CONTROL_SETTINGS,
+  WHEEL_HUD_INVERT_SENTINEL,
   sanitizeSafeHref,
   type AdminProfileUpdateInput,
   type AdminUserRestrictionsInput,
@@ -28,6 +29,7 @@ import {
   type SiteAnnouncementDraft,
   type SiteControlSettings,
   type UserRestrictedFeatures,
+  type WheelHudStyle,
 } from '../types/adminCommandCenter.types';
 
 const VALID_SEVERITIES: readonly AnnouncementSeverity[] = [
@@ -132,6 +134,10 @@ function normalizeSiteControl(raw: Record<string, unknown> | null): SiteControlS
   const rawHiddenOrbs = Array.isArray(raw.hidden_solar_orbs)
     ? raw.hidden_solar_orbs.map((s) => String(s)).filter(Boolean)
     : [];
+  const wheelHudStyle: WheelHudStyle = rawHiddenOrbs.includes(WHEEL_HUD_INVERT_SENTINEL)
+    ? 'invert'
+    : 'transparent';
+  const cleanHiddenOrbs = rawHiddenOrbs.filter((s) => !s.startsWith('__ui:'));
   const rawDisabledStudios = Array.isArray(raw.disabled_studios)
     ? raw.disabled_studios
         .map((s) => String(s))
@@ -158,9 +164,10 @@ function normalizeSiteControl(raw: Record<string, unknown> | null): SiteControlS
         ? raw.maintenance_message_ar
         : DEFAULT_SITE_CONTROL_SETTINGS.maintenance_message_ar,
     maintenance_sections: rawSections,
-    hidden_solar_orbs: rawHiddenOrbs,
+    hidden_solar_orbs: cleanHiddenOrbs,
     disabled_studios: rawDisabledStudios,
     featured_items: rawFeatured,
+    wheel_hud_style: wheelHudStyle,
     updated_at: typeof raw.updated_at === 'string' ? raw.updated_at : null,
     updated_by: typeof raw.updated_by === 'string' ? raw.updated_by : null,
   };
@@ -622,6 +629,14 @@ export async function saveSiteControlSettings(
     priority: Number.isFinite(item.priority) ? item.priority : idx + 1,
   }));
 
+  const cleanHiddenOrbs = Array.from(
+    new Set(settings.hidden_solar_orbs.filter((s) => s && !s.startsWith('__ui:'))),
+  );
+  const wireHiddenOrbs =
+    settings.wheel_hud_style === 'invert'
+      ? [...cleanHiddenOrbs, WHEEL_HUD_INVERT_SENTINEL]
+      : cleanHiddenOrbs;
+
   const row = {
     id: 'global',
     maintenance_global: Boolean(settings.maintenance_global),
@@ -629,7 +644,7 @@ export async function saveSiteControlSettings(
       settings.maintenance_message_ar.trim().slice(0, 360) ||
       DEFAULT_SITE_CONTROL_SETTINGS.maintenance_message_ar,
     maintenance_sections: Array.from(new Set(settings.maintenance_sections)),
-    hidden_solar_orbs: Array.from(new Set(settings.hidden_solar_orbs)),
+    hidden_solar_orbs: wireHiddenOrbs,
     disabled_studios: Array.from(new Set(settings.disabled_studios)),
     featured_items: sanitizedFeatured,
     updated_at: new Date().toISOString(),
@@ -647,7 +662,7 @@ export async function saveSiteControlSettings(
   void logAdminAuditEvent({
     source: 'site_control',
     action: 'update_settings',
-    message: `حفظ إعدادات التحكم بالموقع (صيانة عامة: ${row.maintenance_global ? 'مفعّلة' : 'متوقفة'} · كواكب مخفية: ${row.hidden_solar_orbs.length})`,
+    message: `حفظ إعدادات التحكم بالموقع (صيانة عامة: ${row.maintenance_global ? 'مفعّلة' : 'متوقفة'} · كواكب مخفية: ${cleanHiddenOrbs.length} · أزرار العجلة: ${settings.wheel_hud_style === 'invert' ? 'عكس بصري' : 'شفاف خفيف'})`,
     actorEmail,
   });
 

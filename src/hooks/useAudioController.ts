@@ -1,7 +1,8 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type Hls from 'hls.js';
 import type { ErrorData, Events } from 'hls.js';
 import { audioManager } from '../audio/audioManager';
-import { getOrCreateHls, getHlsClass } from '../audio/hlsPool';
+import { getOrCreateHls, getHlsClass, safeDetach } from '../audio/hlsPool';
 import { THEME_BG_MUSIC, ASSETS } from '../constants/assets';
 import { savePrefs, needsUserGesture } from '../utils/userPrefs';
 import type { Theme, AudioIntent } from '../utils/userPrefs';
@@ -46,6 +47,14 @@ export function useAudioController({
     const audio = audioRef.current;
     if (!audio) return;
 
+    let cancelled = false;
+    let attachedHls: Hls | null = null;
+    let hlsErrorEvent: Events.ERROR | null = null;
+    let hlsErrHandler: ((_event: Events.ERROR, data: ErrorData) => void) | null = null;
+    let onLoadedMetadata: (() => void) | null = null;
+    let lensAudio: HTMLAudioElement | null = null;
+    let meBitAudio: HTMLAudioElement | null = null;
+
     // Register immediately with AudioManager
     audioManager.register('bg', audio, 0.7);
     audioManager.setStateCallback((playing) => setIsPlaying(playing));
@@ -59,22 +68,37 @@ export function useAudioController({
     const url = THEME_BG_MUSIC[initialResolved] ?? ASSETS.media.music;
     currentBgUrlRef.current = url;
 
+    const releaseAudioElement = (el: HTMLAudioElement | null) => {
+      if (!el) return;
+      try {
+        el.pause();
+        el.removeAttribute('src');
+        el.load();
+      } catch {
+        // ignore
+      }
+    };
+
     const setupHls = async () => {
       // Safari: native HLS support
       if (audio.canPlayType('application/vnd.apple.mpegurl')) {
+        if (cancelled) return;
         audio.src = url;
         audio.load();
-        audio.addEventListener('loadedmetadata', () => {
+        onLoadedMetadata = () => {
           audioManager.triggerManifestParsed();
-        }, { once: true });
+        };
+        audio.addEventListener('loadedmetadata', onLoadedMetadata, { once: true });
       } else {
         const HlsClass = await getHlsClass();
+        if (cancelled) return;
         if (HlsClass.isSupported()) {
           // Chrome/Android/Firefox: use hls.js
           const hls = await getOrCreateHls(url);
+          if (cancelled) return;
           hls.attachMedia(audio);
           hls.once(HlsClass.Events.MANIFEST_PARSED, () => {
-            audioManager.triggerManifestParsed();
+            if (!cancelled) audioManager.triggerManifestParsed();
           });
           const errHandler = (_event: Events.ERROR, data: ErrorData) => {
             if (!data.fatal) return;
@@ -82,11 +106,16 @@ export function useAudioController({
             else if (data.type === HlsClass.ErrorTypes.MEDIA_ERROR) hls.recoverMediaError();
           };
           hls.on(HlsClass.Events.ERROR, errHandler);
+          attachedHls = hls;
+          hlsErrorEvent = HlsClass.Events.ERROR;
+          hlsErrHandler = errHandler;
         }
       }
 
+      if (cancelled) return;
+
       // Lens
-      const lensAudio = new Audio(ASSETS.media.lensMusic);
+      lensAudio = new Audio(ASSETS.media.lensMusic);
       lensAudio.crossOrigin = "anonymous";
       lensAudio.loop = true;
       lensAudio.preload = 'none';
@@ -94,7 +123,7 @@ export function useAudioController({
 
       // ME bit — element registered but HLS attached lazily.
       // ensureMeBitLoaded() is called by useMeBitPrefetch on hover / intersection / first open.
-      const meBitAudio = new Audio();
+      meBitAudio = new Audio();
       meBitAudio.crossOrigin = "anonymous";
       meBitAudio.loop = true;
       meBitAudio.preload = 'none';
@@ -103,13 +132,41 @@ export function useAudioController({
       audioManager.register('mebit', meBitAudio, 0.6);
     };
 
-    setupHls();
+    void setupHls();
 
     return () => {
+      cancelled = true;
+      if (onLoadedMetadata) {
+        audio.removeEventListener('loadedmetadata', onLoadedMetadata);
+        onLoadedMetadata = null;
+      }
+      if (attachedHls && hlsErrorEvent && hlsErrHandler) {
+        try {
+          attachedHls.off(hlsErrorEvent, hlsErrHandler);
+        } catch {
+          // ignore
+        }
+        attachedHls = null;
+        hlsErrHandler = null;
+      }
+      if (currentBgUrlRef.current) {
+        safeDetach(currentBgUrlRef.current);
+      }
+      if (meBitHlsAttached.current) {
+        safeDetach(ASSETS.media.meBitMusic);
+        meBitHlsAttached.current = false;
+      }
+      audioManager.setStateCallback(null);
       audioManager.pause('lens');
       audioManager.pause('mebit');
       audioManager.stop('bg');
+      try { audioManager.unregister('lens'); } catch {}
+      try { audioManager.unregister('mebit'); } catch {}
       try { audioManager.unregister('bg'); } catch {}
+      releaseAudioElement(audio);
+      releaseAudioElement(lensAudio);
+      releaseAudioElement(meBitAudio);
+      meBitAudioRef.current = null;
     };
   }, []); // runs once on mount
 

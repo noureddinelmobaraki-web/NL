@@ -322,8 +322,9 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
 
   const isSearchMode = Boolean(debouncedQuery || countryFilter);
 
-  // Load stations for active category or live search
+  // Load stations for active remote category or live search
   useEffect(() => {
+    if (!isSearchMode && activeCategory === 'favorites') return;
     let active = true;
 
     if (isSearchMode) {
@@ -353,15 +354,6 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
       };
     }
 
-    if (activeCategory === 'favorites') {
-      setLoadingStations(false);
-      setStations(combinedFavorites);
-      setQueue(combinedFavorites, 'favorites');
-      return () => {
-        active = false;
-      };
-    }
-
     setLoadingStations(true);
     fetchRadioStationsByCategory(activeCategory, 44)
       .then((res) => {
@@ -376,7 +368,15 @@ export const RadioPage: React.FC<RadioPageProps> = ({ onClose }) => {
     return () => {
       active = false;
     };
-  }, [activeCategory, isSearchMode, debouncedQuery, countryFilter, combinedFavorites, setQueue, user]);
+  }, [activeCategory, isSearchMode, debouncedQuery, countryFilter, setQueue, user]);
+
+  // Sync stations and queue from favorites only when viewing the Favorites category
+  useEffect(() => {
+    if (isSearchMode || activeCategory !== 'favorites') return;
+    setLoadingStations(false);
+    setStations(combinedFavorites);
+    setQueue(combinedFavorites, 'favorites');
+  }, [activeCategory, isSearchMode, combinedFavorites, setQueue]);
 
   // Keep hero deck populated with last played or first station without forcing autoplay
   const heroStation = useMemo<RadioStation | null>(() => {

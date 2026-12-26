@@ -27,6 +27,7 @@ import {
   sanitizeSafeHref,
   type FeaturedSiteItem,
   type SiteControlSettings,
+  type WheelHudStyle,
 } from '../../types/adminCommandCenter.types';
 
 export interface AdminSiteControlTabProps {
@@ -214,6 +215,57 @@ export const AdminSiteControlTab: React.FC<AdminSiteControlTabProps> = ({
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* World Wheel HUD Button Optical Mode */}
+      <section className="nl-studio-glass-panel rounded-3xl p-5 space-y-3.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Sliders className="h-4 w-4 text-sky-300" />
+            <div>
+              <h3 className="text-sm font-extrabold text-white m-0">
+                نمط أزرار عجلة العوالم (World Wheel HUD)
+              </h3>
+              <p className="text-[11px] text-zinc-400 m-0">
+                اختر النمط البصري لأزرار الشريط العلوي. في الوضع الشفاف لا يُشغَّل أي مرشّح GPU نهائياً.
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          {(
+            [
+              {
+                id: 'transparent' as WheelHudStyle,
+                title: 'شفاف فائق الخفة (افتراضي — 0% حمل GPU)',
+                desc: 'بدون backdrop-filter نهائياً — أداء 60fps مثالي لجميع الأجهزة.',
+              },
+              {
+                id: 'invert' as WheelHudStyle,
+                title: 'عكس لوني بصري فوري (سطح المكتب فقط)',
+                desc: 'عكس ثنائي الطبقات على الشاشات الكبيرة (>=768px) مع إبقاء الهاتف شفافاً.',
+              },
+            ] as const
+          ).map((opt) => {
+            const selected = (draft.wheel_hud_style ?? 'transparent') === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setDraft((prev) => ({ ...prev, wheel_hud_style: opt.id }))}
+                className={`text-right rounded-2xl border p-3.5 cursor-pointer transition space-y-1 ${
+                  selected
+                    ? 'border-sky-400/60 bg-sky-500/20 text-white'
+                    : 'border-white/10 bg-white/[0.03] text-zinc-300 hover:bg-white/10'
+                }`}
+              >
+                <div className="text-xs font-extrabold">{opt.title}</div>
+                <div className="text-[11px] text-zinc-300/80">{opt.desc}</div>
+              </button>
+            );
+          })}
         </div>
       </section>
 

@@ -705,7 +705,7 @@ export function MoviesPage({
   });
 
   const isOpenForAudio = Boolean(detailedItem || selectedItemId);
-  const { isMuted, toggleMute } = useMoviesMusic(isOpenForAudio);
+  const { isMuted, toggleMute } = useMoviesMusic(isOpenForAudio, activeTab);
 
   const { scrolled, mainScrollRef, handleScrollEvent } = useCinemaScrollHeader({
     detailedItem,

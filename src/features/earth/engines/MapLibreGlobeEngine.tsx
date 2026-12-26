@@ -13,6 +13,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useIsTimeFrozen } from '../../../hooks/useTimeFreeze';
 import { useEarthStore } from '../store/useEarthStore';
@@ -1128,6 +1129,7 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
     const cappedPixelRatio = Math.min(window.devicePixelRatio || 1, isMobileViewport ? 1.5 : 2);
     let map: maplibregl.Map;
     try {
+      maplibregl.setWorkerUrl(maplibreWorkerUrl);
       map = new maplibregl.Map({
         container: el,
         center: [initialVp?.lon ?? initialCam.lon, initialVp?.lat ?? initialCam.lat],
@@ -1437,10 +1439,22 @@ export function MapLibreGlobeEngine({ data }: MapLibreGlobeEngineProps) {
       if (ov) {
         const ovCtx = ov.getContext('2d');
         ovCtx?.clearRect(0, 0, ov.width, ov.height);
+        ov.width = 0;
+        ov.height = 0;
       }
       hitTargetsRef.current = [];
       cableHitTargetsRef.current = [];
       setMapLoaded(false);
+      try {
+        const gl =
+          (canvas.getContext('webgl2') as WebGL2RenderingContext | null) ??
+          (canvas.getContext('webgl') as WebGLRenderingContext | null);
+        gl?.getExtension('WEBGL_lose_context')?.loseContext();
+      } catch {
+        // ignore WebGL disposal errors during teardown
+      }
+      canvas.width = 0;
+      canvas.height = 0;
       map.remove();
       mapRef.current = null;
     };

@@ -1,65 +1,48 @@
 /* ============================================================================
-   NL World Wheel — Dual-Layer Real-Time Chromatic Inversion ("Negative Optical Glass")
-   Applies strictly to .mwh-optic-invert HUD controls:
-     Profile (when no user photo avatar), Accounts, Home, Search,
-     All Worlds, Mute/Play, and Hotline.
-   Strictly excludes Elohim (.mwh-elohim-glass-btn), signed-in Profile photo
-   (.mwh-profile-avatar-btn), Admin chip (.mwh-admin-quick-btn), and the
-   crimson All Worlds count badge (.mwh-top-pill-count).
-
-   Dual-Layer Compositor Contract (Fixes White-on-White Backdrop Root Trap):
-   - Never place `backdrop-filter` directly on `<button>` when children use
-     `mix-blend-mode: difference`; doing so isolates the button into a Backdrop
-     Root so child icons blend against transparent pixels instead of the
-     inverted backdrop, rendering white-on-white over dark video.
-   - Instead, `::before` (`z-index: 0`) owns `backdrop-filter: invert(1) contrast(1.12)`
-     (blur-free 1-pass color matrix -> 60fps on weak GPUs), while sibling
-     foreground icons/text (`z-index: 1`) use `#ffffff` + `mix-blend-mode: difference`
-     against `::before`, guaranteeing crisp dark icons on bright inverted glass
-     and bright icons on dark inverted glass in real time.
+   NL World Wheel — Admin-Selectable HUD Optical Style
+   Controlled via `data-wheel-hud-style` on `.mwh-root` (SiteControlSettings):
+     - Default (`transparent`): Zero-cost lightweight translucent glass.
+       NO `::before`, NO `backdrop-filter`, NO `mix-blend-mode` -> 0 GPU readbacks.
+     - Admin Opt-In (`invert`, desktop >= 768px only): Dual-Layer Real-Time
+       Chromatic Inversion ("Negative Optical Glass").
+       Uses `overflow: visible` on `.mwh-optic-invert` (NEVER `overflow: hidden`,
+       which creates a Blink Backdrop Root when combined with `border-radius` and
+       breaks `::before` backdrop-filter sampling in Chromium).
+       Mobile viewports (<= 767px) always stay in lightweight transparent mode.
    ============================================================================ */
 
+/* Default Mode: Lightweight Transparent Glass (0% GPU backdrop-filter cost) */
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
   position: relative;
   z-index: auto;
   isolation: auto;
-  overflow: hidden;
-  background: transparent;
-  background-color: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.36);
+  overflow: visible;
+  background: rgba(8, 10, 18, 0.24);
+  background-color: rgba(8, 10, 18, 0.24);
+  border: 1px solid rgba(255, 255, 255, 0.34);
   border-radius: 999px;
   clip-path: none;
   -webkit-mask-image: none;
   mask-image: none;
   backface-visibility: visible;
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  color: #ffffff;
+  color: #f8fafc;
   transition:
+    background-color 0.16s ease,
     border-color 0.16s ease,
     box-shadow 0.16s ease,
     transform 0.14s ease,
     opacity 0.14s ease;
 }
 
-.mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  -webkit-backdrop-filter: invert(1) contrast(1.12);
-  backdrop-filter: invert(1) contrast(1.12);
-}
-
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
   position: relative;
   z-index: 1;
-  color: #ffffff;
-  mix-blend-mode: difference;
+  color: #f8fafc;
+  mix-blend-mode: normal;
 }
 
 /* Preserve vivid crimson badge inside All Worlds pill */
@@ -72,21 +55,20 @@
   color: #ffffff;
 }
 
-/* Keep transparent optical lens on hover / focus-visible / active */
 .mwh-root.mwh-desktop .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover,
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover {
-  background: transparent;
-  background-color: transparent;
-  border-color: rgba(255, 255, 255, 0.68);
+  background: rgba(12, 16, 28, 0.42);
+  background-color: rgba(12, 16, 28, 0.42);
+  border-color: rgba(255, 255, 255, 0.64);
   box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.44),
-    0 0 0 1px rgba(255, 255, 255, 0.2);
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 0 0 1px rgba(255, 255, 255, 0.18);
   color: #ffffff;
 }
 
 .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert:focus-visible {
-  background: transparent;
-  background-color: transparent;
+  background: rgba(12, 16, 28, 0.48);
+  background-color: rgba(12, 16, 28, 0.48);
   border-color: rgba(255, 255, 255, 0.84);
 }
 
@@ -94,39 +76,85 @@
   opacity: 0.72;
 }
 
-/* Graceful fallback if browser lacks backdrop-filter: invert() */
-@supports not ((backdrop-filter: invert(1)) or (-webkit-backdrop-filter: invert(1))) {
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
-    background: rgba(10, 12, 20, 0.72);
-    border-color: rgba(255, 255, 255, 0.24);
+/* Admin Opt-In Mode: Dual-Layer Chromatic Inversion (Desktop >= 768px only) */
+@media (min-width: 768px) {
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+    overflow: visible;
+    background: transparent;
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.38);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+    color: #ffffff;
   }
 
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
-    display: none;
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    -webkit-backdrop-filter: invert(1) contrast(1.12);
+    backdrop-filter: invert(1) contrast(1.12);
   }
 
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
-    mix-blend-mode: normal;
-    color: #f8fafc;
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+    color: #ffffff;
+    mix-blend-mode: difference;
+  }
+
+  .mwh-root[data-wheel-hud-style='invert'].mwh-desktop .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover,
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert:hover {
+    background: transparent;
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.68);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.44),
+      0 0 0 1px rgba(255, 255, 255, 0.2);
+    color: #ffffff;
+  }
+
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert:focus-visible {
+    background: transparent;
+    background-color: transparent;
+    border-color: rgba(255, 255, 255, 0.84);
+  }
+
+  @supports not ((backdrop-filter: invert(1)) or (-webkit-backdrop-filter: invert(1))) {
+    .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+      background: rgba(10, 12, 20, 0.72);
+      border-color: rgba(255, 255, 255, 0.24);
+    }
+
+    .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
+      display: none;
+    }
+
+    .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
+    .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+      mix-blend-mode: normal;
+      color: #f8fafc;
+    }
   }
 }
 
-/* Accessibility: respect reduced-transparency preference */
+/* Accessibility: respect reduced-transparency preference in both modes */
 @media (prefers-reduced-transparency: reduce) {
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
+  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert,
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert {
     background: rgba(10, 12, 20, 0.88);
     border-color: rgba(255, 255, 255, 0.34);
   }
 
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert::before {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     display: none;
   }
 
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
-  .mwh-root .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert > svg,
+  .mwh-root[data-wheel-hud-style='invert'] .mwh-topbar.mwh-hud-grid .mwh-optic-invert > .mwh-top-pill-label {
     mix-blend-mode: normal;
     color: #f8fafc;
   }

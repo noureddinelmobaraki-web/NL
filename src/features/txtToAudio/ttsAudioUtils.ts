@@ -9,10 +9,9 @@
  * - Fast in-browser WAV -> MP3 encoding via `@breezystack/lamejs`
  */
 
-import { Mp3Encoder } from '@breezystack/lamejs';
+import { encodeMonoMp3InWorker, encodeStereoMp3InWorker } from '../../utils/mp3EncoderClient';
 
 const ACOUSTIC_TAG_RE = /<(?:short pause|breath|sigh|laugh|gasp|chuckle|cough)>/gi;
-const MP3_FRAME_SAMPLES = 1152;
 
 export interface ParsedWavPcm {
   sampleRate: number;
@@ -278,42 +277,23 @@ export async function encodeWavBlobToMp3Blob(wavBlob: Blob, kbps = 128): Promise
   );
 
   const channels = Math.min(2, Math.max(1, parsed.channels));
-  const encoder = new Mp3Encoder(channels, parsed.sampleRate, kbps);
-  const mp3Parts: Uint8Array<ArrayBuffer>[] = [];
-
   if (channels === 1) {
-    const mono = new Int16Array(totalInt16);
+    const mono = new Float32Array(totalInt16);
     for (let i = 0; i < totalInt16; i++) {
-      mono[i] = view.getInt16(i * 2, true);
+      const sample = view.getInt16(i * 2, true);
+      mono[i] = sample < 0 ? sample / 0x8000 : sample / 0x7fff;
     }
-    for (let offset = 0; offset < mono.length; offset += MP3_FRAME_SAMPLES) {
-      const slice = mono.subarray(offset, Math.min(mono.length, offset + MP3_FRAME_SAMPLES));
-      const enc = encoder.encodeBuffer(slice);
-      if (enc.length > 0) mp3Parts.push(new Uint8Array(enc));
-    }
-  } else {
-    const framesCount = Math.floor(totalInt16 / 2);
-    const left = new Int16Array(framesCount);
-    const right = new Int16Array(framesCount);
-    for (let i = 0; i < framesCount; i++) {
-      left[i] = view.getInt16(i * 4, true);
-      right[i] = view.getInt16(i * 4 + 2, true);
-    }
-    for (let offset = 0; offset < framesCount; offset += MP3_FRAME_SAMPLES) {
-      const end = Math.min(framesCount, offset + MP3_FRAME_SAMPLES);
-      const enc = encoder.encodeBuffer(left.subarray(offset, end), right.subarray(offset, end));
-      if (enc.length > 0) mp3Parts.push(new Uint8Array(enc));
-    }
+    return encodeMonoMp3InWorker(mono, parsed.sampleRate, kbps);
   }
 
-  const tail = encoder.flush();
-  if (tail.length > 0) {
-    mp3Parts.push(new Uint8Array(tail));
+  const framesCount = Math.floor(totalInt16 / 2);
+  const left = new Float32Array(framesCount);
+  const right = new Float32Array(framesCount);
+  for (let i = 0; i < framesCount; i++) {
+    const sampleL = view.getInt16(i * 4, true);
+    const sampleR = view.getInt16(i * 4 + 2, true);
+    left[i] = sampleL < 0 ? sampleL / 0x8000 : sampleL / 0x7fff;
+    right[i] = sampleR < 0 ? sampleR / 0x8000 : sampleR / 0x7fff;
   }
-
-  if (mp3Parts.length === 0) {
-    throw new Error('تعذر توليد بيانات MP3.');
-  }
-
-  return new Blob(mp3Parts, { type: 'audio/mpeg' });
+  return encodeStereoMp3InWorker(left, right, parsed.sampleRate, kbps);
 }

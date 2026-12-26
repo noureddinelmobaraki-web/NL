@@ -645,3 +645,19 @@
     font-size: 16px;
   }
 }
+
+@media (max-width: 767px) {
+  [data-nl-skin="sub-synthwave-studio"] .sw-header,
+  [data-nl-skin="sub-synthwave-studio"] .sw-tablist,
+  [data-nl-skin="sub-synthwave-studio"] .sw-telemetry-pill,
+  [data-nl-skin="sub-synthwave-studio"] .sw-notice-banner,
+  [data-nl-skin="sub-synthwave-studio"] .sw-alert-error,
+  [data-nl-skin="sub-synthwave-studio"] .sw-sticky-player {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  [data-nl-skin="sub-synthwave-studio"] .sw-telemetry-pill {
+    background: rgba(20, 16, 72, 0.92);
+  }
+}

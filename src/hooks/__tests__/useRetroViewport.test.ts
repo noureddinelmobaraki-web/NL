@@ -4,7 +4,6 @@ import { useRetroViewport } from '../useRetroViewport';
 
 // Mock AppContext so that it doesn't fail
 vi.mock('../../context/AppContext', () => ({
-  useAppContext: () => ({ theme: 'retro' }),
   useAppThemeLang: () => ({ theme: 'retro', setTheme: vi.fn() }),
 }));
 
