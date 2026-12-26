@@ -1,29 +1,36 @@
 {
   "channelId": "UCbsSmEzYZvL24C2S75Rq4Og",
   "channelHandle": "@nourdin_el_mobaraki",
-  "updatedAt": "2026-12-25T22:54:01.004Z",
-  "count": 137,
+  "updatedAt": "2026-12-26T05:51:58.432Z",
+  "count": 138,
   "videos": [
+    {
+      "id": "zf9I7-P63pI",
+      "title": "Dakhla",
+      "publishedAt": "2026-12-26T00:34:00Z",
+      "duration": 407,
+      "viewCount": 33
+    },
     {
       "id": "dDpGyEPC3Do",
       "title": "Ka’Llah Ka’Llah",
       "publishedAt": "2026-12-24T17:31:27Z",
       "duration": 343,
-      "viewCount": 266
+      "viewCount": 348
     },
     {
       "id": "2lzXA1jm7tw",
       "title": "Veto",
       "publishedAt": "2026-12-21T21:30:31Z",
       "duration": 244,
-      "viewCount": 54
+      "viewCount": 55
     },
     {
       "id": "Ck9MpSDeUuU",
       "title": "Nordine  GB - sherlock holmes",
       "publishedAt": "2026-12-20T16:30:27Z",
       "duration": 310,
-      "viewCount": 260
+      "viewCount": 264
     },
     {
       "id": "6lK0qcduElA",
@@ -31,35 +38,35 @@
       "publishedAt": "2026-12-19T22:00:12Z",
       "thumbnail": "https://i.ytimg.com/vi/6lK0qcduElA/hqdefault.jpg",
       "duration": 322,
-      "viewCount": 79
+      "viewCount": 81
     },
     {
       "id": "Pl6flOI0XTE",
       "title": "Nordine  GB - Alter Ego",
       "publishedAt": "2026-12-19T17:15:07Z",
       "duration": 417,
-      "viewCount": 600
+      "viewCount": 606
     },
     {
       "id": "2Cb0cWAObmo",
       "title": "Nordine  GB - M1911",
       "publishedAt": "2026-12-18T16:00:07Z",
       "duration": 299,
-      "viewCount": 156
+      "viewCount": 158
     },
     {
       "id": "DufbYqHpJP8",
       "title": "Apologize for my weird mix",
       "publishedAt": "2026-12-13T13:00:04Z",
       "duration": 550,
-      "viewCount": 51
+      "viewCount": 52
     },
     {
       "id": "E8IsD4joIcY",
       "title": "Nordine  GB - Scatter Brain",
       "publishedAt": "2026-12-13T01:17:59Z",
       "duration": 255,
-      "viewCount": 62
+      "viewCount": 66
     },
     {
       "id": "JttVnQPRM_E",
@@ -74,14 +81,14 @@
       "publishedAt": "2026-12-11T16:15:30Z",
       "thumbnail": "https://i.ytimg.com/vi/0llIMet7IN0/hqdefault.jpg",
       "duration": 357,
-      "viewCount": 462
+      "viewCount": 465
     },
     {
       "id": "sq5lktDad3Y",
       "title": "Nordine  GB - Autodestructeur",
       "publishedAt": "2026-12-06T16:30:26Z",
       "duration": 333,
-      "viewCount": 137
+      "viewCount": 138
     },
     {
       "id": "ZuznXXcuWwI",
@@ -89,14 +96,14 @@
       "publishedAt": "2026-12-05T14:36:00Z",
       "thumbnail": "https://i.ytimg.com/vi/ZuznXXcuWwI/hqdefault.jpg",
       "duration": 384,
-      "viewCount": 60
+      "viewCount": 63
     },
     {
       "id": "imJ8Tpt1L2w",
       "title": "أَضحى التَنائي بَديلاً مِن تَدانينا",
       "publishedAt": "2026-12-05T12:00:03Z",
       "duration": 510,
-      "viewCount": 169
+      "viewCount": 170
     },
     {
       "id": "R_CkHVY9tg8",
@@ -104,14 +111,14 @@
       "publishedAt": "2026-12-04T15:30:16Z",
       "thumbnail": "https://i.ytimg.com/vi/R_CkHVY9tg8/hqdefault.jpg",
       "duration": 249,
-      "viewCount": 146
+      "viewCount": 147
     },
     {
       "id": "pxnaZMvnDqI",
       "title": "Nordine  GB - L’Morphiniya 20",
       "publishedAt": "2026-11-29T12:00:16Z",
       "duration": 223,
-      "viewCount": 1374
+      "viewCount": 1375
     },
     {
       "id": "nPHwj-ENrBE",
@@ -164,7 +171,7 @@
       "publishedAt": "2026-11-21T16:00:23Z",
       "thumbnail": "https://i.ytimg.com/vi/9qfPzpd3RaU/hqdefault.jpg",
       "duration": 352,
-      "viewCount": 158
+      "viewCount": 160
     },
     {
       "id": "cNFQd743QUw",
@@ -242,7 +249,7 @@
       "title": "Nordine  GB -  les rimes riches",
       "publishedAt": "2026-10-24T16:00:25Z",
       "duration": 232,
-      "viewCount": 199
+      "viewCount": 200
     },
     {
       "id": "S8djkJqEppI",
@@ -376,7 +383,7 @@
       "title": "Nordine  GB -  Fade Away",
       "publishedAt": "2026-07-11T17:00:01Z",
       "duration": 207,
-      "viewCount": 65
+      "viewCount": 66
     },
     {
       "id": "P-DSWLBTruo",
@@ -390,7 +397,7 @@
       "title": "Nordine  GB -  L’Morphiniya Level 2",
       "publishedAt": "2026-07-10T17:00:32Z",
       "duration": 231,
-      "viewCount": 100
+      "viewCount": 101
     },
     {
       "id": "2R-U08v4eZg",
@@ -483,7 +490,7 @@
       "title": "Nordine  GB -  L'AI could never",
       "publishedAt": "2026-06-06T18:00:00Z",
       "duration": 326,
-      "viewCount": 47
+      "viewCount": 48
     },
     {
       "id": "XMX9lhS8m3A",
@@ -497,7 +504,7 @@
       "title": "Nordine  GB -  Ostora",
       "publishedAt": "2026-05-31T08:45:36Z",
       "duration": 405,
-      "viewCount": 182
+      "viewCount": 183
     },
     {
       "id": "Smbs13ep2tA",
@@ -518,7 +525,7 @@
       "title": "Nordine  GB -  SO HIGH",
       "publishedAt": "2026-05-24T17:00:33Z",
       "duration": 376,
-      "viewCount": 126
+      "viewCount": 127
     },
     {
       "id": "3lLZUDmfn48",
@@ -548,7 +555,7 @@
       "publishedAt": "2026-05-17T17:00:01Z",
       "thumbnail": "https://i.ytimg.com/vi/-rDwDegDtrU/hqdefault.jpg",
       "duration": 266,
-      "viewCount": 112
+      "viewCount": 113
     },
     {
       "id": "dmVATSCmn7c",
@@ -634,7 +641,7 @@
       "publishedAt": "2026-02-01T09:00:06Z",
       "thumbnail": "https://i.ytimg.com/vi/46MqyLACTVA/hqdefault.jpg",
       "duration": 340,
-      "viewCount": 475,
+      "viewCount": 476,
       "likeCount": 7
     },
     {
@@ -724,7 +731,7 @@
       "title": "Lmorphiniya 34",
       "publishedAt": "2025-06-30T17:00:06Z",
       "duration": 273,
-      "viewCount": 1404,
+      "viewCount": 1405,
       "likeCount": 17
     },
     {
@@ -732,7 +739,7 @@
       "title": "lmorphine.",
       "publishedAt": "2025-06-28T21:17:37Z",
       "duration": 241,
-      "viewCount": 1663,
+      "viewCount": 1664,
       "likeCount": 31
     },
     {
@@ -740,7 +747,7 @@
       "title": "RAP",
       "publishedAt": "2025-06-25T15:05:06Z",
       "duration": 241,
-      "viewCount": 413,
+      "viewCount": 414,
       "likeCount": 12
     },
     {
@@ -748,7 +755,7 @@
       "title": "L’morphiniya 31",
       "publishedAt": "2025-06-21T22:12:22Z",
       "duration": 241,
-      "viewCount": 1018,
+      "viewCount": 1019,
       "likeCount": 22
     },
     {
@@ -853,7 +860,7 @@
       "title": "lmorphiniya 35",
       "publishedAt": "2025-03-27T20:00:15Z",
       "duration": 193,
-      "viewCount": 2714,
+      "viewCount": 2716,
       "likeCount": 39
     },
     {
@@ -901,7 +908,7 @@
       "title": "INTRO '' mixtape total ''",
       "publishedAt": "2025-03-06T19:00:42Z",
       "duration": 131,
-      "viewCount": 487,
+      "viewCount": 488,
       "likeCount": 18
     },
     {
