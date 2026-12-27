@@ -42,7 +42,10 @@ import {
   saveAdminPoemToCloudCache,
   type ResolvedPoemAudioPreset,
 } from '../services/poetryApiClient';
-import { buildArabicHighlightSegments } from '../services/arabicSearchNormalizer';
+import {
+  buildArabicHighlightSegments,
+  sanitizeDisplayEraName,
+} from '../services/arabicSearchNormalizer';
 import type { PoemDisplayLayout, PoemFull, PoemItem } from '../types/poetry.types';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
@@ -175,7 +178,7 @@ export function PoemReaderModal({
   const title = poem?.title || initialPoem?.title || 'قصيدة';
   const poetName = poem?.poetName || initialPoem?.poetName || '';
   const poetId = poem?.poetId || initialPoem?.poetId;
-  const eraName = poem?.eraName || initialPoem?.eraName;
+  const eraName = sanitizeDisplayEraName(poem?.eraName || initialPoem?.eraName);
   const meterName = poem?.meterName || initialPoem?.meterName;
   const rhymeName = poem?.rhymeName || initialPoem?.rhymeName;
   const subMeter = poem?.subMeter || initialPoem?.subMeter;

@@ -13,6 +13,7 @@
 import {
   getTwoCharArabicShardKey,
   normHamzaLoose,
+  sanitizeDisplayEraName,
 } from './arabicSearchNormalizer';
 import {
   POETRY_API_BASE,
@@ -95,7 +96,7 @@ function mapRawHits(entries: RawNameShardEntry[]): NameInVerseResult[] {
       sadr,
       ajuz,
       poetName: String(e.poet || 'شاعر عربي').trim(),
-      eraName: e.era ? String(e.era).trim() : undefined,
+      eraName: sanitizeDisplayEraName(e.era ? String(e.era) : undefined),
       title: e.title ? String(e.title).trim() : undefined,
       verseIndex: typeof e.vi === 'number' && Number.isFinite(e.vi) ? e.vi : 0,
       tier: 1,
@@ -154,7 +155,7 @@ export async function findNameInVerse(
 
       let pairs: [string, string][] = [];
       let resolvedPoetName = poem.poetName || 'شاعر عربي';
-      let resolvedEraName = poem.eraName;
+      let resolvedEraName = sanitizeDisplayEraName(poem.eraName);
       let resolvedTitle = poem.title;
 
       const chunkRaw = await fetchPublicPoemFromChunk(poem.id, signal);
@@ -163,7 +164,7 @@ export async function findNameInVerse(
           resolvedPoetName = chunkRaw.poetName.trim();
         }
         if (typeof chunkRaw.eraName === 'string' && chunkRaw.eraName.trim()) {
-          resolvedEraName = chunkRaw.eraName.trim();
+          resolvedEraName = sanitizeDisplayEraName(chunkRaw.eraName);
         }
         if (typeof chunkRaw.title === 'string' && chunkRaw.title.trim()) {
           resolvedTitle = chunkRaw.title.trim();
@@ -186,7 +187,7 @@ export async function findNameInVerse(
             excerpt: poem.excerpt,
           });
           if (full.poetName) resolvedPoetName = full.poetName;
-          if (full.eraName) resolvedEraName = full.eraName;
+          if (full.eraName) resolvedEraName = sanitizeDisplayEraName(full.eraName);
           if (full.title) resolvedTitle = full.title;
           pairs =
             Array.isArray(full.verses) && full.verses.length > 0

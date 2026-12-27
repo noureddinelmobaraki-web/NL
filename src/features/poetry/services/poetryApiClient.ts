@@ -25,6 +25,8 @@ import type {
   WikiPoetInfo,
 } from '../types/poetry.types';
 import { fetchPublicPoemFromChunk, searchPoetryInstant } from './poetrySearchEngine';
+import { sanitizeDisplayEraName } from './arabicSearchNormalizer';
+export { sanitizeDisplayEraName };
 
 export const POETRY_API_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev/poetry';
 
@@ -654,7 +656,7 @@ function normalizeTaxonomyItem(raw: unknown): TaxonomyItem | null {
   const r = asRecord(raw);
   if (!r) return null;
   const id = pickId(r.id, r.slug);
-  const name = pickStr(r.name, r.title, r.label, r.arabic_name);
+  const name = sanitizeDisplayEraName(pickStr(r.name, r.title, r.label, r.arabic_name)) || '';
   if (!id || !name) return null;
   return {
     id,
@@ -675,9 +677,9 @@ function normalizePoet(raw: unknown): PoetItem | null {
     slug: pickStr(r.slug) || undefined,
     name,
     eraId: pickId(eraObj?.id, r.era_id, r.eraId) || undefined,
-    eraName:
-      pickStr(eraObj?.name, r.eraName, r.era_name, typeof r.era === 'string' ? r.era : '') ||
-      undefined,
+    eraName: sanitizeDisplayEraName(
+      pickStr(eraObj?.name, r.eraName, r.era_name, typeof r.era === 'string' ? r.era : ''),
+    ),
     eraSlug: pickStr(r.eraSlug, r.era_slug) || undefined,
     poemsCount: pickNum(r.poemsCount, r.poems_count, r.count),
     versesCount: pickNum(r.versesCount, r.verses_count),
@@ -808,9 +810,9 @@ function normalizePoem(raw: unknown, fallbackPoet?: { id?: string; name?: string
     poetId: poetId || undefined,
     poetName,
     eraId: pickId(eraObj?.id, r.eraId, r.era_id) || undefined,
-    eraName:
-      pickStr(eraObj?.name, r.eraName, r.era_name, typeof r.era === 'string' ? r.era : '') ||
-      undefined,
+    eraName: sanitizeDisplayEraName(
+      pickStr(eraObj?.name, r.eraName, r.era_name, typeof r.era === 'string' ? r.era : ''),
+    ),
     eraSlug: pickStr(r.eraSlug, r.era_slug) || undefined,
     meterId: pickId(meterObj?.id, r.meterId, r.meter_id) || undefined,
     meterName:
@@ -1240,7 +1242,7 @@ function mapCompactFilterPoem(
     title,
     poetId: (typeof entry.poetId === 'string' && entry.poetId.trim()) || fallbackPoet?.id,
     poetName: (typeof entry.poet === 'string' && entry.poet.trim()) || fallbackPoet?.name || 'الشاعر',
-    eraName: typeof entry.era === 'string' && entry.era.trim() ? entry.era.trim() : undefined,
+    eraName: sanitizeDisplayEraName(typeof entry.era === 'string' ? entry.era : undefined),
     meterName: typeof entry.m === 'string' && entry.m.trim() ? entry.m.trim() : undefined,
     rhymeName: typeof entry.r === 'string' && entry.r.trim() ? entry.r.trim() : undefined,
     theme: typeof entry.th === 'string' && entry.th.trim() ? entry.th.trim() : undefined,
@@ -1267,7 +1269,8 @@ export async function fetchCatalogFilters(signal?: AbortSignal): Promise<Catalog
         const rec = asRecord(item);
         if (!rec) continue;
         const slug = typeof rec.slug === 'string' ? rec.slug.trim() : '';
-        const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+        const rawName = typeof rec.name === 'string' ? rec.name.trim() : '';
+        const name = prefix === 'era' ? sanitizeDisplayEraName(rawName) || '' : rawName;
         if (!slug || !name || !SAFE_FILTER_SLUG_RE.test(slug)) continue;
         const count = typeof rec[countField] === 'number' ? rec[countField] : undefined;
         const poetsCount = typeof rec.poetsCount === 'number' ? rec.poetsCount : undefined;

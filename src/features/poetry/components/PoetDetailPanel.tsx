@@ -40,6 +40,7 @@ import {
   deletePoetPortraitOverride,
   upsertPoetPortraitOverride,
 } from '../services/poetPortraitOverridesService';
+import { sanitizeDisplayEraName } from '../services/arabicSearchNormalizer';
 import type { PoemItem, PoetItem, WikiPoetInfo } from '../types/poetry.types';
 import { PoetMedallion } from './PoetMedallion';
 
@@ -168,17 +169,23 @@ export function PoetDetailPanel({
         setLastPage(res.lastPage);
       } catch (err) {
         if (!signal?.aborted) {
-          if (err instanceof PoetryApiError) {
-            setError(`HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`);
+          if (isOwnerAdmin) {
+            setError(
+              err instanceof PoetryApiError
+                ? `HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`
+                : err instanceof Error && err.message
+                  ? err.message
+                  : 'تعذر تحميل قصائد الشاعر حالياً.',
+            );
           } else {
-            setError(err instanceof Error && err.message ? err.message : 'network_error');
+            setError('تعذر تحميل قصائد الشاعر حالياً، يرجى المحاولة مرة أخرى.');
           }
         }
       } finally {
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [poetId],
+    [poetId, isOwnerAdmin],
   );
 
   useEffect(() => {
@@ -352,9 +359,9 @@ export function PoetDetailPanel({
               </h2>
 
               <div className="flex flex-wrap items-center gap-2 text-xs">
-                {poet?.eraName && (
+                {sanitizeDisplayEraName(poet?.eraName) && (
                   <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-400/14 border border-amber-300/30 text-amber-200 font-semibold">
-                    {poet.eraName}
+                    {sanitizeDisplayEraName(poet?.eraName)}
                   </span>
                 )}
                 {(poet?.datesHijri || poet?.datesGregorian) && (
@@ -516,7 +523,7 @@ export function PoetDetailPanel({
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,350px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
             {Array.from({ length: 6 }).map((_, idx) => (
               <div
                 key={idx}
@@ -545,7 +552,7 @@ export function PoetDetailPanel({
             لا توجد قصائد متاحة لهذا الشاعر حالياً.
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,350px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
             {poems.map((poem) => {
               const saved = isPoemSaved(poem.id);
               const excerpt = poem.excerpt ? poem.excerpt.slice(0, 240) : '';

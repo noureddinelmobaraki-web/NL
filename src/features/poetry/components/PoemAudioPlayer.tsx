@@ -344,7 +344,11 @@ export function PoemAudioPlayer({
       } catch (err) {
         if (controller.signal.aborted) return;
         setPhase('error');
-        setErrorMessage(describeAdminAudioDiagnostic(err));
+        setErrorMessage(
+          canAdmin
+            ? describeAdminAudioDiagnostic(err)
+            : 'تعذر تشغيل الإلقاء الصوتي حالياً، يرجى المحاولة مرة أخرى.',
+        );
       }
     },
     [disabled, poemId, poetName, eraName, title, excerpt, canAdmin, user?.email, attachBlobAndPlay, onAudioPresetCached, cachedPresetsSet, playbackRate],
@@ -454,7 +458,11 @@ export function PoemAudioPlayer({
       setDownloadedNotice(true);
       window.setTimeout(() => setDownloadedNotice(false), 2000);
     } catch (err) {
-      setErrorMessage(describeAdminAudioDiagnostic(err));
+      setErrorMessage(
+        canAdmin
+          ? describeAdminAudioDiagnostic(err)
+          : 'تعذر تحميل الملف الصوتي حالياً، يرجى المحاولة مرة أخرى.',
+      );
       if (phase === 'idle') setPhase('error');
     } finally {
       setDownloading(false);
@@ -550,7 +558,7 @@ export function PoemAudioPlayer({
       dir="rtl"
       lang="ar"
       aria-label="الإلقاء الصوتي للقصيدة"
-      className="max-w-2xl mx-auto mt-5 mb-2 rounded-2xl bg-gradient-to-l from-amber-400/[0.07] via-[#1b1624]/85 to-amber-300/[0.05] border border-amber-200/20 shadow-[0_12px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl px-4 py-3.5 sm:px-5 sm:py-4 space-y-3"
+      className="wl-audio-panel w-full max-w-3xl mx-auto mt-5 mb-2 rounded-2xl bg-gradient-to-l from-amber-400/[0.07] via-[#1b1624]/85 to-amber-300/[0.05] border border-amber-200/20 shadow-[0_12px_36px_rgba(0,0,0,0.35)] backdrop-blur-xl px-4 py-3.5 sm:px-5 sm:py-4 space-y-3"
     >
       {/* Hidden native audio element */}
       <audio

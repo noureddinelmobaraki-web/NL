@@ -96,3 +96,17 @@ export function buildArabicHighlightSegments(rawText: string, rawQuery: string):
   }
   return segments;
 }
+
+/**
+ * Strips internal/legal parenthetical labels like "(ملكية عامة)" or "(Public Domain)"
+ * from user-facing era display labels without altering internal era IDs or filtering logic.
+ */
+export function sanitizeDisplayEraName(raw?: string | null): string | undefined {
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw
+    .replace(/\s*[（(]\s*(?:ملكية\s*عامة|public\s*domain)\s*[)）]\s*/giu, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return cleaned || undefined;
+}
+

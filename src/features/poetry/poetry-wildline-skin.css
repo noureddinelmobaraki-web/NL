@@ -1,5 +1,5 @@
 /*
- * WILDLINE — Parchment Glass Skin v2 (100% Contrast-Audited) for NL Arabic Poetry
+ * WILDLINE — Parchment Glass Skin v3 (Fluid + Audio Fix + Gold Mark + 5 GPU HTML Drift Lines)
  * Strictly scoped under [data-nl-skin="wildline-parchment-glass"]
  * Zero global leakage into other NL platform pages or StudioGlassShell.
  * Palette (design.md): #f2e8d4 | #4a3a28 | #5a4a32 | #a08c6a | #6a5a44
@@ -12,9 +12,9 @@
   --wl-ink-secondary: #5a4a32;
   --wl-ink-muted: #6a5a44;
   --wl-accent: #a08c6a;
-  --wl-glass: rgba(255, 252, 245, 0.78);
-  --wl-glass-hover: rgba(255, 253, 249, 0.94);
-  --wl-glass-strong: rgba(251, 246, 236, 0.95);
+  --wl-glass: rgba(255, 252, 245, 0.80);
+  --wl-glass-hover: rgba(255, 253, 249, 0.96);
+  --wl-glass-strong: rgba(251, 246, 236, 0.96);
   --wl-border: rgba(90, 74, 50, 0.18);
   --wl-border-strong: rgba(90, 74, 50, 0.36);
   --wl-shadow: 0 8px 24px rgba(74, 58, 40, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
@@ -27,24 +27,37 @@
 }
 
 [data-nl-skin="wildline-parchment-glass"] ::selection {
-  background-color: rgba(160, 140, 106, 0.35);
+  background-color: rgba(217, 155, 16, 0.32);
   color: #4a3a28;
 }
 
 /* =========================================================================
- * 5 GPU-Composited Delicate Animated Savanna Contour Lines (0% CPU layout/paint)
+ * 5 True GPU-Composited Drifting Savanna Contour Layers (HTML div wrappers = guaranteed GPU layer, 0% CPU)
  * ========================================================================= */
-@keyframes wl-drift-a {
-  0%   { transform: translate3d(-18px, 0px, 0); }
-  100% { transform: translate3d(22px, -10px, 0); }
+@keyframes wl-wave-1 {
+  0%   { transform: translate3d(-5%, -14px, 0) scaleY(1); }
+  50%  { transform: translate3d(3%, 16px, 0) scaleY(1.06); }
+  100% { transform: translate3d(6%, -10px, 0) scaleY(0.96); }
 }
-@keyframes wl-drift-b {
-  0%   { transform: translate3d(20px, -6px, 0); }
-  100% { transform: translate3d(-20px, 12px, 0); }
+@keyframes wl-wave-2 {
+  0%   { transform: translate3d(6%, 12px, 0) scaleY(0.97); }
+  50%  { transform: translate3d(-4%, -18px, 0) scaleY(1.05); }
+  100% { transform: translate3d(-6%, 10px, 0) scaleY(1); }
 }
-@keyframes wl-drift-c {
-  0%   { transform: translate3d(-14px, 8px, 0); }
-  100% { transform: translate3d(18px, -8px, 0); }
+@keyframes wl-wave-3 {
+  0%   { transform: translate3d(-6%, 10px, 0) scaleY(1.04); }
+  50%  { transform: translate3d(5%, -14px, 0) scaleY(0.96); }
+  100% { transform: translate3d(4%, 14px, 0) scaleY(1.02); }
+}
+@keyframes wl-wave-4 {
+  0%   { transform: translate3d(5%, -16px, 0) scaleY(1); }
+  50%  { transform: translate3d(-5%, 14px, 0) scaleY(1.07); }
+  100% { transform: translate3d(-3%, -12px, 0) scaleY(0.97); }
+}
+@keyframes wl-wave-5 {
+  0%   { transform: translate3d(-4%, 16px, 0) scaleY(0.98); }
+  50%  { transform: translate3d(6%, -12px, 0) scaleY(1.05); }
+  100% { transform: translate3d(-5%, -8px, 0) scaleY(1); }
 }
 
 [data-nl-skin="wildline-parchment-glass"] .wl-savanna-lines {
@@ -52,25 +65,28 @@
   pointer-events: none;
 }
 
-[data-nl-skin="wildline-parchment-glass"] .wl-line-1 {
+[data-nl-skin="wildline-parchment-glass"] .wl-drift-layer {
+  position: absolute;
+  inset: -12% -10%;
+  pointer-events: none;
   will-change: transform;
-  animation: wl-drift-a 24s ease-in-out infinite alternate;
+  transform: translate3d(0, 0, 0);
 }
-[data-nl-skin="wildline-parchment-glass"] .wl-line-2 {
-  will-change: transform;
-  animation: wl-drift-b 30s ease-in-out infinite alternate;
+
+[data-nl-skin="wildline-parchment-glass"] .wl-drift-1 {
+  animation: wl-wave-1 13s ease-in-out infinite alternate;
 }
-[data-nl-skin="wildline-parchment-glass"] .wl-line-3 {
-  will-change: transform;
-  animation: wl-drift-c 27s ease-in-out infinite alternate;
+[data-nl-skin="wildline-parchment-glass"] .wl-drift-2 {
+  animation: wl-wave-2 16s ease-in-out infinite alternate;
 }
-[data-nl-skin="wildline-parchment-glass"] .wl-line-4 {
-  will-change: transform;
-  animation: wl-drift-a 34s ease-in-out infinite alternate-reverse;
+[data-nl-skin="wildline-parchment-glass"] .wl-drift-3 {
+  animation: wl-wave-3 14.5s ease-in-out infinite alternate;
 }
-[data-nl-skin="wildline-parchment-glass"] .wl-line-5 {
-  will-change: transform;
-  animation: wl-drift-b 22s ease-in-out infinite alternate-reverse;
+[data-nl-skin="wildline-parchment-glass"] .wl-drift-4 {
+  animation: wl-wave-4 18s ease-in-out infinite alternate;
+}
+[data-nl-skin="wildline-parchment-glass"] .wl-drift-5 {
+  animation: wl-wave-5 11.5s ease-in-out infinite alternate;
 }
 
 /* =========================================================================
@@ -86,7 +102,6 @@
 
 /* =========================================================================
  * 100% Exhaustive Dark-Surface -> Warm Frosted Parchment Glass Overrides
- * Covers PoetryPage, PoetDetailPanel, PoemReaderModal, NameInVerseModal, PoemAudioPlayer
  * ========================================================================= */
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-[#09080c]"],
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-[#0b0910]"],
@@ -110,17 +125,30 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
 }
 
-/* Translucent sub-cards, pills & audio panels */
+/* Dedicated Audio Panel Surface (ensures crystal-clear light glass & dark ink on all voice presets) */
+[data-nl-skin="wildline-parchment-glass"] .wl-audio-panel {
+  background-image: none !important;
+  background-color: rgba(246, 239, 224, 0.92) !important;
+  border: 1px solid rgba(90, 74, 50, 0.22) !important;
+  box-shadow: 0 8px 24px rgba(74, 58, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.88) !important;
+}
+
+/* Translucent sub-cards, voice preset pills & controls */
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-white/[0.0"],
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-black/2"],
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-black/3"],
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-black/4"] {
   background-color: var(--wl-glass) !important;
   border-color: var(--wl-border) !important;
-  box-shadow: 0 2px 10px rgba(74, 58, 40, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+  box-shadow: 0 2px 10px rgba(74, 58, 40, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
-/* Modal overlay backdrop (soft warm umber veil instead of harsh black) */
+/* Audio progress track */
+[data-nl-skin="wildline-parchment-glass"] .wl-audio-panel .bg-white\/10 {
+  background-color: rgba(90, 74, 50, 0.16) !important;
+}
+
+/* Modal overlay backdrop (soft warm umber veil) */
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-black/75"],
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-black/80"] {
   background-color: rgba(74, 58, 40, 0.42) !important;
@@ -135,19 +163,19 @@
   border-color: var(--wl-border-strong) !important;
 }
 
-/* Active tabs, selected filter chips & sand-gold tinted pills */
+/* Active tabs, selected filter chips & active voice preset pills */
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-amber-400/"],
 [data-nl-skin="wildline-parchment-glass"] [class*="bg-amber-500/"] {
-  background-color: rgba(160, 140, 106, 0.28) !important;
-  border-color: rgba(90, 74, 50, 0.42) !important;
+  background-color: rgba(160, 140, 106, 0.30) !important;
+  border-color: rgba(90, 74, 50, 0.44) !important;
   color: #4a3a28 !important;
 }
 
-/* Solid Primary CTA Buttons (e.g. "ابحث", "استمع للقصيدة", "حفظ") — deep umber with warm cream text */
+/* Solid Primary CTA Buttons ONLY (never matches translucent container gradients like from-amber-400/[0.07]) */
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-500,
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"],
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"] {
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300/90"],
+[data-nl-skin="wildline-parchment-glass"] .from-amber-300 {
   background-image: linear-gradient(135deg, #5a4a32 0%, #4a3a28 100%) !important;
   background-color: #4a3a28 !important;
   border-color: #4a3a28 !important;
@@ -157,8 +185,8 @@
 
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400:hover,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-500:hover,
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"]:hover,
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"]:hover {
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300/90"]:hover,
+[data-nl-skin="wildline-parchment-glass"] .from-amber-300:hover {
   background-image: linear-gradient(135deg, #4a3a28 0%, #3a2d1f 100%) !important;
   color: #ffffff !important;
 }
@@ -198,20 +226,33 @@
   color: #9f1239 !important;
 }
 
-/* Keep light cream text inside solid dark-umber primary CTAs */
+/* Keep crisp cream text ONLY inside solid dark-umber primary CTAs */
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400 *,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-500,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-500 *,
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"],
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"] *,
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"],
-[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"] * {
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300/90"],
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300/90"] *,
+[data-nl-skin="wildline-parchment-glass"] .from-amber-300,
+[data-nl-skin="wildline-parchment-glass"] .from-amber-300 * {
   color: #faf4e8 !important;
 }
 
 /* =========================================================================
- * Borders, Inputs, Marks & Elevated Tactile Cards
+ * Illuminated Golden Highlight for Matched Name in Verse (<mark>)
+ * ========================================================================= */
+[data-nl-skin="wildline-parchment-glass"] mark {
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.34) 0%, rgba(217, 155, 16, 0.22) 100%) !important;
+  color: #9a6500 !important;
+  font-weight: 700 !important;
+  border: 1.5px solid #c99212 !important;
+  border-radius: 7px !important;
+  padding: 0 6px !important;
+  box-shadow: 0 2px 10px rgba(217, 155, 16, 0.28), inset 0 1px 0 rgba(255, 248, 220, 0.85) !important;
+}
+
+/* =========================================================================
+ * Borders, Inputs & Elevated Tactile Cards
  * ========================================================================= */
 [data-nl-skin="wildline-parchment-glass"] [class*="border-white/"],
 [data-nl-skin="wildline-parchment-glass"] [class*="border-amber-200/"],
@@ -222,7 +263,7 @@
 [data-nl-skin="wildline-parchment-glass"] input,
 [data-nl-skin="wildline-parchment-glass"] textarea,
 [data-nl-skin="wildline-parchment-glass"] select {
-  background-color: rgba(255, 253, 248, 0.88) !important;
+  background-color: rgba(255, 253, 248, 0.90) !important;
   color: #4a3a28 !important;
   border-color: rgba(90, 74, 50, 0.24) !important;
 }
@@ -239,15 +280,6 @@
   box-shadow: 0 0 0 3px rgba(160, 140, 106, 0.24);
 }
 
-[data-nl-skin="wildline-parchment-glass"] mark {
-  background-color: rgba(160, 140, 106, 0.36) !important;
-  color: #4a3a28 !important;
-  border: 1px solid rgba(90, 74, 50, 0.32);
-  border-radius: 6px;
-  padding-inline: 4px;
-}
-
-/* Refined Tactile Glass Cards (Poet cards & Poem cards) */
 [data-nl-skin="wildline-parchment-glass"] .wl-poet-card,
 [data-nl-skin="wildline-parchment-glass"] .wl-poem-card {
   background: var(--wl-glass) !important;

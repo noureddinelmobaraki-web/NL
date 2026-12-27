@@ -12,6 +12,7 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import { ChevronLeft } from 'lucide-react';
 import { usePoetPortrait } from '../hooks/usePoetPortrait';
+import { sanitizeDisplayEraName } from '../services/arabicSearchNormalizer';
 import type { PoetItem, WikiPoetInfo } from '../types/poetry.types';
 import { PoetMedallion } from './PoetMedallion';
 
@@ -111,12 +112,12 @@ export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps
           {poet.name}
         </h3>
         <div className="flex items-center gap-2 text-xs text-stone-300/75 truncate">
-          {poet.eraName && (
+          {sanitizeDisplayEraName(poet.eraName) && (
             <span className="truncate text-amber-100/75 group-hover:text-amber-100/95 transition-colors">
-              {poet.eraName}
+              {sanitizeDisplayEraName(poet.eraName)}
             </span>
           )}
-          {poet.eraName && poet.poemsCount !== undefined && (
+          {sanitizeDisplayEraName(poet.eraName) && poet.poemsCount !== undefined && (
             <span aria-hidden="true" className="text-amber-200/35">
               ·
             </span>

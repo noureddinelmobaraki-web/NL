@@ -15,6 +15,7 @@ import type {
 import {
   getTwoCharArabicShardKey,
   normHamzaLoose,
+  sanitizeDisplayEraName,
   tokenizeArabic,
 } from './arabicSearchNormalizer';
 
@@ -97,7 +98,9 @@ async function loadTierAIndex(signal?: AbortSignal) {
         indexPromise = null;
         return null;
       }
-      const eras = Array.isArray(payload.eras) ? payload.eras : [];
+      const eras = Array.isArray(payload.eras)
+        ? payload.eras.map((e) => sanitizeDisplayEraName(e) || '')
+        : [];
       const poetById = new Map<string, PoetItem>();
       const docs: IndexedSearchDoc[] = [];
 

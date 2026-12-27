@@ -492,14 +492,10 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
             (activeTab === 'quotes' && quotes.length > 0);
           if (hasExistingContent && isRateLimit) {
             setError(null);
-          } else if (err instanceof PoetryApiError) {
-            setError(
-              isRateLimit
-                ? 'تم تفعيل وضع الأرشيف الاحتياطي مؤقتاً — أعد المحاولة بعد لحظات'
-                : `HTTP ${err.status}${err.code ? ` (${err.code})` : ''}`,
-            );
+          } else if (err instanceof PoetryApiError && isRateLimit) {
+            setError('تعذر تحميل المحتوى مؤقتاً — يرجى المحاولة بعد لحظات.');
           } else {
-            setError(err instanceof Error && err.message ? err.message : 'network_error');
+            setError('تعذر تحميل المحتوى حالياً، يرجى المحاولة مرة أخرى.');
           }
         }
       } finally {
@@ -761,53 +757,36 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
         }}
         aria-hidden="true"
       >
-        <svg
-          className="h-full w-full"
-          viewBox="0 0 1440 900"
-          preserveAspectRatio="none"
-          fill="none"
-        >
-          <g className="wl-line-1" opacity="0.16">
-            <path
-              d="M-80 155 C 240 85, 520 245, 860 155 C 1140 85, 1320 185, 1540 125"
-              stroke="#5a4a32"
-              strokeWidth="1.25"
-            />
-          </g>
-          <g className="wl-line-2" opacity="0.14">
-            <path
-              d="M-80 320 C 300 245, 580 395, 940 305 C 1210 240, 1360 335, 1540 285"
-              stroke="#a08c6a"
-              strokeWidth="1.35"
-            />
-          </g>
-          <g className="wl-line-3" opacity="0.13">
-            <path
-              d="M-80 495 C 260 430, 610 575, 980 480 C 1220 420, 1370 505, 1540 460"
-              stroke="#6a5a44"
-              strokeWidth="1.15"
-            />
-          </g>
-          <g className="wl-line-4" opacity="0.15">
-            <path
-              d="M-80 665 C 320 595, 640 735, 1020 645 C 1250 590, 1380 675, 1540 630"
-              stroke="#5a4a32"
-              strokeWidth="1.2"
-            />
-          </g>
-          <g className="wl-line-5" opacity="0.17">
-            <path
-              d="M-80 815 C 280 755, 600 875, 990 795 C 1230 745, 1380 825, 1540 785"
-              stroke="#a08c6a"
-              strokeWidth="1.3"
-            />
-          </g>
-        </svg>
+        <div className="wl-drift-layer wl-drift-1">
+          <svg className="h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+            <path d="M-120 155 C 220 65, 520 265, 860 150 C 1140 60, 1340 205, 1580 120" stroke="#5a4a32" strokeWidth="1.35" opacity="0.24" />
+          </svg>
+        </div>
+        <div className="wl-drift-layer wl-drift-2">
+          <svg className="h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+            <path d="M-120 325 C 290 225, 590 420, 950 300 C 1220 215, 1380 355, 1580 280" stroke="#a08c6a" strokeWidth="1.45" opacity="0.28" />
+          </svg>
+        </div>
+        <div className="wl-drift-layer wl-drift-3">
+          <svg className="h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+            <path d="M-120 495 C 250 405, 620 595, 980 475 C 1230 395, 1390 520, 1580 455" stroke="#6a5a44" strokeWidth="1.25" opacity="0.22" />
+          </svg>
+        </div>
+        <div className="wl-drift-layer wl-drift-4">
+          <svg className="h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+            <path d="M-120 665 C 310 570, 640 755, 1020 640 C 1260 570, 1400 695, 1580 625" stroke="#5a4a32" strokeWidth="1.3" opacity="0.24" />
+          </svg>
+        </div>
+        <div className="wl-drift-layer wl-drift-5">
+          <svg className="h-full w-full" viewBox="0 0 1440 900" preserveAspectRatio="none" fill="none">
+            <path d="M-120 820 C 270 735, 600 890, 990 790 C 1240 725, 1400 840, 1580 780" stroke="#a08c6a" strokeWidth="1.4" opacity="0.26" />
+          </svg>
+        </div>
       </div>
 
       {/* Sticky Top Glass Header — cleared safely below the floating Notch orb */}
       <header className="sticky top-0 z-30 overflow-visible border-b border-amber-200/[0.1] bg-[#0b0910]/85 backdrop-blur-xl pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:pt-20">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-3.5 pt-1 overflow-visible flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
+        <div className="w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 pb-3.5 pt-1 overflow-visible flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
           {/* Brand & Return to Poetry Home (Poets Directory) */}
           <div className="flex items-center gap-3 shrink-0">
             <button
@@ -838,7 +817,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
           </div>
 
           {/* Search Input */}
-          <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 sm:max-w-md">
+          <div className="order-3 sm:order-2 w-full sm:w-auto sm:flex-1 sm:max-w-xl lg:max-w-2xl">
             <div className="relative flex items-center">
               <Search
                 size={15}
@@ -931,7 +910,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
       </header>
 
       {/* Main Content Container */}
-      <main className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pb-20 space-y-6">
+      <main className="relative z-10 w-full max-w-[1920px] mx-auto px-3 sm:px-6 lg:px-8 xl:px-10 2xl:px-12 pt-5 pb-[calc(5rem+env(safe-area-inset-bottom,0px))] sm:pb-20 space-y-6">
         {isAdminUser && (
           <Suspense fallback={null}>
             <PoetryAutomationAdminPanel />
@@ -1265,7 +1244,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
 
             {/* Loading State */}
             {loading ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
                 {Array.from({ length: 9 }).map((_, idx) => (
                   <div
                     key={idx}
@@ -1303,7 +1282,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
                         <h2 className="text-xs font-semibold text-amber-200/90">
                           الشعراء ({searchPoets.length})
                         </h2>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
                           {searchPoets.map((poet) => (
                             <PoetCard
                               key={poet.id}
@@ -1320,7 +1299,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
                         <h2 className="text-xs font-semibold text-amber-200/90">
                           القصائد ({searchPoems.length})
                         </h2>
-                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                        <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,350px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
                           {searchPoems.map((poem) => {
                             const saved = isPoemSaved(poem.id);
                             return (
@@ -1346,7 +1325,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
                   لا يوجد شعراء مطابقون للتصفية الحالية.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
                   {poets.map((poet) => (
                     <PoetCard key={poet.id} poet={poet} onSelect={handleSelectPoet} />
                   ))}
@@ -1359,7 +1338,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
                   لا توجد قصائد مطابقة للتصفية الحالية.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,350px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
                   {poems.map((poem) => (
                     <PoemGridCard
                       key={poem.id}
@@ -1378,7 +1357,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
                   لا توجد اقتباسات متاحة حالياً.
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,340px),1fr))] gap-4 lg:gap-5">
                   {quotes.map((q, idx) => (
                     <article
                       key={q.id || idx}
@@ -1445,7 +1424,7 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
                   </p>
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,350px),1fr))] gap-3.5 sm:gap-4 lg:gap-5">
                   {savedPoems.map((poem) => (
                     <PoemGridCard
                       key={poem.id}
