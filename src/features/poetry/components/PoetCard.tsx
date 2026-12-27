@@ -76,6 +76,7 @@ export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps
     poetName: poet.name,
     eraName: poet.eraName,
     wikiSlug: poet.wikiSlug,
+    portraitKey: poet.portraitKey,
     enabled: inView,
     dwellMs: 220,
   });

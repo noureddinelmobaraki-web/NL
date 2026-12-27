@@ -10,11 +10,12 @@
  *   and `useBackToClose` integration.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   Bookmark,
   BookmarkCheck,
+  BookOpen,
   Check,
   Copy,
   Edit3,
@@ -41,6 +42,7 @@ import {
   saveAdminPoemToCloudCache,
   type ResolvedPoemAudioPreset,
 } from '../services/poetryApiClient';
+import { buildArabicHighlightSegments } from '../services/arabicSearchNormalizer';
 import type { PoemDisplayLayout, PoemFull, PoemItem } from '../types/poetry.types';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
@@ -52,6 +54,8 @@ export interface PoemReaderModalProps {
   isSaved: boolean;
   onToggleSave: (poem: PoemItem) => void;
   onOpenPoet?: (poetId: string, poetName: string) => void;
+  highlightVerseIndex?: number | null;
+  highlightTerm?: string | null;
   onClose: () => void;
 }
 
@@ -61,6 +65,8 @@ export function PoemReaderModal({
   isSaved,
   onToggleSave,
   onOpenPoet,
+  highlightVerseIndex = null,
+  highlightTerm = null,
   onClose,
 }: PoemReaderModalProps) {
   const { user } = useAuthSession();
@@ -72,6 +78,9 @@ export function PoemReaderModal({
   const [fontIdx, setFontIdx] = useState<number>(2);
   const [copied, setCopied] = useState(false);
   const [quickLogOpen, setQuickLogOpen] = useState(false);
+  const [showAllAnnotations, setShowAllAnnotations] = useState(false);
+  const [expandedVerses, setExpandedVerses] = useState<Set<number>>(() => new Set());
+  const highlightedVerseRef = useRef<HTMLDivElement | null>(null);
 
   // Admin R2 poem text editor state
   const [adminEditorOpen, setAdminEditorOpen] = useState(false);
@@ -169,6 +178,72 @@ export function PoemReaderModal({
   const eraName = poem?.eraName || initialPoem?.eraName;
   const meterName = poem?.meterName || initialPoem?.meterName;
   const rhymeName = poem?.rhymeName || initialPoem?.rhymeName;
+  const subMeter = poem?.subMeter || initialPoem?.subMeter;
+  const theme = poem?.theme || initialPoem?.theme;
+
+  const annotationsByVerse = useMemo(() => {
+    const map = new Map<number, { sharh?: string; vocab?: string; irab?: string }>();
+    for (const item of poem?.sharh || []) {
+      const cur = map.get(item.verseIndex) || {};
+      cur.sharh = item.text;
+      map.set(item.verseIndex, cur);
+    }
+    for (const item of poem?.vocab || []) {
+      const cur = map.get(item.verseIndex) || {};
+      cur.vocab = item.text;
+      map.set(item.verseIndex, cur);
+    }
+    for (const item of poem?.irab || []) {
+      const cur = map.get(item.verseIndex) || {};
+      cur.irab = item.text;
+      map.set(item.verseIndex, cur);
+    }
+    return map;
+  }, [poem?.sharh, poem?.vocab, poem?.irab]);
+
+  const hasAnnotations = annotationsByVerse.size > 0;
+
+  useEffect(() => {
+    setShowAllAnnotations(false);
+    setExpandedVerses(new Set());
+  }, [poemId]);
+
+  useEffect(() => {
+    if (loading || highlightVerseIndex === null || highlightVerseIndex === undefined) return;
+    const timer = window.setTimeout(() => {
+      highlightedVerseRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 120);
+    return () => window.clearTimeout(timer);
+  }, [loading, highlightVerseIndex, poemId]);
+
+  const toggleVerseAnnotation = useCallback((idx: number) => {
+    setExpandedVerses((prev) => {
+      const next = new Set(prev);
+      if (next.has(idx)) next.delete(idx);
+      else next.add(idx);
+      return next;
+    });
+  }, []);
+
+  const renderVerseLine = useCallback(
+    (line: string, isTargetVerse: boolean) => {
+      if (!isTargetVerse || !highlightTerm) return line;
+      const segments = buildArabicHighlightSegments(line, highlightTerm);
+      return segments.map((seg, i) =>
+        seg.matched ? (
+          <mark
+            key={i}
+            className="rounded px-1 py-0.5 bg-amber-400/28 text-amber-100 ring-1 ring-amber-300/45"
+          >
+            {seg.text}
+          </mark>
+        ) : (
+          <span key={i}>{seg.text}</span>
+        ),
+      );
+    },
+    [highlightTerm],
+  );
   const body = useMemo(
     () => sanitizePoemVersesForDisplay(poem?.body || '', title, poetName),
     [poem?.body, title, poetName],
@@ -343,7 +418,7 @@ export function PoemReaderModal({
 
         {/* Reader Toolbar */}
         <header className="flex items-center justify-between gap-2 px-4 sm:px-6 py-3.5 border-b border-white/[0.08] bg-black/25 shrink-0">
-          <div className="flex items-center gap-1.5 sm:gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 overflow-x-auto no-scrollbar">
             {/* Font size steppers */}
             <div
               className="inline-flex items-center rounded-xl bg-white/[0.04] border border-white/10 p-0.5"
@@ -442,7 +517,7 @@ export function PoemReaderModal({
         </header>
 
         {/* Scrollable Editorial Sheet */}
-        <div className="flex-1 overflow-y-auto px-5 sm:px-12 py-7 sm:py-10">
+        <div className="flex-1 overflow-y-auto overscroll-contain px-5 sm:px-12 pt-7 sm:pt-10 pb-[max(2.5rem,env(safe-area-inset-bottom,0px))]">
           {/* Poem Header */}
           <div className="text-center max-w-2xl mx-auto space-y-2.5 pb-6 border-b border-amber-200/12">
             <h1
@@ -490,6 +565,14 @@ export function PoemReaderModal({
                   <span>بحر {meterName}</span>
                 </>
               )}
+              {subMeter && (
+                <>
+                  <span aria-hidden="true" className="text-stone-600">
+                    ·
+                  </span>
+                  <span>{subMeter}</span>
+                </>
+              )}
               {rhymeName && (
                 <>
                   <span aria-hidden="true" className="text-stone-600">
@@ -498,7 +581,30 @@ export function PoemReaderModal({
                   <span>قافية {rhymeName}</span>
                 </>
               )}
+              {theme && (
+                <span className="px-2 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/25 text-amber-200/95 text-[11px]">
+                  {theme}
+                </span>
+              )}
             </div>
+
+            {hasAnnotations && (
+              <div className="pt-2 flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowAllAnnotations((v) => !v)}
+                  aria-pressed={showAllAnnotations}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold cursor-pointer transition ${
+                    showAllAnnotations
+                      ? 'bg-amber-400/20 border-amber-300/45 text-amber-100'
+                      : 'bg-white/[0.04] hover:bg-white/[0.09] border-white/10 text-stone-300'
+                  }`}
+                >
+                  <BookOpen size={13} aria-hidden="true" />
+                  <span>{showAllAnnotations ? 'إخفاء الشرح والمفردات' : 'إظهار الشرح والمفردات'}</span>
+                </button>
+              </div>
+            )}
           </div>
 
           {/* Arabic Poetry Audio Recitation Studio Bar */}
@@ -698,19 +804,69 @@ export function PoemReaderModal({
                   lineHeight: 2.05,
                 }}
               >
-                {hemistichPairs.map((pair, idx) => (
-                  <div
-                    key={idx}
-                    className="grid grid-cols-1 sm:grid-cols-2 gap-y-1 sm:gap-x-10 text-[#f8f4ec]"
-                  >
-                    <p className="text-right">{pair.right}</p>
-                    {pair.left && (
-                      <p className="text-left sm:text-left pr-6 sm:pr-0 text-[#f3ede0]">
-                        {pair.left}
-                      </p>
-                    )}
-                  </div>
-                ))}
+                {hemistichPairs.map((pair, idx) => {
+                  const isHighlighted = highlightVerseIndex === idx;
+                  const note = annotationsByVerse.get(idx);
+                  const noteOpen = Boolean(note && (showAllAnnotations || expandedVerses.has(idx)));
+                  return (
+                    <div
+                      key={idx}
+                      ref={isHighlighted ? highlightedVerseRef : undefined}
+                      className={`rounded-2xl transition ${
+                        isHighlighted
+                          ? 'bg-amber-400/[0.09] border border-amber-300/40 px-4 py-3 -mx-4'
+                          : ''
+                      }`}
+                    >
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-y-1 sm:gap-x-10 text-[#f8f4ec]">
+                        <p className="text-right">{renderVerseLine(pair.right, isHighlighted)}</p>
+                        {pair.left && (
+                          <p className="text-left sm:text-left pr-6 sm:pr-0 text-[#f3ede0]">
+                            {renderVerseLine(pair.left, isHighlighted)}
+                          </p>
+                        )}
+                      </div>
+
+                      {note && !showAllAnnotations && (
+                        <div className="mt-1 flex justify-end">
+                          <button
+                            type="button"
+                            onClick={() => toggleVerseAnnotation(idx)}
+                            className="text-[11px] font-sans text-amber-300/80 hover:text-amber-200 cursor-pointer transition"
+                          >
+                            {noteOpen ? 'إخفاء الشرح' : 'عرض الشرح'}
+                          </button>
+                        </div>
+                      )}
+
+                      {noteOpen && note && (
+                        <div
+                          className="mt-2 rounded-xl bg-black/35 border border-amber-200/15 px-3.5 py-2.5 text-xs font-sans text-stone-300 leading-relaxed space-y-1.5"
+                          style={{ lineHeight: 1.75 }}
+                        >
+                          {note.sharh && (
+                            <p>
+                              <span className="text-amber-300 font-semibold ml-1.5">الشرح:</span>
+                              {note.sharh}
+                            </p>
+                          )}
+                          {note.vocab && (
+                            <p>
+                              <span className="text-amber-300 font-semibold ml-1.5">المفردات:</span>
+                              {note.vocab}
+                            </p>
+                          )}
+                          {note.irab && (
+                            <p>
+                              <span className="text-amber-300 font-semibold ml-1.5">الإعراب:</span>
+                              {note.irab}
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             ) : (
               <div

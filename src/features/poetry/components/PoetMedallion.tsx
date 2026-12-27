@@ -215,7 +215,10 @@ export function PoetMedallion({
           <img
             src={portraitUrl!}
             alt={name}
-            loading="lazy"
+            width={size === 'detail' ? 88 : 48}
+            height={size === 'detail' ? 88 : 48}
+            loading={size === 'detail' ? 'eager' : 'lazy'}
+            fetchPriority={size === 'detail' ? 'high' : 'auto'}
             decoding="async"
             referrerPolicy="no-referrer"
             onLoad={handleImageLoad}

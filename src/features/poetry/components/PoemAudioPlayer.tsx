@@ -30,6 +30,7 @@ import {
 import { isAdmin } from '../../../config/admin';
 import { useAuthSession } from '../../../context/AuthContext';
 import {
+  POETRY_API_BASE,
   PoemAudioError,
   deleteCachedPoemAudio,
   detectDefaultPoemAudioPreset,
@@ -283,8 +284,35 @@ export function PoemAudioPlayer({
       abortRef.current = controller;
 
       const audio = audioRef.current;
+      // Fast-Path 1-Tap Streaming for known cached presets (preserves iOS Safari user gesture + avoids multi-MB RAM buffering)
+      if (audio && !options?.cacheBust && cachedPresetsSet.has(targetPreset)) {
+        try {
+          if (blobUrlRef.current) {
+            URL.revokeObjectURL(blobUrlRef.current);
+            blobUrlRef.current = null;
+          }
+          const streamUrl = `${POETRY_API_BASE}/poems/${encodeURIComponent(poemId)}/audio?preset=${encodeURIComponent(targetPreset)}`;
+          activePresetLoadedRef.current = targetPreset;
+          setErrorMessage(null);
+          setTruncated(false);
+          setCurrentTime(0);
+          setDuration(0);
+          setPhase('ready');
+          audio.src = streamUrl;
+          audio.playbackRate = playbackRate;
+          audio.load();
+          await audio.play();
+          setIsPlaying(true);
+          return;
+        } catch {
+          // Fall back cleanly to full fetch + blob path if direct streaming fails
+        }
+      }
+
       if (audio) {
         audio.pause();
+        // Synchronously prime audio element inside user gesture for iOS Safari
+        audio.load();
       }
       setIsPlaying(false);
       setErrorMessage(null);
@@ -319,7 +347,7 @@ export function PoemAudioPlayer({
         setErrorMessage(describeAdminAudioDiagnostic(err));
       }
     },
-    [disabled, poemId, poetName, eraName, title, excerpt, canAdmin, user?.email, attachBlobAndPlay, onAudioPresetCached],
+    [disabled, poemId, poetName, eraName, title, excerpt, canAdmin, user?.email, attachBlobAndPlay, onAudioPresetCached, cachedPresetsSet, playbackRate],
   );
 
   const handlePresetClick = (nextPreset: ResolvedPoemAudioPreset) => {
@@ -528,6 +556,8 @@ export function PoemAudioPlayer({
       <audio
         ref={audioRef}
         preload="metadata"
+        playsInline
+        crossOrigin="anonymous"
         className="hidden"
         onLoadedMetadata={(e) => {
           const el = e.currentTarget;

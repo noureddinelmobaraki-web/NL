@@ -30,6 +30,8 @@ import {
   loadPoetPortraitOverrides,
   subscribePoetPortraitOverrides,
 } from '../services/poetPortraitOverridesService';
+import { normalizePoetKey } from '../services/arabicSearchNormalizer';
+import { fetchPublicPortraitsManifest } from '../services/poetrySearchEngine';
 import type { PoetPortraitSource, WikiPoetInfo } from '../types/poetry.types';
 
 export interface UsePoetPortraitOptions {
@@ -37,6 +39,7 @@ export interface UsePoetPortraitOptions {
   poetName?: string;
   eraName?: string;
   wikiSlug?: string;
+  portraitKey?: string | null;
   initialWiki?: WikiPoetInfo | null;
   enabled: boolean;
   /** Viewport dwell delay (ms) before triggering AI portrait generation. */
@@ -47,6 +50,7 @@ export interface UsePoetPortraitResult {
   wiki: WikiPoetInfo | null;
   portraitUrl: string | null;
   portraitSource: PoetPortraitSource;
+  portraitAttribution: string | null;
   isGenerating: boolean;
   hasAdminOverride: boolean;
   adminOverrideUrl: string | null;
@@ -77,6 +81,7 @@ export function usePoetPortrait({
   poetName,
   eraName,
   wikiSlug,
+  portraitKey = null,
   initialWiki = null,
   enabled,
   dwellMs = 0,
@@ -92,6 +97,11 @@ export function usePoetPortrait({
     return resolveInitialTier0Portrait(poetKey).source;
   });
   const [isGenerating, setIsGenerating] = useState(false);
+  const [hfPortrait, setHfPortrait] = useState<{
+    key: string;
+    url: string;
+    attribution: string | null;
+  } | null>(null);
   const [forcedPortrait, setForcedPortrait] = useState<{
     key: string;
     url: string;
@@ -150,6 +160,49 @@ export function usePoetPortrait({
     }
   }, [forcedPortrait, poetKey]);
 
+  // Tier 1.5: Resolve verified CC0 / Wikimedia portraits from public HF portraits-manifest.json (v3)
+  useEffect(() => {
+    if (!enabled || !poetKey) return undefined;
+    const controller = new AbortController();
+    let active = true;
+
+    void fetchPublicPortraitsManifest(controller.signal).then((manifest) => {
+      if (!active || !manifest?.items || !manifest.baseUrl) return;
+      const candidates: string[] = [];
+      if (portraitKey) candidates.push(portraitKey.trim());
+      if (poetId) candidates.push(poetId.trim());
+      const normName = poetName ? normalizePoetKey(poetName) : '';
+      if (normName) {
+        const aliased = manifest.aliases?.[normName];
+        if (aliased) candidates.push(aliased);
+        candidates.push(normName);
+      }
+      if (poetName && manifest.aliases?.[poetName.trim()]) {
+        candidates.push(manifest.aliases[poetName.trim()]);
+      }
+
+      for (const key of candidates) {
+        const entry = manifest.items[key];
+        if (entry?.p) {
+          const base = manifest.baseUrl.replace(/\/+$/, '');
+          const rel = entry.p.replace(/^\/+/, '');
+          setHfPortrait({
+            key: poetKey,
+            url: `${base}/${rel}`,
+            attribution: entry.attribution || entry.license || null,
+          });
+          return;
+        }
+      }
+      setHfPortrait((prev) => (prev?.key === poetKey ? null : prev));
+    });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [enabled, poetKey, poetId, poetName, portraitKey]);
+
   // Fetch Wikipedia / Wikidata / Strict Commons metadata
   useEffect(() => {
     if (!enabled || !poetName) return undefined;
@@ -199,6 +252,18 @@ export function usePoetPortrait({
       setResolvedSource(forcedPortrait.source);
       setIsGenerating(false);
       return undefined;
+    }
+
+    // Tier 1.5: Verified Public HF Portraits Manifest v3 (zero R2 writes, zero Workers AI quota)
+    if (hfPortrait && hfPortrait.key === poetKey) {
+      const claimedHf = claimUniquePoetPortrait(poetKey, hfPortrait.url);
+      if (claimedHf) {
+        setCachedPoetPortraitUrl(poetKey, claimedHf, 'hf-public');
+        setResolvedUrl(claimedHf);
+        setResolvedSource('hf-public');
+        setIsGenerating(false);
+        return undefined;
+      }
     }
 
     // Instant Tier 0: If cached in localStorage (`nl_poet_portrait_url_cache_v2`), display on frame 1
@@ -314,12 +379,16 @@ export function usePoetPortrait({
       controller.abort();
       setIsGenerating(false);
     };
-  }, [enabled, poetKey, wiki, dwellMs, overrideTick, forcedPortrait]);
+  }, [enabled, poetKey, wiki, dwellMs, overrideTick, forcedPortrait, hfPortrait]);
 
   return {
     wiki,
     portraitUrl: resolvedUrl,
     portraitSource: resolvedSource,
+    portraitAttribution:
+      resolvedSource === 'hf-public' && hfPortrait?.key === poetKey
+        ? hfPortrait.attribution
+        : null,
     isGenerating,
     hasAdminOverride,
     adminOverrideUrl,

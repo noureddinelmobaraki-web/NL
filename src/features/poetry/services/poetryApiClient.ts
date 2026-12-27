@@ -16,6 +16,7 @@ import type {
   PoemItem,
   PoemProviderName,
   PoemResolutionMeta,
+  PoemVerseAnnotation,
   PoetPortraitSource,
   PoetryQuote,
   PoetrySearchResult,
@@ -23,6 +24,7 @@ import type {
   TaxonomyItem,
   WikiPoetInfo,
 } from '../types/poetry.types';
+import { fetchPublicPoemFromChunk, searchPoetryInstant } from './poetrySearchEngine';
 
 export const POETRY_API_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev/poetry';
 
@@ -664,19 +666,30 @@ function normalizeTaxonomyItem(raw: unknown): TaxonomyItem | null {
 function normalizePoet(raw: unknown): PoetItem | null {
   const r = asRecord(raw);
   if (!r) return null;
-  const id = pickId(r.id);
+  const id = pickId(r.id, r.slug);
   const name = pickStr(r.name, r.full_name, r.title);
   if (!id || !name) return null;
   const eraObj = asRecord(r.era);
   return {
     id,
+    slug: pickStr(r.slug) || undefined,
     name,
-    eraId: pickId(eraObj?.id, r.era_id) || undefined,
-    eraName: pickStr(eraObj?.name, r.era_name, typeof r.era === 'string' ? r.era : '') || undefined,
-    poemsCount: pickNum(r.poems_count, r.count),
+    eraId: pickId(eraObj?.id, r.era_id, r.eraId) || undefined,
+    eraName:
+      pickStr(eraObj?.name, r.eraName, r.era_name, typeof r.era === 'string' ? r.era : '') ||
+      undefined,
+    eraSlug: pickStr(r.eraSlug, r.era_slug) || undefined,
+    poemsCount: pickNum(r.poemsCount, r.poems_count, r.count),
+    versesCount: pickNum(r.versesCount, r.verses_count),
     bio: pickStr(r.bio, r.biography, r.description, r.about) || undefined,
+    nickname: pickStr(r.nickname) || undefined,
+    datesHijri: pickStr(r.datesHijri, r.dates_hijri) || undefined,
+    datesGregorian: pickStr(r.datesGregorian, r.dates_gregorian) || undefined,
     country: pickStr(r.country, r.origin) || undefined,
-    wikiSlug: pickStr(r.wiki_slug, r.wikiSlug) || undefined,
+    gender: pickStr(r.gender) || undefined,
+    wikiSlug: pickStr(r.wikiSlug, r.wiki_slug) || undefined,
+    wikidataQid: pickStr(r.wikidataQid, r.wikidata_qid) || undefined,
+    portraitKey: pickStr(r.portraitKey, r.portrait_key) || undefined,
   };
 }
 
@@ -701,6 +714,11 @@ function extractPoemBody(r: Record<string, unknown>): string {
     return r.verses
       .map((v) => {
         if (typeof v === 'string') return v.trim();
+        if (Array.isArray(v)) {
+          const first = typeof v[0] === 'string' ? v[0].trim() : '';
+          const second = typeof v[1] === 'string' ? v[1].trim() : '';
+          return second ? `${first}\n${second}` : first;
+        }
         const vr = asRecord(v);
         if (!vr) return '';
         const first = pickStr(vr.first, vr.sadr, vr.right, vr.hemistich_1, vr.text);
@@ -718,6 +736,40 @@ function extractPoemBody(r: Record<string, unknown>): string {
   return '';
 }
 
+function extractVerseAnnotations(raw: unknown): PoemVerseAnnotation[] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: PoemVerseAnnotation[] = [];
+  for (const item of raw) {
+    const rec = asRecord(item);
+    if (!rec) continue;
+    const verseIndex = pickNum(rec.verseIndex, rec.verse_index, rec.index);
+    const text = pickStr(rec.text, rec.body, rec.note);
+    if (verseIndex !== undefined && text) {
+      out.push({ verseIndex, text });
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
+function extractVerseTuples(raw: unknown): [string, string][] | undefined {
+  if (!Array.isArray(raw) || raw.length === 0) return undefined;
+  const out: [string, string][] = [];
+  for (const item of raw) {
+    if (Array.isArray(item)) {
+      const first = typeof item[0] === 'string' ? item[0].trim() : '';
+      const second = typeof item[1] === 'string' ? item[1].trim() : '';
+      if (first || second) out.push([first, second]);
+    } else {
+      const rec = asRecord(item);
+      if (!rec) continue;
+      const first = pickStr(rec.first, rec.sadr, rec.right, rec.hemistich_1, rec.text);
+      const second = pickStr(rec.second, rec.ajuz, rec.left, rec.hemistich_2);
+      if (first || second) out.push([first, second]);
+    }
+  }
+  return out.length > 0 ? out : undefined;
+}
+
 function normalizePoem(raw: unknown, fallbackPoet?: { id?: string; name?: string }): PoemItem | null {
   const r = asRecord(raw);
   if (!r) return null;
@@ -730,10 +782,11 @@ function normalizePoem(raw: unknown, fallbackPoet?: { id?: string; name?: string
   const meterObj = asRecord(r.meter) ?? asRecord(r.bahr);
   const rhymeObj = asRecord(r.rhyme) ?? asRecord(r.qafiya);
 
-  const poetId = pickId(poetObj?.id, r.poet_id, r.author_id, fallbackPoet?.id);
+  const poetId = pickId(poetObj?.id, r.poetId, r.poet_id, r.author_id, fallbackPoet?.id);
   const poetName =
     pickStr(
       poetObj?.name,
+      r.poetName,
       r.poet_name,
       r.author_name,
       typeof r.poet === 'string' ? r.poet : '',
@@ -741,26 +794,58 @@ function normalizePoem(raw: unknown, fallbackPoet?: { id?: string; name?: string
     ) || 'شاعر عربي';
 
   const rawBody = extractPoemBody(r);
+  const firstHemistich = pickStr(r.firstHemistich, r.first_hemistich) || undefined;
   const excerpt =
     pickStr(r.excerpt, r.snippet, r.preview, r.short_text) ||
+    firstHemistich ||
     (rawBody ? rawBody.slice(0, 240).trim() : undefined);
+
+  const rawLayout = r.displayLayout ?? r.display_layout;
 
   return {
     id,
     title,
     poetId: poetId || undefined,
     poetName,
-    eraId: pickId(eraObj?.id, r.era_id) || undefined,
-    eraName: pickStr(eraObj?.name, r.era_name, typeof r.era === 'string' ? r.era : '') || undefined,
-    meterId: pickId(meterObj?.id, r.meter_id) || undefined,
+    eraId: pickId(eraObj?.id, r.eraId, r.era_id) || undefined,
+    eraName:
+      pickStr(eraObj?.name, r.eraName, r.era_name, typeof r.era === 'string' ? r.era : '') ||
+      undefined,
+    eraSlug: pickStr(r.eraSlug, r.era_slug) || undefined,
+    meterId: pickId(meterObj?.id, r.meterId, r.meter_id) || undefined,
     meterName:
-      pickStr(meterObj?.name, r.meter_name, typeof r.meter === 'string' ? r.meter : '') || undefined,
-    rhymeId: pickId(rhymeObj?.id, r.rhyme_id) || undefined,
+      pickStr(
+        meterObj?.name,
+        r.meterName,
+        r.meter_name,
+        typeof r.meter === 'string' ? r.meter : '',
+      ) || undefined,
+    subMeter: pickStr(r.subMeter, r.sub_meter) || undefined,
+    rhymeId: pickId(rhymeObj?.id, r.rhymeId, r.rhyme_id) || undefined,
     rhymeName:
-      pickStr(rhymeObj?.name, r.rhyme_name, typeof r.rhyme === 'string' ? r.rhyme : '') || undefined,
+      pickStr(
+        rhymeObj?.name,
+        r.rhymeName,
+        r.rhyme_name,
+        typeof r.rhyme === 'string' ? r.rhyme : '',
+      ) || undefined,
+    theme: pickStr(r.theme) || undefined,
     excerpt,
-    versesCount: pickNum(r.verses_count, r.lines_count, r.count),
-    displayLayout: r.display_layout ? normalizeDisplayLayout(r.display_layout) : undefined,
+    firstHemistich,
+    versesCount: pickNum(r.versesCount, r.verses_count, r.lines_count, r.count),
+    hasSharh:
+      typeof r.hasSharh === 'boolean'
+        ? r.hasSharh
+        : typeof r.has_sharh === 'boolean'
+          ? r.has_sharh
+          : undefined,
+    hasIrab:
+      typeof r.hasIrab === 'boolean'
+        ? r.hasIrab
+        : typeof r.has_irab === 'boolean'
+          ? r.has_irab
+          : undefined,
+    displayLayout: rawLayout ? normalizeDisplayLayout(rawLayout) : undefined,
   };
 }
 
@@ -1236,6 +1321,7 @@ const VALID_POEM_PROVIDERS = new Set<PoemProviderName>([
   'qafiyah',
   'ashaar',
   'wikisource',
+  'hf-public',
   'admin',
 ]);
 
@@ -1348,7 +1434,23 @@ export async function fetchPoemFullText(
   const queryStr = qs.toString();
   const url = `${POETRY_API_BASE}/poems/${cleanId}${queryStr ? `?${queryStr}` : ''}`;
 
-  const raw = await fetchCachedJson<unknown>(`poem-full:${cleanId}`, url, signal);
+  let raw: unknown = null;
+  if (/^[0-9a-f]{12}$/i.test(trimmed)) {
+    const chunkRec = await fetchPublicPoemFromChunk(trimmed, signal);
+    if (chunkRec) {
+      raw = {
+        data: chunkRec,
+        _nl_meta: {
+          provider: 'hf-public',
+          enrichedFields: [],
+          cacheTier: 'hf',
+        },
+      };
+    }
+  }
+  if (!raw) {
+    raw = await fetchCachedJson<unknown>(`poem-full:${cleanId}`, url, signal);
+  }
   const root = asRecord(raw);
   const target = asRecord(root?.data) ?? asRecord(root?.poem) ?? root ?? {};
 
@@ -1364,12 +1466,18 @@ export async function fetchPoemFullText(
     cleanTitle || hints?.title,
     cleanPoet || hints?.poetName,
   );
+  const verses = extractVerseTuples(target.verses);
+  const sharh = extractVerseAnnotations(target.sharh);
+  const vocab = extractVerseAnnotations(target.vocab);
+  const irab = extractVerseAnnotations(target.irab);
+  const qualityScore = pickNum(target.qualityScore, target.quality_score);
   const displayLayout = normalizeDisplayLayout(
-    target.display_layout ?? target.layout ?? target.style,
+    target.displayLayout ?? target.display_layout ?? target.layout ?? target.style,
   );
   const poetObj = asRecord(target.poet) ?? asRecord(target.author);
   const poetBio =
-    pickStr(target.poet_bio, poetObj?.bio, poetObj?.biography, poetObj?.description) || undefined;
+    pickStr(target.poetBio, target.poet_bio, poetObj?.bio, poetObj?.biography, poetObj?.description) ||
+    undefined;
   const cachedAudioPresets = extractCachedAudioPresets(raw);
   const archiveRec = asRecord(root?._nl_archive);
   const archiveSource = typeof archiveRec?.source === 'string' ? archiveRec.source : undefined;
@@ -1380,8 +1488,15 @@ export async function fetchPoemFullText(
     title: cleanTitle,
     poetName: cleanPoet,
     body,
+    verses,
     displayLayout,
     poetBio,
+    sharh,
+    vocab,
+    irab,
+    hasSharh: base.hasSharh ?? Boolean(sharh && sharh.length > 0),
+    hasIrab: base.hasIrab ?? Boolean(irab && irab.length > 0),
+    qualityScore,
     cachedAudioPresets,
     archiveSource,
     _nl_meta: resolutionMeta,
@@ -1560,35 +1675,71 @@ export async function searchPoetry(
   });
 
   const url = `${POETRY_API_BASE}/search?${qs.toString()}`;
-  const raw = await fetchCachedJson<unknown>(`search:${qs.toString()}`, url, signal);
-  const root = asRecord(raw);
-  const data = asRecord(root?.data) ?? root;
+  const [instantSettled, remoteSettled] = await Promise.allSettled([
+    page === 1
+      ? searchPoetryInstant(q, { limitPoets: perPage, limitPoems: perPage, signal })
+      : Promise.resolve({ poets: [] as PoetItem[], poems: [] as PoemItem[], suggestions: [] }),
+    fetchCachedJson<unknown>(`search:${qs.toString()}`, url, signal),
+  ]);
 
-  const rawPoets = Array.isArray(data?.poets)
-    ? data.poets
-    : extractArray(data?.poets, ['data', 'items']);
-  const rawPoems = Array.isArray(data?.poems)
-    ? data.poems
-    : extractArray(data?.poems, ['data', 'items']);
+  if (instantSettled.status === 'rejected' && remoteSettled.status === 'rejected') {
+    throw remoteSettled.reason;
+  }
 
-  const poets = rawPoets.map(normalizePoet).filter((p): p is PoetItem => p !== null);
-  const poems = rawPoems.map((p) => normalizePoem(p)).filter((p): p is PoemItem => p !== null);
+  const instantPoets = instantSettled.status === 'fulfilled' ? instantSettled.value.poets : [];
+  const instantPoems = instantSettled.status === 'fulfilled' ? instantSettled.value.poems : [];
 
-  // Fallback when /search returns a flat array of mixed/poem objects under `data`
-  if (poets.length === 0 && poems.length === 0) {
-    const flat = extractArray(raw, ['data', 'results', 'items']);
-    for (const item of flat) {
-      const rec = asRecord(item);
-      if (!rec) continue;
-      const typeStr = String(rec.type ?? '').toLowerCase();
-      if (typeStr === 'poet' || (!rec.title && rec.name && !rec.poet_id)) {
-        const p = normalizePoet(rec);
-        if (p) poets.push(p);
-      } else {
-        const pm = normalizePoem(rec);
-        if (pm) poems.push(pm);
+  const remotePoets: PoetItem[] = [];
+  const remotePoems: PoemItem[] = [];
+
+  if (remoteSettled.status === 'fulfilled') {
+    const raw = remoteSettled.value;
+    const root = asRecord(raw);
+    const data = asRecord(root?.data) ?? root;
+
+    const rawPoets = Array.isArray(data?.poets)
+      ? data.poets
+      : extractArray(data?.poets, ['data', 'items']);
+    const rawPoems = Array.isArray(data?.poems)
+      ? data.poems
+      : extractArray(data?.poems, ['data', 'items']);
+
+    remotePoets.push(...rawPoets.map(normalizePoet).filter((p): p is PoetItem => p !== null));
+    remotePoems.push(...rawPoems.map((p) => normalizePoem(p)).filter((p): p is PoemItem => p !== null));
+
+    // Fallback when /search returns a flat array of mixed/poem objects under `data`
+    if (remotePoets.length === 0 && remotePoems.length === 0) {
+      const flat = extractArray(raw, ['data', 'results', 'items']);
+      for (const item of flat) {
+        const rec = asRecord(item);
+        if (!rec) continue;
+        const typeStr = String(rec.type ?? '').toLowerCase();
+        if (typeStr === 'poet' || (!rec.title && rec.name && !rec.poet_id && !rec.poetId)) {
+          const p = normalizePoet(rec);
+          if (p) remotePoets.push(p);
+        } else {
+          const pm = normalizePoem(rec);
+          if (pm) remotePoems.push(pm);
+        }
       }
     }
+  }
+
+  const poets: PoetItem[] = [];
+  const seenPoetKeys = new Set<string>();
+  for (const p of [...instantPoets, ...remotePoets]) {
+    const key = normalizePoetDedupeKey(p.name) || p.id;
+    if (seenPoetKeys.has(key)) continue;
+    seenPoetKeys.add(key);
+    poets.push(p);
+  }
+
+  const poems: PoemItem[] = [];
+  const seenPoemIds = new Set<string>();
+  for (const pm of [...instantPoems, ...remotePoems]) {
+    if (seenPoemIds.has(pm.id)) continue;
+    seenPoemIds.add(pm.id);
+    poems.push(pm);
   }
 
   return {

@@ -9,7 +9,7 @@
  *   Quotes feed, Saved Poems cloud sync (`useUserLibrary` category: 'poetry'), and clean deep links.
  */
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { memo, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
@@ -56,6 +56,7 @@ import {
   searchPoetry,
 } from './services/poetryApiClient';
 import { loadPoetPortraitOverrides } from './services/poetPortraitOverridesService';
+import { prewarmPoetrySearchIndex } from './services/poetrySearchEngine';
 import type {
   PoemItem,
   PoetryQuote,
@@ -66,6 +67,8 @@ import type {
 import { PoetCard } from './components/PoetCard';
 import { PoetDetailPanel } from './components/PoetDetailPanel';
 import { PoemReaderModal } from './components/PoemReaderModal';
+import { NameInVerseModal } from './components/NameInVerseModal';
+import type { NameInVerseResult } from './services/nameInVerseService';
 import { AdminArchiveDrawerButton } from '../universalVault/components/AdminArchiveDrawerButton';
 import { trackVaultActivity } from '../universalVault/vaultActivityQueue';
 import {
@@ -197,8 +200,21 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   const [selectedPoetWiki, setSelectedPoetWiki] = useState<WikiPoetInfo | null>(null);
   const [activePoemId, setActivePoemId] = useState<string | null>(null);
   const [activePoemPreview, setActivePoemPreview] = useState<PoemItem | null>(null);
+  const [activePoemHighlight, setActivePoemHighlight] = useState<{
+    verseIndex: number;
+    term: string;
+  } | null>(null);
+  const [nameInVerseOpen, setNameInVerseOpen] = useState(false);
 
   const deepLinkInitializedRef = useRef(false);
+
+  // Idle prewarm for instant <5ms Arabic search index on first keystroke
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      prewarmPoetrySearchIndex();
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   // Partition eras into Historical Eras vs Countries
   const { historicalEras, countryEras } = useMemo(() => {
@@ -799,6 +815,15 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
 
           {/* Saved Poems Quick Toggle + Admin Archive */}
           <div className="order-2 sm:order-3 flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setNameInVerseOpen(true)}
+              className="inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-3 py-2 rounded-xl border border-amber-300/35 bg-amber-400/14 hover:bg-amber-400/24 text-xs font-semibold text-amber-100 cursor-pointer transition whitespace-nowrap shrink-0"
+              title="ابحث عن اسمك في أبيات الشعر العربي"
+            >
+              <Sparkles size={14} className="text-amber-300" aria-hidden="true" />
+              <span>اسمك في بيت شعر</span>
+            </button>
             <AdminArchiveDrawerButton toolScope="poetry" />
             <button
               type="button"
@@ -1312,7 +1337,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                   type="button"
                   disabled={page <= 1}
                   onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.08] disabled:opacity-35 disabled:cursor-not-allowed border border-amber-200/15 hover:border-amber-300/35 text-xs font-semibold text-stone-200 hover:text-amber-100 cursor-pointer transition backdrop-blur-sm"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.08] disabled:opacity-35 disabled:cursor-not-allowed border border-amber-200/15 hover:border-amber-300/35 text-xs font-semibold text-stone-200 hover:text-amber-100 cursor-pointer transition"
                 >
                   <ChevronRight size={14} aria-hidden="true" />
                   <span>السابق</span>
@@ -1324,7 +1349,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                   type="button"
                   disabled={!hasMore}
                   onClick={() => setPage((p) => p + 1)}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.08] disabled:opacity-35 disabled:cursor-not-allowed border border-amber-200/15 hover:border-amber-300/35 text-xs font-semibold text-stone-200 hover:text-amber-100 cursor-pointer transition backdrop-blur-sm"
+                  className="inline-flex items-center min-h-[44px] sm:min-h-0 gap-1.5 px-4 py-2 rounded-xl bg-white/[0.04] hover:bg-amber-400/[0.08] disabled:opacity-35 disabled:cursor-not-allowed border border-amber-200/15 hover:border-amber-300/35 text-xs font-semibold text-stone-200 hover:text-amber-100 cursor-pointer transition"
                 >
                   <span>التالي</span>
                   <ChevronLeft size={14} aria-hidden="true" />
@@ -1335,6 +1360,24 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
         )}
       </main>
 
+      {/* Instant Name-in-Verse Modal */}
+      <NameInVerseModal
+        open={nameInVerseOpen}
+        onClose={() => setNameInVerseOpen(false)}
+        onOpenPoem={(hit: NameInVerseResult, searchedName: string) => {
+          setNameInVerseOpen(false);
+          setActivePoemHighlight({ verseIndex: hit.verseIndex, term: searchedName });
+          setActivePoemId(hit.poemId);
+          setActivePoemPreview({
+            id: hit.poemId,
+            title: hit.title || 'قصيدة',
+            poetName: hit.poetName,
+            eraName: hit.eraName,
+            excerpt: `${hit.sadr} · ${hit.ajuz}`,
+          });
+        }}
+      />
+
       {/* Editorial Poem Reader Modal */}
       {activePoemId && (
         <PoemReaderModal
@@ -1343,9 +1386,12 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
           isSaved={isPoemSaved(activePoemId)}
           onToggleSave={handleToggleSavePoem}
           onOpenPoet={handleOpenPoetById}
+          highlightVerseIndex={activePoemHighlight?.verseIndex ?? null}
+          highlightTerm={activePoemHighlight?.term ?? null}
           onClose={() => {
             setActivePoemId(null);
             setActivePoemPreview(null);
+            setActivePoemHighlight(null);
           }}
         />
       )}
@@ -1360,7 +1406,7 @@ interface PoemGridCardProps {
   onToggleSave: (poem: PoemItem) => void;
 }
 
-function PoemGridCard({ poem, saved, onOpen, onToggleSave }: PoemGridCardProps) {
+const PoemGridCard = memo(function PoemGridCard({ poem, saved, onOpen, onToggleSave }: PoemGridCardProps) {
   const excerpt = poem.excerpt ? poem.excerpt.slice(0, 240) : '';
   return (
     <article
@@ -1433,6 +1479,6 @@ function PoemGridCard({ poem, saved, onOpen, onToggleSave }: PoemGridCardProps) 
       </div>
     </article>
   );
-}
+});
 
 export default PoetryPage;

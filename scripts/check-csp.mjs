@@ -104,6 +104,10 @@ for (const relPath of htmlTargets) {
     'https://tiles.openfreemap.org',
     'https://tilecache.rainviewer.com',
     WORKER_FRAME_ORIGIN,
+    'https://huggingface.co',
+    'https://cdn-lfs.huggingface.co',
+    'https://cdn-lfs-us-1.hf.co',
+    'https://*.hf.co',
   ];
   const imgSrcMatch = cspContent.match(/img-src\s+([^;]+);/);
   if (!imgSrcMatch) {
@@ -128,6 +132,12 @@ for (const relPath of htmlTargets) {
     'https://pixabay.com',
     'https://audio-ssl.itunes.apple.com',
     WORKER_FRAME_ORIGIN,
+    'https://huggingface.co',
+    'https://cdn-lfs.huggingface.co',
+    'https://cdn-lfs-us-1.hf.co',
+    'https://*.hf.co',
+    'https://archive.org',
+    'https://*.archive.org',
   ];
   const mediaSrcMatch = cspContent.match(/media-src\s+([^;]+);/);
   if (!mediaSrcMatch) {
@@ -175,6 +185,12 @@ for (const relPath of htmlTargets) {
     'https://en.wikipedia.org',
     'https://gibs.earthdata.nasa.gov',
     WORKER_FRAME_ORIGIN,
+    'https://huggingface.co',
+    'https://cdn-lfs.huggingface.co',
+    'https://cdn-lfs-us-1.hf.co',
+    'https://*.hf.co',
+    'https://archive.org',
+    'https://*.archive.org',
   ];
   const connectSrcMatch = cspContent.match(/connect-src\s+([^;]+);/);
   if (!connectSrcMatch) {

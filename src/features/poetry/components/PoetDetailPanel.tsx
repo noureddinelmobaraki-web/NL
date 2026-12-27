@@ -8,7 +8,7 @@
  *   Admin portrait governance toolbar (owner only), and paginated poems list.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bookmark,
   BookmarkCheck,
@@ -71,6 +71,8 @@ export function PoetDetailPanel({
   const [lastPage, setLastPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [bioExpanded, setBioExpanded] = useState(false);
+  const poetNameRef = useRef<string | undefined>(initialPoet?.name);
 
   // Admin portrait governance UI state
   const [overrideInput, setOverrideInput] = useState('');
@@ -85,8 +87,13 @@ export function PoetDetailPanel({
   useBackToClose(true, onBack, { priority: 18, layerId: `poetry-poet-${poetId}` });
 
   useEffect(() => {
+    poetNameRef.current = poet?.name;
+  }, [poet?.name]);
+
+  useEffect(() => {
     setPoet(initialPoet);
     setPage(1);
+    setBioExpanded(false);
     setAdminFeedback(null);
   }, [poetId, initialPoet]);
 
@@ -116,6 +123,8 @@ export function PoetDetailPanel({
   const {
     wiki,
     portraitUrl,
+    portraitSource,
+    portraitAttribution,
     isGenerating,
     hasAdminOverride,
     adminOverrideUrl,
@@ -126,6 +135,7 @@ export function PoetDetailPanel({
     poetName: poet?.name,
     eraName: poet?.eraName,
     wikiSlug: poet?.wikiSlug,
+    portraitKey: poet?.portraitKey,
     initialWiki,
     enabled: Boolean(poet?.name),
     dwellMs: 0,
@@ -142,7 +152,7 @@ export function PoetDetailPanel({
       try {
         const res = await fetchPoetPoems(
           poetId,
-          { page: targetPage, perPage: 20, poetName: poet?.name },
+          { page: targetPage, perPage: 20, poetName: poetNameRef.current },
           signal,
         );
         if (signal?.aborted) return;
@@ -161,7 +171,7 @@ export function PoetDetailPanel({
         if (!signal?.aborted) setLoading(false);
       }
     },
-    [poetId, poet?.name],
+    [poetId],
   );
 
   useEffect(() => {
@@ -171,7 +181,10 @@ export function PoetDetailPanel({
   }, [page, loadPoems]);
 
   const displayName = poet?.name || 'الشاعر';
-  const bioText = wiki?.extract || poet?.bio || null;
+  const bioText =
+    poet?.bio && (!wiki?.extract || poet.bio.length >= wiki.extract.length)
+      ? poet.bio
+      : wiki?.extract || poet?.bio || null;
 
   const handleSaveOverride = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -289,6 +302,11 @@ export function PoetDetailPanel({
               isGenerating={isGenerating || adminRegenerating}
               size="detail"
             />
+            {portraitSource === 'hf-public' && portraitAttribution && (
+              <span className="mt-1.5 text-[10px] text-stone-500 text-center max-w-[120px] truncate">
+                {portraitAttribution}
+              </span>
+            )}
           </div>
 
           <div className="min-w-0 flex-1 space-y-2.5">
@@ -300,10 +318,24 @@ export function PoetDetailPanel({
                 {displayName}
               </h2>
               <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
-                {poet?.eraName && <span>{poet.eraName}</span>}
-                {poet?.eraName && poet?.poemsCount !== undefined && (
-                  <span aria-hidden="true" className="text-stone-600">
-                    ·
+                {poet?.eraName && (
+                  <span className="px-2 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/25 text-amber-200/95">
+                    {poet.eraName}
+                  </span>
+                )}
+                {poet?.datesHijri && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300 tabular-nums">
+                    {poet.datesHijri}
+                  </span>
+                )}
+                {poet?.datesGregorian && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300 tabular-nums">
+                    {poet.datesGregorian}
+                  </span>
+                )}
+                {poet?.country && (
+                  <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300">
+                    {poet.country}
                   </span>
                 )}
                 {poet?.poemsCount !== undefined && (
@@ -311,13 +343,38 @@ export function PoetDetailPanel({
                     {poet.poemsCount.toLocaleString('ar-EG')} قصيدة
                   </span>
                 )}
+                {poet?.versesCount !== undefined && poet.versesCount > 0 && (
+                  <>
+                    <span aria-hidden="true" className="text-stone-600">
+                      ·
+                    </span>
+                    <span className="tabular-nums">
+                      {poet.versesCount.toLocaleString('ar-EG')} بيت
+                    </span>
+                  </>
+                )}
               </div>
             </div>
 
             {bioText && (
-              <p className="text-sm text-stone-300/90 leading-[1.9] max-w-3xl">
-                {bioText}
-              </p>
+              <div className="space-y-1.5 max-w-3xl">
+                <p
+                  className={`text-sm text-stone-300/90 leading-[1.9] ${
+                    !bioExpanded && bioText.length > 280 ? 'line-clamp-3' : ''
+                  }`}
+                >
+                  {bioText}
+                </p>
+                {bioText.length > 280 && (
+                  <button
+                    type="button"
+                    onClick={() => setBioExpanded((v) => !v)}
+                    className="text-xs font-semibold text-amber-300/90 hover:text-amber-200 cursor-pointer transition"
+                  >
+                    {bioExpanded ? 'إخفاء جزء من النبذة' : 'قراءة النبذة كاملة'}
+                  </button>
+                )}
+              </div>
             )}
           </div>
         </div>
