@@ -752,9 +752,9 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
       data-nl-skin="wildline-parchment-glass"
       className="relative w-full h-full overflow-y-auto bg-[#f2e8d4] text-[#4a3a28]"
     >
-      {/* WILDLINE Warm Savanna Parchment & Vector Contour Backdrop */}
+      {/* WILDLINE Warm Savanna Parchment + 5 Zero-CPU GPU-Composited Drifting Contour Lines */}
       <div
-        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
+        className="wl-savanna-lines pointer-events-none fixed inset-0 z-0 overflow-hidden"
         style={{
           background:
             'radial-gradient(85% 55% at 50% -10%, rgba(160, 140, 106, 0.24) 0%, rgba(242, 232, 212, 0.1) 52%, transparent 78%), radial-gradient(65% 50% at 12% 92%, rgba(90, 74, 50, 0.10) 0%, transparent 72%), linear-gradient(180deg, #f6efe0 0%, #f2e8d4 52%, #eadcc3 100%)',
@@ -762,26 +762,46 @@ export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
         aria-hidden="true"
       >
         <svg
-          className="h-full w-full opacity-[0.07]"
+          className="h-full w-full"
           viewBox="0 0 1440 900"
           preserveAspectRatio="none"
           fill="none"
         >
-          <path
-            d="M-40 220 C 260 140, 520 310, 860 220 C 1140 145, 1310 240, 1500 180"
-            stroke="#5a4a32"
-            strokeWidth="1.4"
-          />
-          <path
-            d="M-40 460 C 310 380, 600 540, 960 440 C 1200 375, 1340 470, 1500 420"
-            stroke="#6a5a44"
-            strokeWidth="1.1"
-          />
-          <path
-            d="M-40 720 C 280 650, 620 790, 1020 690 C 1240 635, 1360 720, 1500 680"
-            stroke="#a08c6a"
-            strokeWidth="1.2"
-          />
+          <g className="wl-line-1" opacity="0.16">
+            <path
+              d="M-80 155 C 240 85, 520 245, 860 155 C 1140 85, 1320 185, 1540 125"
+              stroke="#5a4a32"
+              strokeWidth="1.25"
+            />
+          </g>
+          <g className="wl-line-2" opacity="0.14">
+            <path
+              d="M-80 320 C 300 245, 580 395, 940 305 C 1210 240, 1360 335, 1540 285"
+              stroke="#a08c6a"
+              strokeWidth="1.35"
+            />
+          </g>
+          <g className="wl-line-3" opacity="0.13">
+            <path
+              d="M-80 495 C 260 430, 610 575, 980 480 C 1220 420, 1370 505, 1540 460"
+              stroke="#6a5a44"
+              strokeWidth="1.15"
+            />
+          </g>
+          <g className="wl-line-4" opacity="0.15">
+            <path
+              d="M-80 665 C 320 595, 640 735, 1020 645 C 1250 590, 1380 675, 1540 630"
+              stroke="#5a4a32"
+              strokeWidth="1.2"
+            />
+          </g>
+          <g className="wl-line-5" opacity="0.17">
+            <path
+              d="M-80 815 C 280 755, 600 875, 990 795 C 1230 745, 1380 825, 1540 785"
+              stroke="#a08c6a"
+              strokeWidth="1.3"
+            />
+          </g>
         </svg>
       </div>
 

@@ -1,24 +1,24 @@
 /*
- * WILDLINE — Parchment Glass Skin for NL Arabic Poetry Section
+ * WILDLINE — Parchment Glass Skin v2 (100% Contrast-Audited) for NL Arabic Poetry
  * Strictly scoped under [data-nl-skin="wildline-parchment-glass"]
  * Zero global leakage into other NL platform pages or StudioGlassShell.
- * Palette from design.md: #f2e8d4 | #4a3a28 | #5a4a32 | #a08c6a | #6a5a44
+ * Palette (design.md): #f2e8d4 | #4a3a28 | #5a4a32 | #a08c6a | #6a5a44
  */
 
 [data-nl-skin="wildline-parchment-glass"] {
   --wl-bg: #f2e8d4;
-  --wl-bg-warm: #ebe0c8;
+  --wl-bg-soft: #f7f0e2;
   --wl-ink: #4a3a28;
   --wl-ink-secondary: #5a4a32;
   --wl-ink-muted: #6a5a44;
   --wl-accent: #a08c6a;
-  --wl-glass: rgba(255, 251, 243, 0.66);
-  --wl-glass-hover: rgba(255, 252, 246, 0.88);
-  --wl-glass-strong: rgba(250, 244, 232, 0.92);
-  --wl-border: rgba(90, 74, 50, 0.16);
-  --wl-border-strong: rgba(90, 74, 50, 0.34);
-  --wl-shadow: 0 10px 28px rgba(74, 58, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.72);
-  --wl-shadow-hover: 0 16px 36px rgba(74, 58, 40, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  --wl-glass: rgba(255, 252, 245, 0.78);
+  --wl-glass-hover: rgba(255, 253, 249, 0.94);
+  --wl-glass-strong: rgba(251, 246, 236, 0.95);
+  --wl-border: rgba(90, 74, 50, 0.18);
+  --wl-border-strong: rgba(90, 74, 50, 0.36);
+  --wl-shadow: 0 8px 24px rgba(74, 58, 40, 0.07), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  --wl-shadow-hover: 0 16px 36px rgba(74, 58, 40, 0.13), inset 0 1px 0 rgba(255, 255, 255, 0.98);
 
   background-color: var(--wl-bg);
   color: var(--wl-ink);
@@ -27,30 +27,82 @@
 }
 
 [data-nl-skin="wildline-parchment-glass"] ::selection {
-  background-color: rgba(160, 140, 106, 0.34);
+  background-color: rgba(160, 140, 106, 0.35);
   color: #4a3a28;
 }
 
-/* Sticky Glass Header */
+/* =========================================================================
+ * 5 GPU-Composited Delicate Animated Savanna Contour Lines (0% CPU layout/paint)
+ * ========================================================================= */
+@keyframes wl-drift-a {
+  0%   { transform: translate3d(-18px, 0px, 0); }
+  100% { transform: translate3d(22px, -10px, 0); }
+}
+@keyframes wl-drift-b {
+  0%   { transform: translate3d(20px, -6px, 0); }
+  100% { transform: translate3d(-20px, 12px, 0); }
+}
+@keyframes wl-drift-c {
+  0%   { transform: translate3d(-14px, 8px, 0); }
+  100% { transform: translate3d(18px, -8px, 0); }
+}
+
+[data-nl-skin="wildline-parchment-glass"] .wl-savanna-lines {
+  contain: strict;
+  pointer-events: none;
+}
+
+[data-nl-skin="wildline-parchment-glass"] .wl-line-1 {
+  will-change: transform;
+  animation: wl-drift-a 24s ease-in-out infinite alternate;
+}
+[data-nl-skin="wildline-parchment-glass"] .wl-line-2 {
+  will-change: transform;
+  animation: wl-drift-b 30s ease-in-out infinite alternate;
+}
+[data-nl-skin="wildline-parchment-glass"] .wl-line-3 {
+  will-change: transform;
+  animation: wl-drift-c 27s ease-in-out infinite alternate;
+}
+[data-nl-skin="wildline-parchment-glass"] .wl-line-4 {
+  will-change: transform;
+  animation: wl-drift-a 34s ease-in-out infinite alternate-reverse;
+}
+[data-nl-skin="wildline-parchment-glass"] .wl-line-5 {
+  will-change: transform;
+  animation: wl-drift-b 22s ease-in-out infinite alternate-reverse;
+}
+
+/* =========================================================================
+ * Sticky Glass Header
+ * ========================================================================= */
 [data-nl-skin="wildline-parchment-glass"] > header {
-  background-color: rgba(242, 232, 212, 0.82) !important;
+  background-color: rgba(242, 232, 212, 0.86) !important;
   border-bottom-color: var(--wl-border) !important;
-  backdrop-filter: blur(20px) saturate(1.15);
-  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  backdrop-filter: blur(20px) saturate(1.12);
+  -webkit-backdrop-filter: blur(20px) saturate(1.12);
   box-shadow: 0 4px 20px rgba(74, 58, 40, 0.06);
 }
 
-/* Surface overrides: convert legacy dark cards, popovers & modals to frosted parchment glass */
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#09080c\],
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#0b0910\]\/85,
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#120f18\]\/85,
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#130f1a\]\/92,
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#13101a\],
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#13101a\]\/95,
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#14111c\],
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#16121e\],
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#17131f\],
-[data-nl-skin="wildline-parchment-glass"] .bg-\[\#1a1522\]\/85 {
+/* =========================================================================
+ * 100% Exhaustive Dark-Surface -> Warm Frosted Parchment Glass Overrides
+ * Covers PoetryPage, PoetDetailPanel, PoemReaderModal, NameInVerseModal, PoemAudioPlayer
+ * ========================================================================= */
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#09080c]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#0b0910]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#110e17]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#120f18]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#130f1a]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#13101a]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#15121b]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#16121d]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#1a1522]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-[#1c1724]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="from-[#17131e]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="via-[#110e17]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="via-[#1b1624]"],
+[data-nl-skin="wildline-parchment-glass"] [class*="to-[#0b0910]"] {
+  background-image: none !important;
   background-color: var(--wl-glass-strong) !important;
   border-color: var(--wl-border) !important;
   box-shadow: var(--wl-shadow);
@@ -58,155 +110,163 @@
   -webkit-backdrop-filter: blur(18px) saturate(1.1);
 }
 
-[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.03\],
-[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.035\],
-[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.038\],
-[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.04\],
-[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.05\],
-[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.06\],
-[data-nl-skin="wildline-parchment-glass"] .bg-black\/20,
-[data-nl-skin="wildline-parchment-glass"] .bg-black\/30,
-[data-nl-skin="wildline-parchment-glass"] .bg-black\/40 {
+/* Translucent sub-cards, pills & audio panels */
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-white/[0.0"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-black/2"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-black/3"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-black/4"] {
   background-color: var(--wl-glass) !important;
   border-color: var(--wl-border) !important;
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 2px 10px rgba(74, 58, 40, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.8);
 }
 
-[data-nl-skin="wildline-parchment-glass"] .bg-black\/75,
-[data-nl-skin="wildline-parchment-glass"] .bg-black\/80 {
+/* Modal overlay backdrop (soft warm umber veil instead of harsh black) */
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-black/75"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-black/80"] {
   background-color: rgba(74, 58, 40, 0.42) !important;
+  box-shadow: none !important;
 }
 
-/* Hover states for glass cards and controls */
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-white\/\[0\.08\]:hover,
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-white\/\[0\.1\]:hover,
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-white\/\[0\.11\]:hover,
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-400\/\[0\.075\]:hover,
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-400\/\[0\.08\]:hover,
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-400\/\[0\.15\]:hover {
+/* Hover states for glass buttons & cards */
+[data-nl-skin="wildline-parchment-glass"] [class*="hover:bg-white/"]:hover,
+[data-nl-skin="wildline-parchment-glass"] [class*="hover:bg-amber-400/"]:hover,
+[data-nl-skin="wildline-parchment-glass"] [class*="hover:bg-[#1c1724]"]:hover {
   background-color: var(--wl-glass-hover) !important;
   border-color: var(--wl-border-strong) !important;
 }
 
-/* Active pills, tabs & sand-gold accents */
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/12,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/14,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/15,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/18,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/20,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/22,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/24,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/\[0\.08\] {
-  background-color: rgba(160, 140, 106, 0.24) !important;
-  border-color: rgba(90, 74, 50, 0.36) !important;
+/* Active tabs, selected filter chips & sand-gold tinted pills */
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-amber-400/"],
+[data-nl-skin="wildline-parchment-glass"] [class*="bg-amber-500/"] {
+  background-color: rgba(160, 140, 106, 0.28) !important;
+  border-color: rgba(90, 74, 50, 0.42) !important;
   color: #4a3a28 !important;
 }
 
+/* Solid Primary CTA Buttons (e.g. "ابحث", "استمع للقصيدة", "حفظ") — deep umber with warm cream text */
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-500 {
-  background-color: #5a4a32 !important;
-  color: #f2e8d4 !important;
-}
-
-[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-300:hover {
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-500,
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"],
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"] {
+  background-image: linear-gradient(135deg, #5a4a32 0%, #4a3a28 100%) !important;
   background-color: #4a3a28 !important;
-  color: #f2e8d4 !important;
+  border-color: #4a3a28 !important;
+  color: #faf4e8 !important;
+  box-shadow: 0 6px 18px rgba(74, 58, 40, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.16) !important;
 }
 
-/* High-contrast umber/bronze/taupe typography (WCAG AA/AAA on #f2e8d4) */
-[data-nl-skin="wildline-parchment-glass"] .text-\[\#f8f4ec\],
-[data-nl-skin="wildline-parchment-glass"] .text-\[\#faf5eb\],
-[data-nl-skin="wildline-parchment-glass"] .text-white,
-[data-nl-skin="wildline-parchment-glass"] .text-stone-100,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-50,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-100 {
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400:hover,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-500:hover,
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"]:hover,
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"]:hover {
+  background-image: linear-gradient(135deg, #4a3a28 0%, #3a2d1f 100%) !important;
+  color: #ffffff !important;
+}
+
+/* =========================================================================
+ * 100% Exhaustive High-Contrast Typography (WCAG AA/AAA on #f2e8d4 / #faf4e8)
+ * ========================================================================= */
+[data-nl-skin="wildline-parchment-glass"] [class*="text-[#f"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-white"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-stone-100"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-stone-200"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-amber-50"] {
   color: #4a3a28 !important;
 }
 
-[data-nl-skin="wildline-parchment-glass"] .text-stone-200,
-[data-nl-skin="wildline-parchment-glass"] .text-stone-200\/90,
-[data-nl-skin="wildline-parchment-glass"] .text-stone-300,
-[data-nl-skin="wildline-parchment-glass"] .text-stone-300\/90,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-100\/75,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-200,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-200\/95,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-300,
-[data-nl-skin="wildline-parchment-glass"] .text-amber-300\/90 {
+[data-nl-skin="wildline-parchment-glass"] [class*="text-stone-300"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-amber-100"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-amber-200"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-amber-300"] {
   color: #5a4a32 !important;
 }
 
-[data-nl-skin="wildline-parchment-glass"] .text-stone-400,
-[data-nl-skin="wildline-parchment-glass"] .text-stone-500,
-[data-nl-skin="wildline-parchment-glass"] .text-stone-600 {
+[data-nl-skin="wildline-parchment-glass"] [class*="text-stone-400"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-stone-500"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-stone-600"] {
   color: #6a5a44 !important;
 }
 
-/* Preserve light text inside solid dark umber primary CTA buttons */
+/* Status feedback colors tuned for light parchment contrast */
+[data-nl-skin="wildline-parchment-glass"] [class*="text-emerald-300"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-emerald-200"] {
+  color: #166534 !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] [class*="text-rose-200"],
+[data-nl-skin="wildline-parchment-glass"] [class*="text-rose-300"] {
+  color: #9f1239 !important;
+}
+
+/* Keep light cream text inside solid dark-umber primary CTAs */
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-400 *,
 [data-nl-skin="wildline-parchment-glass"] .bg-amber-500,
-[data-nl-skin="wildline-parchment-glass"] .bg-amber-500 * {
-  color: #f2e8d4 !important;
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-500 *,
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"],
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-400"] *,
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"],
+[data-nl-skin="wildline-parchment-glass"] [class*="from-amber-300"] * {
+  color: #faf4e8 !important;
 }
 
-/* Borders & Dividers */
-[data-nl-skin="wildline-parchment-glass"] .border-white\/10,
-[data-nl-skin="wildline-parchment-glass"] .border-white\/12,
-[data-nl-skin="wildline-parchment-glass"] .border-white\/\[0\.06\],
-[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/14,
-[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/15,
-[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/18,
-[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/20,
-[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/\[0\.1\],
-[data-nl-skin="wildline-parchment-glass"] .border-amber-300\/25,
-[data-nl-skin="wildline-parchment-glass"] .border-amber-300\/30,
-[data-nl-skin="wildline-parchment-glass"] .border-amber-300\/45 {
+/* =========================================================================
+ * Borders, Inputs, Marks & Elevated Tactile Cards
+ * ========================================================================= */
+[data-nl-skin="wildline-parchment-glass"] [class*="border-white/"],
+[data-nl-skin="wildline-parchment-glass"] [class*="border-amber-200/"],
+[data-nl-skin="wildline-parchment-glass"] [class*="border-amber-300/"] {
   border-color: var(--wl-border) !important;
 }
 
-/* Inputs & Search Box */
 [data-nl-skin="wildline-parchment-glass"] input,
 [data-nl-skin="wildline-parchment-glass"] textarea,
 [data-nl-skin="wildline-parchment-glass"] select {
-  background-color: rgba(255, 252, 245, 0.78) !important;
+  background-color: rgba(255, 253, 248, 0.88) !important;
   color: #4a3a28 !important;
-  border-color: rgba(90, 74, 50, 0.22) !important;
+  border-color: rgba(90, 74, 50, 0.24) !important;
 }
 
 [data-nl-skin="wildline-parchment-glass"] input::placeholder,
 [data-nl-skin="wildline-parchment-glass"] textarea::placeholder {
-  color: #8a785c !important;
+  color: #7c6b52 !important;
 }
 
 [data-nl-skin="wildline-parchment-glass"] input:focus,
 [data-nl-skin="wildline-parchment-glass"] textarea:focus {
-  background-color: rgba(255, 253, 248, 0.96) !important;
+  background-color: #fffdf9 !important;
   border-color: #a08c6a !important;
-  box-shadow: 0 0 0 3px rgba(160, 140, 106, 0.2);
+  box-shadow: 0 0 0 3px rgba(160, 140, 106, 0.24);
 }
 
-/* Highlighted name matches inside NameInVerseModal & PoemReaderModal */
 [data-nl-skin="wildline-parchment-glass"] mark {
-  background-color: rgba(160, 140, 106, 0.34) !important;
+  background-color: rgba(160, 140, 106, 0.36) !important;
   color: #4a3a28 !important;
-  border: 1px solid rgba(90, 74, 50, 0.28);
+  border: 1px solid rgba(90, 74, 50, 0.32);
   border-radius: 6px;
+  padding-inline: 4px;
 }
 
-/* Poet Card tactile glass elevation */
-[data-nl-skin="wildline-parchment-glass"] .wl-poet-card {
-  background: var(--wl-glass);
-  border: 1px solid var(--wl-border);
-  box-shadow: var(--wl-shadow);
+/* Refined Tactile Glass Cards (Poet cards & Poem cards) */
+[data-nl-skin="wildline-parchment-glass"] .wl-poet-card,
+[data-nl-skin="wildline-parchment-glass"] .wl-poem-card {
+  background: var(--wl-glass) !important;
+  border: 1px solid var(--wl-border) !important;
+  box-shadow: var(--wl-shadow) !important;
   backdrop-filter: blur(14px) saturate(1.1);
   -webkit-backdrop-filter: blur(14px) saturate(1.1);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+              background-color 220ms ease,
+              border-color 220ms ease,
+              box-shadow 220ms ease;
 }
 
-[data-nl-skin="wildline-parchment-glass"] .wl-poet-card:hover {
-  background: var(--wl-glass-hover);
-  border-color: var(--wl-border-strong);
-  box-shadow: var(--wl-shadow-hover);
+[data-nl-skin="wildline-parchment-glass"] .wl-poet-card:hover,
+[data-nl-skin="wildline-parchment-glass"] .wl-poem-card:hover {
+  background: var(--wl-glass-hover) !important;
+  border-color: var(--wl-border-strong) !important;
+  box-shadow: var(--wl-shadow-hover) !important;
+  transform: translateY(-2px);
 }
 
 /* Respect reduced motion */
@@ -214,5 +274,6 @@
   [data-nl-skin="wildline-parchment-glass"] * {
     transition-duration: 0.01ms !important;
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
   }
 }

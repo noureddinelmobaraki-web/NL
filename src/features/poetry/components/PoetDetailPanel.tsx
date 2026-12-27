@@ -553,7 +553,7 @@ export function PoetDetailPanel({
                 <div
                   key={poem.id}
                   style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
-                  className="group rounded-2xl bg-[#15121b]/75 hover:bg-[#1c1724]/90 border border-amber-200/[0.1] hover:border-amber-300/35 p-4 transition-all duration-200 flex flex-col justify-between gap-3"
+                  className="group rounded-2xl wl-poem-card bg-[#faf4e8]/80 hover:bg-[#1c1724]/90 border border-amber-200/[0.1] hover:border-amber-300/35 p-4 transition-all duration-200 flex flex-col justify-between gap-3"
                 >
                   <button
                     type="button"
