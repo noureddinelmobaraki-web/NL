@@ -32,10 +32,11 @@ import type { InsufficientVerifiedPoolInfo } from '../../services/battleCatalogT
 import {
   computeAtlasGlobalTotals,
   fetchAtlasManifest,
+  getAvailableBracketSizes,
+  getAvailableContenderCount,
   type AtlasManifest,
 } from '../../services/musicAtlasClient';
 import type {
-  BattleBracketSize,
   BattleChampionshipSession,
   BattleCompetitorScope,
   BattleCountryEntry,
@@ -75,7 +76,6 @@ const SPRING_TRANSITION = {
   damping: 20,
 };
 
-const INTRO_BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 const INTRO_GATE_DURATIONS: readonly BattleDurationTierSec[] = [5, 10, 15];
 
 const SETUP_STEPS: readonly { id: SetupStep; number: string; label: string }[] = [
@@ -452,10 +452,50 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
   const activeGenre = useMemo(() => getBattleGenreById(config.genreId), [config.genreId]);
   const activeEra = useMemo(() => getBattleEraPresetById(config.eraPreset), [config.eraPreset]);
 
+  const availableContenderCount = useMemo(
+    () =>
+      getAvailableContenderCount(
+        liveManifest,
+        config.countryCode,
+        config.genreId,
+        config.scope,
+      ),
+    [liveManifest, config.countryCode, config.genreId, config.scope],
+  );
+  const availableBracketSizes = useMemo(
+    () => getAvailableBracketSizes(availableContenderCount),
+    [availableContenderCount],
+  );
+
+  useEffect(() => {
+    if (
+      availableBracketSizes.length > 0 &&
+      !availableBracketSizes.includes(config.bracketSize)
+    ) {
+      onUpdateConfig({
+        bracketSize: availableBracketSizes[availableBracketSizes.length - 1],
+      });
+    }
+  }, [availableBracketSizes, config.bracketSize, onUpdateConfig]);
+
   const activeAtlasCounts = useMemo(() => {
     if (!liveManifest) return null;
+    const cc = (config.countryCode || 'ALL').trim().toUpperCase();
+    const genre = (config.genreId || 'all').trim().toLowerCase();
+    if (cc !== 'ALL' && cc.length === 2 && genre !== 'all') {
+      const pairStats = liveManifest.rankedIndex?.pairs?.[`${cc}__${genre}`];
+      if (pairStats) {
+        return {
+          scopeLabel: `${selectedCountryLabel} · ${activeGenre.labelEn}`,
+          countries: 0,
+          artists: pairStats.artists,
+          tracks: pairStats.tracks,
+          albums: pairStats.albums,
+        };
+      }
+    }
     const countryStats =
-      config.countryCode !== 'ALL' ? liveManifest.countries?.[config.countryCode] : undefined;
+      cc !== 'ALL' ? liveManifest.countries?.[cc] : undefined;
     if (countryStats && countryStats.artists > 0) {
       return {
         scopeLabel: selectedCountryLabel,
@@ -473,7 +513,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
       tracks: totals.tracks,
       albums: totals.albums,
     };
-  }, [liveManifest, config.countryCode, selectedCountryLabel]);
+  }, [liveManifest, config.countryCode, config.genreId, selectedCountryLabel, activeGenre.labelEn]);
 
   const showWidenEra = Boolean(insufficientPool?.hasYearFilter || config.yearFilter);
   const showAllGenresInCountry =
@@ -793,6 +833,39 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                             </div>
                           </div>
 
+                          {/* Dynamic Bracket Size Pills */}
+                          {availableBracketSizes.length > 0 ? (
+                            <div className="space-y-2">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="gm-setup-kicker">Bracket Size</span>
+                                <span className="text-[11px] font-mono text-[#C0C0C0]/80">
+                                  {config.bracketSize} Contenders
+                                </span>
+                              </div>
+                              <div
+                                className="gm-setup-pill-row"
+                                role="group"
+                                aria-label="Bracket size"
+                              >
+                                {availableBracketSizes.map((size) => {
+                                  const active = config.bracketSize === size;
+                                  return (
+                                    <button
+                                      key={size}
+                                      type="button"
+                                      aria-pressed={active}
+                                      data-active={active ? 'true' : 'false'}
+                                      onClick={() => onUpdateConfig({ bracketSize: size })}
+                                      className="gm-setup-pill"
+                                    >
+                                      {size}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          ) : null}
+
                           {/* Live Atlas Readout */}
                           {activeAtlasCounts ? (
                             <div className="gm-setup-atlas-readout" aria-live="polite">
@@ -859,31 +932,33 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                         ariaLabel="Step 3: Battle rules and launch"
                       >
                         <div className="flex flex-col gap-4 w-full text-left">
-                          {/* Bracket Size (8 / 16 / 32 / 64 / 128) */}
-                          <div className="space-y-2">
-                            <span className="gm-setup-kicker">03 / Bracket Size</span>
-                            <div
-                              className="grid grid-cols-5 gap-2"
-                              role="group"
-                              aria-label="Bracket size"
-                            >
-                              {INTRO_BRACKET_SIZES.map((size) => {
-                                const active = config.bracketSize === size;
-                                return (
-                                  <button
-                                    key={size}
-                                    type="button"
-                                    aria-pressed={active}
-                                    data-active={active ? 'true' : 'false'}
-                                    onClick={() => onUpdateConfig({ bracketSize: size })}
-                                    className="gm-setup-pill gm-setup-pill--rule justify-center font-mono font-bold tabular-nums"
-                                  >
-                                    {size}
-                                  </button>
-                                );
-                              })}
+                          {/* Dynamic Bracket Size */}
+                          {availableBracketSizes.length > 0 ? (
+                            <div className="space-y-2">
+                              <span className="gm-setup-kicker">03 / Bracket Size</span>
+                              <div
+                                className="flex items-center gap-2"
+                                role="group"
+                                aria-label="Bracket size"
+                              >
+                                {availableBracketSizes.map((size) => {
+                                  const active = config.bracketSize === size;
+                                  return (
+                                    <button
+                                      key={size}
+                                      type="button"
+                                      aria-pressed={active}
+                                      data-active={active ? 'true' : 'false'}
+                                      onClick={() => onUpdateConfig({ bracketSize: size })}
+                                      className="flex-1 gm-setup-pill gm-setup-pill--rule justify-center font-mono font-bold tabular-nums"
+                                    >
+                                      {size}
+                                    </button>
+                                  );
+                                })}
+                              </div>
                             </div>
-                          </div>
+                          ) : null}
 
                           {/* Listen Gate + Blind Audio */}
                           <div className="flex flex-wrap items-end justify-between gap-3">

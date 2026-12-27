@@ -275,10 +275,7 @@ function useArenaRosterLoader(
           );
           return;
         }
-        const combinedNotice = [result.eraExpandedNotice, result.autoDownsizeNotice]
-          .filter(Boolean)
-          .join(' ');
-        setEraExpandedNotice(combinedNotice || null);
+        setEraExpandedNotice(result.eraExpandedNotice ?? null);
 
         const effectiveConfig: BattleSessionConfig = result.downsizedBracketSize
           ? { ...configRef.current, bracketSize: result.downsizedBracketSize }

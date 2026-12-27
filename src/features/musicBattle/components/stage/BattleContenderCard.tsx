@@ -206,12 +206,11 @@ const ContenderArtworkStage: React.FC<{
         aria-hidden="true"
       />
 
-      {/* Corner Seed Badge */}
+      {/* Corner Badge */}
       <span
         className={`absolute top-1.5 left-1.5 sm:top-3 sm:left-3 z-10 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded-md border text-[9px] sm:text-[11px] font-mono font-bold text-[#F5F5F5] ${accentPillClass}`}
       >
         {cornerLabel}
-        {competitor.seed ? ` · #${competitor.seed}` : ''}
       </span>
 
       {/* Country Badge */}

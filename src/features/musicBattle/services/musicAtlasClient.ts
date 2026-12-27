@@ -9,6 +9,7 @@ import {
 } from '../selection';
 import type {
   BattleBackupSource,
+  BattleBracketSize,
   BattleCompetitor,
   BattleCompetitorScope,
   BattleFameTier,
@@ -34,14 +35,26 @@ export interface AtlasManifestTotals {
   tracks: number;
 }
 
+export interface AtlasRankedPairStats {
+  artists: number;
+  tracks: number;
+  albums: number;
+  tierCounts?: Record<string, number>;
+}
+
 export interface AtlasManifest {
   v: number;
   dataset?: string;
-  generatedAt: string;
+  generatedAt?: string;
+  updatedAt?: string;
   countries: Record<string, AtlasManifestCountryStats>;
   genres: Record<string, { artists: number; albums: number; tracks: number }>;
   global: { artists: number; albums: number; tracks: number };
   totals?: AtlasManifestTotals;
+  rankedIndex?: {
+    pairsCount?: number;
+    pairs?: Record<string, AtlasRankedPairStats>;
+  };
 }
 
 export function computeAtlasGlobalTotals(manifest: AtlasManifest): AtlasManifestTotals {
@@ -75,6 +88,51 @@ export function computeAtlasGlobalTotals(manifest: AtlasManifest): AtlasManifest
     albums: Number(manifest.global?.albums) || 0,
     tracks: Number(manifest.global?.tracks) || 0,
   };
+}
+
+export function getAvailableContenderCount(
+  manifest: AtlasManifest | null | undefined,
+  countryCode: string,
+  genreId: string,
+  scope: BattleCompetitorScope,
+): number | null {
+  if (!manifest) return null;
+  const cc = (countryCode || 'ALL').trim().toUpperCase();
+  const genre = (genreId || 'all').trim().toLowerCase();
+  const pickScope = (stats?: { artists?: number; tracks?: number; albums?: number }): number => {
+    if (!stats) return 0;
+    if (scope === 'artist') return Number(stats.artists) || 0;
+    if (scope === 'album') return Number(stats.albums) || 0;
+    return Number(stats.tracks) || 0;
+  };
+
+  if (cc !== 'ALL' && cc.length === 2) {
+    if (genre !== 'all') {
+      const pairKey = `${cc}__${genre}`;
+      const pairStats = manifest.rankedIndex?.pairs?.[pairKey];
+      if (pairStats) return pickScope(pairStats);
+      // If pair is not in rankedIndex (<4 artists), fall back to conservative estimate
+      return 0;
+    }
+    return pickScope(manifest.countries?.[cc]);
+  }
+
+  if (genre !== 'all') {
+    return pickScope(manifest.genres?.[genre]);
+  }
+
+  const totals = computeAtlasGlobalTotals(manifest);
+  return pickScope(totals);
+}
+
+export function getAvailableBracketSizes(
+  availableCount: number | null,
+): BattleBracketSize[] {
+  const allSizes: BattleBracketSize[] = [8, 16, 32, 64, 128];
+  if (availableCount === null) {
+    return [8, 16, 32];
+  }
+  return allSizes.filter((size) => size <= availableCount);
 }
 
 export interface AtlasArtistNode {

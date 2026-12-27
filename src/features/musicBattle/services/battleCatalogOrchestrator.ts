@@ -9,28 +9,18 @@ import {
   normalizeArtistName,
 } from '../selection';
 import type { BattleBracketSize, BattleCompetitor, BattleCompetitorScope } from '../types/battleTypes';
-import {
-  resolveBatchPreviewsViaWorker,
-  workerHybridCatalogProvider,
-} from './battleApiClient';
+import { resolveBatchPreviewsViaWorker } from './battleApiClient';
 import type {
   BattleCatalogProvider,
   BattleCatalogQuery,
   BattleCatalogResult,
 } from './battleCatalogTypes';
 import {
-  fetchItunesCatalogWithMeta,
-  itunesGlobalCatalogProvider,
-} from './itunesGlobalCatalogProvider';
-import {
   fetchArtistPortraitsBatch,
   hydrateCompetitorPreviews,
   musicAtlasCatalogProvider,
 } from './musicAtlasClient';
-import {
-  loadSharatAnimeOstCompetitors,
-  openverseArchiveFallbackProvider,
-} from './openverseArchiveFallbackProvider';
+import { loadSharatAnimeOstCompetitors } from './openverseArchiveFallbackProvider';
 
 const MIN_PLAYABLE_ROSTER_THRESHOLD = 8;
 const MIN_VERIFIED_COUNTRY_CONFIDENCE = 0.75;
@@ -38,9 +28,6 @@ const ORCHESTRATOR_CACHE_TTL_MS = 15 * 60 * 1000;
 
 const providers: BattleCatalogProvider[] = [
   musicAtlasCatalogProvider,
-  workerHybridCatalogProvider,
-  itunesGlobalCatalogProvider,
-  openverseArchiveFallbackProvider,
 ];
 const inFlightRequests = new Map<string, Promise<BattleCatalogResult>>();
 const recentResultsCache = new Map<string, BattleCatalogResult>();
@@ -79,9 +66,6 @@ async function runProviderQuery(
   provider: BattleCatalogProvider,
   query: BattleCatalogQuery,
 ): Promise<{ items: BattleCompetitor[]; fromCache: boolean }> {
-  if (provider.id === 'itunes') {
-    return fetchItunesCatalogWithMeta(query);
-  }
   const items = await provider.fetchCatalog(query);
   return { items, fromCache: false };
 }
