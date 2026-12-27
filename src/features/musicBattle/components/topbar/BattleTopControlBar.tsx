@@ -10,6 +10,7 @@ import {
 import type { BattleArenaView, BattleStageFlow } from '../../hooks/useMusicBattleArena';
 import type { AtlasManifest } from '../../services/musicAtlasClient';
 import type {
+  BattleBracketSize,
   BattleChampionshipSession,
   BattleCountryEntry,
   BattleMatchup,
@@ -21,6 +22,8 @@ import { BattleOptionsMenu } from './BattleOptionsMenu';
 import { CountrySelectorMenu } from './CountrySelectorMenu';
 import { EraSelectorMenu } from './EraSelectorMenu';
 import { GenreSelectorMenu } from './GenreSelectorMenu';
+
+const BRACKET_SIZES: readonly BattleBracketSize[] = [8, 16, 32, 64, 128];
 
 export interface BattleTopControlBarProps {
   countries: readonly BattleCountryEntry[];
@@ -174,6 +177,31 @@ export const BattleTopControlBar: React.FC<BattleTopControlBarProps> = ({
                       }
                       fullWidth
                     />
+                  </div>
+                  <div className="space-y-1">
+                    <span className="block text-[10px] font-mono uppercase tracking-[0.18em] text-[#C0C0C0]">
+                      Bracket Size
+                    </span>
+                    <div className="grid grid-cols-5 gap-1.5" role="group" aria-label="Bracket Size">
+                      {BRACKET_SIZES.map((size) => {
+                        const active = config.bracketSize === size;
+                        return (
+                          <button
+                            key={size}
+                            type="button"
+                            onClick={() => onUpdateConfig({ bracketSize: size })}
+                            aria-pressed={active}
+                            className={`min-h-[34px] rounded-lg font-mono text-xs font-bold transition-colors cursor-pointer border ${
+                              active
+                                ? 'bg-[#8B0000]/55 text-[#F5F5F5] border-[#E8C15A]/70'
+                                : 'bg-[#F5F5F5]/5 text-[#C0C0C0] border-[#C0C0C0]/20 hover:bg-[#F5F5F5]/10 hover:text-[#F5F5F5]'
+                            }`}
+                          >
+                            {size}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                   <div className="pt-1 flex justify-end">
                     <BattleOptionsMenu

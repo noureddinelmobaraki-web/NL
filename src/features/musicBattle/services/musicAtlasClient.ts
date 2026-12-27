@@ -80,7 +80,7 @@ export function computeAtlasGlobalTotals(manifest: AtlasManifest): AtlasManifest
 export interface AtlasArtistNode {
   n: string;
   cc: string;
-  cf: number;
+  cf?: number;
   dz?: string;
   it?: string;
   img?: string;
@@ -168,6 +168,10 @@ interface ArtistPortraitsWorkerResponse {
 }
 
 const DEEZER_PLACEHOLDER_HASH = 'd41d8cd98f00b204e9800998ecf8427e';
+const DIRECT_HF_ATLAS_BASE =
+  'https://huggingface.co/datasets/Nordinegb/nl-music-atlas/resolve/main';
+const ATLAS_MANIFEST_TIMEOUT_MS = 10_000;
+const ATLAS_SHARD_TIMEOUT_MS = 12_000;
 const MANIFEST_TTL_MS = 2 * 60 * 1000;
 const SHARD_TTL_MS = 30 * 60 * 1000;
 const ITUNES_PREVIEW_CACHE_TTL_MS = 20 * 60 * 1000;
@@ -328,20 +332,36 @@ export async function fetchAtlasManifest(
     return manifestInFlight;
   }
 
+  const isValidManifest = (
+    status: number,
+    data: AtlasManifest | null,
+  ): AtlasManifest | null =>
+    status === 200 && data && typeof data === 'object' && typeof data.countries === 'object'
+      ? data
+      : null;
+
   const cacheBust = forceRefresh ? `?_t=${Math.floor(now / 60_000)}` : '';
   const url = `${BATTLE_WORKER_BASE}/battle/manifest${cacheBust}`;
-  manifestInFlight = fetchJsonWithTimeout<AtlasManifest>(url, 4500, signal)
-    .then(({ status, data }) => {
-      const valid =
-        status === 200 && data && typeof data === 'object' && typeof data.countries === 'object'
-          ? data
-          : null;
-      cachedManifest = { fetchedAt: Date.now(), data: valid };
-      return valid;
-    })
-    .finally(() => {
-      manifestInFlight = null;
-    });
+  manifestInFlight = (async (): Promise<AtlasManifest | null> => {
+    const workerRes = await fetchJsonWithTimeout<AtlasManifest>(
+      url,
+      ATLAS_MANIFEST_TIMEOUT_MS,
+      signal,
+    );
+    let valid = isValidManifest(workerRes.status, workerRes.data);
+    if (!valid && !signal?.aborted) {
+      const hfRes = await fetchJsonWithTimeout<AtlasManifest>(
+        `${DIRECT_HF_ATLAS_BASE}/manifest.json`,
+        ATLAS_MANIFEST_TIMEOUT_MS,
+        signal,
+      );
+      valid = isValidManifest(hfRes.status, hfRes.data);
+    }
+    cachedManifest = { fetchedAt: Date.now(), data: valid };
+    return valid;
+  })().finally(() => {
+    manifestInFlight = null;
+  });
 
   return manifestInFlight;
 }
@@ -366,19 +386,10 @@ export async function fetchAtlasShard(
     return hit.data;
   }
 
-  const url = new URL(`${BATTLE_WORKER_BASE}/battle/shard`);
-  url.searchParams.set('type', type);
-  url.searchParams.set('key', cleanKey);
-  if (typeof version === 'number' && Number.isFinite(version) && version > 0) {
-    url.searchParams.set('v', String(Math.floor(version)));
-  }
-
-  const { status, data } = await fetchJsonWithTimeout<AtlasShardPayload>(
-    url.toString(),
-    5500,
-    signal,
-  );
-  const valid =
+  const isValidShard = (
+    status: number,
+    data: AtlasShardPayload | null,
+  ): AtlasShardPayload | null =>
     status === 200 &&
     data &&
     typeof data === 'object' &&
@@ -386,6 +397,36 @@ export async function fetchAtlasShard(
     data.tracks
       ? data
       : null;
+
+  const url = new URL(`${BATTLE_WORKER_BASE}/battle/shard`);
+  url.searchParams.set('type', type);
+  url.searchParams.set('key', cleanKey);
+  if (typeof version === 'number' && Number.isFinite(version) && version > 0) {
+    url.searchParams.set('v', String(Math.floor(version)));
+  }
+
+  const workerRes = await fetchJsonWithTimeout<AtlasShardPayload>(
+    url.toString(),
+    ATLAS_SHARD_TIMEOUT_MS,
+    signal,
+  );
+  let valid = isValidShard(workerRes.status, workerRes.data);
+
+  if (!valid && !signal?.aborted) {
+    const directPath =
+      type === 'country'
+        ? `shards/countries/${cleanKey}.json`
+        : type === 'genre'
+          ? `shards/genres/${cleanKey}.json`
+          : 'shards/global/all.json';
+    const hfRes = await fetchJsonWithTimeout<AtlasShardPayload>(
+      `${DIRECT_HF_ATLAS_BASE}/${directPath}`,
+      ATLAS_SHARD_TIMEOUT_MS,
+      signal,
+    );
+    valid = isValidShard(hfRes.status, hfRes.data);
+  }
+
   shardCache.set(cacheKey, { fetchedAt: Date.now(), data: valid });
   return valid;
 }
@@ -1168,9 +1209,16 @@ export function expandShardToCompetitors(
 
   const out: BattleCompetitor[] = [];
 
+  const resolveArtistConfidence = (artist: AtlasArtistNode): number =>
+    typeof artist.cf === 'number' && Number.isFinite(artist.cf)
+      ? artist.cf
+      : isPurifiedV2
+        ? 0.9
+        : 0;
+
   const artistPassesCountry = (artist: AtlasArtistNode): boolean => {
     const cc = (artist.cc || '').trim().toUpperCase();
-    const cf = typeof artist.cf === 'number' ? artist.cf : 0;
+    const cf = resolveArtistConfidence(artist);
     if (!isCountryStrict) return true;
     return cc === targetCountry && cf >= 0.75;
   };
@@ -1244,7 +1292,7 @@ export function expandShardToCompetitors(
         debutYear: artist.y0,
         releaseYear: track.y ?? album?.y,
         countryCode: artist.cc.toUpperCase(),
-        countryConfidence: artist.cf,
+        countryConfidence: resolveArtistConfidence(artist),
         coverUrl,
         eloRating: 1500,
         rd: 350,
@@ -1352,7 +1400,7 @@ export function expandShardToCompetitors(
         debutYear: artist.y0,
         releaseYear: effectiveYear,
         countryCode: artist.cc.toUpperCase(),
-        countryConfidence: artist.cf,
+        countryConfidence: resolveArtistConfidence(artist),
         coverUrl: artistPortraitUrl ?? fallbackTrackCover,
         eloRating: 1500,
         rd: 350,
@@ -1468,7 +1516,7 @@ export function expandShardToCompetitors(
       debutYear: artist.y0,
       releaseYear: album.y,
       countryCode: artist.cc.toUpperCase(),
-      countryConfidence: artist.cf,
+      countryConfidence: resolveArtistConfidence(artist),
       coverUrl,
       eloRating: 1500,
       rd: 350,

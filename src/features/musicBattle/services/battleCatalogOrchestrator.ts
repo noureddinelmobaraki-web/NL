@@ -4,6 +4,7 @@ import {
   extractPrimaryArtistName,
   getFameTierRank,
   isCollabTrack,
+  isNonMusicExcludedEntry,
   matchesStrictBattleGenre,
   normalizeArtistName,
 } from '../selection';
@@ -126,10 +127,22 @@ function balanceRosterByArtistAndCollabCap(
     return primaryPass.slice(0, safeLimit);
   }
 
-  // Only pull from overflow (2nd entry per artist or extra collabs) if unique solo artists < bracket size
+  // Only pull from overflow up to maxPerArtist entries per unique artist
+  const maxPerArtist = scope === 'artist' ? 1 : 2;
+  const artistCounts = new Map<string, number>();
+  for (const item of primaryPass) {
+    const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
+    const key = normalizeArtistName(cleanArtist) || item.id;
+    artistCounts.set(key, (artistCounts.get(key) ?? 0) + 1);
+  }
   const combined = [...primaryPass];
   for (const item of overflowPass) {
     if (combined.length >= safeLimit) break;
+    const cleanArtist = extractPrimaryArtistName(item.artistName) || item.artistName;
+    const key = normalizeArtistName(cleanArtist) || item.id;
+    const count = artistCounts.get(key) ?? 0;
+    if (count >= maxPerArtist) continue;
+    artistCounts.set(key, count + 1);
     combined.push(item);
   }
   return combined;
@@ -261,12 +274,15 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
 
   for (const provider of ordered) {
     const applyStrictFilters = (items: readonly BattleCompetitor[]): BattleCompetitor[] => {
+      const musicOnly = items.filter(
+        (item) => !isNonMusicExcludedEntry(item.title, item.artistName),
+      );
       if (provider.id === 'openverse') {
-        return [...items];
+        return musicOnly;
       }
       const countryFiltered = query.searchTerm?.trim()
-        ? [...items]
-        : filterStrictZeroLeakageCountry(items, normalizedCountry);
+        ? musicOnly
+        : filterStrictZeroLeakageCountry(musicOnly, normalizedCountry);
       return filterToStrictGenre(countryFiltered, normalizedGenre, normalizedCountry);
     };
 

@@ -43,10 +43,19 @@ const HIPHOP_RAP_ACOUSTIC_WORLD_EXCLUDED_RE =
 const HIPHOP_RAP_EXCLUDED_RE =
   /\b(oud|world|world\s+music|classical|jazz|acoustic|instrumental|amazigh|berber|malhoun|mediterranean|north\s+african|chaabi|shaabi|rai|raï|tarab|arabic\s+pop|arab_oriental|pop_arabic|pop|khaliji|khaleeji|gnawa|andalusi|mahraganat|folk|traditional|singer[\s-]?songwriter|rock|rock_alt|electronic|r\s*&\s*b|rnb|rnb_soul|soul|afrobeat|afrobeats|latin|reggaeton|anime_ost)\b/i;
 
+export const NON_MUSIC_EXCLUDED_RE =
+  /\b(adhan|azan|athaan|call\s+to\s+prayer|islamic\s+call|quran|qur['’]?an|surah|sura\b|tilawat|recitation|ruqyah|khutbah|sermon|nasheed|naat|white\s+noise|brown\s+noise|rain\s+sounds|sleep\s+sounds|asmr)\b/i;
+
+export function isNonMusicExcludedEntry(title?: string, artistName?: string): boolean {
+  const combined = `${title ?? ''} ${artistName ?? ''}`.trim();
+  return Boolean(combined) && NON_MUSIC_EXCLUDED_RE.test(combined);
+}
+
 export type StrictGenreGateCandidate = Pick<
   BattleCompetitor,
   'primaryGenre' | 'subgenre' | 'genreConfidence' | 'artistName' | 'countryCode'
 > & {
+  title?: string;
   genres?: readonly string[];
 };
 
@@ -75,6 +84,10 @@ export function matchesStrictBattleGenre(
   requestedGenreId: string,
   requestedCountryCode?: string,
 ): boolean {
+  if (isNonMusicExcludedEntry((item as { title?: string }).title, item.artistName)) {
+    return false;
+  }
+
   const requested = (requestedGenreId || '').trim().toLowerCase();
   if (!requested || requested === 'all') {
     return true;

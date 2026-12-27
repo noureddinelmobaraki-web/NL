@@ -356,11 +356,24 @@ export function drawWithPots(
     }
   }
 
-  // If still short of targetCount, top up from overflow
+  // If still short of targetCount, top up from overflow while respecting maxPerArtist
   if (selected.length < targetCount) {
     const selectedIds = new Set(selected.map((c) => c.id));
-    const extras = overflow.filter((c) => !selectedIds.has(c.id));
-    selected.push(...extras.slice(0, targetCount - selected.length));
+    const artistTrackCounts = new Map<string, number>();
+    for (const item of selected) {
+      const artistKey = normalizeArtistName(item.artistName) || item.id;
+      artistTrackCounts.set(artistKey, (artistTrackCounts.get(artistKey) ?? 0) + 1);
+    }
+    for (const candidate of overflow) {
+      if (selected.length >= targetCount) break;
+      if (selectedIds.has(candidate.id)) continue;
+      const artistKey = normalizeArtistName(candidate.artistName) || candidate.id;
+      const count = artistTrackCounts.get(artistKey) ?? 0;
+      if (count >= maxPerArtist) continue;
+      artistTrackCounts.set(artistKey, count + 1);
+      selectedIds.add(candidate.id);
+      selected.push(candidate);
+    }
   }
 
   // Re-order selected pool by seed score before splitting into 4 balanced pots
