@@ -2,6 +2,7 @@ import type {
   BattleBracketSize,
   BattleCompetitor,
   BattleCompetitorScope,
+  BattleFameTier,
 } from '../types/battleTypes';
 import { normalizeArtistName } from './normalizeArtistName';
 import { computeSeedScore } from './popularityAndSeeding';
@@ -171,6 +172,55 @@ function getArtistCooldownMultiplier(distance: number | undefined): number {
   return 1 / (1 + 1.5 * recencyScore);
 }
 
+const FAME_TIER_SAMPLE_FACTOR: Readonly<Record<BattleFameTier, number>> = {
+  S: 2.2,
+  A: 1.5,
+  B: 0.9,
+  C: 0.55,
+};
+
+export function applyFameTierGate(
+  ranked: readonly BattleCompetitor[],
+  targetCount: number,
+  bracketSize: BattleBracketSize,
+): BattleCompetitor[] {
+  const hasAnyTier = ranked.some((item) => Boolean(item.fameTier));
+  if (!hasAnyTier) {
+    return [...ranked];
+  }
+
+  const tierS: BattleCompetitor[] = [];
+  const tierA: BattleCompetitor[] = [];
+  const tierB: BattleCompetitor[] = [];
+  const tierC: BattleCompetitor[] = [];
+
+  for (const item of ranked) {
+    if (item.fameTier === 'S') tierS.push(item);
+    else if (item.fameTier === 'A') tierA.push(item);
+    else if (item.fameTier === 'B') tierB.push(item);
+    else tierC.push(item);
+  }
+
+  // Default brackets (8 / 16 / 32): S + A strictly first; spill into B then C only if short
+  if (bracketSize <= 32) {
+    const elite = [...tierS, ...tierA];
+    if (elite.length >= targetCount) return elite;
+    const withB = [...elite, ...tierB];
+    if (withB.length >= targetCount) return withB;
+    return [...withB, ...tierC];
+  }
+
+  // 64-bracket: S + A + B first; spill into C only if short
+  if (bracketSize === 64) {
+    const upper = [...tierS, ...tierA, ...tierB];
+    if (upper.length >= targetCount) return upper;
+    return [...upper, ...tierC];
+  }
+
+  // 128-bracket: all 4 tiers in S -> A -> B -> C order
+  return [...tierS, ...tierA, ...tierB, ...tierC];
+}
+
 function computeTierPopularityWeight(item: BattleCompetitor, rankIndex: number, total: number): number {
   const ratio = total > 1 ? rankIndex / (total - 1) : 0;
   // 4 popularity tiers: Headliners (4.0), Core Hits (2.6), Deep Cuts (1.6), Gems (1.0)
@@ -178,6 +228,9 @@ function computeTierPopularityWeight(item: BattleCompetitor, rankIndex: number, 
   if (ratio < 0.25) tierWeight = 4.0;
   else if (ratio < 0.5) tierWeight = 2.6;
   else if (ratio < 0.75) tierWeight = 1.6;
+  if (item.fameTier) {
+    tierWeight *= FAME_TIER_SAMPLE_FACTOR[item.fameTier];
+  }
   const popBoost = typeof item.popularityIndex === 'number' ? 0.6 + (item.popularityIndex / 100) * 0.8 : 1.0;
   return Math.max(0.05, tierWeight * popBoost);
 }
@@ -252,6 +305,8 @@ export function drawWithPots(
     }
   }
 
+  const gatedPool = applyFameTierGate(capped, targetCount, options.bracketSize);
+
   const seenRecency = options.seenRecency;
   const hasSeenHistory = Boolean(seenRecency && seenRecency.totalRecordedDraws > 0);
 
@@ -259,11 +314,11 @@ export function drawWithPots(
   let usedDealtShoe = false;
 
   if (hasSeenHistory && seenRecency) {
-    const unseen = capped.filter((item) => !seenRecency.itemRecency.has(item.id));
+    const unseen = gatedPool.filter((item) => !seenRecency.itemRecency.has(item.id));
     if (unseen.length <= targetCount) {
       // Dealt Shoe mode: deal ALL unseen items first, then oldest-seen items cleanly
       usedDealtShoe = true;
-      const seenItems = capped
+      const seenItems = gatedPool
         .filter((item) => seenRecency.itemRecency.has(item.id))
         .sort((a, b) => {
           const distA = seenRecency.itemRecency.get(a.id) ?? 0;
@@ -278,10 +333,10 @@ export function drawWithPots(
       // Fresh weighted draw from unseen pool first (still applies artist cooldown)
       selected = weightedSampleWithoutReplacement(unseen, targetCount, rng, seenRecency);
     }
-  } else if (capped.length > targetCount) {
-    selected = weightedSampleWithoutReplacement(capped, targetCount, rng, undefined);
+  } else if (gatedPool.length > targetCount) {
+    selected = weightedSampleWithoutReplacement(gatedPool, targetCount, rng, undefined);
   } else {
-    selected = capped.slice(0, targetCount);
+    selected = gatedPool.slice(0, targetCount);
   }
 
   // Dark Horse slot: replace last slot with a fresh mid-table contender if available
@@ -289,10 +344,10 @@ export function drawWithPots(
     !usedDealtShoe &&
     options.enableDarkHorse !== false &&
     selected.length >= 8 &&
-    capped.length > targetCount
+    gatedPool.length > targetCount
   ) {
     const selectedIds = new Set(selected.map((c) => c.id));
-    const darkHorsePool = capped
+    const darkHorsePool = gatedPool
       .filter((c) => !selectedIds.has(c.id))
       .slice(0, 12);
     if (darkHorsePool.length > 0) {

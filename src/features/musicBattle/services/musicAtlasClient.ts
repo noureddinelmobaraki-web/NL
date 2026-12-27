@@ -11,6 +11,7 @@ import type {
   BattleBackupSource,
   BattleCompetitor,
   BattleCompetitorScope,
+  BattleFameTier,
   BattleYearFilter,
 } from '../types/battleTypes';
 import { BATTLE_WORKER_BASE } from './battleApiClient';
@@ -84,6 +85,9 @@ export interface AtlasArtistNode {
   it?: string;
   img?: string;
   g?: string[];
+  sub?: string;
+  tier?: BattleFameTier;
+  fans?: number;
   y0?: number;
   pop?: number;
   sig?: string[];
@@ -1121,12 +1125,26 @@ function matchesItemStrictGenre(
   return true;
 }
 
+function normalizeFameTier(raw: unknown): BattleFameTier | undefined {
+  if (raw === 'S' || raw === 'A' || raw === 'B' || raw === 'C') return raw;
+  return undefined;
+}
+
 export interface ExpandShardOptions {
   scope: BattleCompetitorScope;
   genreId?: string;
   countryCode?: string;
   yearFilter?: BattleYearFilter | null;
   searchTerm?: string;
+}
+
+const MAX_ROTATION_TRACKS_PER_COMPETITOR = 8;
+
+function getTrackDedupTitleKey(title: string): string {
+  return normalizeTitleForAudioMatch(title)
+    .replace(/\b(?:remix|acoustic|live|radio\s+edit|extended|version|instrumental|sped\s+up|slowed)\b/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -1142,6 +1160,7 @@ export function expandShardToCompetitors(
   const targetCountry = (options.countryCode ?? 'ALL').trim().toUpperCase();
   const searchNeedle = (options.searchTerm ?? '').trim().toLowerCase();
   const isCountryStrict = targetCountry !== 'ALL' && targetCountry.length === 2;
+  const isPurifiedV2 = Number(shard.v) >= 2;
 
   const artists = shard.artists ?? {};
   const albums = shard.albums ?? {};
@@ -1156,22 +1175,38 @@ export function expandShardToCompetitors(
     return cc === targetCountry && cf >= 0.75;
   };
 
+  const getArtistGenres = (artist: AtlasArtistNode): string[] => {
+    if (Array.isArray(artist.g)) return artist.g;
+    if (typeof artist.g === 'string' && artist.g) return [artist.g];
+    return [];
+  };
+
+  const itemPassesGenre = (
+    itemGenre: string | undefined,
+    artistGenres: readonly string[],
+    artistName: string,
+    ccUpper: string,
+  ): boolean => {
+    if (targetGenre === 'all') return true;
+    const cleanItemGenre = (itemGenre || '').trim().toLowerCase();
+    const cleanArtistPrimary = (artistGenres[0] || '').trim().toLowerCase();
+    if (
+      isPurifiedV2 &&
+      (cleanItemGenre === targetGenre || (!cleanItemGenre && cleanArtistPrimary === targetGenre))
+    ) {
+      return true;
+    }
+    return matchesItemStrictGenre(itemGenre, artistGenres, targetGenre, artistName, ccUpper);
+  };
+
   if (scope === 'track') {
     for (const [tid, track] of Object.entries(tracks)) {
       const artist = artists[track.a];
       if (!artist || !artistPassesCountry(artist)) continue;
       if (!track.it && !track.dz) continue;
 
-      const artistGenres = Array.isArray(artist.g) ? artist.g : [];
-      if (
-        !matchesItemStrictGenre(
-          track.g,
-          artistGenres,
-          targetGenre,
-          artist.n,
-          artist.cc.toUpperCase(),
-        )
-      ) {
+      const artistGenres = getArtistGenres(artist);
+      if (!itemPassesGenre(track.g, artistGenres, artist.n, artist.cc.toUpperCase())) {
         continue;
       }
       if (!matchesYearWindow(track.y, options.yearFilter)) continue;
@@ -1224,7 +1259,9 @@ export function expandShardToCompetitors(
         isActive: true,
         isPinned: false,
         isrc: track.isrc,
-        primaryGenre: track.g ?? artist.g?.[0] ?? 'pop',
+        primaryGenre: track.g ?? artistGenres[0] ?? 'pop',
+        subgenre: artist.sub,
+        fameTier: normalizeFameTier(artist.tier),
         genreConfidence: 0.95,
         popularityIndex: track.pop ?? artist.pop ?? 65,
         isExplicit: track.exp,
@@ -1244,16 +1281,8 @@ export function expandShardToCompetitors(
   if (scope === 'artist') {
     for (const [aid, artist] of Object.entries(artists)) {
       if (!artistPassesCountry(artist)) continue;
-      const artistGenres = Array.isArray(artist.g) ? artist.g : [];
-      if (
-        !matchesItemStrictGenre(
-          artistGenres[0],
-          artistGenres,
-          targetGenre,
-          artist.n,
-          artist.cc.toUpperCase(),
-        )
-      ) {
+      const artistGenres = getArtistGenres(artist);
+      if (!itemPassesGenre(artistGenres[0], artistGenres, artist.n, artist.cc.toUpperCase())) {
         continue;
       }
 
@@ -1262,7 +1291,7 @@ export function expandShardToCompetitors(
         continue;
       }
 
-      // Gather up to 5 signature tracks for round-to-round rotation, prioritizing solo hits over collabs
+      // Gather up to 8 distinct signature tracks for round-to-round rotation, prioritizing solo hits over collabs
       const sigIds = Array.isArray(artist.sig) ? artist.sig : [];
       const candidateTrackIds = [
         ...sigIds,
@@ -1277,14 +1306,27 @@ export function expandShardToCompetitors(
           .map(([tid]) => tid),
       ];
 
+      const seenTrackKeys = new Set<string>();
       const auditionSources: BattleBackupSource[] = [];
       let leadTrack: AtlasTrackNode | undefined;
       for (const tid of candidateTrackIds) {
         const tr = tracks[tid];
         if (!tr || (!tr.it && !tr.dz)) continue;
+        const idKey = tr.it ? `it:${tr.it}` : tr.dz ? `dz:${tr.dz}` : `tid:${tid}`;
+        const titleKey = getTrackDedupTitleKey(tr.t || '');
+        if (
+          seenTrackKeys.has(`tid:${tid}`) ||
+          seenTrackKeys.has(idKey) ||
+          (titleKey && seenTrackKeys.has(`title:${titleKey}`))
+        ) {
+          continue;
+        }
+        seenTrackKeys.add(`tid:${tid}`);
+        seenTrackKeys.add(idKey);
+        if (titleKey) seenTrackKeys.add(`title:${titleKey}`);
         if (!leadTrack) leadTrack = tr;
         auditionSources.push(buildTrackBackupSource(tid, tr));
-        if (auditionSources.length >= 5) break;
+        if (auditionSources.length >= MAX_ROTATION_TRACKS_PER_COMPETITOR) break;
       }
 
       if (!leadTrack || auditionSources.length === 0) continue;
@@ -1325,6 +1367,8 @@ export function expandShardToCompetitors(
         isActive: true,
         isPinned: false,
         primaryGenre: artistGenres[0] ?? leadTrack.g ?? 'pop',
+        subgenre: artist.sub,
+        fameTier: normalizeFameTier(artist.tier),
         genreConfidence: 0.95,
         popularityIndex: artist.pop ?? leadTrack.pop ?? 70,
         atlasSource: 'hf_shard',
@@ -1338,6 +1382,14 @@ export function expandShardToCompetitors(
   }
 
   // scope === 'album'
+  const tracksByAlbumId = new Map<string, Array<[string, AtlasTrackNode]>>();
+  for (const [tid, tr] of Object.entries(tracks)) {
+    if (!tr.al) continue;
+    const list = tracksByAlbumId.get(tr.al);
+    if (list) list.push([tid, tr]);
+    else tracksByAlbumId.set(tr.al, [[tid, tr]]);
+  }
+
   for (const [alid, album] of Object.entries(albums)) {
     const artist = artists[album.a];
     if (!artist || !artistPassesCountry(artist)) continue;
@@ -1345,16 +1397,8 @@ export function expandShardToCompetitors(
     // Strictly reject singles and releases under 4 tracks in Albums/EPs mode
     if (!isValidAlbumOrEp(album.t, album.tc, album.rt)) continue;
 
-    const artistGenres = Array.isArray(artist.g) ? artist.g : [];
-    if (
-      !matchesItemStrictGenre(
-        album.g,
-        artistGenres,
-        targetGenre,
-        artist.n,
-        artist.cc.toUpperCase(),
-      )
-    ) {
+    const artistGenres = getArtistGenres(artist);
+    if (!itemPassesGenre(album.g, artistGenres, artist.n, artist.cc.toUpperCase())) {
       continue;
     }
     if (!matchesYearWindow(album.y, options.yearFilter)) continue;
@@ -1367,19 +1411,34 @@ export function expandShardToCompetitors(
       continue;
     }
 
+    const linkedAlbumTrackIds = (tracksByAlbumId.get(alid) ?? [])
+      .sort((a, b) => (b[1].pop ?? 0) - (a[1].pop ?? 0))
+      .map(([tid]) => tid);
+
     const audIds = [
       ...(album.lead ? [album.lead] : []),
       ...(Array.isArray(album.aud) ? album.aud : []),
+      ...linkedAlbumTrackIds,
     ];
-    const seenTids = new Set<string>();
+    const seenTrackKeys = new Set<string>();
     const auditionSources: BattleBackupSource[] = [];
     for (const tid of audIds) {
-      if (seenTids.has(tid)) continue;
-      seenTids.add(tid);
       const tr = tracks[tid];
       if (!tr || (!tr.it && !tr.dz)) continue;
+      const idKey = tr.it ? `it:${tr.it}` : tr.dz ? `dz:${tr.dz}` : `tid:${tid}`;
+      const titleKey = getTrackDedupTitleKey(tr.t || '');
+      if (
+        seenTrackKeys.has(`tid:${tid}`) ||
+        seenTrackKeys.has(idKey) ||
+        (titleKey && seenTrackKeys.has(`title:${titleKey}`))
+      ) {
+        continue;
+      }
+      seenTrackKeys.add(`tid:${tid}`);
+      seenTrackKeys.add(idKey);
+      if (titleKey) seenTrackKeys.add(`title:${titleKey}`);
       auditionSources.push(buildTrackBackupSource(tid, tr));
-      if (auditionSources.length >= 5) break;
+      if (auditionSources.length >= MAX_ROTATION_TRACKS_PER_COMPETITOR) break;
     }
     if (auditionSources.length === 0) continue;
 
@@ -1423,7 +1482,9 @@ export function expandShardToCompetitors(
       recentForm: [],
       isActive: true,
       isPinned: false,
-      primaryGenre: album.g ?? artist.g?.[0] ?? 'pop',
+      primaryGenre: album.g ?? artistGenres[0] ?? 'pop',
+      subgenre: artist.sub,
+      fameTier: normalizeFameTier(artist.tier),
       genreConfidence: 0.95,
       popularityIndex: album.pop ?? artist.pop ?? 68,
       atlasSource: 'hf_shard',

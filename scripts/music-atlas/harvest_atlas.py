@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
+import copy
 import difflib
 import json
 import os
@@ -44,6 +45,13 @@ MAX_GLOBAL_ARTISTS = 1500
 MAX_GLOBAL_TRACKS = 5000
 MAX_GENRE_ARTISTS = 420
 MAX_GENRE_TRACKS = 1600
+
+PROTECTED_V2_IGNORE_PATTERNS: tuple[str, ...] = (
+    "index/ranked/**",
+    "index/top_global/**",
+    "meta/authority_registry.json",
+    "meta/battle_countries_171.json",
+)
 
 CANONICAL_GENRES = (
     "hiphop_rap",
@@ -510,16 +518,343 @@ def extract_wikidata_p18_token(raw_val: str | None) -> str | None:
     return f"w:{filename}"
 
 
-def load_target_countries() -> list[str]:
-    if not COUNTRIES_JSON_PATH.exists():
-        raise FileNotFoundError(f"Missing country registry at {COUNTRIES_JSON_PATH}")
-    data = json.loads(COUNTRIES_JSON_PATH.read_text(encoding="utf-8"))
+def _extract_country_codes(data: Any) -> list[str]:
+    entries: list[Any]
+    if isinstance(data, list):
+        entries = data
+    elif isinstance(data, dict):
+        if isinstance(data.get("countries"), list):
+            entries = data["countries"]
+        elif isinstance(data.get("countries"), dict):
+            entries = list(data["countries"].keys())
+        else:
+            entries = list(data.keys())
+    else:
+        return []
+
     codes: list[str] = []
-    for entry in data:
-        code = str(entry.get("code", "")).strip().upper()
+    for entry in entries:
+        if isinstance(entry, str):
+            code = entry.strip().upper()
+        elif isinstance(entry, dict):
+            code = str(
+                entry.get("code") or entry.get("iso2") or entry.get("cc") or ""
+            ).strip().upper()
+        else:
+            continue
         if len(code) == 2 and code.isalpha() and code != "ALL" and code not in codes:
             codes.append(code)
     return codes
+
+
+def load_target_countries(out_dir: Path | None = None) -> list[str]:
+    if out_dir is not None:
+        hf_registry = out_dir / "meta" / "battle_countries_171.json"
+        if hf_registry.exists():
+            try:
+                data = json.loads(hf_registry.read_text(encoding="utf-8"))
+                codes = _extract_country_codes(data)
+                if codes:
+                    return codes
+            except (OSError, ValueError):
+                pass
+    if not COUNTRIES_JSON_PATH.exists():
+        raise FileNotFoundError(f"Missing country registry at {COUNTRIES_JSON_PATH}")
+    data = json.loads(COUNTRIES_JSON_PATH.read_text(encoding="utf-8"))
+    return _extract_country_codes(data)
+
+
+def _parse_shard_version(shard: dict[str, Any] | None) -> int:
+    if not isinstance(shard, dict):
+        return 1
+    try:
+        return int(shard.get("v", 1))
+    except (TypeError, ValueError):
+        return 1
+
+
+def is_v2_shard(shard: dict[str, Any] | None) -> bool:
+    return _parse_shard_version(shard) >= 2
+
+
+def _extract_artist_genres(artist: dict[str, Any]) -> list[str]:
+    raw_g = artist.get("g")
+    if isinstance(raw_g, str):
+        cleaned = raw_g.strip()
+        return [cleaned] if cleaned else []
+    if isinstance(raw_g, list):
+        return [str(g).strip() for g in raw_g if str(g).strip()]
+    return []
+
+
+def _primary_artist_genre(artist: dict[str, Any]) -> str | None:
+    genres = _extract_artist_genres(artist)
+    return genres[0] if genres else None
+
+
+def _track_matches_genre(tr: dict[str, Any], genre: str) -> bool:
+    tg = tr.get("g")
+    if isinstance(tg, str):
+        return tg.strip() == genre
+    if isinstance(tg, list):
+        return genre in tg
+    return False
+
+
+def _next_prefixed_seq(keys: Any, prefix: str) -> int:
+    max_num = 0
+    pat = re.compile(rf"^{re.escape(prefix)}(\d+)$")
+    for k in keys:
+        m = pat.match(str(k))
+        if m:
+            num = int(m.group(1))
+            if num > max_num:
+                max_num = num
+    return max_num
+
+
+def merge_into_v2_shard(
+    existing: dict[str, Any],
+    harvested: dict[str, Any],
+) -> dict[str, Any]:
+    """Non-destructively merge newly discovered studio albums & tracks into a v2 shard.
+
+    Preserves every existing artist (exact g, sub, tier, fans, cf, img, cc), album,
+    and track, keeps v=2 and updatedAt, and merges only newly discovered studio albums
+    and tracks for existing artists (deduplicated by Deezer ID `dz`, ISRC, and
+    normalized title, filtered by `NOISE_TITLE_RE`).
+    """
+    merged: dict[str, Any] = copy.deepcopy(existing)
+    merged["v"] = 2
+    if "updatedAt" in existing:
+        merged["updatedAt"] = existing["updatedAt"]
+
+    existing_artists: dict[str, dict[str, Any]] = merged.setdefault("artists", {})
+    existing_albums: dict[str, dict[str, Any]] = merged.setdefault("albums", {})
+    existing_tracks: dict[str, dict[str, Any]] = merged.setdefault("tracks", {})
+
+    # Index existing artists without mutating or discarding any v2 artist records
+    artist_by_dz: dict[str, str] = {}
+    artist_by_it: dict[str, str] = {}
+    artist_by_norm: dict[str, str] = {}
+    for ex_aid, ex_artist in existing_artists.items():
+        if not isinstance(ex_artist, dict):
+            continue
+        dz = str(ex_artist.get("dz") or "").strip()
+        if dz:
+            artist_by_dz.setdefault(dz, ex_aid)
+        it = str(ex_artist.get("it") or "").strip()
+        if it:
+            artist_by_it.setdefault(it, ex_aid)
+        norm_name = normalize_text(extract_primary_artist_name(ex_artist.get("n") or ""))
+        if norm_name:
+            artist_by_norm.setdefault(norm_name, ex_aid)
+
+    harvested_to_existing_aid: dict[str, str] = {}
+    for h_aid, h_artist in (harvested.get("artists") or {}).items():
+        if not isinstance(h_artist, dict):
+            continue
+        h_dz = str(h_artist.get("dz") or "").strip()
+        h_it = str(h_artist.get("it") or "").strip()
+        h_norm = normalize_text(extract_primary_artist_name(h_artist.get("n") or ""))
+        matched_aid = (
+            (artist_by_dz.get(h_dz) if h_dz else None)
+            or (artist_by_it.get(h_it) if h_it else None)
+            or (artist_by_norm.get(h_norm) if h_norm else None)
+        )
+        if matched_aid and matched_aid in existing_artists:
+            harvested_to_existing_aid[h_aid] = matched_aid
+
+    if not harvested_to_existing_aid:
+        return merged
+
+    # Index existing tracks for deduplication by Deezer ID, ISRC, and normalized title
+    track_by_dz: dict[str, str] = {}
+    track_by_isrc: dict[str, str] = {}
+    track_by_norm: dict[str, str] = {}
+    artist_existing_tracks: dict[str, list[str]] = {}
+    for ex_tid, ex_tr in existing_tracks.items():
+        if not isinstance(ex_tr, dict):
+            continue
+        ex_aid = str(ex_tr.get("a") or "")
+        if ex_aid:
+            artist_existing_tracks.setdefault(ex_aid, []).append(ex_tid)
+        ex_dz = str(ex_tr.get("dz") or "").strip()
+        if ex_dz:
+            track_by_dz.setdefault(ex_dz, ex_tid)
+        ex_isrc = str(ex_tr.get("isrc") or "").strip()
+        if ex_isrc:
+            track_by_isrc.setdefault(ex_isrc, ex_tid)
+        ex_title = (ex_tr.get("t") or "").strip()
+        ex_artist_name = (existing_artists.get(ex_aid) or {}).get("n") or ""
+        if ex_title:
+            ck = canonical_track_key(ex_artist_name, ex_title)
+            if ck:
+                track_by_norm.setdefault(ck, ex_tid)
+            clean_norm = normalize_text(PAREN_FEAT_RE.sub("", ex_title))
+            if ex_aid and clean_norm:
+                track_by_norm.setdefault(f"{ex_aid}::{clean_norm}", ex_tid)
+            raw_norm = normalize_text(ex_title)
+            if ex_aid and raw_norm:
+                track_by_norm.setdefault(f"{ex_aid}::{raw_norm}", ex_tid)
+
+    # Index existing albums for deduplication by Deezer ID and normalized title
+    album_by_dz: set[str] = set()
+    album_by_norm: set[str] = set()
+    for ex_al in existing_albums.values():
+        if not isinstance(ex_al, dict):
+            continue
+        ex_dz = str(ex_al.get("dz") or "").strip()
+        if ex_dz:
+            album_by_dz.add(ex_dz)
+        ex_aid = str(ex_al.get("a") or "")
+        ex_title = (ex_al.get("t") or "").strip()
+        ex_artist_name = (existing_artists.get(ex_aid) or {}).get("n") or ""
+        if ex_title:
+            ck = canonical_album_key(ex_artist_name, ex_title)
+            if ck:
+                album_by_norm.add(ck)
+            base_norm = normalize_text(EDITION_SUFFIX_RE.sub("", ex_title).strip())
+            if ex_aid and base_norm:
+                album_by_norm.add(f"{ex_aid}::{base_norm}")
+            raw_norm = normalize_text(ex_title)
+            if ex_aid and raw_norm:
+                album_by_norm.add(f"{ex_aid}::{raw_norm}")
+
+    track_seq = _next_prefixed_seq(existing_tracks.keys(), "t_")
+    album_seq = _next_prefixed_seq(existing_albums.keys(), "al_")
+
+    # Merge only newly discovered tracks for existing artists
+    harvested_to_merged_tid: dict[str, str] = {}
+    newly_added_track_h_al: dict[str, str] = {}
+    for h_tid, h_tr in (harvested.get("tracks") or {}).items():
+        if not isinstance(h_tr, dict):
+            continue
+        ex_aid = harvested_to_existing_aid.get(str(h_tr.get("a") or ""))
+        if not ex_aid:
+            continue
+        title = (h_tr.get("t") or "").strip()
+        if not title or is_noise_title(title):
+            continue
+
+        h_dz = str(h_tr.get("dz") or "").strip()
+        h_isrc = str(h_tr.get("isrc") or "").strip()
+        ex_artist = existing_artists[ex_aid]
+        ex_artist_name = ex_artist.get("n") or ""
+        ck = canonical_track_key(ex_artist_name, title)
+        clean_key = f"{ex_aid}::{normalize_text(PAREN_FEAT_RE.sub('', title))}"
+        raw_key = f"{ex_aid}::{normalize_text(title)}"
+
+        matched_tid = (
+            (track_by_dz.get(h_dz) if h_dz else None)
+            or (track_by_isrc.get(h_isrc) if h_isrc else None)
+            or track_by_norm.get(ck)
+            or track_by_norm.get(clean_key)
+            or track_by_norm.get(raw_key)
+        )
+        if matched_tid:
+            harvested_to_merged_tid[h_tid] = matched_tid
+            continue
+
+        track_seq += 1
+        new_tid = f"t_{track_seq}"
+        while new_tid in existing_tracks:
+            track_seq += 1
+            new_tid = f"t_{track_seq}"
+
+        new_tr = dict(h_tr)
+        new_tr["a"] = ex_aid
+        locked_genre = _primary_artist_genre(ex_artist)
+        if locked_genre:
+            new_tr["g"] = locked_genre
+        orig_h_al = new_tr.pop("al", None)
+
+        existing_tracks[new_tid] = new_tr
+        harvested_to_merged_tid[h_tid] = new_tid
+        artist_existing_tracks.setdefault(ex_aid, []).append(new_tid)
+        if orig_h_al:
+            newly_added_track_h_al[new_tid] = str(orig_h_al)
+        if h_dz:
+            track_by_dz[h_dz] = new_tid
+        if h_isrc:
+            track_by_isrc[h_isrc] = new_tid
+        if ck:
+            track_by_norm[ck] = new_tid
+        track_by_norm[clean_key] = new_tid
+        track_by_norm[raw_key] = new_tid
+
+    # Merge only newly discovered studio albums for existing artists
+    harvested_to_merged_alid: dict[str, str] = {}
+    for h_alid, h_al in (harvested.get("albums") or {}).items():
+        if not isinstance(h_al, dict):
+            continue
+        ex_aid = harvested_to_existing_aid.get(str(h_al.get("a") or ""))
+        if not ex_aid:
+            continue
+        al_title = (h_al.get("t") or "").strip()
+        if not al_title or is_noise_title(al_title):
+            continue
+        if not is_valid_album_or_ep(al_title, h_al.get("tc"), h_al.get("rt")):
+            continue
+
+        h_dz = str(h_al.get("dz") or "").strip()
+        ex_artist = existing_artists[ex_aid]
+        ex_artist_name = ex_artist.get("n") or ""
+        ck = canonical_album_key(ex_artist_name, al_title)
+        base_key = f"{ex_aid}::{normalize_text(EDITION_SUFFIX_RE.sub('', al_title).strip())}"
+        raw_key = f"{ex_aid}::{normalize_text(al_title)}"
+
+        if (
+            (h_dz and h_dz in album_by_dz)
+            or (ck and ck in album_by_norm)
+            or base_key in album_by_norm
+            or raw_key in album_by_norm
+        ):
+            continue
+
+        mapped_aud: list[str] = []
+        for h_tid in h_al.get("aud") or []:
+            mapped = harvested_to_merged_tid.get(str(h_tid))
+            if mapped and mapped in existing_tracks and mapped not in mapped_aud:
+                mapped_aud.append(mapped)
+        if len(mapped_aud) < 3:
+            for fallback_tid in (ex_artist.get("sig") or []) + artist_existing_tracks.get(ex_aid, []):
+                if len(mapped_aud) >= 3:
+                    break
+                if fallback_tid in existing_tracks and fallback_tid not in mapped_aud:
+                    mapped_aud.append(fallback_tid)
+        if not mapped_aud:
+            continue
+
+        album_seq += 1
+        new_alid = f"al_{album_seq}"
+        while new_alid in existing_albums:
+            album_seq += 1
+            new_alid = f"al_{album_seq}"
+
+        new_al = dict(h_al)
+        new_al["a"] = ex_aid
+        locked_genre = _primary_artist_genre(ex_artist)
+        if locked_genre:
+            new_al["g"] = locked_genre
+        new_al["lead"] = mapped_aud[0]
+        new_al["aud"] = mapped_aud[:3]
+
+        existing_albums[new_alid] = new_al
+        harvested_to_merged_alid[str(h_alid)] = new_alid
+        if h_dz:
+            album_by_dz.add(h_dz)
+        if ck:
+            album_by_norm.add(ck)
+        album_by_norm.add(base_key)
+        album_by_norm.add(raw_key)
+
+    for new_tid, h_alid in newly_added_track_h_al.items():
+        merged_alid = harvested_to_merged_alid.get(h_alid)
+        if merged_alid and new_tid in existing_tracks:
+            existing_tracks[new_tid]["al"] = merged_alid
+
+    return merged
 
 
 def parse_curated_seeds_from_ts() -> dict[str, dict[str, list[str]]]:
@@ -1387,6 +1722,16 @@ LIMIT {limit}
         genres_dir.mkdir(parents=True, exist_ok=True)
         global_dir.mkdir(parents=True, exist_ok=True)
 
+        manifest_path = self.out_dir / "manifest.json"
+        prior_manifest: dict[str, Any] = {}
+        if manifest_path.exists():
+            try:
+                loaded_prior = json.loads(manifest_path.read_text(encoding="utf-8"))
+                if isinstance(loaded_prior, dict):
+                    prior_manifest = loaded_prior
+            except (OSError, ValueError):
+                prior_manifest = {}
+
         now_iso = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
         version_int = int(datetime.now(timezone.utc).strftime("%Y%m%d"))
 
@@ -1405,8 +1750,11 @@ LIMIT {limit}
                     "artists": len(shard.get("artists", {})),
                     "albums": len(shard.get("albums", {})),
                     "tracks": len(shard.get("tracks", {})),
-                    "updatedAt": shard.get("generatedAt", now_iso),
+                    "updatedAt": shard.get("updatedAt") or shard.get("generatedAt") or now_iso,
                 }
+
+        has_v2_shard = any(is_v2_shard(shard) for shard in all_country_shards)
+        manifest_version = 2 if has_v2_shard else version_int
 
         def build_rollup(
             scope: str,
@@ -1423,7 +1771,7 @@ LIMIT {limit}
             for shard in all_country_shards:
                 cc = str(shard.get("key") or "ALL").upper()
                 for aid, artist in shard.get("artists", {}).items():
-                    if genre_filter and genre_filter not in (artist.get("g") or []):
+                    if genre_filter and genre_filter not in _extract_artist_genres(artist):
                         continue
                     scored_artists.append((int(artist.get("pop") or 50), cc, aid, artist, shard))
 
@@ -1440,7 +1788,7 @@ LIMIT {limit}
                 artist_tids = [
                     tid
                     for tid, tr in shard_tracks.items()
-                    if tr.get("a") == aid and (not genre_filter or tr.get("g") == genre_filter)
+                    if tr.get("a") == aid and (not genre_filter or _track_matches_genre(tr, genre_filter))
                 ]
                 artist_tids.sort(key=lambda tid: -int(shard_tracks[tid].get("pop") or 0))
 
@@ -1475,7 +1823,7 @@ LIMIT {limit}
                 r_artists[new_aid] = a_copy
 
             return {
-                "v": version_int,
+                "v": manifest_version,
                 "scope": scope,
                 "key": key,
                 "generatedAt": now_iso,
@@ -1503,56 +1851,33 @@ LIMIT {limit}
             encoding="utf-8",
         )
 
-        total_artists_seen: set[str] = set()
-        total_albums_seen: set[str] = set()
-        total_tracks_seen: set[str] = set()
-        for shard in all_country_shards:
-            shard_artists = shard.get("artists", {})
-            for artist in shard_artists.values():
-                if artist.get("dz"):
-                    total_artists_seen.add(f"dz:{artist['dz']}")
-                elif artist.get("it"):
-                    total_artists_seen.add(f"it:{artist['it']}")
-                else:
-                    total_artists_seen.add(f"name:{normalize_text(artist.get('n', ''))}")
-            for al in shard.get("albums", {}).values():
-                if al.get("dz"):
-                    total_albums_seen.add(f"dz:{al['dz']}")
-                elif al.get("it"):
-                    total_albums_seen.add(f"it:{al['it']}")
-                else:
-                    artist_name = (shard_artists.get(al.get("a", "")) or {}).get("n", "")
-                    total_albums_seen.add(canonical_album_key(artist_name, al.get("t", "")))
-            for tr in shard.get("tracks", {}).values():
-                if tr.get("isrc"):
-                    total_tracks_seen.add(f"isrc:{tr['isrc']}")
-                elif tr.get("dz"):
-                    total_tracks_seen.add(f"dz:{tr['dz']}")
-                elif tr.get("it"):
-                    total_tracks_seen.add(f"it:{tr['it']}")
-                else:
-                    artist_name = (shard_artists.get(tr.get("a", "")) or {}).get("n", "")
-                    total_tracks_seen.add(canonical_track_key(artist_name, tr.get("t", "")))
+        totals = {
+            "countries": len(country_stats),
+            "artists": sum(int(stats.get("artists", 0)) for stats in country_stats.values()),
+            "albums": sum(int(stats.get("albums", 0)) for stats in country_stats.values()),
+            "tracks": sum(int(stats.get("tracks", 0)) for stats in country_stats.values()),
+        }
 
-        manifest = {
-            "v": version_int,
+        manifest: dict[str, Any] = {
+            "v": manifest_version,
             "dataset": self.dataset_id,
             "generatedAt": now_iso,
             "countries": country_stats,
             "genres": genre_stats,
-            "totals": {
-                "countries": len(country_stats),
-                "artists": len(total_artists_seen),
-                "albums": len(total_albums_seen),
-                "tracks": len(total_tracks_seen),
-            },
+            "totals": totals,
             "global": {
                 "artists": len(global_shard["artists"]),
                 "albums": len(global_shard["albums"]),
                 "tracks": len(global_shard["tracks"]),
             },
         }
-        (self.out_dir / "manifest.json").write_text(
+        if "rankedIndex" in prior_manifest and prior_manifest["rankedIndex"] is not None:
+            manifest["rankedIndex"] = prior_manifest["rankedIndex"]
+        for extra_key in ("topGlobal", "topGlobalIndex", "authorityRegistry", "battleCountries"):
+            if extra_key in prior_manifest and extra_key not in manifest:
+                manifest[extra_key] = prior_manifest[extra_key]
+
+        manifest_path.write_text(
             json.dumps(manifest, ensure_ascii=False, separators=(",", ":")),
             encoding="utf-8",
         )
@@ -1602,6 +1927,8 @@ LIMIT {limit}
             folder_path=str(self.out_dir),
             repo_id=self.dataset_id,
             repo_type="dataset",
+            ignore_patterns=list(PROTECTED_V2_IGNORE_PATTERNS),
+            delete_patterns=None,
             commit_message=f"chore(atlas): update {', '.join(harvested_codes)}",
         )
         print(f"[atlas] Uploaded {len(harvested_codes)} country shards to {self.dataset_id}")
@@ -1629,8 +1956,8 @@ LIMIT {limit}
         per_country_minutes: float = 5.5,
     ) -> None:
         started_at = time.monotonic()
-        all_codes = load_target_countries()
         state = self.pull_existing_state()
+        all_codes = load_target_countries(self.out_dir)
         cursor = int(state.get("cursor") or 0) % max(1, len(all_codes))
         prepended_morocco = False
 
@@ -1672,15 +1999,41 @@ LIMIT {limit}
                 per_country_minutes=per_country_minutes,
             )
             out_path = countries_dir / f"{iso2}.json"
+            existing_shard: dict[str, Any] | None = None
+            if out_path.exists():
+                try:
+                    loaded_existing = json.loads(out_path.read_text(encoding="utf-8"))
+                    if isinstance(loaded_existing, dict):
+                        existing_shard = loaded_existing
+                except (OSError, ValueError):
+                    existing_shard = None
+
+            if existing_shard is not None and is_v2_shard(existing_shard):
+                prev_albums = len(existing_shard.get("albums", {}))
+                prev_tracks = len(existing_shard.get("tracks", {}))
+                shard = merge_into_v2_shard(existing_shard, shard)
+                added_albums = len(shard.get("albums", {})) - prev_albums
+                added_tracks = len(shard.get("tracks", {})) - prev_tracks
+                print(
+                    f"[atlas] {iso2}: v2 shard preserved "
+                    f"(+{added_albums} albums, +{added_tracks} tracks merged)",
+                    flush=True,
+                )
+
             out_path.write_text(
                 json.dumps(shard, ensure_ascii=False, separators=(",", ":")),
                 encoding="utf-8",
             )
+            shard_updated_at = (
+                shard.get("updatedAt")
+                or shard.get("generatedAt")
+                or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+            )
             state.setdefault("countries", {})[iso2] = {
-                "updatedAt": shard["generatedAt"],
-                "artists": len(shard["artists"]),
-                "albums": len(shard["albums"]),
-                "tracks": len(shard["tracks"]),
+                "updatedAt": shard_updated_at,
+                "artists": len(shard.get("artists", {})),
+                "albums": len(shard.get("albums", {})),
+                "tracks": len(shard.get("tracks", {})),
             }
             harvested.append(iso2)
             if not explicit_countries and not (prepended_morocco and iso2 == "MA"):

@@ -1,3 +1,4 @@
+import { fisherYatesShuffle, mulberry32 } from '../selection/drawWithPots';
 import type {
   BattleBackupSource,
   BattleBracketSize,
@@ -51,18 +52,20 @@ export function buildCanonicalSeedOrder(size: number): number[] {
   return order;
 }
 
+function hashStringToUint32(input: string): number {
+  let h = 2166136261 >>> 0;
+  for (let i = 0; i < input.length; i += 1) {
+    h ^= input.charCodeAt(i);
+    h = Math.imul(h, 16777619) >>> 0;
+  }
+  return h >>> 0;
+}
+
 function getBackupTrackKey(source: Pick<BattleBackupSource, 'externalId' | 'previewUrl'>): string {
   return (source.externalId || source.previewUrl || '').trim();
 }
 
-/**
- * Rotates an advancing artist/album competitor to an unplayed track from their
- * `signatureTracks` / `auditionTracks` pool so advancing winners showcase a fresh
- * hit in the next round instead of repeating the same snippet all tournament.
- */
-export function rotateCompetitorTrackForNextRound(
-  competitor: BattleCompetitor,
-): BattleCompetitor {
+function collectDistinctTrackPool(competitor: BattleCompetitor): BattleBackupSource[] {
   const rawPool: BattleBackupSource[] = [
     ...(competitor.signatureTracks ?? []),
     ...(competitor.auditionTracks ?? []),
@@ -76,7 +79,70 @@ export function rotateCompetitorTrackForNextRound(
     seenKeys.add(key);
     distinctPool.push(track);
   }
+  return distinctPool;
+}
 
+/**
+ * Deterministically shuffles an Artist or Album competitor's distinct track deck
+ * once at session creation so each session opens with a fresh track and advances
+ * through the deck without replacement.
+ */
+export function initializeCompetitorTrackDeck(
+  competitor: BattleCompetitor,
+  sessionSeed: number,
+): BattleCompetitor {
+  if (competitor.competitorType !== 'artist' && competitor.competitorType !== 'album') {
+    return competitor;
+  }
+
+  const distinctPool = collectDistinctTrackPool(competitor);
+  if (distinctPool.length < 2) {
+    return competitor;
+  }
+
+  const rng = mulberry32((sessionSeed ^ hashStringToUint32(competitor.id)) >>> 0);
+  const shuffledDeck = fisherYatesShuffle(distinctPool, rng);
+  const openingTrack = shuffledDeck[0];
+  const openingKey = getBackupTrackKey(openingTrack);
+  const reorderedBackups = [
+    openingTrack,
+    ...competitor.backupSources.filter((b) => getBackupTrackKey(b) !== openingKey),
+  ];
+
+  const preservePortraitCover =
+    competitor.competitorType === 'artist' && Boolean(competitor.artistPortraitUrl);
+
+  return {
+    ...competitor,
+    provider: openingTrack.provider,
+    externalId: openingTrack.externalId,
+    previewUrl: openingTrack.previewUrl,
+    itunesPreviewUrl: openingTrack.itunesPreviewUrl,
+    deezerPreviewUrl: openingTrack.deezerPreviewUrl,
+    coverUrl: preservePortraitCover
+      ? competitor.artistPortraitUrl
+      : openingTrack.coverUrl ?? competitor.coverUrl,
+    signatureTracks: shuffledDeck,
+    auditionTracks: shuffledDeck.slice(0, 3),
+    backupSources: reorderedBackups,
+    playedTrackIds: [],
+  };
+}
+
+/**
+ * Rotates an advancing artist/album competitor to an unplayed track from their
+ * `signatureTracks` / `auditionTracks` pool so advancing winners showcase a fresh
+ * hit in the next round instead of repeating the same snippet all tournament.
+ */
+export function rotateCompetitorTrackForNextRound(
+  competitor: BattleCompetitor,
+  rotationSeed?: number,
+): BattleCompetitor {
+  if (competitor.competitorType === 'track') {
+    return competitor;
+  }
+
+  const distinctPool = collectDistinctTrackPool(competitor);
   if (distinctPool.length < 2) {
     return competitor;
   }
@@ -87,24 +153,52 @@ export function rotateCompetitorTrackForNextRound(
     playedSet.add(currentKey);
   }
 
-  let nextTrack = distinctPool.find((track) => {
+  const unplayedPool = distinctPool.filter((track) => {
     const k = getBackupTrackKey(track);
-    return k && !playedSet.has(k);
+    return Boolean(k) && !playedSet.has(k);
   });
 
-  if (!nextTrack) {
+  const hasSeed = typeof rotationSeed === 'number' && Number.isFinite(rotationSeed);
+  let nextTrack: BattleBackupSource | undefined;
+
+  if (unplayedPool.length > 0) {
+    if (hasSeed) {
+      const rng = mulberry32(((rotationSeed as number) ^ hashStringToUint32(competitor.id)) >>> 0);
+      nextTrack = unplayedPool[Math.floor(rng() * unplayedPool.length)];
+    } else {
+      nextTrack = unplayedPool[0];
+    }
+  } else {
     // All distinct tracks used: cycle fresh while avoiding immediate back-to-back repeat
     playedSet.clear();
     if (currentKey) playedSet.add(currentKey);
-    nextTrack =
-      distinctPool.find((track) => getBackupTrackKey(track) !== currentKey) ??
-      distinctPool[0];
+    const fallbackPool = distinctPool.filter((track) => getBackupTrackKey(track) !== currentKey);
+    if (fallbackPool.length > 0) {
+      if (hasSeed) {
+        const rng = mulberry32(((rotationSeed as number) ^ hashStringToUint32(competitor.id)) >>> 0);
+        nextTrack = fallbackPool[Math.floor(rng() * fallbackPool.length)];
+      } else {
+        nextTrack = fallbackPool[0];
+      }
+    } else {
+      nextTrack = distinctPool[0];
+    }
   }
 
-  const nextKey = getBackupTrackKey(nextTrack);
+  const nextKey = nextTrack ? getBackupTrackKey(nextTrack) : '';
   if (!nextTrack || (nextKey && nextKey === currentKey)) {
     return competitor;
   }
+
+  const remainingUnplayed = distinctPool.filter((t) => {
+    const k = getBackupTrackKey(t);
+    return k !== nextKey && !playedSet.has(k);
+  });
+  const remainingPlayed = distinctPool.filter((t) => {
+    const k = getBackupTrackKey(t);
+    return k !== nextKey && playedSet.has(k);
+  });
+  const syncedAuditionTracks = [nextTrack, ...[...remainingUnplayed, ...remainingPlayed].slice(0, 2)];
 
   const reorderedBackups = [
     nextTrack,
@@ -124,6 +218,7 @@ export function rotateCompetitorTrackForNextRound(
     coverUrl: preservePortraitCover
       ? competitor.artistPortraitUrl
       : nextTrack.coverUrl ?? competitor.coverUrl,
+    auditionTracks: syncedAuditionTracks,
     backupSources: reorderedBackups,
     playedTrackIds: Array.from(playedSet),
   };
@@ -290,10 +385,11 @@ export function advanceKnockoutRound(
   }
 
   // Rotate each advancing winner to a fresh unplayed signature/audition track for the next round
+  const rotationSeed = hashStringToUint32(`${session.sessionId}:r${session.activeRoundNumber + 1}`);
   const rotatedWinners = new Map<number, BattleCompetitor>();
   const rotatedById = new Map<string, BattleCompetitor>();
   for (const [slot, winner] of slotWinners.entries()) {
-    const rotated = rotateCompetitorTrackForNextRound(winner);
+    const rotated = rotateCompetitorTrackForNextRound(winner, rotationSeed);
     rotatedWinners.set(slot, rotated);
     rotatedById.set(rotated.id, rotated);
   }

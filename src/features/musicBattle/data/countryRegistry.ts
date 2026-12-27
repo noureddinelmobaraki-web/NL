@@ -110,8 +110,18 @@ export const FALLBACK_BATTLE_COUNTRIES: readonly BattleCountryEntry[] = [
   },
 ];
 
+const REMOTE_COUNTRIES_URL =
+  'https://huggingface.co/datasets/Nordinegb/nl-music-atlas/resolve/main/meta/battle_countries_171.json';
+const REMOTE_COUNTRIES_CACHE_KEY = 'nl_battle_countries_171_v2';
+const REMOTE_COUNTRIES_TTL_MS = 24 * 60 * 60 * 1000;
+const REMOTE_COUNTRIES_TIMEOUT_MS = 4500;
+
 let cachedCountries: BattleCountryEntry[] | null = null;
 let inflightRequest: Promise<BattleCountryEntry[]> | null = null;
+
+export function getCachedBattleCountries(): readonly BattleCountryEntry[] {
+  return cachedCountries ?? FALLBACK_BATTLE_COUNTRIES;
+}
 
 function isValidCountryEntry(value: unknown): value is BattleCountryEntry {
   if (typeof value !== 'object' || value === null) return false;
@@ -128,6 +138,40 @@ function isValidCountryEntry(value: unknown): value is BattleCountryEntry {
   );
 }
 
+function readCachedRemoteCountries(): BattleCountryEntry[] | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(REMOTE_COUNTRIES_CACHE_KEY);
+    if (!raw) return null;
+    const parsed: unknown = JSON.parse(raw);
+    if (typeof parsed !== 'object' || parsed === null) return null;
+    const record = parsed as { fetchedAt?: unknown; entries?: unknown };
+    if (
+      typeof record.fetchedAt !== 'number' ||
+      Date.now() - record.fetchedAt >= REMOTE_COUNTRIES_TTL_MS ||
+      !Array.isArray(record.entries)
+    ) {
+      return null;
+    }
+    const validEntries = record.entries.filter(isValidCountryEntry);
+    return validEntries.length >= 100 ? validEntries : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeCachedRemoteCountries(entries: BattleCountryEntry[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      REMOTE_COUNTRIES_CACHE_KEY,
+      JSON.stringify({ fetchedAt: Date.now(), entries }),
+    );
+  } catch {
+    // Ignore storage quota or private-mode errors
+  }
+}
+
 export async function loadBattleCountries(
   fetcher: typeof fetch = globalThis.fetch,
 ): Promise<BattleCountryEntry[]> {
@@ -138,12 +182,51 @@ export async function loadBattleCountries(
     return inflightRequest;
   }
 
+  const useRemoteAtlasRegistry = fetcher === globalThis.fetch;
+
   inflightRequest = (async () => {
     try {
       if (typeof fetcher !== 'function') {
         cachedCountries = [...FALLBACK_BATTLE_COUNTRIES];
         return cachedCountries;
       }
+
+      if (useRemoteAtlasRegistry) {
+        const localCached = readCachedRemoteCountries();
+        if (localCached) {
+          cachedCountries = localCached;
+          return cachedCountries;
+        }
+
+        const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timeoutId = controller
+          ? setTimeout(() => controller.abort(), REMOTE_COUNTRIES_TIMEOUT_MS)
+          : null;
+        try {
+          const remoteResponse = await fetcher(
+            REMOTE_COUNTRIES_URL,
+            controller ? { signal: controller.signal } : undefined,
+          );
+          if (remoteResponse.ok) {
+            const remoteParsed: unknown = await remoteResponse.json();
+            if (Array.isArray(remoteParsed)) {
+              const validRemote = remoteParsed.filter(isValidCountryEntry);
+              if (validRemote.length >= 100) {
+                writeCachedRemoteCountries(validRemote);
+                cachedCountries = validRemote;
+                return cachedCountries;
+              }
+            }
+          }
+        } catch {
+          // Fall back cleanly to bundled /data/battle-countries.json
+        } finally {
+          if (timeoutId !== null) {
+            clearTimeout(timeoutId);
+          }
+        }
+      }
+
       const response = await fetcher('/data/battle-countries.json');
       if (!response.ok) {
         cachedCountries = [...FALLBACK_BATTLE_COUNTRIES];

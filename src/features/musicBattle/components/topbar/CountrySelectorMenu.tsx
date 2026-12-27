@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown, Globe, Search, Star, X } from 'lucide-react';
 import { filterBattleCountries } from '../../data/countryRegistry';
-import type { AtlasManifest } from '../../services/musicAtlasClient';
+import { computeAtlasGlobalTotals, type AtlasManifest } from '../../services/musicAtlasClient';
 import type { BattleCountryEntry, BattleRegion } from '../../types/battleTypes';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
 import { BattleMenuPortal } from './BattleMenuPortal';
@@ -219,7 +219,9 @@ export const CountrySelectorMenu: React.FC<CountrySelectorMenuProps> = ({
     const isHighlighted = flatIndex === highlightedIndex;
     const atlasStats =
       country.code === 'ALL'
-        ? atlasManifest?.global
+        ? atlasManifest
+          ? computeAtlasGlobalTotals(atlasManifest)
+          : undefined
         : atlasManifest?.countries?.[country.code];
 
     return (

@@ -1,7 +1,7 @@
 name: Harvest NL Music Atlas
 on:
   schedule:
-    - cron: '17 */4 * * *'
+    - cron: '0 3 * * 0'
   workflow_dispatch:
     inputs:
       countries:

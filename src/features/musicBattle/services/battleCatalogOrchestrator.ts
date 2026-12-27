@@ -1,7 +1,8 @@
-import { FALLBACK_BATTLE_COUNTRIES } from '../data/countryRegistry';
+import { FALLBACK_BATTLE_COUNTRIES, getCachedBattleCountries } from '../data/countryRegistry';
 import { buildTrackVsArtistRoster } from '../engine/matchmakingEngine';
 import {
   extractPrimaryArtistName,
+  getFameTierRank,
   isCollabTrack,
   matchesStrictBattleGenre,
   normalizeArtistName,
@@ -92,11 +93,14 @@ function balanceRosterByArtistAndCollabCap(
   const safeLimit = Math.max(1, limit);
   const maxCollabs = Math.max(1, Math.floor(safeLimit * 0.15));
 
-  // Prioritize solo (non-collab) entries first while preserving relative popularity/ranking
+  // Prioritize solo (non-collab) entries first, then fameTier (S -> A -> B -> C), then popularityIndex descending
   const soloFirst = [...items].sort((a, b) => {
     const aCollab = a.isCollab || isCollabTrack(a.title, a.artistName) ? 1 : 0;
     const bCollab = b.isCollab || isCollabTrack(b.title, b.artistName) ? 1 : 0;
-    return aCollab - bCollab;
+    if (aCollab !== bCollab) return aCollab - bCollab;
+    const tierDiff = getFameTierRank(a.fameTier) - getFameTierRank(b.fameTier);
+    if (tierDiff !== 0) return tierDiff;
+    return (b.popularityIndex ?? 0) - (a.popularityIndex ?? 0);
   });
 
   const primaryPass: BattleCompetitor[] = [];
@@ -204,8 +208,10 @@ function mergeCompetitorRosters(
 
 function resolveCountryDisplayName(countryCode: string): string {
   const upper = countryCode.trim().toUpperCase();
-  const entry = FALLBACK_BATTLE_COUNTRIES.find((c) => c.code === upper);
-  return entry?.nameEn ?? upper;
+  const cachedEntry = getCachedBattleCountries().find((c) => c.code === upper);
+  if (cachedEntry?.nameEn) return cachedEntry.nameEn;
+  const fallbackEntry = FALLBACK_BATTLE_COUNTRIES.find((c) => c.code === upper);
+  return fallbackEntry?.nameEn ?? upper;
 }
 
 function computeAutoDownsize(

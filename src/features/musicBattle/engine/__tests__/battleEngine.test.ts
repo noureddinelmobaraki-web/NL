@@ -15,7 +15,11 @@ import type {
   BattleCountryEntry,
   BattleSessionConfig,
 } from '../../types/battleTypes';
-import { buildRoundFromSlots } from '../bracketHelpers';
+import {
+  buildRoundFromSlots,
+  initializeCompetitorTrackDeck,
+  rotateCompetitorTrackForNextRound,
+} from '../bracketHelpers';
 import {
   buildChampionshipRunSummary,
   computeStandings,
@@ -365,6 +369,124 @@ describe('championshipEngine', () => {
     expect(r2Match.competitorA.backupSources[0]?.externalId).toBe(r2Match.competitorA.externalId);
     expect(r2Match.competitorA.playedTrackIds).toContain(winner0InitialTrackId);
     expect(r2Match.competitorA.artistPortraitUrl).toBe(winner0Portrait);
+  });
+
+  it('plays 6 distinct tracks with zero repeats across a 64-bracket path, syncs auditionTracks[0], varies by seed, and preserves track-scope identity', () => {
+    const buildDeckArtist = (idx: number): BattleCompetitor => {
+      const tracks = Array.from({ length: 7 }, (_, tIdx) => ({
+        provider: 'deezer' as const,
+        externalId: `deck-${idx}-t${tIdx + 1}`,
+        title: `Deck Song ${idx}-${tIdx + 1}`,
+        previewUrl: `https://cdn.example.com/deck-${idx}-${tIdx + 1}.mp3`,
+        coverUrl: `https://cdn.example.com/cov-${idx}-${tIdx + 1}.jpg`,
+      }));
+      return makeCompetitor({
+        id: `deck-art-${idx}`,
+        competitorType: 'artist',
+        artistName: `Deck Artist ${idx}`,
+        title: `Deck Artist ${idx}`,
+        externalId: tracks[0].externalId,
+        previewUrl: tracks[0].previewUrl,
+        artistPortraitUrl: `https://cdn.example.com/portrait-${idx}.jpg`,
+        backupSources: tracks,
+        signatureTracks: tracks,
+        auditionTracks: tracks.slice(0, 3),
+        eloRating: 1650 - idx,
+      });
+    };
+
+    const roster64 = Array.from({ length: 64 }, (_, idx) => buildDeckArtist(idx));
+    const heroId = 'deck-art-0';
+
+    let session = createChampionshipSession(
+      makeConfig({ format: 'knockout', scope: 'artist', bracketSize: 64 }),
+      roster64,
+      { seed: 7777 },
+    );
+
+    const heroPlayedTrackIds: string[] = [];
+    let safety = 0;
+    while (!session.isComplete && safety < 100) {
+      const m = getCurrentMatchup(session)!;
+      const heroInMatch =
+        m.competitorA.id === heroId
+          ? m.competitorA
+          : m.competitorB.id === heroId
+            ? m.competitorB
+            : null;
+      if (heroInMatch) {
+        heroPlayedTrackIds.push(heroInMatch.externalId);
+        expect(heroInMatch.auditionTracks?.[0]?.externalId).toBe(heroInMatch.externalId);
+      }
+      const winnerId = heroInMatch ? heroId : m.competitorA.id;
+      session = recordMatchWinner(session, winnerId, {
+        listenAMs: 5000,
+        listenBMs: 5000,
+      }).session;
+      safety += 1;
+    }
+
+    expect(session.isComplete).toBe(true);
+    expect(session.champion?.id).toBe(heroId);
+    expect(heroPlayedTrackIds).toHaveLength(6);
+    expect(new Set(heroPlayedTrackIds).size).toBe(6);
+
+    // Deterministic for identical seed, varied across different seeds
+    const heroTemplate = roster64[0];
+    const deckSameA = initializeCompetitorTrackDeck(heroTemplate, 9001);
+    const deckSameB = initializeCompetitorTrackDeck(heroTemplate, 9001);
+    expect(deckSameA.externalId).toBe(deckSameB.externalId);
+    expect(deckSameA.signatureTracks?.map((t) => t.externalId)).toEqual(
+      deckSameB.signatureTracks?.map((t) => t.externalId),
+    );
+    const openingTrackIdsAcrossSeeds = new Set(
+      [101, 202, 303, 404, 505, 606].map(
+        (s) => initializeCompetitorTrackDeck(heroTemplate, s).externalId,
+      ),
+    );
+    expect(openingTrackIdsAcrossSeeds.size).toBeGreaterThan(1);
+
+    // Tracks mode ("Best Song") never mutates a winning song's externalId across rounds
+    const trackRoster = Array.from({ length: 8 }, (_, idx) =>
+      makeCompetitor({
+        id: `song-${idx + 1}`,
+        competitorType: 'track',
+        title: `Best Song ${idx + 1}`,
+        artistName: `Singer ${idx + 1}`,
+        externalId: `exact-song-${idx + 1}`,
+        signatureTracks: [
+          { provider: 'deezer', externalId: `exact-song-${idx + 1}`, title: `Best Song ${idx + 1}` },
+          { provider: 'deezer', externalId: `other-song-${idx + 1}`, title: `Other Song ${idx + 1}` },
+        ],
+      }),
+    );
+    expect(rotateCompetitorTrackForNextRound(trackRoster[0], 555).externalId).toBe('exact-song-1');
+
+    let trackSession = createChampionshipSession(
+      makeConfig({ format: 'knockout', scope: 'track', bracketSize: 8 }),
+      trackRoster,
+      { seed: 3333 },
+    );
+    const trackedSongId = getCurrentMatchup(trackSession)!.competitorA.id;
+    const trackedSongExternalId = getCurrentMatchup(trackSession)!.competitorA.externalId;
+    while (!trackSession.isComplete) {
+      const m = getCurrentMatchup(trackSession)!;
+      const candidate =
+        m.competitorA.id === trackedSongId
+          ? m.competitorA
+          : m.competitorB.id === trackedSongId
+            ? m.competitorB
+            : null;
+      if (candidate) {
+        expect(candidate.externalId).toBe(trackedSongExternalId);
+      }
+      const winnerId = candidate ? trackedSongId : m.competitorA.id;
+      trackSession = recordMatchWinner(trackSession, winnerId, {
+        listenAMs: 5000,
+        listenBMs: 5000,
+      }).session;
+    }
+    expect(trackSession.champion?.externalId).toBe(trackedSongExternalId);
   });
 });
 

@@ -20,8 +20,10 @@ import {
   buildRoundFromSlots,
   buildRoundRobinSchedule,
   getKnockoutRoundLabel,
+  initializeCompetitorTrackDeck,
   nextPowerOfTwo,
   refreshMatchupCompetitors,
+  rotateCompetitorTrackForNextRound,
   sortBySeedPriority,
 } from './bracketHelpers';
 import {
@@ -94,9 +96,14 @@ export function createChampionshipSession(
     };
   }
 
+  const initDeckForScope = (items: readonly BattleCompetitor[]): BattleCompetitor[] =>
+    config.scope === 'artist' || config.scope === 'album'
+      ? items.map((c) => initializeCompetitorTrackDeck(c, seed))
+      : [...items];
+
   if (config.format === 'knockout' || config.format === 'year_cup') {
     const calibratedRoster = roster.map(assignInitialNewcomerElo);
-    const seeded =
+    const rawSeeded =
       calibratedRoster.length >= 8
         ? drawWithPots(calibratedRoster, {
             bracketSize: config.bracketSize,
@@ -105,6 +112,7 @@ export function createChampionshipSession(
             scope: config.scope,
           }).seededRoster
         : sortBySeedPriority(calibratedRoster).slice(0, config.bracketSize);
+    const seeded = initDeckForScope(rawSeeded);
     const bracketSize = nextPowerOfTwo(seeded.length, config.bracketSize);
     const slots = buildCanonicalSeedOrder(bracketSize).map((idx) => seeded[idx] ?? null);
     let activeRoundNumber = 1;
@@ -166,7 +174,7 @@ export function createChampionshipSession(
   }
 
   if (config.format === 'season_league') {
-    const leagueRoster = sortBySeedPriority(roster).slice(0, 12);
+    const leagueRoster = initDeckForScope(sortBySeedPriority(roster).slice(0, 12));
     const schedule = buildRoundRobinSchedule(leagueRoster);
     const firstRound = schedule[0];
     return {
@@ -178,13 +186,14 @@ export function createChampionshipSession(
     };
   }
 
-  const pair = selectNextDuelPair(roster, new Set(recentKeys), { seed });
+  const duelRoster = initDeckForScope(roster);
+  const pair = selectNextDuelPair(duelRoster, new Set(recentKeys), { seed });
   const initialMatchups: BattleMatchup[] = pair
     ? [{ matchId: 'duel-r1', roundNumber: 1, roundLabel: 'Duel 1', slotIndex: 0, competitorA: pair[0], competitorB: pair[1] }]
     : [];
 
   return {
-    sessionId, config, roster, activeRoundNumber: 1, roundMatchups: initialMatchups, currentMatchIndex: 0,
+    sessionId, config, roster: duelRoster, activeRoundNumber: 1, roundMatchups: initialMatchups, currentMatchIndex: 0,
     rounds: [{ roundNumber: 1, label: 'Elo Duels', matches: [], totalSlots: config.duelTargetRounds ?? 12 }],
     history: [], recentPairKeys: recentKeys, champion: null,
     isComplete: initialMatchups.length === 0, createdAt: nowIso, updatedAt: nowIso,
@@ -291,6 +300,23 @@ export function computeStandings(roster: readonly BattleCompetitor[]): BattleSta
   }));
 }
 
+function rotateCompletedMatchCompetitors(
+  session: BattleChampionshipSession,
+  roster: BattleCompetitor[],
+  updatedHistoryLength: number,
+): BattleCompetitor[] {
+  const currentMatchup = getCurrentMatchup(session);
+  if (!currentMatchup) return roster;
+  const playedIds = new Set<string>([
+    currentMatchup.competitorA.id,
+    currentMatchup.competitorB.id,
+  ]);
+  const rotationSeed = (session.activeRoundNumber + 1) * 97 + updatedHistoryLength;
+  return roster.map((c) =>
+    playedIds.has(c.id) ? rotateCompetitorTrackForNextRound(c, rotationSeed) : c,
+  );
+}
+
 function advanceSeasonLeague(
   session: BattleChampionshipSession,
   updatedRoster: BattleCompetitor[],
@@ -299,11 +325,16 @@ function advanceSeasonLeague(
   updatedHistory: BattlePathMatchRecord[],
   nowIso: string,
 ): BattleChampionshipSession {
-  const rosterById = new Map(updatedRoster.map((c) => [c.id, c]));
+  const rotatedRoster = rotateCompletedMatchCompetitors(
+    session,
+    updatedRoster,
+    updatedHistory.length,
+  );
+  const rosterById = new Map(rotatedRoster.map((c) => [c.id, c]));
   const nextIdx = session.currentMatchIndex + 1;
   if (nextIdx < session.roundMatchups.length) {
     return {
-      ...session, roster: updatedRoster,
+      ...session, roster: rotatedRoster,
       roundMatchups: refreshMatchupCompetitors(session.roundMatchups, rosterById),
       currentMatchIndex: nextIdx, rounds: updatedRounds, history: updatedHistory,
       recentPairKeys: updatedRecentKeys, updatedAt: nowIso,
@@ -313,16 +344,16 @@ function advanceSeasonLeague(
   if (session.activeRoundNumber < schedule.length) {
     const nextSched = schedule[session.activeRoundNumber];
     return {
-      ...session, roster: updatedRoster, activeRoundNumber: nextSched.roundNumber,
+      ...session, roster: rotatedRoster, activeRoundNumber: nextSched.roundNumber,
       roundMatchups: refreshMatchupCompetitors(nextSched.matchups, rosterById),
       currentMatchIndex: 0,
       rounds: [...updatedRounds, { roundNumber: nextSched.roundNumber, label: nextSched.label, matches: [], totalSlots: nextSched.matchups.length }],
       history: updatedHistory, recentPairKeys: updatedRecentKeys, updatedAt: nowIso,
     };
   }
-  const standings = computeStandings(updatedRoster);
+  const standings = computeStandings(rotatedRoster);
   return {
-    ...session, roster: updatedRoster, roundMatchups: [], currentMatchIndex: 0,
+    ...session, roster: rotatedRoster, roundMatchups: [], currentMatchIndex: 0,
     rounds: updatedRounds, history: updatedHistory, recentPairKeys: updatedRecentKeys,
     champion: standings[0]?.competitor ?? null, isComplete: true, updatedAt: nowIso,
   };
@@ -336,23 +367,28 @@ function advanceDuelElo(
   updatedHistory: BattlePathMatchRecord[],
   nowIso: string,
 ): BattleChampionshipSession {
+  const rotatedRoster = rotateCompletedMatchCompetitors(
+    session,
+    updatedRoster,
+    updatedHistory.length,
+  );
   const targetRounds = session.config.duelTargetRounds ?? 12;
   if (targetRounds > 0 && updatedHistory.length >= targetRounds) {
     return {
-      ...session, roster: updatedRoster, roundMatchups: [], currentMatchIndex: 0,
+      ...session, roster: rotatedRoster, roundMatchups: [], currentMatchIndex: 0,
       rounds: updatedRounds, history: updatedHistory, recentPairKeys: updatedRecentKeys,
-      champion: sortBySeedPriority(updatedRoster)[0] ?? null, isComplete: true, updatedAt: nowIso,
+      champion: sortBySeedPriority(rotatedRoster)[0] ?? null, isComplete: true, updatedAt: nowIso,
     };
   }
   const nextRoundNumber = updatedHistory.length + 1;
-  const nextPair = selectNextDuelPair(updatedRoster, new Set(updatedRecentKeys), { seed: nextRoundNumber * 31 });
+  const nextPair = selectNextDuelPair(rotatedRoster, new Set(updatedRecentKeys), { seed: nextRoundNumber * 31 });
   return {
-    ...session, roster: updatedRoster, activeRoundNumber: nextRoundNumber,
+    ...session, roster: rotatedRoster, activeRoundNumber: nextRoundNumber,
     roundMatchups: nextPair
       ? [{ matchId: `duel-r${nextRoundNumber}`, roundNumber: nextRoundNumber, roundLabel: `Duel ${nextRoundNumber}`, slotIndex: 0, competitorA: nextPair[0], competitorB: nextPair[1] }]
       : [],
     currentMatchIndex: 0, rounds: updatedRounds, history: updatedHistory, recentPairKeys: updatedRecentKeys,
-    champion: nextPair ? null : sortBySeedPriority(updatedRoster)[0] ?? null,
+    champion: nextPair ? null : sortBySeedPriority(rotatedRoster)[0] ?? null,
     isComplete: nextPair === null, updatedAt: nowIso,
   };
 }

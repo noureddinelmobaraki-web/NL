@@ -1,4 +1,4 @@
-import type { BattleCompetitor } from '../types/battleTypes';
+import type { BattleCompetitor, BattleFameTier } from '../types/battleTypes';
 
 export interface PopularityInputs {
   chartRankApple?: number;
@@ -6,6 +6,27 @@ export interface PopularityInputs {
   recentMomentum?: number; // 0..1
   fanbaseScore?: number;   // 0..1
   trackDepth?: number;     // 0..1
+}
+
+const FAME_TIER_SEED_BONUS: Readonly<Record<BattleFameTier, number>> = {
+  S: 22,
+  A: 12,
+  B: 2,
+  C: -8,
+};
+
+const FAME_TIER_BASE_ELO: Readonly<Record<BattleFameTier, number>> = {
+  S: 1565,
+  A: 1535,
+  B: 1505,
+  C: 1480,
+};
+
+export function getFameTierRank(tier?: BattleFameTier): number {
+  if (tier === 'S') return 0;
+  if (tier === 'A') return 1;
+  if (tier === 'B') return 2;
+  return 3;
 }
 
 function rankToUnitScore(rank?: number): number {
@@ -25,18 +46,34 @@ export function computePopularityIndex(inputs: PopularityInputs): number {
 }
 
 export function computeSeedScore(competitor: BattleCompetitor): number {
-  const pi =
-    typeof competitor.popularityIndex === 'number'
-      ? competitor.popularityIndex
-      : computePopularityIndex({
-          chartRankApple: competitor.chartRankApple,
-          chartRankDeezer: competitor.chartRankDeezer,
-          trackDepth: Math.min(1, ((competitor.signatureTracks?.length ?? 0) + 1) / 3),
-        });
+  const hasExplicitPop =
+    typeof competitor.popularityIndex === 'number' &&
+    Number.isFinite(competitor.popularityIndex) &&
+    competitor.popularityIndex > 0;
+  const pi = hasExplicitPop
+    ? competitor.popularityIndex!
+    : computePopularityIndex({
+        chartRankApple: competitor.chartRankApple,
+        chartRankDeezer: competitor.chartRankDeezer,
+        trackDepth: Math.min(1, ((competitor.signatureTracks?.length ?? 0) + 1) / 3),
+      });
 
   const eloNorm = Math.max(0, Math.min(100, ((competitor.eloRating - 1200) / 600) * 100));
   const alpha = Math.max(0.2, 1 - competitor.matchesPlayed / 30);
-  return Math.round((alpha * pi + (1 - alpha) * eloNorm) * 100) / 100;
+  const base = alpha * pi + (1 - alpha) * eloNorm;
+  const tierBonus = competitor.fameTier ? FAME_TIER_SEED_BONUS[competitor.fameTier] : 0;
+  const year = competitor.releaseYear ?? competitor.debutYear;
+  const recencyBonus =
+    typeof year === 'number' && Number.isFinite(year)
+      ? year >= 2020
+        ? 4
+        : year >= 2016
+          ? 2
+          : year <= 2008
+            ? -2
+            : 0
+      : 0;
+  return Math.round((base + tierBonus + recencyBonus) * 100) / 100;
 }
 
 /**
@@ -44,11 +81,16 @@ export function computeSeedScore(competitor: BattleCompetitor): number {
  * so early upsets and rankings reflect real-world momentum.
  */
 export function assignInitialNewcomerElo(competitor: BattleCompetitor): BattleCompetitor {
-  const pi = computePopularityIndex({
+  const computedPi = computePopularityIndex({
     chartRankApple: competitor.chartRankApple,
     chartRankDeezer: competitor.chartRankDeezer,
     trackDepth: Math.min(1, ((competitor.signatureTracks?.length ?? 0) + 1) / 3),
   });
+  const hasExplicitPop =
+    typeof competitor.popularityIndex === 'number' &&
+    Number.isFinite(competitor.popularityIndex) &&
+    competitor.popularityIndex > 0;
+  const pi = hasExplicitPop ? competitor.popularityIndex! : computedPi;
 
   if (competitor.matchesPlayed > 0) {
     return { ...competitor, popularityIndex: pi };
@@ -60,9 +102,13 @@ export function assignInitialNewcomerElo(competitor: BattleCompetitor): BattleCo
   );
 
   let initialElo = competitor.eloRating;
-  if (bestRank >= 1 && bestRank <= 10 && competitor.eloRating === 1500) {
-    // Rank 1 -> 1580, Rank 10 -> 1520
-    initialElo = Math.round(1580 - ((bestRank - 1) / 9) * 60);
+  if (competitor.eloRating === 1500) {
+    if (bestRank >= 1 && bestRank <= 10) {
+      // Rank 1 -> 1580, Rank 10 -> 1520
+      initialElo = Math.round(1580 - ((bestRank - 1) / 9) * 60);
+    } else if (competitor.fameTier) {
+      initialElo = FAME_TIER_BASE_ELO[competitor.fameTier];
+    }
   }
 
   return {

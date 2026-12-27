@@ -518,4 +518,87 @@ describe('Music Battle Selection Engine', () => {
     });
     expect(strictFiltered.map((c) => c.id)).toEqual(['toto-ok']);
   });
+
+  it('preserves explicit Atlas popularityIndex and ranks fameTier S above B while keeping chart-rank and unranked Elo intact', () => {
+    const atlasS = assignInitialNewcomerElo(
+      makeCompetitor({ id: 'atlas-s', popularityIndex: 99, fameTier: 'S' }),
+    );
+    const atlasB = assignInitialNewcomerElo(
+      makeCompetitor({ id: 'atlas-b', popularityIndex: 62, fameTier: 'B' }),
+    );
+    const appleRank1 = assignInitialNewcomerElo(
+      makeCompetitor({ id: 'apple-r1', chartRankApple: 1 }),
+    );
+    const unranked = assignInitialNewcomerElo(makeCompetitor({ id: 'unranked-plain' }));
+
+    expect(atlasS.popularityIndex).toBe(99);
+    expect(atlasB.popularityIndex).toBe(62);
+    expect(atlasS.eloRating).toBeGreaterThan(atlasB.eloRating);
+    expect(computeSeedScore(atlasS)).toBeGreaterThan(computeSeedScore(atlasB));
+    expect(appleRank1.eloRating).toBe(1580);
+    expect(unranked.eloRating).toBe(1500);
+  });
+
+  it('gates 16-brackets strictly to S+A tiers when sufficient contenders exist and unlocks B/C for 64/128 brackets', () => {
+    const tieredRoster: BattleCompetitor[] = [
+      ...Array.from({ length: 12 }, (_, i) =>
+        assignInitialNewcomerElo(
+          makeCompetitor({
+            id: `tier-s-${i}`,
+            artistName: `S Icon ${i + 1}`,
+            title: `S Hit ${i + 1}`,
+            fameTier: 'S',
+            popularityIndex: 95 - (i % 5),
+          }),
+        ),
+      ),
+      ...Array.from({ length: 12 }, (_, i) =>
+        assignInitialNewcomerElo(
+          makeCompetitor({
+            id: `tier-a-${i}`,
+            artistName: `A Star ${i + 1}`,
+            title: `A Hit ${i + 1}`,
+            fameTier: 'A',
+            popularityIndex: 84 - (i % 5),
+          }),
+        ),
+      ),
+      ...Array.from({ length: 44 }, (_, i) =>
+        assignInitialNewcomerElo(
+          makeCompetitor({
+            id: `tier-b-${i}`,
+            artistName: `B Contender ${i + 1}`,
+            title: `B Track ${i + 1}`,
+            fameTier: 'B',
+            popularityIndex: 70 - (i % 6),
+          }),
+        ),
+      ),
+      ...Array.from({ length: 60 }, (_, i) =>
+        assignInitialNewcomerElo(
+          makeCompetitor({
+            id: `tier-c-${i}`,
+            artistName: `C DeepCut ${i + 1}`,
+            title: `C Track ${i + 1}`,
+            fameTier: 'C',
+            popularityIndex: 55 - (i % 6),
+          }),
+        ),
+      ),
+    ];
+
+    const draw16 = drawWithPots(tieredRoster, { bracketSize: 16, drawSeed: 101 });
+    expect(draw16.seededRoster).toHaveLength(16);
+    expect(draw16.seededRoster.every((c) => c.fameTier === 'S' || c.fameTier === 'A')).toBe(true);
+
+    const draw64 = drawWithPots(tieredRoster, { bracketSize: 64, drawSeed: 202 });
+    expect(draw64.seededRoster).toHaveLength(64);
+    expect(draw64.seededRoster.some((c) => c.fameTier === 'B')).toBe(true);
+    expect(draw64.seededRoster.every((c) => c.fameTier !== 'C')).toBe(true);
+
+    const draw128 = drawWithPots(tieredRoster, { bracketSize: 128, drawSeed: 303 });
+    expect(draw128.seededRoster).toHaveLength(128);
+    expect(draw128.seededRoster.some((c) => c.fameTier === 'B')).toBe(true);
+    expect(draw128.seededRoster.some((c) => c.fameTier === 'C')).toBe(true);
+  });
 });

@@ -42,6 +42,8 @@ export type BattleRankTier =
   | 'Oracle'
   | 'Hall of Fame';
 
+export type BattleFameTier = 'S' | 'A' | 'B' | 'C';
+
 export interface BattleBackupSource {
   provider: BattleProvider;
   externalId: string;
@@ -103,6 +105,7 @@ export interface BattleCompetitor {
   chartRankApple?: number;
   chartRankDeezer?: number;
   popularityIndex?: number;
+  fameTier?: BattleFameTier;
   seed?: number;
   isDarkHorse?: boolean;
   isExplicit?: boolean;
