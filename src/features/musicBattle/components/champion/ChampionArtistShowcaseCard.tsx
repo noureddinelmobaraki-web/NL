@@ -26,6 +26,7 @@ import {
   HardwareRivetCorners,
 } from '../chrome/Y2kChromeMotifs';
 import { CountryFlagBadge } from '../common/CountryFlagBadge';
+import { usePageSkinBackground } from '../../../shared/pageBackgroundsClient';
 
 const CHAMPION_METAL_SHEEN_URL =
   'https://images.unsplash.com/photo-1786870376519-7987d1c29755?fm=webp&q=75&w=960&auto=format&fit=crop';
@@ -215,18 +216,18 @@ const ChampionActionBar: React.FC<{
     <button
       type="button"
       onClick={onViewPath}
-      className="mb-topbar-pill inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
     >
-      <GitBranch className="w-4 h-4 text-[#20627a]" strokeWidth={1.75} aria-hidden="true" />
+      <GitBranch className="w-4 h-4 text-cyan-300" strokeWidth={1.75} aria-hidden="true" />
       <span>View Full Bracket</span>
     </button>
 
     <button
       type="button"
       onClick={onRestart}
-      className="mb-topbar-pill inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+      className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
     >
-      <RotateCcw className="w-4 h-4 text-[#20627a]" strokeWidth={1.75} aria-hidden="true" />
+      <RotateCcw className="w-4 h-4 text-cyan-300" strokeWidth={1.75} aria-hidden="true" />
       <span>New Tournament</span>
     </button>
 
@@ -246,12 +247,12 @@ const ChampionActionBar: React.FC<{
         type="button"
         onClick={onSaveToProfile}
         data-active={isSavedToProfile ? 'true' : 'false'}
-        className="mb-topbar-pill inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl text-sm font-medium transition-colors cursor-pointer whitespace-nowrap"
+        className="inline-flex items-center justify-center gap-2 min-h-[44px] px-4 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-sm font-medium text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
       >
         {isSavedToProfile ? (
-          <Check className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          <Check className="w-4 h-4 text-amber-300" strokeWidth={1.75} aria-hidden="true" />
         ) : (
-          <Bookmark className="w-4 h-4" strokeWidth={1.75} aria-hidden="true" />
+          <Bookmark className="w-4 h-4 text-cyan-300" strokeWidth={1.75} aria-hidden="true" />
         )}
         <span>{isSavedToProfile ? 'Saved in Profile' : 'Save to Profile'}</span>
       </button>
@@ -273,7 +274,14 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
   const [imgFailed, setImgFailed] = useState(false);
   const [portraitBadgeFailed, setPortraitBadgeFailed] = useState(false);
   const [backdropFailed, setBackdropFailed] = useState(false);
+  const [sheenFailed, setSheenFailed] = useState(false);
   const [exportState, setExportState] = useState<'idle' | 'working' | 'done'>('idle');
+
+  const { background: musicBattlePageBg } = usePageSkinBackground('music-battle');
+  const adminSiteBackgroundUrl =
+    musicBattlePageBg?.mediaType === 'image' && musicBattlePageBg.url
+      ? musicBattlePageBg.url
+      : null;
 
   const defeatedSteps = useMemo<DefeatedRivalStep[]>(
     () =>
@@ -296,26 +304,6 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
     [session.history],
   );
 
-  const handleDownloadPoster = async (): Promise<void> => {
-    if (exportState === 'working') return;
-    setExportState('working');
-    const payload: ChampionExportPayload = {
-      champion,
-      leagueTitle: session.config.leagueTitleEn,
-      countryCode: session.config.countryCode,
-      genreLabel,
-      format: session.config.format,
-      durationTierSec: session.config.durationTierSec,
-      bracketSize: session.config.bracketSize,
-      totalMatches: session.history.length,
-      upsetCount,
-      defeatedRivals: defeatedSteps.map((step) => step.rivalName),
-    };
-    const ok = await downloadChampionPosterPng(payload);
-    setExportState(ok ? 'done' : 'idle');
-    if (ok) setTimeout(() => setExportState('idle'), 2400);
-  };
-
   const isArtistMode = champion.competitorType === 'artist';
   const isAlbumMode = champion.competitorType === 'album';
   const championModeBadge = isArtistMode
@@ -332,7 +320,34 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
   const activeBackdropUrl =
     !backdropFailed && artistProfile?.backdropUrl ? artistProfile.backdropUrl : null;
 
-  const [sheenFailed, setSheenFailed] = useState(false);
+  const handleDownloadPoster = async (): Promise<void> => {
+    if (exportState === 'working') return;
+    setExportState('working');
+    const payload: ChampionExportPayload = {
+      champion,
+      leagueTitle: session.config.leagueTitleEn,
+      countryCode: session.config.countryCode,
+      genreLabel,
+      format: session.config.format,
+      durationTierSec: session.config.durationTierSec,
+      bracketSize: session.config.bracketSize,
+      totalMatches: session.history.length,
+      upsetCount,
+      defeatedRivals: defeatedSteps.map((step) => step.rivalName),
+      defeatedRivalSteps: defeatedSteps.map((step) => ({
+        roundLabel: step.roundLabel,
+        rivalName: step.rivalName,
+        isUpset: step.isUpset,
+      })),
+      siteBackgroundUrl: adminSiteBackgroundUrl,
+      siteBackgroundVeilOpacity: musicBattlePageBg?.veilOpacity,
+      artistBackdropUrl: activeBackdropUrl,
+      cardSheenUrl: CHAMPION_METAL_SHEEN_URL,
+    };
+    const ok = await downloadChampionPosterPng(payload);
+    setExportState(ok ? 'done' : 'idle');
+    if (ok) setTimeout(() => setExportState('idle'), 2400);
+  };
 
   return (
     <section
@@ -378,15 +393,15 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
               <span>{championModeBadge}</span>
             </span>
 
-            <div className="flex flex-wrap items-center gap-2 text-[#466178] tabular-nums font-semibold">
-              <span className="inline-flex items-center gap-1.5 text-[#20627a]">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-1 rounded-full bg-slate-950/60 border border-white/15 backdrop-blur-sm text-slate-200 tabular-nums font-semibold">
+              <span className="inline-flex items-center gap-1.5 text-cyan-300">
                 <CountryFlagBadge code={session.config.countryCode} size="sm" />
                 <span>{session.config.countryCode.toUpperCase()}</span>
               </span>
-              <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
+              <span className="text-slate-400" aria-hidden="true">·</span>
               <span>{genreLabel}</span>
-              <span className="text-[#8fa6bc]" aria-hidden="true">·</span>
-              <span className="text-[#20627a]">{session.config.durationTierSec}s</span>
+              <span className="text-slate-400" aria-hidden="true">·</span>
+              <span className="text-cyan-300">{session.config.durationTierSec}s</span>
             </div>
           </div>
 
@@ -431,7 +446,7 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
                 <h2 className="mb-chromatic-title text-3xl sm:text-4xl leading-tight text-balance">
                   {isAlbumMode ? champion.title : champion.artistName}
                 </h2>
-                <p className="text-base sm:text-lg text-[#20627a] font-semibold inline-flex items-center justify-center md:justify-start gap-2 max-w-full">
+                <p className="text-base sm:text-lg text-cyan-200 font-semibold inline-flex items-center justify-center md:justify-start gap-2 max-w-full">
                   <CountryFlagBadge code={champion.countryCode} size="sm" />
                   <span className="truncate">
                     {isArtistMode
@@ -446,19 +461,19 @@ export const ChampionArtistShowcaseCard: React.FC<ChampionArtistShowcaseCardProp
               <ArtistProfileEnrichmentSection artistProfile={artistProfile} />
 
               <div className="grid grid-cols-3 gap-2.5 pt-1">
-                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center">
+                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center bg-slate-950/65 border border-cyan-300/20 backdrop-blur-md">
                   <div className="text-[11px] text-[#9dd4e6]">Final ELO</div>
                   <div className="text-lg font-bold font-mono tabular-nums text-[#f5e3b0]">
                     {Math.round(champion.eloRating)}
                   </div>
                 </div>
-                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center">
+                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center bg-slate-950/65 border border-cyan-300/20 backdrop-blur-md">
                   <div className="text-[11px] text-[#9dd4e6]">Record</div>
                   <div className="text-lg font-bold font-mono tabular-nums text-white">
                     {champion.wins}-{champion.losses}
                   </div>
                 </div>
-                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center">
+                <div className="mb-champion-stat-tile mb-lcd-surface rounded-xl p-3 text-center bg-slate-950/65 border border-cyan-300/20 backdrop-blur-md">
                   <div className="text-[11px] text-[#9dd4e6]">Upsets</div>
                   <div className="text-lg font-bold font-mono tabular-nums text-[#7cd3e8]">
                     {upsetCount}
