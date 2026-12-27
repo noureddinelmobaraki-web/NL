@@ -10,13 +10,16 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  BookOpen,
   Bookmark,
   BookmarkCheck,
+  Calendar,
   Check,
   ChevronLeft,
   ChevronRight,
   Feather,
   Loader2,
+  MapPin,
   RefreshCw,
   Shield,
   Trash2,
@@ -123,8 +126,6 @@ export function PoetDetailPanel({
   const {
     wiki,
     portraitUrl,
-    portraitSource,
-    portraitAttribution,
     isGenerating,
     hasAdminOverride,
     adminOverrideUrl,
@@ -291,9 +292,36 @@ export function PoetDetailPanel({
         </button>
       </div>
 
-      {/* Poet Biography Header */}
-      <section className="rounded-2xl bg-gradient-to-b from-[#1a1522]/85 to-[#120f18]/85 border border-amber-200/15 p-5 sm:p-7 space-y-5">
-        <div className="flex flex-col sm:flex-row items-start gap-5">
+      {/* Poet Biography Header — Editorial Dossier with Static GPU Inverted Portrait Backdrop */}
+      <section className="relative overflow-hidden rounded-2xl bg-[#130f1a]/92 border border-amber-200/18 p-5 sm:p-7 space-y-5 shadow-[0_18px_48px_rgba(0,0,0,0.45)]">
+        {portraitUrl && (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden"
+            style={{ contain: 'paint' }}
+          >
+            <img
+              src={portraitUrl}
+              alt=""
+              decoding="async"
+              referrerPolicy="no-referrer"
+              className="h-full w-full object-cover object-center opacity-[0.22]"
+              style={{
+                transform: 'translate3d(0, 0, 0) scale(1.18)',
+                filter: 'invert(0.92) sepia(0.28) hue-rotate(170deg) blur(22px)',
+              }}
+            />
+            <div
+              className="absolute inset-0"
+              style={{
+                background:
+                  'radial-gradient(circle at 82% 28%, rgba(19, 15, 26, 0.42) 0%, rgba(16, 13, 22, 0.84) 55%, rgba(13, 10, 18, 0.94) 100%)',
+              }}
+            />
+          </div>
+        )}
+
+        <div className="relative z-10 flex flex-col sm:flex-row items-start gap-5">
           <div className="flex flex-col items-center shrink-0">
             <PoetMedallion
               name={displayName}
@@ -302,64 +330,67 @@ export function PoetDetailPanel({
               isGenerating={isGenerating || adminRegenerating}
               size="detail"
             />
-            {portraitSource === 'hf-public' && portraitAttribution && (
-              <span className="mt-1.5 text-[10px] text-stone-500 text-center max-w-[120px] truncate">
-                {portraitAttribution}
-              </span>
-            )}
           </div>
 
-          <div className="min-w-0 flex-1 space-y-2.5">
-            <div className="space-y-1">
+          <div className="min-w-0 flex-1 space-y-3.5">
+            <div className="space-y-2">
               <h2
-                className="text-2xl sm:text-3xl font-bold text-[#f8f4ec] leading-snug"
+                className="text-2xl sm:text-3xl font-bold text-[#f8f4ec] leading-snug tracking-tight"
                 style={{ fontFamily: ARABIC_SERIF }}
               >
                 {displayName}
               </h2>
-              <div className="flex flex-wrap items-center gap-2 text-xs text-stone-400">
+
+              <div className="flex flex-wrap items-center gap-2 text-xs">
                 {poet?.eraName && (
-                  <span className="px-2 py-0.5 rounded-full bg-amber-400/12 border border-amber-300/25 text-amber-200/95">
+                  <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-amber-400/14 border border-amber-300/30 text-amber-200 font-semibold">
                     {poet.eraName}
                   </span>
                 )}
-                {poet?.datesHijri && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300 tabular-nums">
-                    {poet.datesHijri}
-                  </span>
-                )}
-                {poet?.datesGregorian && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300 tabular-nums">
-                    {poet.datesGregorian}
+                {(poet?.datesHijri || poet?.datesGregorian) && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-stone-200 tabular-nums">
+                    <Calendar size={12} className="text-amber-300/80 shrink-0" aria-hidden="true" />
+                    <span>
+                      {[poet?.datesHijri, poet?.datesGregorian].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
                 )}
                 {poet?.country && (
-                  <span className="px-2 py-0.5 rounded-full bg-white/[0.04] border border-white/10 text-stone-300">
-                    {poet.country}
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-stone-200">
+                    <MapPin size={12} className="text-amber-300/80 shrink-0" aria-hidden="true" />
+                    <span>{poet.country}</span>
                   </span>
-                )}
-                {poet?.poemsCount !== undefined && (
-                  <span className="tabular-nums">
-                    {poet.poemsCount.toLocaleString('ar-EG')} قصيدة
-                  </span>
-                )}
-                {poet?.versesCount !== undefined && poet.versesCount > 0 && (
-                  <>
-                    <span aria-hidden="true" className="text-stone-600">
-                      ·
-                    </span>
-                    <span className="tabular-nums">
-                      {poet.versesCount.toLocaleString('ar-EG')} بيت
-                    </span>
-                  </>
                 )}
               </div>
+
+              {(poet?.poemsCount !== undefined || (poet?.versesCount !== undefined && poet.versesCount > 0)) && (
+                <div className="flex flex-wrap items-center gap-4 pt-0.5 text-xs text-stone-300/90">
+                  {poet?.poemsCount !== undefined && (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <BookOpen size={13} className="text-amber-300/75 shrink-0" aria-hidden="true" />
+                      <strong className="font-semibold text-[#f8f4ec]">
+                        {poet.poemsCount.toLocaleString('ar-EG')}
+                      </strong>
+                      <span className="text-stone-400">قصيدة</span>
+                    </span>
+                  )}
+                  {poet?.versesCount !== undefined && poet.versesCount > 0 && (
+                    <span className="inline-flex items-center gap-1.5 tabular-nums">
+                      <Feather size={13} className="text-amber-300/75 shrink-0" aria-hidden="true" />
+                      <strong className="font-semibold text-[#f8f4ec]">
+                        {poet.versesCount.toLocaleString('ar-EG')}
+                      </strong>
+                      <span className="text-stone-400">بيت</span>
+                    </span>
+                  )}
+                </div>
+              )}
             </div>
 
             {bioText && (
-              <div className="space-y-1.5 max-w-3xl">
+              <div className="space-y-1.5 max-w-3xl border-r-2 border-amber-300/30 pr-3.5">
                 <p
-                  className={`text-sm text-stone-300/90 leading-[1.9] ${
+                  className={`text-sm text-stone-200/90 leading-[1.9] ${
                     !bioExpanded && bioText.length > 280 ? 'line-clamp-3' : ''
                   }`}
                 >
@@ -381,7 +412,7 @@ export function PoetDetailPanel({
 
         {/* Admin-Only Portrait Governance Toolbar */}
         {isOwnerAdmin && (
-          <div className="pt-4 border-t border-amber-200/[0.1] space-y-2.5">
+          <div className="relative z-10 pt-4 border-t border-amber-200/[0.1] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-amber-300/90">
                 <Shield size={13} aria-hidden="true" />

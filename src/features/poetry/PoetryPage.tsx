@@ -48,6 +48,7 @@ import {
 } from '../agentControl/pageCapabilityRegistry';
 import {
   PoetryApiError,
+  fetchCatalogFilters,
   fetchEras,
   fetchMeters,
   fetchPoems,
@@ -171,9 +172,12 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
 
   // Literary taxonomies
   const [eras, setEras] = useState<TaxonomyItem[]>([]);
+  const [countries, setCountries] = useState<TaxonomyItem[]>([]);
   const [meters, setMeters] = useState<TaxonomyItem[]>([]);
+  const [themes, setThemes] = useState<TaxonomyItem[]>([]);
   const [selectedEraId, setSelectedEraId] = useState<string>('');
   const [selectedMeterId, setSelectedMeterId] = useState<string>('');
+  const [selectedThemeId, setSelectedThemeId] = useState<string>('');
   const [showFiltersMobile, setShowFiltersMobile] = useState(false);
 
   // Unified Countries Dropdown state
@@ -219,19 +223,22 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   // Partition eras into Historical Eras vs Countries
   const { historicalEras, countryEras } = useMemo(() => {
     const hist: TaxonomyItem[] = [];
-    const countries: TaxonomyItem[] = [];
+    const fallbackCountries: TaxonomyItem[] = [];
     for (const item of eras) {
       const cleanName = item.name.trim();
       if (!cleanName || cleanName === 'المعلقات' || item.id === 'muallaqat') continue;
-      if (HISTORICAL_ERA_NAME_RE.test(cleanName)) {
+      if (item.id.startsWith('era:') || HISTORICAL_ERA_NAME_RE.test(cleanName)) {
         hist.push(item);
       } else {
-        countries.push(item);
+        fallbackCountries.push(item);
       }
     }
     hist.sort((a, b) => getHistoricalEraRank(a.name) - getHistoricalEraRank(b.name));
-    return { historicalEras: hist, countryEras: countries };
-  }, [eras]);
+    return {
+      historicalEras: hist,
+      countryEras: countries.length > 0 ? countries : fallbackCountries,
+    };
+  }, [eras, countries]);
 
   const selectedCountryItem = useMemo(
     () => countryEras.find((c) => c.id === selectedEraId) ?? null,
@@ -241,8 +248,11 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   const selectedEraName = useMemo(() => {
     if (!selectedEraId) return undefined;
     if (selectedEraId === 'muallaqat') return 'المعلقات';
-    return eras.find((e) => e.id === selectedEraId)?.name;
-  }, [eras, selectedEraId]);
+    return (
+      eras.find((e) => e.id === selectedEraId)?.name ??
+      countryEras.find((c) => c.id === selectedEraId)?.name
+    );
+  }, [eras, countryEras, selectedEraId]);
 
   const filteredCountries = useMemo(() => {
     const q = countrySearch.trim();
@@ -306,12 +316,15 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     const controller = new AbortController();
     void loadPoetPortraitOverrides();
     Promise.all([
+      fetchCatalogFilters(controller.signal).catch(() => null),
       fetchEras(controller.signal).catch(() => []),
       fetchMeters(controller.signal).catch(() => []),
-    ]).then(([eraList, meterList]) => {
+    ]).then(([catalog, eraList, meterList]) => {
       if (controller.signal.aborted) return;
-      setEras(eraList);
-      setMeters(meterList);
+      setEras(catalog && catalog.eras.length > 0 ? catalog.eras : eraList);
+      setCountries(catalog?.countries ?? []);
+      setMeters(catalog && catalog.meters.length > 0 ? catalog.meters : meterList);
+      setThemes(catalog?.themes ?? []);
     });
     return () => controller.abort();
   }, []);
@@ -405,7 +418,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
   // Reset pagination when filters/tab/query change
   useEffect(() => {
     setPage(1);
-  }, [activeTab, selectedEraId, selectedMeterId, debouncedQuery]);
+  }, [activeTab, selectedEraId, selectedMeterId, selectedThemeId, debouncedQuery]);
 
   // Fetch main feed or search results
   useEffect(() => {
@@ -454,6 +467,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
               eraId: selectedEraId || undefined,
               eraName: selectedEraName,
               meterId: selectedMeterId || undefined,
+              themeId: selectedThemeId || undefined,
             },
             controller.signal,
           );
@@ -501,6 +515,7 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     selectedEraId,
     selectedEraName,
     selectedMeterId,
+    selectedThemeId,
     selectedPoetId,
     reloadNonce,
   ]);
@@ -1084,7 +1099,14 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                                         : 'bg-white/[0.03] hover:bg-white/[0.08] border-white/[0.06] text-stone-300 hover:text-white'
                                     }`}
                                   >
-                                    {country.name}
+                                    <span className="flex items-center justify-between gap-1.5">
+                                      <span className="truncate">{country.name}</span>
+                                      {typeof country.poetsCount === 'number' && country.poetsCount > 0 && (
+                                        <span className="text-[10px] text-stone-400 tabular-nums shrink-0">
+                                          {country.poetsCount}
+                                        </span>
+                                      )}
+                                    </span>
                                   </button>
                                 );
                               })}
@@ -1118,7 +1140,10 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                         <button
                           key={meter.id}
                           type="button"
-                          onClick={() => setSelectedMeterId(active ? '' : meter.id)}
+                          onClick={() => {
+                            setSelectedMeterId(active ? '' : meter.id);
+                            if (!active) setSelectedThemeId('');
+                          }}
                           className={`px-3 py-1 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
                             active
                               ? 'bg-amber-400/18 border-amber-300/45 text-amber-100'
@@ -1126,6 +1151,45 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
                           }`}
                         >
                           {meter.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {activeTab === 'poems' && themes.length > 0 && (
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1 no-scrollbar">
+                    <span className="text-[11px] font-semibold text-stone-500 shrink-0 pl-1">
+                      الغرض:
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedThemeId('')}
+                      className={`px-3 py-1 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
+                        selectedThemeId === ''
+                          ? 'bg-amber-400/18 border-amber-300/45 text-amber-100'
+                          : 'bg-white/[0.04] hover:bg-amber-400/[0.08] border-amber-200/15 hover:border-amber-300/35 text-stone-300 hover:text-amber-100'
+                      }`}
+                    >
+                      جميع الأغراض
+                    </button>
+                    {themes.map((theme) => {
+                      const active = selectedThemeId === theme.id;
+                      return (
+                        <button
+                          key={theme.id}
+                          type="button"
+                          onClick={() => {
+                            setSelectedThemeId(active ? '' : theme.id);
+                            if (!active) setSelectedMeterId('');
+                          }}
+                          className={`px-3 py-1 min-h-[44px] sm:min-h-0 rounded-xl text-xs font-medium cursor-pointer transition whitespace-nowrap shrink-0 border backdrop-blur-sm ${
+                            active
+                              ? 'bg-amber-400/18 border-amber-300/45 text-amber-100'
+                              : 'bg-white/[0.04] hover:bg-amber-400/[0.08] border-amber-200/15 hover:border-amber-300/35 text-stone-300 hover:text-amber-100'
+                          }`}
+                        >
+                          {theme.name}
                         </button>
                       );
                     })}

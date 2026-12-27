@@ -12,7 +12,7 @@
  *   rotating golden hairline ring on the medallion with zero blank boxes.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 
@@ -121,11 +121,33 @@ export function PoetMedallion({
 }: PoetMedallionProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [imgLoaded, setImgLoaded] = useState(false);
+  const imgRef = useRef<HTMLImageElement | null>(null);
+
+  const validateAndMarkLoaded = useCallback((img: HTMLImageElement) => {
+    const w = img.naturalWidth;
+    const h = img.naturalHeight;
+    if (w > 0 && h > 0) {
+      const ratio = w / h;
+      // Cleanly accepts both square 1:1 (Flux-1-Schnell 1024x1024) and 3:4 (0.75) portraits
+      if (w < 80 || h < 80 || ratio < 0.55 || ratio > 1.35) {
+        setImgFailed(true);
+        setImgLoaded(false);
+        return;
+      }
+    }
+    setImgFailed(false);
+    setImgLoaded(true);
+  }, []);
 
   useEffect(() => {
     setImgFailed(false);
-    setImgLoaded(false);
-  }, [portraitUrl]);
+    const el = imgRef.current;
+    if (portraitUrl && el && el.complete && el.naturalWidth > 0) {
+      validateAndMarkLoaded(el);
+    } else {
+      setImgLoaded(false);
+    }
+  }, [portraitUrl, validateAndMarkLoaded]);
 
   const palette = getEraPalette(eraName);
   const showPortrait = Boolean(portraitUrl) && !imgFailed;
@@ -136,18 +158,7 @@ export function PoetMedallion({
   const insetRingCls = size === 'detail' ? 'inset-[5px]' : 'inset-[3px]';
 
   const handleImageLoad = (e: React.SyntheticEvent<HTMLImageElement>) => {
-    const img = e.currentTarget;
-    const w = img.naturalWidth;
-    const h = img.naturalHeight;
-    if (w > 0 && h > 0) {
-      const ratio = w / h;
-      // Cleanly accepts both square 1:1 (Flux-1-Schnell 1024x1024) and 3:4 (0.75) portraits
-      if (w < 80 || h < 80 || ratio < 0.55 || ratio > 1.35) {
-        setImgFailed(true);
-        return;
-      }
-    }
-    setImgLoaded(true);
+    validateAndMarkLoaded(e.currentTarget);
   };
 
   return (
@@ -213,6 +224,7 @@ export function PoetMedallion({
       {showPortrait && (
         <>
           <img
+            ref={imgRef}
             src={portraitUrl!}
             alt={name}
             width={size === 'detail' ? 88 : 48}

@@ -1202,12 +1202,144 @@ function normalizePoetDedupeKey(name: string): string {
     .toLowerCase();
 }
 
+export interface CatalogFiltersData {
+  eras: TaxonomyItem[];
+  countries: TaxonomyItem[];
+  meters: TaxonomyItem[];
+  themes: TaxonomyItem[];
+}
+
+interface CompactPoetPoemEntry {
+  id?: string;
+  t?: string;
+  vc?: number;
+  m?: string;
+  r?: string;
+  th?: string;
+  ex?: string;
+}
+
+interface CompactFilterPoemEntry extends CompactPoetPoemEntry {
+  poetId?: string;
+  poet?: string;
+  era?: string;
+}
+
+const PT_POET_ID_RE = /^pt_[a-f0-9]{6,16}$/i;
+const SAFE_FILTER_SLUG_RE = /^[a-z0-9_-]{1,48}$/i;
+
+function mapCompactFilterPoem(
+  entry: CompactFilterPoemEntry,
+  fallbackPoet?: { id?: string; name?: string },
+): PoemItem | null {
+  const id = typeof entry.id === 'string' ? entry.id.trim() : '';
+  const title = typeof entry.t === 'string' ? entry.t.trim() : '';
+  if (!id || !title) return null;
+  return {
+    id,
+    title,
+    poetId: (typeof entry.poetId === 'string' && entry.poetId.trim()) || fallbackPoet?.id,
+    poetName: (typeof entry.poet === 'string' && entry.poet.trim()) || fallbackPoet?.name || 'الشاعر',
+    eraName: typeof entry.era === 'string' && entry.era.trim() ? entry.era.trim() : undefined,
+    meterName: typeof entry.m === 'string' && entry.m.trim() ? entry.m.trim() : undefined,
+    rhymeName: typeof entry.r === 'string' && entry.r.trim() ? entry.r.trim() : undefined,
+    theme: typeof entry.th === 'string' && entry.th.trim() ? entry.th.trim() : undefined,
+    versesCount: typeof entry.vc === 'number' && Number.isFinite(entry.vc) ? entry.vc : undefined,
+    excerpt: typeof entry.ex === 'string' && entry.ex.trim() ? entry.ex.trim() : undefined,
+  };
+}
+
+export async function fetchCatalogFilters(signal?: AbortSignal): Promise<CatalogFiltersData | null> {
+  try {
+    const url = `${POETRY_API_BASE}/hf-public/index/filters/catalog_filters.json`;
+    const raw = await fetchCachedJson<unknown>('taxonomy:catalog-filters:v1', url, signal);
+    const root = asRecord(raw);
+    if (!root) return null;
+
+    const mapList = (
+      arr: unknown,
+      prefix: string,
+      countField: 'poetsCount' | 'poemsCount',
+    ): TaxonomyItem[] => {
+      if (!Array.isArray(arr)) return [];
+      const out: TaxonomyItem[] = [];
+      for (const item of arr) {
+        const rec = asRecord(item);
+        if (!rec) continue;
+        const slug = typeof rec.slug === 'string' ? rec.slug.trim() : '';
+        const name = typeof rec.name === 'string' ? rec.name.trim() : '';
+        if (!slug || !name || !SAFE_FILTER_SLUG_RE.test(slug)) continue;
+        const count = typeof rec[countField] === 'number' ? rec[countField] : undefined;
+        const poetsCount = typeof rec.poetsCount === 'number' ? rec.poetsCount : undefined;
+        out.push({
+          id: `${prefix}:${slug}`,
+          slug,
+          name,
+          count,
+          poetsCount,
+        });
+      }
+      return out;
+    };
+
+    return {
+      eras: mapList(root.eras, 'era', 'poemsCount'),
+      countries: mapList(root.countries, 'country', 'poetsCount'),
+      meters: mapList(root.meters, 'meter', 'poemsCount'),
+      themes: mapList(root.themes, 'theme', 'poemsCount'),
+    };
+  } catch (err) {
+    if (signal?.aborted) throw err;
+    return null;
+  }
+}
+
 export async function fetchPoets(
-  params: { page?: number; perPage?: number; eraId?: string; eraName?: string } = {},
+  params: { page?: number; perPage?: number; eraId?: string; eraName?: string; countrySlug?: string } = {},
   signal?: AbortSignal,
 ): Promise<PaginatedResult<PoetItem>> {
   const page = params.page ?? 1;
   const perPage = params.perPage ?? 24;
+
+  // Stage 5B: Static HF public filter indexes for exact Country (15 Arab countries/regions) & Era filtering
+  const resolvedCountrySlug =
+    params.countrySlug ||
+    (params.eraId?.startsWith('country:') ? params.eraId.slice('country:'.length) : '');
+  const resolvedEraSlug = params.eraId?.startsWith('era:') ? params.eraId.slice('era:'.length) : '';
+
+  if (resolvedCountrySlug && SAFE_FILTER_SLUG_RE.test(resolvedCountrySlug)) {
+    try {
+      const url = `${POETRY_API_BASE}/hf-public/index/filters/poets_by_country/${encodeURIComponent(resolvedCountrySlug)}.json`;
+      const raw = await fetchCachedJson<unknown>(`filters:country:${resolvedCountrySlug}`, url, signal);
+      const all = extractArray(raw, ['data'])
+        .map(normalizePoet)
+        .filter((p): p is PoetItem => p !== null);
+      const total = all.length;
+      const lastPage = Math.max(1, Math.ceil(total / perPage));
+      const start = (page - 1) * perPage;
+      const items = all.slice(start, start + perPage);
+      return { items, page, perPage, total, lastPage, hasMore: page < lastPage };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
+
+  if (resolvedEraSlug && SAFE_FILTER_SLUG_RE.test(resolvedEraSlug)) {
+    try {
+      const url = `${POETRY_API_BASE}/hf-public/index/filters/poets_by_era/${encodeURIComponent(resolvedEraSlug)}.json`;
+      const raw = await fetchCachedJson<unknown>(`filters:era:${resolvedEraSlug}`, url, signal);
+      const all = extractArray(raw, ['data'])
+        .map(normalizePoet)
+        .filter((p): p is PoetItem => p !== null);
+      const total = all.length;
+      const lastPage = Math.max(1, Math.ceil(total / perPage));
+      const start = (page - 1) * perPage;
+      const items = all.slice(start, start + perPage);
+      return { items, page, perPage, total, lastPage, hasMore: page < lastPage };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
   const qs = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),
@@ -1267,7 +1399,32 @@ export async function fetchPoetPoems(
 ): Promise<PaginatedResult<PoemItem>> {
   const page = params.page ?? 1;
   const perPage = params.perPage ?? 20;
-  const cleanId = encodeURIComponent(poetId.trim());
+  const trimmedId = poetId.trim();
+
+  // Stage 5B: Instant sharded per-poet poems index for all 6,148 pt_... public HF poets
+  if (PT_POET_ID_RE.test(trimmedId)) {
+    const xx = trimmedId.slice(3, 5).toLowerCase();
+    try {
+      const shardUrl = `${POETRY_API_BASE}/hf-public/index/poet_poems/${xx}.json`;
+      const shardRaw = await fetchCachedJson<unknown>(`poet-poems-shard:v1:${xx}`, shardUrl, signal);
+      const shardObj = asRecord(shardRaw);
+      const list = shardObj && Array.isArray(shardObj[trimmedId]) ? (shardObj[trimmedId] as CompactPoetPoemEntry[]) : null;
+      if (list) {
+        const total = list.length;
+        const lastPage = Math.max(1, Math.ceil(total / perPage));
+        const start = (page - 1) * perPage;
+        const items = list
+          .slice(start, start + perPage)
+          .map((entry) => mapCompactFilterPoem(entry, { id: trimmedId, name: params.poetName }))
+          .filter((p): p is PoemItem => p !== null);
+        return { items, page, perPage, total, lastPage, hasMore: page < lastPage };
+      }
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
+
+  const cleanId = encodeURIComponent(trimmedId);
   const qs = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),
@@ -1290,12 +1447,59 @@ export async function fetchPoems(
     eraId?: string;
     eraName?: string;
     meterId?: string;
+    themeId?: string;
     rhymeId?: string;
   } = {},
   signal?: AbortSignal,
 ): Promise<PaginatedResult<PoemItem>> {
   const page = params.page ?? 1;
   const perPage = params.perPage ?? 20;
+
+  // Stage 5B: Static HF public filter indexes for Themes (13) & Meters (17)
+  const themeSlug = params.themeId?.startsWith('theme:') ? params.themeId.slice('theme:'.length) : '';
+  const meterSlug = params.meterId?.startsWith('meter:') ? params.meterId.slice('meter:'.length) : '';
+
+  if (themeSlug && SAFE_FILTER_SLUG_RE.test(themeSlug)) {
+    try {
+      const globalOffset = (page - 1) * perPage;
+      const filePage = Math.min(10, Math.floor(globalOffset / 100) + 1);
+      const localStart = globalOffset % 100;
+      const url = `${POETRY_API_BASE}/hf-public/index/filters/poems_by_theme/${encodeURIComponent(themeSlug)}_p${filePage}.json`;
+      const raw = await fetchCachedJson<unknown>(`filters:theme:${themeSlug}:p${filePage}`, url, signal);
+      const root = asRecord(raw);
+      const chunk = Array.isArray(root?.data) ? (root.data as CompactFilterPoemEntry[]) : [];
+      const totalAvailable = Math.min(typeof root?.total === 'number' ? root.total : chunk.length, 1000);
+      const lastPage = Math.max(1, Math.ceil(totalAvailable / perPage));
+      const items = chunk
+        .slice(localStart, localStart + perPage)
+        .map((entry) => mapCompactFilterPoem(entry))
+        .filter((p): p is PoemItem => p !== null);
+      return { items, page, perPage, total: totalAvailable, lastPage, hasMore: page < lastPage };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
+
+  if (meterSlug && SAFE_FILTER_SLUG_RE.test(meterSlug)) {
+    try {
+      const globalOffset = (page - 1) * perPage;
+      const filePage = Math.min(10, Math.floor(globalOffset / 100) + 1);
+      const localStart = globalOffset % 100;
+      const url = `${POETRY_API_BASE}/hf-public/index/filters/poems_by_meter/${encodeURIComponent(meterSlug)}_p${filePage}.json`;
+      const raw = await fetchCachedJson<unknown>(`filters:meter:${meterSlug}:p${filePage}`, url, signal);
+      const root = asRecord(raw);
+      const chunk = Array.isArray(root?.data) ? (root.data as CompactFilterPoemEntry[]) : [];
+      const totalAvailable = Math.min(typeof root?.total === 'number' ? root.total : chunk.length, 1000);
+      const lastPage = Math.max(1, Math.ceil(totalAvailable / perPage));
+      const items = chunk
+        .slice(localStart, localStart + perPage)
+        .map((entry) => mapCompactFilterPoem(entry))
+        .filter((p): p is PoemItem => p !== null);
+      return { items, page, perPage, total: totalAvailable, lastPage, hasMore: page < lastPage };
+    } catch (err) {
+      if (signal?.aborted) throw err;
+    }
+  }
   const qs = new URLSearchParams({
     page: String(page),
     per_page: String(perPage),

@@ -373,6 +373,12 @@ export default {
       if (path.startsWith("/poetry/hf-public/")) {
         return await handlePublicHfStaticProxy(path, request, env, ctx);
       }
+      const ptPoetPoemsMatch = /^\/poetry\/poets\/(pt_[a-f0-9]{6,16})\/poems$/i.exec(path);
+      if (ptPoetPoemsMatch) {
+        return await withCache(request, env, ctx, 259200, () =>
+          handlePublicHfPoetPoemsById(ptPoetPoemsMatch[1], reqUrl, env),
+        );
+      }
       const qafPoetPoemsMatch = /^\/poetry\/poets\/(qaf-[a-zA-Z0-9_-]{1,60})\/poems$/.exec(path);
       if (qafPoetPoemsMatch && !qafPoetPoemsMatch[1].includes("..")) {
         return await withCache(request, env, ctx, 259200, () =>
@@ -13021,6 +13027,44 @@ async function generatePortraitWithGemini(env, prompt) {
   return null;
 }
 
+async function handlePublicHfPoetPoemsById(poetId, reqUrl, env) {
+  const cleanId = String(poetId || "").trim();
+  const page = Math.max(1, Number.parseInt(reqUrl.searchParams.get("page") || "1", 10) || 1);
+  const perPage = Math.min(100, Math.max(1, Number.parseInt(reqUrl.searchParams.get("per_page") || "20", 10) || 20));
+  const xx = cleanId.slice(3, 5).toLowerCase();
+  const hfDataset = getHfPublicPoetryDataset(env);
+  const shardUrl = `https://huggingface.co/datasets/${hfDataset}/resolve/main/index/poet_poems/${xx}.json`;
+  const res = await fetch(shardUrl, {
+    headers: { Accept: "application/json", "User-Agent": "NL-Poetry-Worker/5B" },
+  });
+  if (!res.ok) {
+    return jsonResponse({ data: [], total: 0, page, per_page: perPage, last_page: 1, has_more: false }, 200);
+  }
+  const shard = await res.json();
+  const list = Array.isArray(shard?.[cleanId]) ? shard[cleanId] : [];
+  const total = list.length;
+  const lastPage = Math.max(1, Math.ceil(total / perPage));
+  const start = (page - 1) * perPage;
+  const slice = list.slice(start, start + perPage).map((item) => ({
+    id: item.id,
+    title: item.t,
+    poet_id: cleanId,
+    meter_name: item.m || undefined,
+    rhyme_name: item.r || undefined,
+    theme: item.th || undefined,
+    verses_count: typeof item.vc === "number" ? item.vc : undefined,
+    excerpt: item.ex || undefined,
+  }));
+  return jsonResponse({
+    data: slice,
+    total,
+    page,
+    per_page: perPage,
+    last_page: lastPage,
+    has_more: page < lastPage,
+  }, 200);
+}
+
 async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
   if (request.method !== "GET" && request.method !== "HEAD") {
     return jsonResponse({ error: "method_not_allowed" }, 405);
@@ -13059,6 +13103,39 @@ async function handlePoetAiPortrait(request, reqUrl, env, ctx) {
           status: 200,
           headers: hitHeaders,
         });
+      }
+    } catch {
+      // Continue to Layer 2
+    }
+  }
+
+  // Layer 1.5: Public Hugging Face Persistent Portrait Cache (Zero-R2, survives Edge Cache eviction)
+  if (!forceRefresh) {
+    try {
+      const hfDataset = getHfPublicPoetryDataset(env);
+      const hfPortraitPath = `portraits/generated/${String(r2Key || "").replace(/^\/+/, "")}`;
+      const hfUrl = `https://huggingface.co/datasets/${hfDataset}/resolve/main/${hfPortraitPath}`;
+      const hfRes = await fetch(hfUrl, {
+        headers: { "User-Agent": "NL-Poetry-Worker/5B" },
+      });
+      const hfCt = (hfRes.headers.get("Content-Type") || "").toLowerCase();
+      if (hfRes.ok && hfCt.startsWith("image/") && hfRes.body) {
+        const outRes = new Response(hfRes.body, {
+          status: 200,
+          headers: {
+            "Content-Type": hfCt.split(";")[0] || "image/jpeg",
+            "Cache-Control": "public, max-age=31536000, immutable",
+            "X-Portrait-Cache": "HF-HIT",
+            "X-Portrait-Version": `v${PORTRAIT_PIPELINE_VERSION}`,
+            ...CORS,
+          },
+        });
+        if (ctx && typeof ctx.waitUntil === "function") {
+          ctx.waitUntil(caches.default.put(cacheKeyRequest, outRes.clone()).catch(() => {}));
+        }
+        return request.method === "HEAD"
+          ? new Response(null, { status: 200, headers: outRes.headers })
+          : outRes;
       }
     } catch {
       // Continue to Layer 2
