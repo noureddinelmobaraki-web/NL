@@ -127,6 +127,7 @@ export default {
         });
       }
       if (
+        path === "/api/admin/passcode-login" ||
         path === "/api/media/presign" ||
         path === "/api/media/finalize" ||
         path === "/api/media/release" ||
@@ -257,6 +258,16 @@ export default {
         return jsonResponse({ ok: false, error: "Forbidden caller" }, 403);
       }
       return withCache(request, env, ctx, 3600, () => handleBattleAtlasManifest(env));
+    }
+
+    if (path === "/api/admin/passcode-login") {
+      if (request.method !== "POST") {
+        return mediaAuthedJsonResponse(request, env, { ok: false, error: "method_not_allowed" }, 405);
+      }
+      if (!isAllowedCaller(request, env)) {
+        return mediaAuthedJsonResponse(request, env, { ok: false, error: "Forbidden caller" }, 403);
+      }
+      return handleAdminPasscodeLogin(request, env);
     }
 
     if (path === "/battle/shard" && request.method === "GET") {
@@ -53877,6 +53888,188 @@ async function runDailyMaintenanceTasks(env) {
 
   return { ok: true, keepAliveOk, orphansFound, orphansDeleted };
 }
+
+/* ====== ADMIN PASSCODE LOGIN (SERVER-VERIFIED) ====== */
+
+const ADMIN_PASSCODE_RATE_WINDOW_MS = 15 * 60 * 1000;
+const ADMIN_PASSCODE_MAX_FAILURES = 5;
+const ADMIN_PREVIEW_TTL_MS = 12 * 60 * 60 * 1000;
+const adminPasscodeFailuresByIp = new Map();
+
+function getAdminPasscodeClientIp(request) {
+  const cfIp = String(request.headers.get("CF-Connecting-IP") || "").trim();
+  if (cfIp) return cfIp.slice(0, 64);
+  if (typeof getClientIp === "function") {
+    return String(getClientIp(request) || "unknown").slice(0, 64);
+  }
+  return "unknown";
+}
+
+function pruneAdminPasscodeFailures(ip, now) {
+  const existing = adminPasscodeFailuresByIp.get(ip);
+  if (!existing || existing.length === 0) return [];
+  const cutoff = now - ADMIN_PASSCODE_RATE_WINDOW_MS;
+  const recent = existing.filter((ts) => ts > cutoff);
+  if (recent.length === 0) {
+    adminPasscodeFailuresByIp.delete(ip);
+  } else {
+    adminPasscodeFailuresByIp.set(ip, recent);
+  }
+  return recent;
+}
+
+function recordAdminPasscodeFailure(ip, now) {
+  const recent = pruneAdminPasscodeFailures(ip, now);
+  recent.push(now);
+  adminPasscodeFailuresByIp.set(ip, recent);
+  if (adminPasscodeFailuresByIp.size > 2048) {
+    const oldestKey = adminPasscodeFailuresByIp.keys().next().value;
+    if (oldestKey) adminPasscodeFailuresByIp.delete(oldestKey);
+  }
+}
+
+function constantTimeEqualStrings(a, b) {
+  const encoder = new TextEncoder();
+  const aBytes = encoder.encode(String(a ?? ""));
+  const bBytes = encoder.encode(String(b ?? ""));
+  const maxLen = Math.max(aBytes.length, bBytes.length);
+  let diff = aBytes.length ^ bBytes.length;
+  for (let i = 0; i < maxLen; i += 1) {
+    const av = i < aBytes.length ? aBytes[i] : 0;
+    const bv = i < bBytes.length ? bBytes[i] : 0;
+    diff |= av ^ bv;
+  }
+  return diff === 0 && aBytes.length > 0;
+}
+
+async function handleAdminPasscodeLogin(request, env) {
+  const now = Date.now();
+  const ip = getAdminPasscodeClientIp(request);
+  const recentFailures = pruneAdminPasscodeFailures(ip, now);
+  if (recentFailures.length >= ADMIN_PASSCODE_MAX_FAILURES) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "rate_limited" }, 429);
+  }
+
+  const expected = String(env?.ADMIN_PASSCODE || "").trim();
+  if (!expected || expected.length < 6) {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "not_configured" }, 503);
+  }
+
+  let body;
+  try {
+    body = await request.json();
+  } catch {
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_json" }, 400);
+  }
+
+  const passcode = typeof body?.passcode === "string" ? body.passcode.trim() : "";
+  if (!passcode || passcode.length > 256 || !constantTimeEqualStrings(passcode, expected)) {
+    recordAdminPasscodeFailure(ip, now);
+    return mediaAuthedJsonResponse(request, env, { ok: false, error: "invalid_credentials" }, 401);
+  }
+
+  adminPasscodeFailuresByIp.delete(ip);
+
+  const adminEmail = String(
+    env?.ADMIN_EMAIL ||
+      (typeof POEM_AUDIO_ADMIN_EMAIL === "string" ? POEM_AUDIO_ADMIN_EMAIL : "") ||
+      "noureddinelmobaraki@gmail.com",
+  )
+    .trim()
+    .toLowerCase();
+
+  // Step A — Try Real Supabase Admin Session (when Supabase is online)
+  const supabaseUrl = String(env?.SUPABASE_URL || env?.VITE_SUPABASE_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  const serviceKey = String(
+    env?.SUPABASE_SERVICE_ROLE_KEY || env?.SUPABASE_SECRET_KEY || "",
+  ).trim();
+
+  if (supabaseUrl && /^https:\/\//i.test(supabaseUrl) && serviceKey) {
+    try {
+      const genRes = await fetchWithTimeout(
+        `${supabaseUrl}/auth/v1/admin/generate_link`,
+        {
+          method: "POST",
+          headers: {
+            apikey: serviceKey,
+            Authorization: `Bearer ${serviceKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ type: "magiclink", email: adminEmail }),
+        },
+        4500,
+      );
+      if (genRes.ok) {
+        const genData = await genRes.json().catch(() => null);
+        const hashedToken = String(
+          genData?.properties?.hashed_token || genData?.hashed_token || "",
+        ).trim();
+        if (hashedToken) {
+          const verifyRes = await fetchWithTimeout(
+            `${supabaseUrl}/auth/v1/verify`,
+            {
+              method: "POST",
+              headers: {
+                apikey: serviceKey,
+                "Content-Type": "application/json",
+              },
+              body: JSON.stringify({ type: "magiclink", token_hash: hashedToken }),
+            },
+            4500,
+          );
+          if (verifyRes.ok) {
+            const verifyData = await verifyRes.json().catch(() => null);
+            const accessToken =
+              typeof verifyData?.access_token === "string" ? verifyData.access_token : "";
+            const refreshToken =
+              typeof verifyData?.refresh_token === "string" ? verifyData.refresh_token : "";
+            if (accessToken && refreshToken) {
+              return mediaAuthedJsonResponse(
+                request,
+                env,
+                {
+                  ok: true,
+                  mode: "supabase_session",
+                  email: adminEmail,
+                  access_token: accessToken,
+                  refresh_token: refreshToken,
+                },
+                200,
+              );
+            }
+          } else {
+            try { await verifyRes.body?.cancel(); } catch {}
+          }
+        }
+      } else {
+        try { await genRes.body?.cancel(); } catch {}
+      }
+    } catch {
+      // Fall through to Worker Preview mode when Supabase is paused/unreachable
+    }
+  }
+
+  // Step B — Automatic Fallback When Supabase Is Paused/Offline
+  const expiresAt = now + ADMIN_PREVIEW_TTL_MS;
+  const signedTokenHex = bytesToHexLower(
+    await hmacSha256Raw(expected, `${adminEmail}|${expiresAt}`),
+  );
+  return mediaAuthedJsonResponse(
+    request,
+    env,
+    {
+      ok: true,
+      mode: "worker_preview",
+      email: adminEmail,
+      expiresAt,
+      token: signedTokenHex,
+    },
+    200,
+  );
+}
+
 
 
 

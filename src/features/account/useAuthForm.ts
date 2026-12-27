@@ -11,6 +11,7 @@ export function useAuthForm() {
   const {
     closeAuthModal,
     signInWithPassword,
+    signInWithAdminPasscode,
     signUpWithPassword,
     sendEmailOtp,
     verifyEmailOtp,
@@ -68,6 +69,23 @@ export function useAuthForm() {
     async (e: FormEvent) => {
       e.preventDefault()
       clearMsg()
+      const cleanInput = email.trim()
+      if (
+        tab === 'signin' &&
+        cleanInput.length >= 6 &&
+        !cleanInput.includes('@') &&
+        password.length === 0
+      ) {
+        setBusy(true)
+        const res = await signInWithAdminPasscode(cleanInput)
+        setBusy(false)
+        if (res.ok) {
+          setEmail('')
+          return
+        }
+        setError('Enter email and password.')
+        return
+      }
       if (!email || !password) {
         setError('Enter email and password.')
         return
@@ -91,7 +109,16 @@ export function useAuthForm() {
         setNotice('Confirmation sent to your email. Check it to complete registration.')
       }
     },
-    [tab, displayName, email, password, signInWithPassword, signUpWithPassword, clearMsg],
+    [
+      tab,
+      displayName,
+      email,
+      password,
+      signInWithAdminPasscode,
+      signInWithPassword,
+      signUpWithPassword,
+      clearMsg,
+    ],
   )
 
   const handleSendOtp = useCallback(async () => {

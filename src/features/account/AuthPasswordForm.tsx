@@ -28,7 +28,7 @@ export default function AuthPasswordForm({
   const [showPassword, setShowPassword] = useState(false)
 
   return (
-    <form className="auth-form" onSubmit={onSubmit}>
+    <form className="auth-form" onSubmit={onSubmit} noValidate>
       {tab === 'signup' && (
         <input
           type="text"

@@ -90,6 +90,78 @@ function shouldEagerlyRestoreSession(bootedOnProfile: boolean): boolean {
 
 const AUTH_RETURN_PATH_KEY = 'nl_post_auth_redirect'
 const LEGACY_AUTH_RETURN_PATH_KEY = 'nl_auth_return_path'
+const ADMIN_PREVIEW_STORAGE_KEY = 'nl_admin_worker_preview_v1'
+const ADMIN_PREVIEW_USER_ID = 'worker-admin-preview'
+const DEFAULT_MEDIA_WORKER_BASE = 'https://broad-block-7bd7.nordinegb2018.workers.dev'
+
+interface WorkerAdminPreviewRecord {
+  email: string
+  expiresAt: number
+  token: string
+}
+
+function buildWorkerAdminPreviewUser(email: string): User {
+  return {
+    id: ADMIN_PREVIEW_USER_ID,
+    email,
+    app_metadata: { provider: 'worker_admin_preview' },
+    user_metadata: { display_name: 'Admin' },
+    aud: 'authenticated',
+    created_at: new Date().toISOString(),
+  } as User
+}
+
+function readValidAdminPreviewRecord(): WorkerAdminPreviewRecord | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.sessionStorage.getItem(ADMIN_PREVIEW_STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<WorkerAdminPreviewRecord> | null
+    if (
+      !parsed ||
+      typeof parsed.email !== 'string' ||
+      !isAdmin(parsed.email) ||
+      typeof parsed.expiresAt !== 'number' ||
+      !Number.isFinite(parsed.expiresAt) ||
+      parsed.expiresAt <= Date.now() ||
+      typeof parsed.token !== 'string' ||
+      !/^[a-f0-9]{64}$/i.test(parsed.token)
+    ) {
+      window.sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY)
+      return null
+    }
+    return {
+      email: parsed.email,
+      expiresAt: parsed.expiresAt,
+      token: parsed.token,
+    }
+  } catch {
+    try {
+      window.sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY)
+    } catch {
+      /* ignore storage errors */
+    }
+    return null
+  }
+}
+
+function writeAdminPreviewRecord(record: WorkerAdminPreviewRecord): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.setItem(ADMIN_PREVIEW_STORAGE_KEY, JSON.stringify(record))
+  } catch {
+    /* ignore storage errors */
+  }
+}
+
+function clearAdminPreviewRecord(): void {
+  if (typeof window === 'undefined') return
+  try {
+    window.sessionStorage.removeItem(ADMIN_PREVIEW_STORAGE_KEY)
+  } catch {
+    /* ignore storage errors */
+  }
+}
 const OAUTH_NOISE_PARAMS = new Set([
   'code',
   'state',
@@ -166,6 +238,7 @@ export interface AuthContextType {
   profileFrame?: string | null
   // دوال المصادقة
   signInWithPassword: (email: string, password: string) => Promise<AuthResult>
+  signInWithAdminPasscode: (passcode: string) => Promise<AuthResult>
   signUpWithPassword: (email: string, password: string, displayName?: string) => Promise<AuthResult>
   sendEmailOtp: (email: string) => Promise<AuthResult>
   verifyEmailOtp: (email: string, token: string) => Promise<AuthResult>
@@ -202,6 +275,7 @@ export interface AuthActionsContextType {
   openProfile: () => void
   closeProfile: () => void
   signInWithPassword: (email: string, password: string) => Promise<AuthResult>
+  signInWithAdminPasscode: (passcode: string) => Promise<AuthResult>
   signUpWithPassword: (email: string, password: string, displayName?: string) => Promise<AuthResult>
   sendEmailOtp: (email: string) => Promise<AuthResult>
   verifyEmailOtp: (email: string, token: string) => Promise<AuthResult>
@@ -258,7 +332,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       )
       setUser((prev) => {
         const next = newSession?.user ?? null
-        if (!next) return null
+        if (!next) {
+          if (event !== 'SIGNED_OUT' && prev?.id === ADMIN_PREVIEW_USER_ID) {
+            const preview = readValidAdminPreviewRecord()
+            if (preview) return prev
+          }
+          return null
+        }
+        clearAdminPreviewRecord()
         if (event === 'USER_UPDATED') return next
         if (
           prev &&
@@ -304,6 +385,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     mountedRef.current = true
     if (!isConfigured || !eagerRestoreRef.current) {
+      const preview = readValidAdminPreviewRecord()
+      if (preview) {
+        setUser(buildWorkerAdminPreviewUser(preview.email))
+      }
       setLoading(false)
       return () => {
         mountedRef.current = false
@@ -316,7 +401,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void (async () => {
       try {
         const client = await getClient()
-        if (!client || !mountedRef.current) return
+        if (!mountedRef.current) return
+        if (!client) {
+          const preview = readValidAdminPreviewRecord()
+          if (preview) setUser(buildWorkerAdminPreviewUser(preview.email))
+          return
+        }
         const { data } = await client.auth.getSession()
         if (!mountedRef.current) return
         setSession((prev) =>
@@ -324,7 +414,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         )
         setUser((prev) => {
           const next = data.session?.user ?? null
-          if (!next) return null
+          if (!next) {
+            const preview = readValidAdminPreviewRecord()
+            if (preview) {
+              if (prev?.id === ADMIN_PREVIEW_USER_ID && prev.email === preview.email) {
+                return prev
+              }
+              return buildWorkerAdminPreviewUser(preview.email)
+            }
+            return null
+          }
+          clearAdminPreviewRecord()
           if (
             prev &&
             prev.id === next.id &&
@@ -340,6 +440,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       } catch (err) {
         console.warn('[Auth] تعذّر تهيئة جلسة Supabase:', err)
+        if (mountedRef.current) {
+          const preview = readValidAdminPreviewRecord()
+          if (preview) {
+            setUser(buildWorkerAdminPreviewUser(preview.email))
+          }
+        }
       } finally {
         if (mountedRef.current) setLoading(false)
       }
@@ -378,6 +484,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         /* ignore */
       }
     }
+    if (activeUser.id === ADMIN_PREVIEW_USER_ID) return
     const displayName =
       typeof activeUser.user_metadata?.full_name === 'string'
         ? activeUser.user_metadata.full_name
@@ -472,6 +579,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         bannedUntil: null,
         restrictedFeatures: {},
       })
+    }
+    if (activeUser.id === ADMIN_PREVIEW_USER_ID) {
+      setProfileDisplayName('Admin')
+      return
     }
     let cancelled = false
     void (async () => {
@@ -631,7 +742,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       playlistsSyncStopRef.current = null
     }
 
-    if (!userId) return
+    if (!userId || userId === ADMIN_PREVIEW_USER_ID) return
 
     ;(async () => {
       try {
@@ -800,11 +911,110 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [getClient],
   )
 
+  const signInWithAdminPasscode = useCallback(
+    async (passcode: string): Promise<AuthResult> => {
+      const cleanPasscode = passcode.trim()
+      if (cleanPasscode.length < 6) {
+        return { ok: false, error: 'Invalid credentials.' }
+      }
+      const workerBase = String(
+        import.meta.env.VITE_MEDIA_WORKER_BASE || DEFAULT_MEDIA_WORKER_BASE,
+      )
+        .trim()
+        .replace(/\/+$/, '')
+
+      try {
+        const res = await fetch(`${workerBase}/api/admin/passcode-login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ passcode: cleanPasscode }),
+        })
+        const data = (await res.json().catch(() => null)) as {
+          ok?: boolean
+          mode?: string
+          email?: string
+          access_token?: string
+          refresh_token?: string
+          expiresAt?: number
+          token?: string
+        } | null
+
+        if (!res.ok || !data?.ok) {
+          return { ok: false, error: 'Invalid credentials.' }
+        }
+
+        if (
+          data.mode === 'supabase_session' &&
+          typeof data.access_token === 'string' &&
+          typeof data.refresh_token === 'string' &&
+          data.access_token &&
+          data.refresh_token
+        ) {
+          clearAdminPreviewRecord()
+          const client = await getClient()
+          if (!client) {
+            return { ok: false, error: 'Invalid credentials.' }
+          }
+          const { error } = await client.auth.setSession({
+            access_token: data.access_token,
+            refresh_token: data.refresh_token,
+          })
+          if (error) {
+            return { ok: false, error: 'Invalid credentials.' }
+          }
+          setAuthModalOpen(false)
+          return { ok: true }
+        }
+
+        if (
+          data.mode === 'worker_preview' &&
+          typeof data.email === 'string' &&
+          isAdmin(data.email) &&
+          typeof data.expiresAt === 'number' &&
+          Number.isFinite(data.expiresAt) &&
+          data.expiresAt > Date.now() &&
+          typeof data.token === 'string' &&
+          /^[a-f0-9]{64}$/i.test(data.token)
+        ) {
+          writeAdminPreviewRecord({
+            email: data.email,
+            expiresAt: data.expiresAt,
+            token: data.token,
+          })
+          setSession(null)
+          setUser(buildWorkerAdminPreviewUser(data.email))
+          setLoading(false)
+          setAuthModalOpen(false)
+          return { ok: true }
+        }
+
+        return { ok: false, error: 'Invalid credentials.' }
+      } catch {
+        return { ok: false, error: 'Invalid credentials.' }
+      }
+    },
+    [getClient],
+  )
+
   const signOut = useCallback(async (): Promise<AuthResult> => {
-    const client = await getClient()
-    if (!client) return NOT_CONFIGURED
-    const { error } = await client.auth.signOut()
-    return error ? { ok: false, error: error.message } : { ok: true }
+    const wasPreview = userRef.current?.id === ADMIN_PREVIEW_USER_ID
+    clearAdminPreviewRecord()
+    setSession(null)
+    setUser(null)
+    stopKeepAlive()
+    try {
+      const client = await getClient()
+      if (!client) {
+        return wasPreview ? { ok: true } : NOT_CONFIGURED
+      }
+      const { error } = await client.auth.signOut()
+      if (error && !wasPreview) {
+        return { ok: false, error: error.message }
+      }
+      return { ok: true }
+    } catch {
+      return { ok: true }
+    }
   }, [getClient])
 
   const actionsValue = useMemo<AuthActionsContextType>(
@@ -814,6 +1024,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openProfile,
       closeProfile,
       signInWithPassword,
+      signInWithAdminPasscode,
       signUpWithPassword,
       sendEmailOtp,
       verifyEmailOtp,
@@ -827,6 +1038,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       openProfile,
       closeProfile,
       signInWithPassword,
+      signInWithAdminPasscode,
       signUpWithPassword,
       sendEmailOtp,
       verifyEmailOtp,
