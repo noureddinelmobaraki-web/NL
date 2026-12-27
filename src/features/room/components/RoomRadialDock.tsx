@@ -71,6 +71,8 @@ export const RoomRadialDock = memo(function RoomRadialDock({
               key={item.key}
               className="circle-box"
               style={{ '--i': index } as CSSProperties}
+              aria-hidden={!isOpen}
+              inert={!isOpen}
             >
               <button
                 type="button"

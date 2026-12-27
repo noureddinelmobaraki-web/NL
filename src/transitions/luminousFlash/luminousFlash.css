@@ -134,3 +134,14 @@
 [data-nl-glass-tier="lite"] .nl-luminous-flash-overlay {
   display: none !important;
 }
+
+@media (max-width: 767px) {
+  .nl-luminous-flash-bloom,
+  .nl-luminous-flash-sheen {
+    display: none;
+    animation: none;
+  }
+  .nl-luminous-flash-veil {
+    animation-duration: 220ms;
+  }
+}

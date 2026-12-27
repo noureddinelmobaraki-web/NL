@@ -157,6 +157,7 @@ export function TvPlayer({
     >
       {isIframe ? (
         <iframe
+          data-nl-active-player="true"
           key={url}
           src={url}
           title="Live Broadcast"

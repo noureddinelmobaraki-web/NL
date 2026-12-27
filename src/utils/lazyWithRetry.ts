@@ -1,4 +1,5 @@
 import { lazy, type ComponentType } from 'react';
+import { isPlaybackBusy } from './playbackGuard';
 
 type Factory<T> = () => Promise<{ default: T }>;
 
@@ -44,7 +45,7 @@ export function lazyWithRetry<T extends ComponentType<any>>(
       try { sessionStorage.removeItem(sentinelKey); } catch { /* ignore */ }
       return mod;
     } catch (error) {
-      if (isChunkLoadError(error)) {
+      if (isChunkLoadError(error) && !isPlaybackBusy()) {
         let alreadyReloaded = false;
         try { alreadyReloaded = sessionStorage.getItem(sentinelKey) === '1'; } catch { /* ignore */ }
         if (!alreadyReloaded) {

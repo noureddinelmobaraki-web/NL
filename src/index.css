@@ -29,7 +29,7 @@
 @import "./styles/base.css" layer(base);
 @import "./styles/theme-transition.css" layer(base);
 @import "./styles/typography.css" layer(base);
-@import "./styles/base/image-stability.css";
+@import "./styles/base/image-stability.css" layer(base);
 
 /* Truly global boot-shell components */
 @import "./styles/components/retro.css" layer(components);
@@ -58,125 +58,134 @@
 @source not "./**/*.test.*";
 @source not "./**/__tests__";
 
-/* MOBILE-ONLY GALLERY AND LENS IMMERSIVE STYLES */
-body.gallery-immersive nav[aria-label="Mobile Navigation"],
-body.gallery-immersive .app-mobile-nav,
-body.lens-immersive nav[aria-label="Mobile Navigation"],
-body.lens-immersive .app-mobile-nav {
-  display: none !important;
-}
-
-@media (max-width: 767px) {
-  body.lens-immersive .fab-slot-top-right {
-    top: calc(env(safe-area-inset-top) + 12px) !important;
-    right: calc(env(safe-area-inset-right) + 12px) !important;
+@layer theme {
+  /* Standalone iOS / PWA Mode Top Spacing Adjustment */
+  :root {
+    --standalone-top-padding: 0px;
   }
 
-  /* MOBILE-ONLY: SongCard compact styles */
-  .song-card {
-    padding: 12px 14px !important;
-    border-radius: 14px !important;
-  }
-  .song-card:active {
-    transform: scale(0.97);
-    transition: transform 120ms ease-out;
+  /* ── Karaoke per-word highlighting (used by SongCardLyricsPanel inline) ── */
+  :root {
+    --lyric-active-color:    #ffffff;
+    --lyric-inactive-color:  rgba(255, 255, 255, 0.45);
+    --lyric-active-shadow:   rgba(167, 139, 250, 0.6);
+    --skeleton-base:         rgba(24, 24, 27, 0.85);
+    --skeleton-highlight:    rgba(39, 39, 42, 0.95);
   }
 }
 
-/* Standalone iOS / PWA Mode Top Spacing Adjustment */
-:root {
-  --standalone-top-padding: 0px;
-}
-body.standalone-app {
-  --standalone-top-padding: 8px;
-  padding-top: 8px !important;
+@layer base {
+  /* === NEW-4: توافقية الأجهزة + لمس آمن (إضافة فقط) === */
+  /* إزالة تأخير اللمس 300ms على كل العناصر التفاعلية */
+  button, a, [role="button"], input, select, textarea, label {
+    touch-action: manipulation;
+  }
+
+  /* iOS: منع التكبير التلقائي ملي كتدوز على input (خاص font-size >= 16px) */
+  @supports (-webkit-touch-callout: none) {
+    input, select, textarea {
+      font-size: max(16px, 1em);
+    }
+  }
 }
 
-/* Hide scrollbars but keep functionality */
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-.no-scrollbar {
-  -ms-overflow-style: none;  /* IE and Edge */
-  scrollbar-width: none;  /* Firefox */
-}
+@layer utilities {
+  /* Hide scrollbars but keep functionality */
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;  /* IE and Edge */
+    scrollbar-width: none;  /* Firefox */
+  }
 
-/* Focus Mode semantic span button */
-.nl-focus-span-btn {
-  grid-column: span 2 / span 2;
-  white-space: normal;
-  text-align: center;
-  line-height: 1.1;
-  font-size: 0.65rem;
-}
-
-.nl-focus-span-btn > svg {
-  flex-shrink: 0;
-}
-
-@media (min-width: 640px) {
+  /* Focus Mode semantic span button */
   .nl-focus-span-btn {
-    grid-column: auto;
+    grid-column: span 2 / span 2;
+    white-space: normal;
+    text-align: center;
+    line-height: 1.1;
+    font-size: 0.65rem;
+  }
+
+  .nl-focus-span-btn > svg {
+    flex-shrink: 0;
+  }
+
+  @media (min-width: 640px) {
+    .nl-focus-span-btn {
+      grid-column: auto;
+    }
+  }
+
+  .nl-skeleton-card {
+    position: relative;
+    overflow: hidden;
+    background-color: var(--skeleton-base, rgba(148, 163, 184, 0.14));
+  }
+  .nl-skeleton-card::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      var(--skeleton-highlight, rgba(148, 163, 184, 0.28)) 50%,
+      transparent 100%
+    );
+    transform: translateX(-100%);
+    animation: nl-skeleton-loading 1.5s infinite ease-in-out;
+    pointer-events: none;
+  }
+  @keyframes nl-skeleton-loading {
+    0% { transform: translateX(-100%); }
+    100% { transform: translateX(100%); }
   }
 }
 
-/* ── Karaoke per-word highlighting (used by SongCardLyricsPanel inline) ── */
-:root {
-  --lyric-active-color:    #ffffff;
-  --lyric-inactive-color:  rgba(255, 255, 255, 0.45);
-  --lyric-active-shadow:   rgba(167, 139, 250, 0.6);
-  --skeleton-base:         rgba(24, 24, 27, 0.85);
-  --skeleton-highlight:    rgba(39, 39, 42, 0.95);
-}
+@layer mobile {
+  /* MOBILE-ONLY GALLERY AND LENS IMMERSIVE STYLES */
+  body.gallery-immersive nav[aria-label="Mobile Navigation"],
+  body.gallery-immersive .app-mobile-nav,
+  body.lens-immersive nav[aria-label="Mobile Navigation"],
+  body.lens-immersive .app-mobile-nav {
+    display: none !important;
+  }
 
-/* === NEW-4: توافقية الأجهزة + لمس آمن (إضافة فقط) === */
+  @media (max-width: 767px) {
+    body.lens-immersive .fab-slot-top-right {
+      top: calc(env(safe-area-inset-top) + 12px) !important;
+      right: calc(env(safe-area-inset-right) + 12px) !important;
+    }
 
-/* إزالة تأخير اللمس 300ms على كل العناصر التفاعلية */
-button, a, [role="button"], input, select, textarea, label {
-  touch-action: manipulation;
-}
+    /* MOBILE-ONLY: SongCard compact styles */
+    .song-card {
+      padding: 12px 14px !important;
+      border-radius: 14px !important;
+    }
+    .song-card:active {
+      transform: scale(0.97);
+      transition: transform 120ms ease-out;
+    }
+  }
 
-/* iOS: منع التكبير التلقائي ملي كتدوز على input (خاص font-size >= 16px) */
-@supports (-webkit-touch-callout: none) {
-  input, select, textarea {
-    font-size: max(16px, 1em);
+  body.standalone-app {
+    --standalone-top-padding: 8px;
+    padding-top: 8px !important;
   }
 }
 
+@layer overrides {
+  html.nl-modal-open,
+  html.nl-modal-open body {
+    overflow: hidden !important;
+    height: 100% !important;
+    position: relative !important;
+  }
 
-.nl-skeleton-card {
-  position: relative;
-  overflow: hidden;
-  background-color: var(--skeleton-base, rgba(148, 163, 184, 0.14));
-}
-.nl-skeleton-card::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background-image: linear-gradient(
-    90deg,
-    transparent 0%,
-    var(--skeleton-highlight, rgba(148, 163, 184, 0.28)) 50%,
-    transparent 100%
-  );
-  transform: translateX(-100%);
-  animation: nl-skeleton-loading 1.5s infinite ease-in-out;
-  pointer-events: none;
-}
-@keyframes nl-skeleton-loading {
-  0% { transform: translateX(-100%); }
-  100% { transform: translateX(100%); }
-}
-
-html.nl-modal-open,
-html.nl-modal-open body {
-  overflow: hidden !important;
-  height: 100% !important;
-  position: relative !important;
-}
-
-html.nl-profile-fullscreen-open #root {
-  content-visibility: hidden !important;
-  visibility: hidden !important;
-  pointer-events: none !important;
+  html.nl-profile-fullscreen-open #root {
+    content-visibility: hidden !important;
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
 }

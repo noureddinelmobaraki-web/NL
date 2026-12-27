@@ -1102,6 +1102,7 @@ export function CinemaPlayerStage({
                 playerRenderMode === "clean-embed") && (
                 <iframe
                   ref={playerIframeRef}
+                  data-nl-active-player="true"
                   key={`${activeGallerySource.id}-${activeIframeUrl}`}
                   className="w-full h-full border-0 bg-black block"
                   src={activeIframeUrl}
@@ -1329,6 +1330,7 @@ export function CinemaPlayerStage({
             {resolvedTrailer?.kind === "imdb" && !trailerFallbackToYoutube ? (
               <>
                 <iframe
+                  data-nl-active-player="true"
                   key={`imdb-trailer-${resolvedTrailer.videoId}`}
                   src={resolvedTrailer.embedUrl}
                   title={`${detailedItem.title} - IMDb Trailer`}
@@ -1354,6 +1356,7 @@ export function CinemaPlayerStage({
               </>
             ) : detailedItem.trailerKey ? (
               <iframe
+                data-nl-active-player="true"
                 key={`yt-trailer-${detailedItem.trailerKey}`}
                 src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(detailedItem.trailerKey)}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                 title={`${detailedItem.title} - Official Trailer`}

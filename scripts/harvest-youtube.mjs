@@ -2,7 +2,7 @@
 // Uses YouTube Data API v3 when YOUTUBE_API_KEY is set (up to MAX videos; MAX=300 covers the whole ~277-video channel so Favorites/Proud Of tabs and song links all resolve),
 // and falls back to the public RSS feed (~15 latest) when no key is available.
 
-import { writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { dirname } from 'node:path';
 
 const HANDLE = process.env.YOUTUBE_CHANNEL_HANDLE || '@nourdin_el_mobaraki';
@@ -174,6 +174,30 @@ async function main() {
       videos = await fetchViaRss(channelId);
     } catch (err) {
       console.warn('[harvest] RSS fetch failed:', err.message);
+    }
+  }
+
+  let prevRaw = null;
+  try {
+    prevRaw = await readFile(OUT, 'utf8');
+  } catch {
+    prevRaw = null;
+  }
+
+  if (prevRaw) {
+    try {
+      const prev = JSON.parse(prevRaw);
+      if (
+        prev &&
+        prev.channelId === channelId &&
+        Array.isArray(prev.videos) &&
+        JSON.stringify(prev.videos) === JSON.stringify(videos)
+      ) {
+        console.log('[harvest] No video changes detected (' + videos.length + ' videos); skipping write.');
+        return;
+      }
+    } catch {
+      /* overwrite malformed existing file */
     }
   }
 

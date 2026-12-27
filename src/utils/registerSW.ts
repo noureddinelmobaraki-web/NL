@@ -26,6 +26,15 @@ function saveCurrentPlaybackState() {
 }
 
 let userRequestedUpdate = false;
+let refreshing = false;
+let fallbackReloadTimer: number | null = null;
+
+function clearFallbackReloadTimer() {
+  if (fallbackReloadTimer !== null) {
+    window.clearTimeout(fallbackReloadTimer);
+    fallbackReloadTimer = null;
+  }
+}
 
 function showUpdateToast(waitingWorker?: ServiceWorker | null) {
   const existing = document.getElementById('sw-update-toast');
@@ -48,29 +57,26 @@ function showUpdateToast(waitingWorker?: ServiceWorker | null) {
   refresh.textContent = 'Refresh Now';
   refresh.className = 'sw-toast-btn-refresh';
   refresh.onclick = () => {
+    if (refreshing) return;
     saveCurrentPlaybackState();
     userRequestedUpdate = true;
     if (waitingWorker && waitingWorker.state !== 'redundant' && waitingWorker.state !== 'activated') {
       waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-      // Fallback reload if controllerchange does not fire promptly
-      window.setTimeout(() => {
-        window.location.reload();
+      clearFallbackReloadTimer();
+      fallbackReloadTimer = window.setTimeout(() => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
       }, 2000);
       return;
     }
+    refreshing = true;
     window.location.reload();
   };
   btns.append(dismiss, refresh);
   toast.append(msg, btns);
   document.body.appendChild(toast);
-}
-
-/** True while any cinema download / torrent stream is running (set by downloadManager). */
-function isBusy(): boolean {
-  const mediaPlaying = Array.from(document.querySelectorAll('audio, video')).some(
-    (el) => !(el as HTMLMediaElement).paused && (el as HTMLMediaElement).currentTime > 0,
-  );
-  return mediaPlaying || Boolean((window as any).__NL_CINEMA_BUSY__);
 }
 
 function scriptName(reg: ServiceWorkerRegistration): string {
@@ -176,11 +182,7 @@ export function registerServiceWorker(): () => void {
     const reg = await ensureServiceWorker();
     if (!reg) return;
     if (reg.waiting && navigator.serviceWorker.controller) {
-      if (!isBusy()) {
-        reg.waiting.postMessage({ type: 'SKIP_WAITING' });
-      } else {
-        showUpdateToast(reg.waiting);
-      }
+      showUpdateToast(reg.waiting);
     }
     reg.update().catch(() => {});
     attachProdUpdateListeners(reg, cleanupFns);
@@ -223,23 +225,26 @@ export function registerServiceWorker(): () => void {
   void start();
 
   let hadController = Boolean(navigator.serviceWorker.controller);
-  let refreshing = false;
   const onControllerChange = () => {
     if (!hadController) {
       hadController = true;
       return;
     }
-    if (refreshing) return;
-    saveCurrentPlaybackState();
-    if (!userRequestedUpdate && isBusy()) {
+    if (!userRequestedUpdate) {
       showUpdateToast();
       return;
     }
+    if (refreshing) return;
     refreshing = true;
+    clearFallbackReloadTimer();
+    saveCurrentPlaybackState();
     window.location.reload();
   };
   navigator.serviceWorker.addEventListener('controllerchange', onControllerChange);
-  cleanupFns.push(() => navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange));
+  cleanupFns.push(() => {
+    clearFallbackReloadTimer();
+    navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+  });
 
   return () => cleanupFns.forEach((fn) => fn());
 }

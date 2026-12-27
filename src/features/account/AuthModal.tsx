@@ -56,7 +56,7 @@ export default function AuthModal() {
       aria-label="Account Window"
       onMouseDown={closeAuthModal}
     >
-      <div className="auth-modal" dir="rtl" onMouseDown={(e) => e.stopPropagation()}>
+      <div className="auth-modal" dir="ltr" onMouseDown={(e) => e.stopPropagation()}>
         <button
           type="button"
           className="auth-close"

@@ -1,5 +1,6 @@
 import { Component, ReactNode } from 'react';
 import { isChunkLoadError } from '../utils/lazyWithRetry';
+import { isPlaybackBusy } from '../utils/playbackGuard';
 import { captureError } from '../utils/sentry';
 
 interface Props { children: ReactNode; sectionName?: string; }
@@ -15,9 +16,9 @@ export class SectionErrorBoundary extends Component<Props, State> {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   componentDidMount() {
-    // نجح التركيب => تحمّلت الـ chunks بنجاح. صفّر الحارس ليعمل التعافي التلقائي
-    // لأي نشر لاحق ضمن نفس الجلسة دون أن يعلَق المستخدم على شاشة الخطأ.
-    try { sessionStorage.removeItem('nl_boundary_chunk_reload'); } catch { /* ignore */ }
+    if (this.props.sectionName === 'App') {
+      try { sessionStorage.removeItem('nl_boundary_chunk_reload'); } catch { /* ignore */ }
+    }
   }
 
   static getDerivedStateFromError(): Partial<State> {
@@ -35,7 +36,7 @@ export class SectionErrorBoundary extends Component<Props, State> {
     captureError(error, { section: this.props.sectionName });
 
     // تعافٍ تلقائي من فشل تحميل chunk بعد إعادة نشر: reload مرة واحدة.
-    if (isChunkLoadError(error)) {
+    if (isChunkLoadError(error) && !isPlaybackBusy()) {
       const sentinel = 'nl_boundary_chunk_reload';
       let alreadyReloaded = false;
       try { alreadyReloaded = sessionStorage.getItem(sentinel) === '1'; } catch { /* ignore */ }

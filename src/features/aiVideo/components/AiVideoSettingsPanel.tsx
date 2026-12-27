@@ -223,10 +223,12 @@ export const AiVideoSettingsPanel: React.FC<AiVideoSettingsPanelProps> = ({
             {/* Deblur + Colorize Vintage */}
             <div className="p-2.5 rounded-xl border border-white/10 bg-black/35 space-y-2">
               <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
-                <span>حدة إزالة الضباب (Deblur)</span>
+                <label htmlFor="nl-aivideo-deblur-range">حدة إزالة الضباب (Deblur)</label>
                 <span className="text-indigo-200">{Math.round(deblurStrength * 100)}%</span>
               </div>
               <input
+                id="nl-aivideo-deblur-range"
+                aria-label="حدة إزالة الضباب (Deblur)"
                 type="range"
                 min={0}
                 max={1}

@@ -103,10 +103,10 @@ export function SubtitleSettingsPanel(p: SubtitleSettingsPanelProps) {
             <label className="flex flex-col gap-1">{t("movies.subs.size", "Size")} ({Math.round(prefs.fontScale * 100)}%)
               <input type="range" min={0.7} max={1.8} step={0.05} value={prefs.fontScale} onChange={(e) => setSubtitlePrefs({ fontScale: Number(e.target.value) })} className="accent-red-600" />
             </label>
-            <div className="flex items-center gap-2">{t("movies.subs.color", "Color")}
+            <div className="flex items-center gap-3">{t("movies.subs.color", "Color")}
               {COLORS.map((c) => (
                 <button key={c} type="button" data-compact-touch="true" aria-label={c} onClick={() => setSubtitlePrefs({ textColor: c })}
-                  className={`relative w-6 h-6 rounded-full border-2 after:content-[''] after:absolute after:-inset-2.5 ${prefs.textColor === c ? "border-red-500" : "border-white/30"}`} style={{ background: c }} />
+                  className={`relative w-8 h-8 rounded-full border-2 after:content-[''] after:absolute after:-inset-1.5 ${prefs.textColor === c ? "border-red-500" : "border-white/30"}`} style={{ background: c }} />
               ))}
             </div>
             <label className="flex flex-col gap-1">{t("movies.subs.background", "Background")} ({Math.round(prefs.bgOpacity * 100)}%)

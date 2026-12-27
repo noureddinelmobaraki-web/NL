@@ -504,7 +504,7 @@ export default function ProfilePage() {
         <div className="nl-win-body">
           {loading ? (
             <p className="profile-loading">
-              <Loader2 className="spin" size={20} /> Loading...…
+              <Loader2 className="spin" size={20} /> Loading…
             </p>
           ) : (
             <div className="nl-owner-grid">

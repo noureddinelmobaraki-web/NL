@@ -326,6 +326,22 @@
   }
 }
 
+.nl-stag-loader .nl-mobile-mark {
+  width: 112px;
+  height: auto;
+  fill: none;
+  stroke: rgba(248, 250, 252, 0.92);
+  stroke-width: 3.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  animation: nl-stag-mobile-pulse 2s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.nl-stag-loader--compact .nl-mobile-mark {
+  width: 72px;
+}
+
 :root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-stag-svg,
 :root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-nl-svg,
 :root[data-nl-glass-tier="lite"] .nl-stag-loader .nl-candle {
@@ -365,7 +381,8 @@
   .nl-stag-loader .nl-candle,
   .nl-stag-loader .nl-stag-bar-fill,
   .nl-stag-loader .nl-stag-center,
-  .nl-stag-loader--compact {
+  .nl-stag-loader--compact,
+  .nl-stag-loader .nl-mobile-mark {
     animation: none;
     will-change: auto;
   }

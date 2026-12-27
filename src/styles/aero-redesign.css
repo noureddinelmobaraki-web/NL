@@ -9,6 +9,7 @@
    1) توزيع البرومتات السبعة على الثيمات ومتغيرات الزجاج السائل (7 Prompts Tokens)
    ══════════════════════════════════════════════════════════════════════════ */
 
+@layer liquid {
 /* ── Prompt 4: Dark Theme — 3D Render Glossy Finish on Deep Black with Iridescent Blue, Purple & Pink ── */
 :root,
 [data-theme="dark"] {
@@ -2496,11 +2497,10 @@ div#orchestrator-portal-root > div:nth-of-type(2) > button:nth-of-type(1) {
     will-change: auto !important;
   }
 
-  /* ضبط الرسوم المتحركة المستمرة على 24 إطاراً في الثانية على الهواتف الذكية */
-  .siri-liquid-orb,
+  /* إخفاء طبقات الدخان الزخرفية على الهواتف الذكية مع إبقاء الجرم السائل سلساً على الـ compositor */
   .siri-liquid-orb__smoke,
   .siri-liquid-orb__smoke--secondary {
-    animation-timing-function: steps(24, end) !important;
+    display: none;
   }
 
   .nl-home-window-glass {
@@ -2945,4 +2945,5 @@ button.di-foot-btn {
   .nl-sound-btn {
     background: rgba(12, 18, 34, 0.90) !important;
   }
+}
 }

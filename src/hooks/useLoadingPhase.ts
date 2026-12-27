@@ -5,7 +5,7 @@ export type LoadingPhase = 'visible' | 'zooming' | 'hidden';
 
 export function useLoadingPhase() {
   const [phase, setPhase] = useState<LoadingPhase>('visible');
-  const [dots, setDots] = useState('');
+  const dots = '';
   const [showDisclaimer, setShowDisclaimer] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
   const [saveData, setSaveData] = useState(false);
@@ -53,16 +53,7 @@ export function useLoadingPhase() {
   const prefersReduced = prefersReducedMotion();
   const useStatic = prefersReduced || saveData || slowConnection || forceStatic;
 
-  /* Animated dots on "NL" */
-  useEffect(() => {
-    if (useStatic || prefersReducedMotion()) return;
-    let n = 0;
-    const iv = setInterval(() => {
-      n = (n + 1) % 4;
-      setDots('.'.repeat(n));
-    }, 400);
-    return () => clearInterval(iv);
-  }, [useStatic]);
+  /* Unused 400ms dots interval removed to avoid idle re-renders on mobile. */
 
   const triggerVideoFailed = () => {
     if (typeof window !== 'undefined') {

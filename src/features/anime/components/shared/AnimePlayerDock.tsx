@@ -207,6 +207,7 @@ export const AnimePlayerDock: React.FC<AnimePlayerDockProps> = ({
       <div className="relative w-full aspect-video rounded-xl overflow-hidden bg-black border border-white/10">
         {activeServer ? (
           <iframe
+            data-nl-active-player="true"
             key={`${activeServer.id}_${episodeNumber}_${audioMode}`}
             src={activeServer.url}
             title={`${anime.title} - Episode ${episodeNumber}`}

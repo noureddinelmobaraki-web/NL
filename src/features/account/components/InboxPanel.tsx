@@ -172,7 +172,7 @@ export function InboxPanel({ onClose, onRefreshCount }: InboxPanelProps) {
         {loading ? (
           <div className="flex flex-col items-center justify-center h-full py-12 text-slate-400 gap-2">
             <Loader2 size={32} className="animate-spin text-teal-400" />
-            <p className="text-sm">Loading suggestions......</p>
+            <p className="text-sm">Loading suggestions…</p>
           </div>
         ) : suggestions.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-full py-12 text-center text-slate-500">

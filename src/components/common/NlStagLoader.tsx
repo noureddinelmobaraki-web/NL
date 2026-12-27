@@ -4,7 +4,7 @@
  */
 
 import type { CSSProperties } from 'react';
-import { memo } from 'react';
+import { memo, useEffect, useState } from 'react';
 import './nlStagLoader.css';
 
 type FacetTuple = readonly [
@@ -233,21 +233,68 @@ export interface NlStagLoaderProps {
   className?: string;
 }
 
+const MOBILE_MEDIA_QUERY = '(max-width: 767px)';
+
+function getIsMobileViewport(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia(MOBILE_MEDIA_QUERY).matches;
+}
+
+function useIsMobileViewport(): boolean {
+  const [isMobile, setIsMobile] = useState<boolean>(getIsMobileViewport);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mql = window.matchMedia(MOBILE_MEDIA_QUERY);
+    setIsMobile(mql.matches);
+    const onChange = (event: MediaQueryListEvent) => setIsMobile(event.matches);
+    mql.addEventListener('change', onChange);
+    return () => mql.removeEventListener('change', onChange);
+  }, []);
+
+  return isMobile;
+}
+
+function MobileNlMark() {
+  return (
+    <svg
+      className="nl-mobile-mark"
+      viewBox="0 0 120 56"
+      preserveAspectRatio="xMidYMid meet"
+      role="presentation"
+      aria-hidden="true"
+    >
+      <path d="M12 46V10L34 46V10" />
+      <path d="M46 10V46H68" />
+      <path d="M84 18L94 8L104 18L94 28Z" />
+      <path d="M84 40L94 30L104 40L94 50Z" />
+    </svg>
+  );
+}
+
 export const NlStagLoader = memo(function NlStagLoader({
   variant = 'fullscreen',
   label,
   className,
 }: NlStagLoaderProps) {
+  const isMobile = useIsMobileViewport();
   const isCompact = variant === 'compact';
   const rootClassName = [
     'nl-stag-loader',
     isCompact ? 'nl-stag-loader--compact' : 'nl-stag-loader--fullscreen',
+    isMobile ? 'nl-stag-loader--mobile' : '',
     className,
   ]
     .filter(Boolean)
     .join(' ');
 
-  const visualCore = (
+  const visualCore = isMobile ? (
+    <MobileNlMark />
+  ) : (
     <>
       <svg
         className="nl-stag-svg"

@@ -88,6 +88,7 @@ const TransparentVideoSurface = memo(function TransparentVideoSurface({
   if (isIframe) {
     return (
       <iframe
+        data-nl-active-player="true"
         src={payload.url}
         title={payload.title || 'NL Cinema'}
         className="elohim-stage-iframe"

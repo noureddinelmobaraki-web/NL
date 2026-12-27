@@ -360,7 +360,6 @@ body.bh-transitioning {
 
   /* Full-height overlays وmodals */
   .fixed.inset-0:not(.nl-studio-mode-app):not(.elohim-stage),
-  [style*="height: 100vh"],
   .fullscreen-overlay { height: 100dvh !important; }
 
   /* 2. Safe Area Insets — notch وhome indicator */

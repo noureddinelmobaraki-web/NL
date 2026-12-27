@@ -290,7 +290,7 @@ export function MainHomeScreen() {
       />
 
       <a href="#main-content" className="skip-to-content">
-        <span lang="ar">Skip to content</span> / <span lang="en">Skip to main content</span>
+        <span lang="ar">تخطَّ إلى المحتوى</span> / <span lang="en">Skip to main content</span>
       </a>
 
       {loaded && (

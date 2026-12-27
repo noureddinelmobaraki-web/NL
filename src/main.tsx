@@ -9,7 +9,8 @@ import { LazyMotion, MotionConfig } from 'framer-motion';
 import { SectionErrorBoundary } from './components/SectionErrorBoundary';
 import { AuthProvider } from './context/AuthContext';
 import './index.css';
-import { registerServiceWorker } from './utils/registerSW';
+import { ensureServiceWorker, registerServiceWorker } from './utils/registerSW';
+import { isPlaybackBusy } from './utils/playbackGuard';
 import { isAutomatedEnv } from './utils/env';
 import { initSentry } from './utils/sentry';
 import { bootstrapClient } from './core/bootstrapClient';
@@ -41,15 +42,30 @@ if (typeof window !== 'undefined') {
 
   window.addEventListener('vite:preloadError', (event) => {
     try {
+      event.preventDefault();
+      if (isPlaybackBusy()) return;
       const key = 'nl_vite_preload_reload';
       if (window.sessionStorage.getItem(key) === '1') return;
       window.sessionStorage.setItem(key, '1');
-      event.preventDefault();
       window.location.reload();
     } catch {
       /* ignore restricted storage */
     }
   });
+
+  window.addEventListener(
+    'load',
+    () => {
+      window.setTimeout(() => {
+        try {
+          window.sessionStorage.removeItem('nl_vite_preload_reload');
+        } catch {
+          /* ignore restricted storage */
+        }
+      }, 10000);
+    },
+    { once: true },
+  );
 }
 
 // Restore clean SPA path from GitHub Pages 404.html redirect (?__p=...) synchronously before React mounts
@@ -166,8 +182,9 @@ if (!isAutomatedMain) {
       try {
         const base = import.meta.env.BASE_URL || '/';
         const normalizedBase = base.endsWith('/') ? base : `${base}/`;
-        void navigator.serviceWorker
-          .getRegistrations()
+        void ensureServiceWorker()
+          .catch(() => null)
+          .then(() => navigator.serviceWorker.getRegistrations())
           .then((regs) => {
             // Never overwrite or conflict with torrent-stream-sw.js or root sw.js
             const hasRootWorker = regs.some((reg) => {

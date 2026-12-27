@@ -23,10 +23,24 @@ jobs:
           YOUTUBE_CHANNEL_HANDLE: ${{ vars.YOUTUBE_CHANNEL_HANDLE }}
           YOUTUBE_CHANNEL_ID: ${{ secrets.YOUTUBE_CHANNEL_ID }}
           YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
-      - name: Commit if changed
+      - name: Publish feed to dedicated data/youtube branch (keeps main clean)
         run: |
+          cp public/data/youtube.json /tmp/youtube.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin data/youtube >/dev/null 2>&1; then
+            git fetch origin data/youtube --depth=1
+            git checkout -B data/youtube FETCH_HEAD
+          else
+            git checkout --orphan data/youtube
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+          mkdir -p public/data
+          cp /tmp/youtube.json public/data/youtube.json
           git add public/data/youtube.json
-          git diff --staged --quiet || git commit -m "chore(youtube): refresh feed"
-          git push
+          if git diff --staged --quiet; then
+            echo "No feed changes to push to data/youtube."
+            exit 0
+          fi
+          git commit -m "chore(youtube): refresh feed [skip ci]"
+          git push origin data/youtube

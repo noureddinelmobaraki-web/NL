@@ -11,6 +11,7 @@ import {
   CACHE_MOBILE_SONGS,
   isMobileSuperCacheDevice,
 } from './mobileCacheGuard';
+import { isPlaybackBusy } from './playbackGuard';
 
 export {
   CACHE_MOBILE_API,
@@ -81,12 +82,7 @@ function isNetworkAllowedForPrecache(): boolean {
 }
 
 function isMediaOrCinemaBusy(): boolean {
-  if (typeof document === 'undefined' || typeof window === 'undefined') return false;
-  const mediaPlaying = Array.from(document.querySelectorAll('audio, video')).some((el) => {
-    const m = el as HTMLMediaElement;
-    return !m.paused && !m.ended && m.readyState > 0;
-  });
-  return mediaPlaying || Boolean((window as unknown as { __NL_CINEMA_BUSY__?: boolean }).__NL_CINEMA_BUSY__);
+  return isPlaybackBusy();
 }
 
 async function waitForPlaybackIdle(): Promise<boolean> {
