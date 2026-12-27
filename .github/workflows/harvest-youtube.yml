@@ -30,7 +30,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git ls-remote --exit-code --heads origin data/youtube >/dev/null 2>&1; then
             git fetch origin data/youtube --depth=1
-            git checkout -B data/youtube FETCH_HEAD
+            git checkout -f -B data/youtube FETCH_HEAD
           else
             git checkout --orphan data/youtube
             git rm -rf . >/dev/null 2>&1 || true
