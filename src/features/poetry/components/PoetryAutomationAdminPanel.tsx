@@ -83,7 +83,7 @@ function formatLogSize(bytes?: number): string {
 
 function formatArabicNumber(n?: number): string {
   if (!Number.isFinite(n)) return '0';
-  return Math.max(0, Math.round(n || 0)).toLocaleString('ar-EG');
+  return Math.max(0, Math.round(n || 0)).toLocaleString('en-US');
 }
 
 function formatPhaseAr(phase: PoetryAutomationState['phase']): string {
@@ -709,7 +709,7 @@ export const PoetryAutomationAdminPanel: React.FC = () => {
                             {formatLogSize(bytes)}
                           </td>
                           <td className="px-3.5 py-2.5 text-white/50 tabular-nums">
-                            {new Date(ts).toLocaleTimeString('ar-EG', {
+                            {new Date(ts).toLocaleTimeString('en-US', {
                               hour: '2-digit',
                               minute: '2-digit',
                               second: '2-digit',

@@ -87,7 +87,7 @@ export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps
       type="button"
       onClick={() => onSelect(poet, wiki)}
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 96px' }}
-      className="group relative overflow-hidden text-right w-full rounded-2xl bg-white/[0.038] hover:bg-amber-400/[0.075] border border-amber-200/14 hover:border-amber-300/42 shadow-[inset_0_1px_0_rgba(251,191,36,0.08),0_10px_28px_rgba(0,0,0,0.28)] hover:shadow-[inset_0_1px_0_rgba(251,191,36,0.18),0_16px_36px_rgba(0,0,0,0.44)] p-4 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-0.5 cursor-pointer flex items-center gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/65"
+      className="wl-poet-card group relative overflow-hidden text-right w-full rounded-2xl bg-white/[0.038] hover:bg-amber-400/[0.075] border border-amber-200/14 hover:border-amber-300/42 shadow-[inset_0_1px_0_rgba(251,191,36,0.08),0_10px_28px_rgba(0,0,0,0.28)] hover:shadow-[inset_0_1px_0_rgba(251,191,36,0.18),0_16px_36px_rgba(0,0,0,0.44)] p-4 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-0.5 cursor-pointer flex items-center gap-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/65"
     >
       <span
         aria-hidden="true"
@@ -123,7 +123,7 @@ export const PoetCard = memo(function PoetCard({ poet, onSelect }: PoetCardProps
           )}
           {poet.poemsCount !== undefined && (
             <span className="tabular-nums shrink-0 text-stone-400 group-hover:text-stone-200 transition-colors">
-              {poet.poemsCount.toLocaleString('ar-EG')} قصيدة
+              {poet.poemsCount.toLocaleString('en-US')} قصيدة
             </span>
           )}
         </div>

@@ -1,0 +1,218 @@
+/*
+ * WILDLINE — Parchment Glass Skin for NL Arabic Poetry Section
+ * Strictly scoped under [data-nl-skin="wildline-parchment-glass"]
+ * Zero global leakage into other NL platform pages or StudioGlassShell.
+ * Palette from design.md: #f2e8d4 | #4a3a28 | #5a4a32 | #a08c6a | #6a5a44
+ */
+
+[data-nl-skin="wildline-parchment-glass"] {
+  --wl-bg: #f2e8d4;
+  --wl-bg-warm: #ebe0c8;
+  --wl-ink: #4a3a28;
+  --wl-ink-secondary: #5a4a32;
+  --wl-ink-muted: #6a5a44;
+  --wl-accent: #a08c6a;
+  --wl-glass: rgba(255, 251, 243, 0.66);
+  --wl-glass-hover: rgba(255, 252, 246, 0.88);
+  --wl-glass-strong: rgba(250, 244, 232, 0.92);
+  --wl-border: rgba(90, 74, 50, 0.16);
+  --wl-border-strong: rgba(90, 74, 50, 0.34);
+  --wl-shadow: 0 10px 28px rgba(74, 58, 40, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.72);
+  --wl-shadow-hover: 0 16px 36px rgba(74, 58, 40, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+
+  background-color: var(--wl-bg);
+  color: var(--wl-ink);
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color-scheme: light;
+}
+
+[data-nl-skin="wildline-parchment-glass"] ::selection {
+  background-color: rgba(160, 140, 106, 0.34);
+  color: #4a3a28;
+}
+
+/* Sticky Glass Header */
+[data-nl-skin="wildline-parchment-glass"] > header {
+  background-color: rgba(242, 232, 212, 0.82) !important;
+  border-bottom-color: var(--wl-border) !important;
+  backdrop-filter: blur(20px) saturate(1.15);
+  -webkit-backdrop-filter: blur(20px) saturate(1.15);
+  box-shadow: 0 4px 20px rgba(74, 58, 40, 0.06);
+}
+
+/* Surface overrides: convert legacy dark cards, popovers & modals to frosted parchment glass */
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#09080c\],
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#0b0910\]\/85,
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#120f18\]\/85,
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#130f1a\]\/92,
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#13101a\],
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#13101a\]\/95,
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#14111c\],
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#16121e\],
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#17131f\],
+[data-nl-skin="wildline-parchment-glass"] .bg-\[\#1a1522\]\/85 {
+  background-color: var(--wl-glass-strong) !important;
+  border-color: var(--wl-border) !important;
+  box-shadow: var(--wl-shadow);
+  backdrop-filter: blur(18px) saturate(1.1);
+  -webkit-backdrop-filter: blur(18px) saturate(1.1);
+}
+
+[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.03\],
+[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.035\],
+[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.038\],
+[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.04\],
+[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.05\],
+[data-nl-skin="wildline-parchment-glass"] .bg-white\/\[0\.06\],
+[data-nl-skin="wildline-parchment-glass"] .bg-black\/20,
+[data-nl-skin="wildline-parchment-glass"] .bg-black\/30,
+[data-nl-skin="wildline-parchment-glass"] .bg-black\/40 {
+  background-color: var(--wl-glass) !important;
+  border-color: var(--wl-border) !important;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+[data-nl-skin="wildline-parchment-glass"] .bg-black\/75,
+[data-nl-skin="wildline-parchment-glass"] .bg-black\/80 {
+  background-color: rgba(74, 58, 40, 0.42) !important;
+}
+
+/* Hover states for glass cards and controls */
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-white\/\[0\.08\]:hover,
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-white\/\[0\.1\]:hover,
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-white\/\[0\.11\]:hover,
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-400\/\[0\.075\]:hover,
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-400\/\[0\.08\]:hover,
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-400\/\[0\.15\]:hover {
+  background-color: var(--wl-glass-hover) !important;
+  border-color: var(--wl-border-strong) !important;
+}
+
+/* Active pills, tabs & sand-gold accents */
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/12,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/14,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/15,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/18,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/20,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/22,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/24,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400\/\[0\.08\] {
+  background-color: rgba(160, 140, 106, 0.24) !important;
+  border-color: rgba(90, 74, 50, 0.36) !important;
+  color: #4a3a28 !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-500 {
+  background-color: #5a4a32 !important;
+  color: #f2e8d4 !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] .hover\:bg-amber-300:hover {
+  background-color: #4a3a28 !important;
+  color: #f2e8d4 !important;
+}
+
+/* High-contrast umber/bronze/taupe typography (WCAG AA/AAA on #f2e8d4) */
+[data-nl-skin="wildline-parchment-glass"] .text-\[\#f8f4ec\],
+[data-nl-skin="wildline-parchment-glass"] .text-\[\#faf5eb\],
+[data-nl-skin="wildline-parchment-glass"] .text-white,
+[data-nl-skin="wildline-parchment-glass"] .text-stone-100,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-50,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-100 {
+  color: #4a3a28 !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] .text-stone-200,
+[data-nl-skin="wildline-parchment-glass"] .text-stone-200\/90,
+[data-nl-skin="wildline-parchment-glass"] .text-stone-300,
+[data-nl-skin="wildline-parchment-glass"] .text-stone-300\/90,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-100\/75,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-200,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-200\/95,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-300,
+[data-nl-skin="wildline-parchment-glass"] .text-amber-300\/90 {
+  color: #5a4a32 !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] .text-stone-400,
+[data-nl-skin="wildline-parchment-glass"] .text-stone-500,
+[data-nl-skin="wildline-parchment-glass"] .text-stone-600 {
+  color: #6a5a44 !important;
+}
+
+/* Preserve light text inside solid dark umber primary CTA buttons */
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-400 *,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-500,
+[data-nl-skin="wildline-parchment-glass"] .bg-amber-500 * {
+  color: #f2e8d4 !important;
+}
+
+/* Borders & Dividers */
+[data-nl-skin="wildline-parchment-glass"] .border-white\/10,
+[data-nl-skin="wildline-parchment-glass"] .border-white\/12,
+[data-nl-skin="wildline-parchment-glass"] .border-white\/\[0\.06\],
+[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/14,
+[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/15,
+[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/18,
+[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/20,
+[data-nl-skin="wildline-parchment-glass"] .border-amber-200\/\[0\.1\],
+[data-nl-skin="wildline-parchment-glass"] .border-amber-300\/25,
+[data-nl-skin="wildline-parchment-glass"] .border-amber-300\/30,
+[data-nl-skin="wildline-parchment-glass"] .border-amber-300\/45 {
+  border-color: var(--wl-border) !important;
+}
+
+/* Inputs & Search Box */
+[data-nl-skin="wildline-parchment-glass"] input,
+[data-nl-skin="wildline-parchment-glass"] textarea,
+[data-nl-skin="wildline-parchment-glass"] select {
+  background-color: rgba(255, 252, 245, 0.78) !important;
+  color: #4a3a28 !important;
+  border-color: rgba(90, 74, 50, 0.22) !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] input::placeholder,
+[data-nl-skin="wildline-parchment-glass"] textarea::placeholder {
+  color: #8a785c !important;
+}
+
+[data-nl-skin="wildline-parchment-glass"] input:focus,
+[data-nl-skin="wildline-parchment-glass"] textarea:focus {
+  background-color: rgba(255, 253, 248, 0.96) !important;
+  border-color: #a08c6a !important;
+  box-shadow: 0 0 0 3px rgba(160, 140, 106, 0.2);
+}
+
+/* Highlighted name matches inside NameInVerseModal & PoemReaderModal */
+[data-nl-skin="wildline-parchment-glass"] mark {
+  background-color: rgba(160, 140, 106, 0.34) !important;
+  color: #4a3a28 !important;
+  border: 1px solid rgba(90, 74, 50, 0.28);
+  border-radius: 6px;
+}
+
+/* Poet Card tactile glass elevation */
+[data-nl-skin="wildline-parchment-glass"] .wl-poet-card {
+  background: var(--wl-glass);
+  border: 1px solid var(--wl-border);
+  box-shadow: var(--wl-shadow);
+  backdrop-filter: blur(14px) saturate(1.1);
+  -webkit-backdrop-filter: blur(14px) saturate(1.1);
+}
+
+[data-nl-skin="wildline-parchment-glass"] .wl-poet-card:hover {
+  background: var(--wl-glass-hover);
+  border-color: var(--wl-border-strong);
+  box-shadow: var(--wl-shadow-hover);
+}
+
+/* Respect reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  [data-nl-skin="wildline-parchment-glass"] * {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

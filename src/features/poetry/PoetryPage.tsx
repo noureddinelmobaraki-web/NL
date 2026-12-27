@@ -58,6 +58,7 @@ import {
 } from './services/poetryApiClient';
 import { loadPoetPortraitOverrides } from './services/poetPortraitOverridesService';
 import { prewarmPoetrySearchIndex } from './services/poetrySearchEngine';
+import './poetry-wildline-skin.css';
 import type {
   PoemItem,
   PoetryQuote,
@@ -117,7 +118,7 @@ export interface PoetryPageProps {
   onClose: () => void;
 }
 
-export function PoetryPage({ onClose }: PoetryPageProps) {
+export function PoetryPage({ onClose: _onClose }: PoetryPageProps) {
   useEffect(() => {
     ensureGoogleFonts(GOOGLE_FONT_PRESETS.arabicClassical.id, GOOGLE_FONT_PRESETS.arabicClassical.href);
   }, []);
@@ -724,6 +725,22 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     setSelectedPoetId(poetId);
   }, []);
 
+  const handleReturnToPoetryHome = useCallback(() => {
+    setSelectedPoetId(null);
+    setSelectedPoetPreview(null);
+    setSelectedPoetWiki(null);
+    setActivePoemId(null);
+    setActivePoemPreview(null);
+    setActivePoemHighlight(null);
+    setNameInVerseOpen(false);
+    setSearchInput('');
+    setSelectedEraId('');
+    setSelectedMeterId('');
+    setSelectedThemeId('');
+    setActiveTab('poets');
+    setPage(1);
+  }, []);
+
   const isSearching = debouncedQuery.length > 0;
   const showTaxonomyBar =
     !selectedPoetId && !isSearching && (activeTab === 'poets' || activeTab === 'poems');
@@ -732,44 +749,72 @@ export function PoetryPage({ onClose }: PoetryPageProps) {
     <div
       dir="rtl"
       lang="ar"
-      className="relative w-full h-full overflow-y-auto bg-[#09080c] text-[#f8f4ec] selection:bg-amber-400/25 selection:text-amber-100"
+      data-nl-skin="wildline-parchment-glass"
+      className="relative w-full h-full overflow-y-auto bg-[#f2e8d4] text-[#4a3a28]"
     >
-      {/* Warm Obsidian-Amber Atmospheric Backdrop */}
+      {/* WILDLINE Warm Savanna Parchment & Vector Contour Backdrop */}
       <div
-        className="pointer-events-none fixed inset-0 z-0"
+        className="pointer-events-none fixed inset-0 z-0 overflow-hidden"
         style={{
           background:
-            'radial-gradient(90% 55% at 50% -8%, rgba(217, 119, 6, 0.14) 0%, rgba(120, 53, 15, 0.06) 35%, transparent 72%), radial-gradient(60% 45% at 85% 95%, rgba(251, 191, 36, 0.06) 0%, transparent 70%), linear-gradient(180deg, #0b0910 0%, #09080c 100%)',
+            'radial-gradient(85% 55% at 50% -10%, rgba(160, 140, 106, 0.24) 0%, rgba(242, 232, 212, 0.1) 52%, transparent 78%), radial-gradient(65% 50% at 12% 92%, rgba(90, 74, 50, 0.10) 0%, transparent 72%), linear-gradient(180deg, #f6efe0 0%, #f2e8d4 52%, #eadcc3 100%)',
         }}
         aria-hidden="true"
-      />
+      >
+        <svg
+          className="h-full w-full opacity-[0.07]"
+          viewBox="0 0 1440 900"
+          preserveAspectRatio="none"
+          fill="none"
+        >
+          <path
+            d="M-40 220 C 260 140, 520 310, 860 220 C 1140 145, 1310 240, 1500 180"
+            stroke="#5a4a32"
+            strokeWidth="1.4"
+          />
+          <path
+            d="M-40 460 C 310 380, 600 540, 960 440 C 1200 375, 1340 470, 1500 420"
+            stroke="#6a5a44"
+            strokeWidth="1.1"
+          />
+          <path
+            d="M-40 720 C 280 650, 620 790, 1020 690 C 1240 635, 1360 720, 1500 680"
+            stroke="#a08c6a"
+            strokeWidth="1.2"
+          />
+        </svg>
+      </div>
 
       {/* Sticky Top Glass Header — cleared safely below the floating Notch orb */}
       <header className="sticky top-0 z-30 overflow-visible border-b border-amber-200/[0.1] bg-[#0b0910]/85 backdrop-blur-xl pt-[max(60px,calc(env(safe-area-inset-top,0px)+52px))] sm:pt-20">
         <div className="max-w-6xl mx-auto px-4 sm:px-6 pb-3.5 pt-1 overflow-visible flex flex-wrap sm:flex-nowrap items-center justify-between gap-3">
-          {/* Brand & Back to Launcher */}
+          {/* Brand & Return to Poetry Home (Poets Directory) */}
           <div className="flex items-center gap-3 shrink-0">
             <button
               type="button"
-              onClick={onClose}
+              onClick={handleReturnToPoetryHome}
               aria-label="العودة إلى الرئيسية"
-              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-stone-200 cursor-pointer transition whitespace-nowrap shrink-0"
+              className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] sm:min-w-0 sm:min-h-0 gap-1.5 px-3 py-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] border border-white/10 text-xs font-semibold text-[#4a3a28] cursor-pointer transition whitespace-nowrap shrink-0"
             >
               <ChevronRight size={15} aria-hidden="true" />
               <span className="hidden sm:inline">الرئيسية</span>
             </button>
 
-            <div className="flex items-center gap-2.5">
-              <span className="h-8 w-8 rounded-xl bg-amber-400/12 border border-amber-300/25 flex items-center justify-center text-amber-300 shrink-0">
+            <button
+              type="button"
+              onClick={handleReturnToPoetryHome}
+              className="flex items-center gap-2.5 cursor-pointer text-right focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#a08c6a] rounded-xl"
+            >
+              <span className="h-8 w-8 rounded-xl bg-[#a08c6a]/20 border border-[#5a4a32]/25 flex items-center justify-center text-[#5a4a32] shrink-0">
                 <Feather size={16} aria-hidden="true" />
               </span>
               <h1
-                className="text-lg sm:text-xl font-bold text-[#f8f4ec] whitespace-nowrap"
+                className="text-lg sm:text-xl font-bold text-[#4a3a28] whitespace-nowrap"
                 style={{ fontFamily: ARABIC_SERIF }}
               >
                 الشعر العربي
               </h1>
-            </div>
+            </button>
           </div>
 
           {/* Search Input */}

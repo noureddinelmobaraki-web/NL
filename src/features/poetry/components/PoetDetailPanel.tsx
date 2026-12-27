@@ -45,6 +45,12 @@ import { PoetMedallion } from './PoetMedallion';
 
 const ARABIC_SERIF = "'Amiri', 'Scheherazade New', 'Noto Naskh Arabic', Georgia, serif";
 
+function toWesternDigits(value: string): string {
+  return value
+    .replace(/[\u0660-\u0669]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[\u06F0-\u06F9]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 export interface PoetDetailPanelProps {
   poetId: string;
   initialPoet?: PoetItem | null;
@@ -292,12 +298,12 @@ export function PoetDetailPanel({
         </button>
       </div>
 
-      {/* Poet Biography Header — Editorial Dossier with Static GPU Inverted Portrait Backdrop */}
-      <section className="relative overflow-hidden rounded-2xl bg-[#130f1a]/92 border border-amber-200/18 p-5 sm:p-7 space-y-5 shadow-[0_18px_48px_rgba(0,0,0,0.45)]">
+      {/* Poet Biography Header — WILDLINE Parchment Glass Dossier with Seamless Inverted Portrait Cover */}
+      <section className="relative overflow-hidden rounded-2xl bg-[#faf4e8]/85 border border-[#5a4a32]/20 p-5 sm:p-7 space-y-5 shadow-[0_14px_36px_rgba(74,58,40,0.10)] backdrop-blur-xl">
         {portraitUrl && (
           <div
             aria-hidden="true"
-            className="pointer-events-none select-none absolute inset-0 z-0 overflow-hidden"
+            className="wl-poet-cover pointer-events-none select-none absolute inset-0 z-0 overflow-hidden rounded-2xl"
             style={{ contain: 'paint' }}
           >
             <img
@@ -305,17 +311,21 @@ export function PoetDetailPanel({
               alt=""
               decoding="async"
               referrerPolicy="no-referrer"
-              className="h-full w-full object-cover object-center opacity-[0.22]"
+              className="h-full w-full object-cover object-[center_22%] opacity-[0.42]"
               style={{
-                transform: 'translate3d(0, 0, 0) scale(1.18)',
-                filter: 'invert(0.92) sepia(0.28) hue-rotate(170deg) blur(22px)',
+                transform: 'translate3d(0, 0, 0) scale(1.24)',
+                filter: 'invert(0.88) sepia(0.55) hue-rotate(165deg) saturate(1.15) contrast(1.06) blur(14px)',
+                maskImage:
+                  'radial-gradient(ellipse 92% 96% at 80% 45%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.72) 52%, rgba(0,0,0,0.18) 100%)',
+                WebkitMaskImage:
+                  'radial-gradient(ellipse 92% 96% at 80% 45%, rgba(0,0,0,1) 0%, rgba(0,0,0,0.72) 52%, rgba(0,0,0,0.18) 100%)',
               }}
             />
             <div
               className="absolute inset-0"
               style={{
                 background:
-                  'radial-gradient(circle at 82% 28%, rgba(19, 15, 26, 0.42) 0%, rgba(16, 13, 22, 0.84) 55%, rgba(13, 10, 18, 0.94) 100%)',
+                  'linear-gradient(270deg, rgba(242, 232, 212, 0.22) 0%, rgba(242, 232, 212, 0.62) 48%, rgba(242, 232, 212, 0.88) 100%)',
               }}
             />
           </div>
@@ -351,7 +361,7 @@ export function PoetDetailPanel({
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/10 text-stone-200 tabular-nums">
                     <Calendar size={12} className="text-amber-300/80 shrink-0" aria-hidden="true" />
                     <span>
-                      {[poet?.datesHijri, poet?.datesGregorian].filter(Boolean).join(' · ')}
+                      {toWesternDigits([poet?.datesHijri, poet?.datesGregorian].filter(Boolean).join(' · '))}
                     </span>
                   </span>
                 )}
@@ -369,7 +379,7 @@ export function PoetDetailPanel({
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <BookOpen size={13} className="text-amber-300/75 shrink-0" aria-hidden="true" />
                       <strong className="font-semibold text-[#f8f4ec]">
-                        {poet.poemsCount.toLocaleString('ar-EG')}
+                        {poet.poemsCount.toLocaleString('en-US')}
                       </strong>
                       <span className="text-stone-400">قصيدة</span>
                     </span>
@@ -378,7 +388,7 @@ export function PoetDetailPanel({
                     <span className="inline-flex items-center gap-1.5 tabular-nums">
                       <Feather size={13} className="text-amber-300/75 shrink-0" aria-hidden="true" />
                       <strong className="font-semibold text-[#f8f4ec]">
-                        {poet.versesCount.toLocaleString('ar-EG')}
+                        {poet.versesCount.toLocaleString('en-US')}
                       </strong>
                       <span className="text-stone-400">بيت</span>
                     </span>
