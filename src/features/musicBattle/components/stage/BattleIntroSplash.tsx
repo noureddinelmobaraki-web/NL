@@ -732,6 +732,25 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                           </p>
                         </div>
 
+                        {status === 'error' ? (
+                          <div
+                            role="alert"
+                            className="w-full rounded-lg px-3.5 py-2.5 bg-[#101013]/85 border border-[#8B0000]/75 flex flex-wrap items-center justify-between gap-2.5 text-left"
+                          >
+                            <p className="text-xs sm:text-sm font-medium text-[#F5F5F5] leading-snug flex-1 min-w-[180px]">
+                              {errorMessage || 'Could not load the tournament draw.'}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={onRestart}
+                              className="gm-hud-btn text-xs min-h-[40px] px-3 shrink-0 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                              <span>Retry Draw</span>
+                            </button>
+                          </div>
+                        ) : null}
+
                         <div className="gm-setup-footer">
                           <button
                             type="button"
@@ -744,12 +763,22 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
                           <button
                             type="button"
-                            disabled={!canEnter}
-                            onClick={onEnterArena}
+                            disabled={status === 'loading' || (!canEnter && status !== 'error')}
+                            onClick={status === 'error' ? onRestart : onEnterArena}
                             className="gm-setup-quick-launch"
                           >
-                            <PhosphorPlay size={14} weight="fill" className="shrink-0" aria-hidden="true" />
-                            <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
+                            {status === 'error' ? (
+                              <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                            ) : (
+                              <PhosphorPlay size={14} weight="fill" className="shrink-0" aria-hidden="true" />
+                            )}
+                            <span>
+                              {status === 'loading'
+                                ? 'LOADING DRAW...'
+                                : status === 'error'
+                                  ? 'RETRY DRAW'
+                                  : 'ENTER THE ARENA'}
+                            </span>
                           </button>
                         </div>
                       </RackFocusStep>
@@ -889,6 +918,25 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                           ) : null}
                         </div>
 
+                        {status === 'error' ? (
+                          <div
+                            role="alert"
+                            className="w-full rounded-lg px-3.5 py-2.5 bg-[#101013]/85 border border-[#8B0000]/75 flex flex-wrap items-center justify-between gap-2.5 text-left"
+                          >
+                            <p className="text-xs sm:text-sm font-medium text-[#F5F5F5] leading-snug flex-1 min-w-[180px]">
+                              {errorMessage || 'Could not load the tournament draw.'}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={onRestart}
+                              className="gm-hud-btn text-xs min-h-[40px] px-3 shrink-0 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={1.8} aria-hidden="true" />
+                              <span>Retry Draw</span>
+                            </button>
+                          </div>
+                        ) : null}
+
                         <div className="gm-setup-footer">
                           <div className="flex flex-wrap items-center gap-2">
                             <button
@@ -912,12 +960,22 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
                           <button
                             type="button"
-                            disabled={!canEnter}
-                            onClick={onEnterArena}
+                            disabled={status === 'loading' || (!canEnter && status !== 'error')}
+                            onClick={status === 'error' ? onRestart : onEnterArena}
                             className="gm-setup-quick-launch"
                           >
-                            <PhosphorPlay size={14} weight="fill" className="shrink-0" aria-hidden="true" />
-                            <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
+                            {status === 'error' ? (
+                              <RotateCcw className="w-3.5 h-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                            ) : (
+                              <PhosphorPlay size={14} weight="fill" className="shrink-0" aria-hidden="true" />
+                            )}
+                            <span>
+                              {status === 'loading'
+                                ? 'LOADING DRAW...'
+                                : status === 'error'
+                                  ? 'RETRY DRAW'
+                                  : 'ENTER THE ARENA'}
+                            </span>
                           </button>
                         </div>
                       </RackFocusStep>
@@ -1082,12 +1140,22 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
                               <button
                                 type="button"
-                                disabled={!canEnter}
-                                onClick={onEnterArena}
+                                disabled={status === 'loading' || (!canEnter && status !== 'error')}
+                                onClick={status === 'error' ? onRestart : onEnterArena}
                                 className="gm-cta-crimson flex-1 min-h-[48px] px-5 py-3 flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
                               >
-                                <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
-                                <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
+                                {status === 'error' ? (
+                                  <RotateCcw className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+                                ) : (
+                                  <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+                                )}
+                                <span>
+                                  {status === 'loading'
+                                    ? 'LOADING DRAW...'
+                                    : status === 'error'
+                                      ? 'RETRY DRAW'
+                                      : 'ENTER THE ARENA'}
+                                </span>
                               </button>
                             </div>
                           )}

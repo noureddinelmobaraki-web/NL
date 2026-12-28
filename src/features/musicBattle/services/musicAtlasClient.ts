@@ -240,6 +240,7 @@ let cachedManifest: { fetchedAt: number; data: AtlasManifest | null } | null = n
 let manifestInFlight: Promise<AtlasManifest | null> | null = null;
 
 const shardCache = new Map<string, { fetchedAt: number; data: AtlasShardPayload | null }>();
+const shardInFlight = new Map<string, Promise<AtlasShardPayload | null>>();
 const previewMemoryCache = new Map<string, { expiresAt: number; entry: HydratedPreviewEntry }>();
 const directItunesAudioCache = new Map<string, { expiresAt: number; url: string | null }>();
 const artistPortraitCache = new Map<string, { expiresAt: number; url: string | null }>();
@@ -248,6 +249,7 @@ export function clearMusicAtlasCache(): void {
   cachedManifest = null;
   manifestInFlight = null;
   shardCache.clear();
+  shardInFlight.clear();
   previewMemoryCache.clear();
   directItunesAudioCache.clear();
   artistPortraitCache.clear();
@@ -383,49 +385,65 @@ export async function fetchAtlasManifest(
   forceRefresh = false,
 ): Promise<AtlasManifest | null> {
   const now = Date.now();
-  if (!forceRefresh && cachedManifest && now - cachedManifest.fetchedAt < MANIFEST_TTL_MS) {
-    return cachedManifest.data;
-  }
-  if (!forceRefresh && manifestInFlight) {
-    return manifestInFlight;
+  if (
+    !forceRefresh &&
+    cachedManifest &&
+    cachedManifest.data !== null &&
+    now - cachedManifest.fetchedAt < MANIFEST_TTL_MS
+  ) {
+    return signal?.aborted ? null : cachedManifest.data;
   }
 
-  const isValidManifest = (
-    status: number,
-    data: AtlasManifest | null,
-  ): AtlasManifest | null =>
-    status === 200 && data && typeof data === 'object' && typeof data.countries === 'object'
-      ? data
-      : null;
+  let inflight = !forceRefresh ? manifestInFlight : null;
+  if (!inflight) {
+    const isValidManifest = (
+      status: number,
+      data: AtlasManifest | null,
+    ): AtlasManifest | null =>
+      status === 200 && data && typeof data === 'object' && typeof data.countries === 'object'
+        ? data
+        : null;
 
-  const cacheBust = forceRefresh ? `?_t=${Math.floor(now / 60_000)}` : '';
-  const url = `${BATTLE_WORKER_BASE}/battle/manifest${cacheBust}`;
-  manifestInFlight = (async (): Promise<AtlasManifest | null> => {
-    const workerRes = await fetchJsonWithTimeout<AtlasManifest>(
-      url,
-      ATLAS_MANIFEST_TIMEOUT_MS,
-      signal,
-    );
-    let valid = isValidManifest(workerRes.status, workerRes.data);
-    if (!valid && !signal?.aborted) {
-      const hfRes = await fetchJsonWithTimeout<AtlasManifest>(
-        `${DIRECT_HF_ATLAS_BASE}/manifest.json`,
+    const cacheBust = forceRefresh ? `?_t=${Math.floor(now / 60_000)}` : '';
+    const url = `${BATTLE_WORKER_BASE}/battle/manifest${cacheBust}`;
+    const pending = (async (): Promise<AtlasManifest | null> => {
+      const workerRes = await fetchJsonWithTimeout<AtlasManifest>(
+        url,
         ATLAS_MANIFEST_TIMEOUT_MS,
-        signal,
+        undefined,
       );
-      valid = isValidManifest(hfRes.status, hfRes.data);
-    }
-    cachedManifest = { fetchedAt: Date.now(), data: valid };
-    return valid;
-  })().finally(() => {
-    manifestInFlight = null;
-  });
+      let valid = isValidManifest(workerRes.status, workerRes.data);
+      if (!valid) {
+        const hfRes = await fetchJsonWithTimeout<AtlasManifest>(
+          `${DIRECT_HF_ATLAS_BASE}/manifest.json`,
+          ATLAS_MANIFEST_TIMEOUT_MS,
+          undefined,
+        );
+        valid = isValidManifest(hfRes.status, hfRes.data);
+      }
+      if (valid) {
+        cachedManifest = { fetchedAt: Date.now(), data: valid };
+      }
+      return valid;
+    })().finally(() => {
+      if (manifestInFlight === pending) {
+        manifestInFlight = null;
+      }
+    });
 
-  return manifestInFlight;
+    manifestInFlight = pending;
+    inflight = pending;
+  }
+
+  const resolved = await inflight;
+  if (signal?.aborted) {
+    return null;
+  }
+  return resolved;
 }
 
 export function getCachedAtlasManifest(): AtlasManifest | null {
-  if (!cachedManifest) return null;
+  if (!cachedManifest || cachedManifest.data === null) return null;
   if (Date.now() - cachedManifest.fetchedAt >= MANIFEST_TTL_MS) return null;
   return cachedManifest.data;
 }
@@ -440,53 +458,74 @@ export async function fetchAtlasShard(
   const cacheKey = `${type}:${cleanKey}:${version ?? 'latest'}`;
   const now = Date.now();
   const hit = shardCache.get(cacheKey);
-  if (hit && now - hit.fetchedAt < SHARD_TTL_MS) {
-    return hit.data;
+  if (hit && hit.data !== null && now - hit.fetchedAt < SHARD_TTL_MS) {
+    return signal?.aborted ? null : hit.data;
   }
 
-  const isValidShard = (
-    status: number,
-    data: AtlasShardPayload | null,
-  ): AtlasShardPayload | null =>
-    status === 200 &&
-    data &&
-    typeof data === 'object' &&
-    data.artists &&
-    data.tracks
-      ? data
-      : null;
+  let inflight = shardInFlight.get(cacheKey);
+  if (!inflight) {
+    const isValidShard = (
+      status: number,
+      data: AtlasShardPayload | null,
+    ): AtlasShardPayload | null =>
+      status === 200 &&
+      data &&
+      typeof data === 'object' &&
+      data.artists &&
+      data.tracks
+        ? data
+        : null;
 
-  const url = new URL(`${BATTLE_WORKER_BASE}/battle/shard`);
-  url.searchParams.set('type', type);
-  url.searchParams.set('key', cleanKey);
-  if (typeof version === 'number' && Number.isFinite(version) && version > 0) {
-    url.searchParams.set('v', String(Math.floor(version)));
-  }
+    const url = new URL(`${BATTLE_WORKER_BASE}/battle/shard`);
+    url.searchParams.set('type', type);
+    url.searchParams.set('key', cleanKey);
+    if (typeof version === 'number' && Number.isFinite(version) && version > 0) {
+      url.searchParams.set('v', String(Math.floor(version)));
+    }
 
-  const workerRes = await fetchJsonWithTimeout<AtlasShardPayload>(
-    url.toString(),
-    ATLAS_SHARD_TIMEOUT_MS,
-    signal,
-  );
-  let valid = isValidShard(workerRes.status, workerRes.data);
-
-  if (!valid && !signal?.aborted) {
     const directPath =
       type === 'country'
         ? `shards/countries/${cleanKey}.json`
         : type === 'genre'
           ? `shards/genres/${cleanKey}.json`
           : 'shards/global/all.json';
-    const hfRes = await fetchJsonWithTimeout<AtlasShardPayload>(
-      `${DIRECT_HF_ATLAS_BASE}/${directPath}`,
-      ATLAS_SHARD_TIMEOUT_MS,
-      signal,
-    );
-    valid = isValidShard(hfRes.status, hfRes.data);
+
+    const pending = (async (): Promise<AtlasShardPayload | null> => {
+      const workerRes = await fetchJsonWithTimeout<AtlasShardPayload>(
+        url.toString(),
+        ATLAS_SHARD_TIMEOUT_MS,
+        undefined,
+      );
+      let valid = isValidShard(workerRes.status, workerRes.data);
+
+      if (!valid) {
+        const hfRes = await fetchJsonWithTimeout<AtlasShardPayload>(
+          `${DIRECT_HF_ATLAS_BASE}/${directPath}`,
+          ATLAS_SHARD_TIMEOUT_MS,
+          undefined,
+        );
+        valid = isValidShard(hfRes.status, hfRes.data);
+      }
+
+      if (valid) {
+        shardCache.set(cacheKey, { fetchedAt: Date.now(), data: valid });
+      }
+      return valid;
+    })().finally(() => {
+      if (shardInFlight.get(cacheKey) === pending) {
+        shardInFlight.delete(cacheKey);
+      }
+    });
+
+    shardInFlight.set(cacheKey, pending);
+    inflight = pending;
   }
 
-  shardCache.set(cacheKey, { fetchedAt: Date.now(), data: valid });
-  return valid;
+  const resolved = await inflight;
+  if (signal?.aborted) {
+    return null;
+  }
+  return resolved;
 }
 
 interface DirectItunesLookupRow {
