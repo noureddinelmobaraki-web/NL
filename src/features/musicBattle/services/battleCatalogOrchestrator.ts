@@ -416,7 +416,12 @@ export async function fetchBattleRoster(
     return inFlight;
   }
 
-  const promise = executeRosterFetch(query)
+  const sharedQuery: BattleCatalogQuery = {
+    ...query,
+    signal: undefined,
+  };
+
+  const promise = executeRosterFetch(sharedQuery)
     .then((result) => {
       if (result.competitors.length > 0) {
         recentResultsCache.set(key, result);
@@ -424,7 +429,9 @@ export async function fetchBattleRoster(
       return result;
     })
     .finally(() => {
-      inFlightRequests.delete(key);
+      if (inFlightRequests.get(key) === promise) {
+        inFlightRequests.delete(key);
+      }
     });
 
   inFlightRequests.set(key, promise);

@@ -874,7 +874,7 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
                               <div
                                 className="gm-setup-pill-row"
                                 role="group"
-                                aria-label="Bracket size"
+                                aria-label="Quick bracket size"
                               >
                                 {availableBracketSizes.map((size) => {
                                   const active = config.bracketSize === size;
@@ -1140,22 +1140,12 @@ export const BattleIntroSplash: React.FC<BattleIntroSplashProps> = ({
 
                               <button
                                 type="button"
-                                disabled={status === 'loading' || (!canEnter && status !== 'error')}
-                                onClick={status === 'error' ? onRestart : onEnterArena}
+                                disabled={!canEnter}
+                                onClick={onEnterArena}
                                 className="gm-cta-crimson flex-1 min-h-[48px] px-5 py-3 flex items-center justify-center gap-2.5 text-sm font-mono font-bold tracking-[0.18em] uppercase cursor-pointer"
                               >
-                                {status === 'error' ? (
-                                  <RotateCcw className="w-4 h-4 shrink-0" strokeWidth={2} aria-hidden="true" />
-                                ) : (
-                                  <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
-                                )}
-                                <span>
-                                  {status === 'loading'
-                                    ? 'LOADING DRAW...'
-                                    : status === 'error'
-                                      ? 'RETRY DRAW'
-                                      : 'ENTER THE ARENA'}
-                                </span>
+                                <PhosphorPlay size={18} weight="fill" className="shrink-0" aria-hidden="true" />
+                                <span>{status === 'loading' ? 'LOADING DRAW...' : 'ENTER THE ARENA'}</span>
                               </button>
                             </div>
                           )}

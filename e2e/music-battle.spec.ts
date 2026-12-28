@@ -1,5 +1,5 @@
 import { test, expect } from './test-base';
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 const EMOJI_RE = /\p{Extended_Pictographic}/u;
 
@@ -109,6 +109,171 @@ async function mockItunesBattleApi(
       },
     ],
   }));
+
+  const buildMockShard = (
+    scopeType: 'country' | 'genre' | 'global',
+    scopeKey: string,
+  ) => {
+    const upperKey = scopeKey.trim().toUpperCase();
+    const resolvedCountry = /^[A-Z]{2}$/.test(upperKey) ? upperKey : 'MA';
+    const artists: Record<
+      string,
+      {
+        n: string;
+        cc: string;
+        cf: number;
+        g: string[];
+        pop: number;
+        sig: string[];
+        it: string;
+        img: string;
+        y0: number;
+        tier: 'S' | 'A';
+      }
+    > = {};
+    const tracks: Record<
+      string,
+      {
+        t: string;
+        a: string;
+        g: string;
+        pop: number;
+        y: number;
+        it: string;
+        img: string;
+      }
+    > = {};
+
+    results.forEach((track, index) => {
+      const artistId = `a_${index}`;
+      const trackId = `t_${index}`;
+      const genreSlug = track.primaryGenreName === 'Pop' ? 'pop' : 'hiphop_rap';
+      const cover600 = track.artworkUrl100.replace('/100x100bb.', '/600x600bb.');
+
+      artists[artistId] = {
+        n: track.artistName,
+        cc: resolvedCountry,
+        cf: 0.95,
+        g: [genreSlug],
+        pop: 92 - index,
+        sig: [trackId],
+        it: String(track.trackId),
+        img: cover600,
+        y0: 2024,
+        tier: index < 4 ? 'S' : 'A',
+      };
+
+      tracks[trackId] = {
+        t: track.trackName,
+        a: artistId,
+        g: genreSlug,
+        pop: 92 - index,
+        y: 2024,
+        it: String(track.trackId),
+        img: cover600,
+      };
+    });
+
+    return {
+      v: 2,
+      scope: scopeType,
+      key: scopeType === 'country' ? resolvedCountry : scopeKey.trim().toLowerCase() || 'all',
+      artists,
+      albums: {},
+      tracks,
+    };
+  };
+
+  const mockStats = { artists: 32, albums: 32, tracks: 64 };
+  const mockManifest = {
+    v: 2,
+    countries: {
+      MA: mockStats,
+      US: mockStats,
+      GB: mockStats,
+      FR: mockStats,
+      JP: mockStats,
+      EG: mockStats,
+      BR: mockStats,
+      KR: mockStats,
+      NG: mockStats,
+    },
+    genres: {
+      hiphop_rap: mockStats,
+      pop: mockStats,
+      rock_alt: mockStats,
+      rnb_soul: mockStats,
+      electronic: mockStats,
+      arab_oriental: mockStats,
+      afrobeats: mockStats,
+      latin: mockStats,
+      anime_ost: mockStats,
+    },
+    global: { artists: 288, albums: 288, tracks: 576 },
+    totals: { countries: 9, artists: 288, albums: 288, tracks: 576 },
+    rankedIndex: {
+      pairsCount: 1,
+      pairs: {
+        MA__hiphop_rap: mockStats,
+      },
+    },
+  };
+
+  const fulfillManifest = async (route: Route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(mockManifest),
+    });
+  };
+
+  await page.route('**/battle/manifest**', fulfillManifest);
+  await page.route('**/nl-music-atlas/resolve/main/manifest.json**', fulfillManifest);
+
+  await page.route('**/battle/shard**', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    const rawType = (reqUrl.searchParams.get('type') || '').toLowerCase();
+    const scopeType: 'country' | 'genre' | 'global' =
+      rawType === 'country' || rawType === 'genre' ? rawType : 'global';
+    const requestedKey = reqUrl.searchParams.get('key') || 'ALL';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(buildMockShard(scopeType, requestedKey)),
+    });
+  });
+
+  await page.route('**/nl-music-atlas/resolve/main/shards/**', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    const match = /\/shards\/(countries|genres|global)\/([^/.]+)\.json/i.exec(reqUrl.pathname);
+    const scopeType: 'country' | 'genre' | 'global' =
+      match?.[1] === 'countries' ? 'country' : match?.[1] === 'genres' ? 'genre' : 'global';
+    const requestedKey = match?.[2] || 'ALL';
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(buildMockShard(scopeType, requestedKey)),
+    });
+  });
+
+  await page.route('**/battle/hydrate**', async (route) => {
+    const reqUrl = new URL(route.request().url());
+    const idsParam = reqUrl.searchParams.get('ids') || '';
+    const resolved: Record<string, { previewUrl: string; provider: 'itunes' }> = {};
+    for (const rawId of idsParam.split(',')) {
+      const pairKey = rawId.trim();
+      if (!pairKey) continue;
+      resolved[pairKey] = {
+        previewUrl: 'https://audio-ssl.itunes.apple.com/itunes-assets/mock-preview.m4a',
+        provider: 'itunes',
+      };
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ ok: true, resolved }),
+    });
+  });
 
   await page.route('**/battle/catalog**', async (route) => {
     await route.fulfill({
@@ -522,8 +687,9 @@ test.describe('NL Music Battle Arena E2E', () => {
       await page.getByRole('button', { name: /Next: Battle Rules/i }).click();
       await expect(framelessStage).toHaveAttribute('data-setup-step', 'rules', { timeout: 10000 });
 
-      const bracketGroup = page.locator('[role="group"][aria-label="Bracket size"]');
-      const gateGroup = page.locator('[role="group"][aria-label="Listen gate duration"]');
+      const step3Panel = page.getByLabel('Step 3: Battle rules and launch');
+      const bracketGroup = step3Panel.locator('[role="group"][aria-label="Bracket size"]');
+      const gateGroup = step3Panel.locator('[role="group"][aria-label="Listen gate duration"]');
       await expect(bracketGroup).toBeVisible();
       await expect(gateGroup).toBeVisible();
       await bracketGroup.getByRole('button', { name: '16', exact: true }).click();
