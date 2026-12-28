@@ -139,8 +139,8 @@ export interface AtlasArtistNode {
   n: string;
   cc: string;
   cf?: number;
-  dz?: string;
-  it?: string;
+  dz?: string | number;
+  it?: string | number;
   img?: string;
   g?: string[];
   sub?: string;
@@ -158,8 +158,8 @@ export interface AtlasAlbumNode {
   tc?: number;
   rt?: string;
   g?: string;
-  dz?: string;
-  it?: string;
+  dz?: string | number;
+  it?: string | number;
   img?: string;
   pop?: number;
   lead?: string;
@@ -172,8 +172,8 @@ export interface AtlasTrackNode {
   al?: string;
   y?: number;
   g?: string;
-  dz?: string;
-  it?: string;
+  dz?: string | number;
+  it?: string | number;
   img?: string;
   isrc?: string;
   pop?: number;
@@ -298,16 +298,24 @@ export function expandAtlasImageToken(
   return undefined;
 }
 
+function coerceAtlasId(value: string | number | null | undefined): string | undefined {
+  if (value === null || value === undefined) return undefined;
+  const normalized = String(value).trim();
+  return normalized.length > 0 ? normalized : undefined;
+}
+
 export function buildHydratePairKey(
-  itunesId?: string,
-  deezerId?: string,
+  itunesId?: string | number | null,
+  deezerId?: string | number | null,
 ): string | null {
   const parts: string[] = [];
-  if (itunesId && /^\d+$/.test(itunesId.trim())) {
-    parts.push(`it:${itunesId.trim()}`);
+  const cleanIt = coerceAtlasId(itunesId);
+  if (cleanIt && /^\d+$/.test(cleanIt)) {
+    parts.push(`it:${cleanIt}`);
   }
-  if (deezerId && /^\d+$/.test(deezerId.trim())) {
-    parts.push(`dz:${deezerId.trim()}`);
+  const cleanDz = coerceAtlasId(deezerId);
+  if (cleanDz && /^\d+$/.test(cleanDz)) {
+    parts.push(`dz:${cleanDz}`);
   }
   return parts.length > 0 ? parts.join('|') : null;
 }
@@ -1203,15 +1211,17 @@ function buildTrackBackupSource(
   track: AtlasTrackNode,
   fallbackCover?: string,
 ): BattleBackupSource {
-  const provider: 'itunes' | 'deezer' = track.it ? 'itunes' : 'deezer';
-  const externalId = track.it ?? track.dz ?? trackId;
+  const itunesId = coerceAtlasId(track.it);
+  const deezerId = coerceAtlasId(track.dz);
+  const provider: 'itunes' | 'deezer' = itunesId ? 'itunes' : 'deezer';
+  const externalId = itunesId ?? deezerId ?? String(trackId);
   return {
     provider,
     externalId,
-    title: track.t,
+    title: String(track.t ?? '').trim(),
     coverUrl: expandAtlasImageToken(track.img, 'cover') ?? fallbackCover,
-    itunesId: track.it,
-    deezerId: track.dz,
+    itunesId,
+    deezerId,
   };
 }
 
@@ -1314,7 +1324,7 @@ export function expandShardToCompetitors(
         : 0;
 
   const artistPassesCountry = (artist: AtlasArtistNode): boolean => {
-    const cc = (artist.cc || '').trim().toUpperCase();
+    const cc = String(artist.cc ?? '').trim().toUpperCase();
     const cf = resolveArtistConfidence(artist);
     if (!isCountryStrict) return true;
     return cc === targetCountry && cf >= 0.75;
@@ -1348,32 +1358,39 @@ export function expandShardToCompetitors(
     for (const [tid, track] of Object.entries(tracks)) {
       const artist = artists[track.a];
       if (!artist || !artistPassesCountry(artist)) continue;
-      if (!track.it && !track.dz) continue;
+      const trackIt = coerceAtlasId(track.it);
+      const trackDz = coerceAtlasId(track.dz);
+      if (!trackIt && !trackDz) continue;
+
+      const artistCc = String(artist.cc ?? '').trim().toUpperCase();
+      const trackTitle = String(track.t ?? '').trim();
+      const artistNameRaw = String(artist.n ?? '').trim();
+      if (!artistNameRaw || !trackTitle) continue;
 
       const artistGenres = getArtistGenres(artist);
-      if (!itemPassesGenre(track.g, artistGenres, artist.n, artist.cc.toUpperCase())) {
+      if (!itemPassesGenre(track.g, artistGenres, artistNameRaw, artistCc)) {
         continue;
       }
       if (!matchesYearWindow(track.y, options.yearFilter)) continue;
 
       if (
         searchNeedle &&
-        !track.t.toLowerCase().includes(searchNeedle) &&
-        !artist.n.toLowerCase().includes(searchNeedle)
+        !trackTitle.toLowerCase().includes(searchNeedle) &&
+        !artistNameRaw.toLowerCase().includes(searchNeedle)
       ) {
         continue;
       }
 
       const album = track.al ? albums[track.al] : undefined;
-      const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
+      const primaryArtistName = extractPrimaryArtistName(artistNameRaw) || artistNameRaw;
       const artistPortraitUrl = expandAtlasImageToken(artist.img, 'artist');
       const coverUrl =
         expandAtlasImageToken(track.img, 'cover') ??
         expandAtlasImageToken(album?.img, 'cover') ??
         artistPortraitUrl;
       const primarySource = buildTrackBackupSource(tid, track, coverUrl);
-      const badge = resolveCityLineBadge(artist.cc);
-      const collab = Boolean(track.isCollab || isCollabTrack(track.t, artist.n));
+      const badge = resolveCityLineBadge(artistCc);
+      const collab = Boolean(track.isCollab || isCollabTrack(trackTitle, artistNameRaw));
 
       const candidate = assignInitialNewcomerElo({
         id: `atlas:t:${shard.key}:${tid}`,
@@ -1381,14 +1398,14 @@ export function expandShardToCompetitors(
         externalId: primarySource.externalId,
         backupSources: [primarySource],
         competitorType: 'track',
-        title: track.t,
+        title: trackTitle,
         artistName: primaryArtistName,
-        artistExternalId: artist.dz ?? artist.it,
+        artistExternalId: coerceAtlasId(artist.dz) ?? coerceAtlasId(artist.it),
         artistPortraitUrl,
         albumTitle: album?.t,
         debutYear: artist.y0,
         releaseYear: track.y ?? album?.y,
-        countryCode: artist.cc.toUpperCase(),
+        countryCode: artistCc,
         countryConfidence: resolveArtistConfidence(artist),
         coverUrl,
         eloRating: 1500,
@@ -1426,12 +1443,16 @@ export function expandShardToCompetitors(
   if (scope === 'artist') {
     for (const [aid, artist] of Object.entries(artists)) {
       if (!artistPassesCountry(artist)) continue;
+      const artistCc = String(artist.cc ?? '').trim().toUpperCase();
+      const artistNameRaw = String(artist.n ?? '').trim();
+      if (!artistNameRaw) continue;
+
       const artistGenres = getArtistGenres(artist);
-      if (!itemPassesGenre(artistGenres[0], artistGenres, artist.n, artist.cc.toUpperCase())) {
+      if (!itemPassesGenre(artistGenres[0], artistGenres, artistNameRaw, artistCc)) {
         continue;
       }
 
-      const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
+      const primaryArtistName = extractPrimaryArtistName(artistNameRaw) || artistNameRaw;
       if (searchNeedle && !primaryArtistName.toLowerCase().includes(searchNeedle)) {
         continue;
       }
@@ -1443,8 +1464,8 @@ export function expandShardToCompetitors(
         ...Object.entries(tracks)
           .filter(([tid, tr]) => tr.a === aid && !sigIds.includes(tid))
           .sort((a, b) => {
-            const aCollab = a[1].isCollab || isCollabTrack(a[1].t) ? 1 : 0;
-            const bCollab = b[1].isCollab || isCollabTrack(b[1].t) ? 1 : 0;
+            const aCollab = a[1].isCollab || isCollabTrack(String(a[1].t ?? '')) ? 1 : 0;
+            const bCollab = b[1].isCollab || isCollabTrack(String(b[1].t ?? '')) ? 1 : 0;
             if (aCollab !== bCollab) return aCollab - bCollab;
             return (b[1].pop ?? 0) - (a[1].pop ?? 0);
           })
@@ -1456,9 +1477,12 @@ export function expandShardToCompetitors(
       let leadTrack: AtlasTrackNode | undefined;
       for (const tid of candidateTrackIds) {
         const tr = tracks[tid];
-        if (!tr || (!tr.it && !tr.dz)) continue;
-        const idKey = tr.it ? `it:${tr.it}` : tr.dz ? `dz:${tr.dz}` : `tid:${tid}`;
-        const titleKey = getTrackDedupTitleKey(tr.t || '');
+        if (!tr) continue;
+        const trIt = coerceAtlasId(tr.it);
+        const trDz = coerceAtlasId(tr.dz);
+        if (!trIt && !trDz) continue;
+        const idKey = trIt ? `it:${trIt}` : trDz ? `dz:${trDz}` : `tid:${tid}`;
+        const titleKey = getTrackDedupTitleKey(String(tr.t ?? ''));
         if (
           seenTrackKeys.has(`tid:${tid}`) ||
           seenTrackKeys.has(idKey) ||
@@ -1492,11 +1516,11 @@ export function expandShardToCompetitors(
         competitorType: 'artist',
         title: primaryArtistName,
         artistName: primaryArtistName,
-        artistExternalId: artist.dz ?? artist.it,
+        artistExternalId: coerceAtlasId(artist.dz) ?? coerceAtlasId(artist.it),
         artistPortraitUrl,
         debutYear: artist.y0,
         releaseYear: effectiveYear,
-        countryCode: artist.cc.toUpperCase(),
+        countryCode: artistCc,
         countryConfidence: resolveArtistConfidence(artist),
         coverUrl: artistPortraitUrl ?? fallbackTrackCover,
         eloRating: 1500,
@@ -1539,19 +1563,24 @@ export function expandShardToCompetitors(
     const artist = artists[album.a];
     if (!artist || !artistPassesCountry(artist)) continue;
 
+    const artistCc = String(artist.cc ?? '').trim().toUpperCase();
+    const artistNameRaw = String(artist.n ?? '').trim();
+    const albumTitleRaw = String(album.t ?? '').trim();
+    if (!artistNameRaw || !albumTitleRaw) continue;
+
     // Strictly reject singles and releases under 4 tracks in Albums/EPs mode
-    if (!isValidAlbumOrEp(album.t, album.tc, album.rt)) continue;
+    if (!isValidAlbumOrEp(albumTitleRaw, album.tc, album.rt)) continue;
 
     const artistGenres = getArtistGenres(artist);
-    if (!itemPassesGenre(album.g, artistGenres, artist.n, artist.cc.toUpperCase())) {
+    if (!itemPassesGenre(album.g, artistGenres, artistNameRaw, artistCc)) {
       continue;
     }
     if (!matchesYearWindow(album.y, options.yearFilter)) continue;
 
     if (
       searchNeedle &&
-      !album.t.toLowerCase().includes(searchNeedle) &&
-      !artist.n.toLowerCase().includes(searchNeedle)
+      !albumTitleRaw.toLowerCase().includes(searchNeedle) &&
+      !artistNameRaw.toLowerCase().includes(searchNeedle)
     ) {
       continue;
     }
@@ -1569,9 +1598,12 @@ export function expandShardToCompetitors(
     const auditionSources: BattleBackupSource[] = [];
     for (const tid of audIds) {
       const tr = tracks[tid];
-      if (!tr || (!tr.it && !tr.dz)) continue;
-      const idKey = tr.it ? `it:${tr.it}` : tr.dz ? `dz:${tr.dz}` : `tid:${tid}`;
-      const titleKey = getTrackDedupTitleKey(tr.t || '');
+      if (!tr) continue;
+      const trIt = coerceAtlasId(tr.it);
+      const trDz = coerceAtlasId(tr.dz);
+      if (!trIt && !trDz) continue;
+      const idKey = trIt ? `it:${trIt}` : trDz ? `dz:${trDz}` : `tid:${tid}`;
+      const titleKey = getTrackDedupTitleKey(String(tr.t ?? ''));
       if (
         seenTrackKeys.has(`tid:${tid}`) ||
         seenTrackKeys.has(idKey) ||
@@ -1587,7 +1619,7 @@ export function expandShardToCompetitors(
     }
     if (auditionSources.length === 0) continue;
 
-    const primaryArtistName = extractPrimaryArtistName(artist.n) || artist.n;
+    const primaryArtistName = extractPrimaryArtistName(artistNameRaw) || artistNameRaw;
     const artistPortraitUrl = expandAtlasImageToken(artist.img, 'artist');
     const coverUrl =
       expandAtlasImageToken(album.img, 'cover') ??
@@ -1603,16 +1635,16 @@ export function expandShardToCompetitors(
       signatureTracks: auditionSources,
       auditionTracks: auditionSources.slice(0, 3),
       competitorType: 'album',
-      title: album.t,
+      title: albumTitleRaw,
       artistName: primaryArtistName,
-      artistExternalId: artist.dz ?? artist.it,
+      artistExternalId: coerceAtlasId(artist.dz) ?? coerceAtlasId(artist.it),
       artistPortraitUrl,
-      albumTitle: album.t,
+      albumTitle: albumTitleRaw,
       albumTrackCount: album.tc,
       recordType: album.rt,
       debutYear: artist.y0,
       releaseYear: album.y,
-      countryCode: artist.cc.toUpperCase(),
+      countryCode: artistCc,
       countryConfidence: resolveArtistConfidence(artist),
       coverUrl,
       eloRating: 1500,

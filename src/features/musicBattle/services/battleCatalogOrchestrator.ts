@@ -373,12 +373,19 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
       if (query.signal?.aborted) {
         throw error;
       }
+      console.error('[MusicBattle] Catalog provider failed:', provider.id, error);
       lastError = error;
     }
   }
 
   if (partialFallback) {
     return partialFallback;
+  }
+
+  if (lastError && !query.signal?.aborted) {
+    throw lastError instanceof Error
+      ? lastError
+      : new Error(String(lastError));
   }
 
   return {
@@ -394,7 +401,6 @@ async function executeRosterFetch(query: BattleCatalogQuery): Promise<BattleCata
       scope: query.scope,
       hasYearFilter: Boolean(query.yearFilter),
     },
-    ...(lastError && !query.signal?.aborted ? {} : {}),
   };
 }
 

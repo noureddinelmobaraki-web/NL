@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { getCountryFlagSvgUrl } from '../../components/common/CountryFlagBadge';
 import { filterStrictZeroLeakageCountry } from '../../services/battleCatalogOrchestrator';
 import {
+  buildHydratePairKey,
   expandAtlasImageToken,
   expandShardToCompetitors,
   type AtlasShardPayload,
@@ -217,6 +218,77 @@ describe('Music Atlas shard expansion & image token decoding', () => {
     expect(albums[0].albumTrackCount).toBe(10);
     expect(albums[0].auditionTracks?.length).toBe(3);
     expect(albums[0].artistPortraitUrl).toContain('50a3bda97c286c2eaca9fe489affbb71');
+  });
+
+  it('handles numeric dz and it IDs from live v2 Atlas shards across track, artist, and album scopes', () => {
+    const numericIdShard: AtlasShardPayload = {
+      v: 2,
+      scope: 'country',
+      key: 'MA',
+      artists: {
+        a_num: {
+          n: 'ElGrandeToto',
+          cc: 'MA',
+          dz: 92778,
+          g: ['hiphop_rap'],
+          pop: 88,
+          sig: ['t_num'],
+        },
+      },
+      albums: {
+        al_num: {
+          t: 'Caméléon',
+          a: 'a_num',
+          y: 2021,
+          tc: 10,
+          rt: 'album',
+          g: 'hiphop_rap',
+          dz: 5123456,
+          pop: 86,
+          lead: 't_num',
+        },
+      },
+      tracks: {
+        t_num: {
+          t: 'Mghayer',
+          a: 'a_num',
+          al: 'al_num',
+          y: 2021,
+          g: 'hiphop_rap',
+          dz: 3914270211,
+          pop: 89,
+        },
+      },
+    };
+
+    expect(buildHydratePairKey(undefined, 3914270211)).toBe('dz:3914270211');
+
+    const tracks = expandShardToCompetitors(numericIdShard, {
+      scope: 'track',
+      countryCode: 'MA',
+      genreId: 'hiphop_rap',
+    });
+    expect(tracks).toHaveLength(1);
+    expect(typeof tracks[0].externalId).toBe('string');
+    expect(tracks[0].externalId).toBe('3914270211');
+    expect(typeof tracks[0].artistExternalId).toBe('string');
+
+    const artists = expandShardToCompetitors(numericIdShard, {
+      scope: 'artist',
+      countryCode: 'MA',
+      genreId: 'hiphop_rap',
+    });
+    expect(artists).toHaveLength(1);
+    expect(typeof artists[0].externalId).toBe('string');
+    expect(typeof artists[0].backupSources[0].deezerId).toBe('string');
+
+    const albums = expandShardToCompetitors(numericIdShard, {
+      scope: 'album',
+      countryCode: 'MA',
+      genreId: 'hiphop_rap',
+    });
+    expect(albums).toHaveLength(1);
+    expect(typeof albums[0].externalId).toBe('string');
   });
 });
 
