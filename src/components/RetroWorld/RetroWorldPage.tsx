@@ -104,8 +104,8 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
     audio.addEventListener('error', onAudioError);
 
     const tryPlay = () => {
-      if (isRetroOpen && !cancelled) {
-        audioManager.play('retro').catch(() => {
+      if (isRetroOpen && !cancelled && !isAudioMutedRef.current) {
+        audioManager.play('retro', { force: true }).catch(() => {
           /* Autoplay prevented, waiting for user gesture */
         });
       }
@@ -131,11 +131,52 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
       });
     }
 
-    const cleanupAutoplay = ensureAutoplay('retro');
+    const cleanupAutoplay = ensureAutoplay('retro', {
+      force: true,
+      verify: () => !audio.paused,
+    });
     tryPlay();
+
+    // Forward first user gesture inside the same-origin full-screen iframe so clicks/scrolls unlock audio
+    const iframeEvents = ['pointerdown', 'touchstart', 'keydown', 'wheel'] as const;
+    let detachIframeListeners: (() => void) | null = null;
+    const attachIframeGestureUnlock = () => {
+      detachIframeListeners?.();
+      detachIframeListeners = null;
+      const win = iframeRef.current?.contentWindow;
+      if (!win) return;
+      const onIframeGesture = () => {
+        if (cancelled) return;
+        if (!audio.paused) {
+          detachIframeListeners?.();
+          detachIframeListeners = null;
+          return;
+        }
+        tryPlay();
+      };
+      try {
+        iframeEvents.forEach((ev) =>
+          win.addEventListener(ev, onIframeGesture, { capture: true, passive: true }),
+        );
+        detachIframeListeners = () => {
+          try {
+            iframeEvents.forEach((ev) => win.removeEventListener(ev, onIframeGesture, true));
+          } catch {
+            /* ignore detached iframe */
+          }
+        };
+      } catch {
+        /* cross-origin safe */
+      }
+    };
+    const iframeEl = iframeRef.current;
+    attachIframeGestureUnlock();
+    iframeEl?.addEventListener('load', attachIframeGestureUnlock);
 
     return () => {
       cancelled = true;
+      iframeEl?.removeEventListener('load', attachIframeGestureUnlock);
+      detachIframeListeners?.();
       audio.removeEventListener('error', onAudioError);
       audio.removeEventListener('canplay', tryPlay);
       if (hlsRef.current) {
@@ -163,6 +204,11 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
   useEffect(() => {
     if (audioRef.current) {
       audioRef.current.muted = isAudioMuted;
+      if (!isAudioMuted && audioRef.current.paused && isRetroOpen) {
+        audioManager.play('retro', { force: true }).catch(() => {
+          /* Autoplay prevented */
+        });
+      }
     }
     try {
       const targetOrigin = typeof window !== 'undefined' ? window.location.origin : '';
@@ -175,7 +221,7 @@ export const RetroWorldPage: React.FC<RetroWorldPageProps> = ({ onClose }) => {
     } catch {
       /* cross-origin safe */
     }
-  }, [isAudioMuted]);
+  }, [isAudioMuted, isRetroOpen]);
 
   const handleClose = useCallback(() => {
     if (onClose) onClose();

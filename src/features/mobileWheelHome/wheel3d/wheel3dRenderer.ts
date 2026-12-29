@@ -14,6 +14,7 @@ import type { MutableRefObject } from 'react';
 import { updateWheelSpinAudio } from '../wheelAudioEngine';
 import { M4 } from './wheel3dMath';
 import { resolveWorldVisual } from './wheel3dPalette';
+import { evaluateHallucinationChoreography } from './hallucination/choreography';
 import type { Wheel3DBackdropController } from './wheel3dBackdropMedia';
 import type { Wheel3DGlResources } from './wheel3dGlSetup';
 import type { Wheel3DLayoutManager } from './wheel3dLayoutBuilder';
@@ -82,6 +83,7 @@ export function createWheel3DRenderer(
     glassPassIdx: number,
     time: number,
     alphaOv = 0.0,
+    wedgePhase = 0.0,
   ) => {
     const a = res.gpuAssets[key];
     if (!a) return;
@@ -97,6 +99,7 @@ export function createWheel3DRenderer(
     gl.uniform1f(res.locMain.uHover, hoverAmt);
     gl.uniform1f(res.locMain.uTime, time);
     gl.uniform1f(res.locMain.uAlphaOverride, alphaOv);
+    gl.uniform1f(res.locMain.uWedgePhase, wedgePhase);
     gl.uniform1i(res.locMain.uGlassPass, glassPassIdx);
     for (const s of a.subs) {
       if ((s.mk === 4) !== passGlass) continue;
@@ -128,7 +131,19 @@ export function createWheel3DRenderer(
     const sStep = TAU / count;
     const prevAngle = e.wheelAngle;
 
-    if (e.spinState === 'spooling') {
+    if (e.hallucinationActive && e.dragMode !== 'spin') {
+      // Continuous hypnotic musical spin: never brake or snap to a stop during hallucination
+      e.snapTarget = null;
+      const hCur = e.hallucination;
+      const hScale = hCur.reducedMotion ? 0.22 : 1.0;
+      const dir = e.lastSpinDir >= 0 ? 1.0 : -1.0;
+      const cruiseVel =
+        dir *
+        (6.8 + hCur.energy * 11.5 + hCur.bass * 6.5 + hCur.dropPulse * 14.5 + hCur.actIndex * 2.2) *
+        hScale;
+      e.wheelVel += (cruiseVel - e.wheelVel) * (1.0 - Math.exp(-0.55 * dt));
+      e.wheelAngle += e.wheelVel * dt;
+    } else if (e.spinState === 'spooling') {
       const torqueAccel = 18.0 + (62.0 - e.wheelVel) * 1.15;
       e.wheelVel = Math.min(62.0, e.wheelVel + torqueAccel * dt);
       e.wheelAngle += e.wheelVel * dt;
@@ -187,8 +202,49 @@ export function createWheel3DRenderer(
     const wrappedWheelAngle = ((e.wheelAngle % TAU) + TAU) % TAU;
     e.hubGearAngle -= (e.wheelAngle - prevAngle) * 1.45 - dt * 0.06;
 
-    // Continuous velocity-coupled space-gyroscope audio (suppressed during intro fly-in)
-    updateWheelSpinAudio(instSpeed, spinIntensity, e.spinState, !e.paused && !e.introActive);
+    // 60-second continuous spin charge tracker (silent 10s prewarm at 50s, 1.8s pause grace)
+    if (!e.hallucinationActive && !e.hallucinationLoading && !e.introActive && !e.isOverlay && !e.isOpen) {
+      const isActivelySpinning = e.spinState === 'spooling' || instSpeed >= 1.8;
+      if (isActivelySpinning) {
+        e.hubSpinChargeSec += dt;
+        e.hubSpinGraceSec = 0;
+        if (e.hubSpinChargeSec >= 50.0 && e.hallucinationPhase === 'idle') {
+          e.hallucinationPhase = 'prewarming';
+          e.onPrewarmHallucination?.();
+        }
+        if (e.hubSpinChargeSec >= 60.0) {
+          e.hubSpinChargeSec = 0;
+          e.hubSpinGraceSec = 0;
+          e.onTriggerHallucination?.();
+        }
+      } else if (e.hubSpinChargeSec > 0) {
+        e.hubSpinGraceSec += dt;
+        if (e.hubSpinGraceSec > 1.8) {
+          e.hubSpinChargeSec = Math.max(0, e.hubSpinChargeSec - dt * 12.0);
+          if (
+            e.hubSpinChargeSec <= 0 &&
+            (e.hallucinationPhase === 'prewarming' || e.hallucinationPhase === 'ready')
+          ) {
+            e.onAbortPrewarmHallucination?.();
+            e.hallucinationPhase = 'idle';
+          }
+        }
+      }
+    }
+
+    // Step active hallucination controller (lazy-loaded only after 60s threshold)
+    e.stepHallucinationFn?.(dt, now);
+    const hState = e.hallucination;
+    const hInt = hState.intensity;
+    const hMotionScale = hState.reducedMotion ? 0.14 : 1.0;
+
+    // Continuous velocity-coupled space-gyroscope audio (suppressed during intro fly-in and hallucination)
+    updateWheelSpinAudio(
+      instSpeed,
+      spinIntensity,
+      e.spinState,
+      !e.paused && !e.introActive && !e.hallucinationActive,
+    );
 
     if (e.snapTarget === null) {
       let relTop = (Math.PI - e.wheelAngle) % TAU;
@@ -244,16 +300,88 @@ export function createWheel3DRenderer(
     const fov = e.isMobile ? 0.88 : 0.64;
     const proj = M4.persp(fov, asp, 0.1, 80.0);
 
-    const swoopArc = Math.sin(d01 * Math.PI);
-    const wheelTiltX = d01 * (Math.PI * 0.5) - swoopArc * 0.10;
-    const wheelGroupYaw = swoopArc * 0.28 * e.switchDir;
-    const wheelGroupRoll = swoopArc * 0.12 * e.switchDir;
-    const wheelShiftY = (e.isMobile ? -3.30 : -2.55) * d01 + Math.sin(t * 1.1) * 0.022 * (1.0 - d01);
-    const wheelShiftZ = -0.38 * swoopArc;
-    const wheelGroupMat = M4.trs(0, wheelShiftY, wheelShiftZ, wheelTiltX, wheelGroupYaw, wheelGroupRoll, 1, 1, 1);
-
     const baseDist = e.isMobile ? 14.8 * (1 - d01) + 13.4 * d01 : 9.0 * (1 - d01) + 10.2 * d01;
     const basePitch = e.isMobile ? 0.56 * (1 - d01) + 0.04 * d01 : 0.58 * (1 - d01) + 0.04 * d01;
+
+    // Damped harmonic spring (omega = 6.2, zeta = 0.86) across all 7 choreography & exit unwind channels
+    const halluActiveNow = hInt > 0.001;
+    if (halluActiveNow) {
+      e.hallucinationUnwinding = true;
+    }
+    if (halluActiveNow || e.hallucinationUnwinding) {
+      const omega = 6.2;
+      const zeta = 0.86;
+      const kSpring = omega * omega;
+      const kDamp = 2.0 * zeta * omega;
+
+      const pose = halluActiveNow
+        ? evaluateHallucinationChoreography(hState, basePitch)
+        : { yaw: 0, pitch: 0, roll: 0, zoom: 0, wTiltX: 0, wYaw: 0, wRoll: 0 };
+
+      e.hallucinationUnwindYawVel += ((pose.yaw - e.hallucinationUnwindYaw) * kSpring - e.hallucinationUnwindYawVel * kDamp) * dt;
+      e.hallucinationUnwindYaw += e.hallucinationUnwindYawVel * dt;
+
+      e.hallucinationUnwindPitchVel += ((pose.pitch - e.hallucinationUnwindPitch) * kSpring - e.hallucinationUnwindPitchVel * kDamp) * dt;
+      e.hallucinationUnwindPitch += e.hallucinationUnwindPitchVel * dt;
+
+      e.hallucinationUnwindRollVel += ((pose.roll - e.hallucinationUnwindRoll) * kSpring - e.hallucinationUnwindRollVel * kDamp) * dt;
+      e.hallucinationUnwindRoll += e.hallucinationUnwindRollVel * dt;
+
+      e.hallucinationUnwindZoomVel += ((pose.zoom - e.hallucinationUnwindZoom) * kSpring - e.hallucinationUnwindZoomVel * kDamp) * dt;
+      e.hallucinationUnwindZoom += e.hallucinationUnwindZoomVel * dt;
+
+      e.hallucinationUnwindWTiltXVel += ((pose.wTiltX - e.hallucinationUnwindWTiltX) * kSpring - e.hallucinationUnwindWTiltXVel * kDamp) * dt;
+      e.hallucinationUnwindWTiltX += e.hallucinationUnwindWTiltXVel * dt;
+
+      e.hallucinationUnwindWYawVel += ((pose.wYaw - e.hallucinationUnwindWYaw) * kSpring - e.hallucinationUnwindWYawVel * kDamp) * dt;
+      e.hallucinationUnwindWYaw += e.hallucinationUnwindWYawVel * dt;
+
+      e.hallucinationUnwindWRollVel += ((pose.wRoll - e.hallucinationUnwindWRoll) * kSpring - e.hallucinationUnwindWRollVel * kDamp) * dt;
+      e.hallucinationUnwindWRoll += e.hallucinationUnwindWRollVel * dt;
+
+      if (
+        !halluActiveNow &&
+        Math.abs(e.hallucinationUnwindYaw) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindYawVel) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindPitch) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindPitchVel) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindRoll) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindRollVel) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindZoom) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindZoomVel) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindWTiltX) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindWTiltXVel) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindWYaw) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindWYawVel) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindWRoll) < 0.0005 &&
+        Math.abs(e.hallucinationUnwindWRollVel) < 0.0005
+      ) {
+        e.hallucinationUnwindYaw = 0;
+        e.hallucinationUnwindYawVel = 0;
+        e.hallucinationUnwindPitch = 0;
+        e.hallucinationUnwindPitchVel = 0;
+        e.hallucinationUnwindRoll = 0;
+        e.hallucinationUnwindRollVel = 0;
+        e.hallucinationUnwindZoom = 0;
+        e.hallucinationUnwindZoomVel = 0;
+        e.hallucinationUnwindWTiltX = 0;
+        e.hallucinationUnwindWTiltXVel = 0;
+        e.hallucinationUnwindWYaw = 0;
+        e.hallucinationUnwindWYawVel = 0;
+        e.hallucinationUnwindWRoll = 0;
+        e.hallucinationUnwindWRollVel = 0;
+        e.hallucinationUnwinding = false;
+      }
+    }
+
+    const swoopArc = Math.sin(d01 * Math.PI);
+    const wheelTiltX = d01 * (Math.PI * 0.5) - swoopArc * 0.10 + e.hallucinationUnwindWTiltX;
+    const wheelGroupYaw = swoopArc * 0.28 * e.switchDir + e.hallucinationUnwindWYaw;
+    const wheelGroupRoll = swoopArc * 0.12 * e.switchDir + e.hallucinationUnwindWRoll;
+    const halluBreathY = halluActiveNow ? hState.bass * 0.09 * hInt * hMotionScale : 0.0;
+    const wheelShiftY = (e.isMobile ? -3.30 : -2.55) * d01 + Math.sin(t * 1.1) * 0.022 * (1.0 - d01) + halluBreathY;
+    const wheelShiftZ = -0.38 * swoopArc;
+    const wheelGroupMat = M4.trs(0, wheelShiftY, wheelShiftZ, wheelTiltX, wheelGroupYaw, wheelGroupRoll, 1, 1, 1);
 
     let introYawOff = 0.0;
     let introPitchTarget: number | null = null;
@@ -270,12 +398,14 @@ export function createWheel3DRenderer(
       if (p >= 1.0) e.introActive = false;
     }
 
-    const curDist = Math.max(3.2, Math.min(24.0, baseDist + e.userDistOff + introDistAdd));
+    const minDist = (halluActiveNow || e.hallucinationUnwinding) && e.isMobile ? 5.8 : 3.2;
+    const curDist = Math.max(minDist, Math.min(24.0, baseDist + e.userDistOff + introDistAdd + e.hallucinationUnwindZoom));
+    const minPitch = halluActiveNow ? -1.05 : -1.46;
     const curPitch =
       introPitchTarget !== null
         ? Math.max(-1.46, Math.min(1.48, introPitchTarget))
-        : Math.max(-1.46, Math.min(1.48, basePitch + e.userPitchOff));
-    const curYaw = e.userYaw + introYawOff;
+        : Math.max(minPitch, Math.min(1.48, basePitch + e.userPitchOff + e.hallucinationUnwindPitch));
+    const curYaw = e.userYaw + introYawOff + e.hallucinationUnwindYaw;
 
     const lookX = e.panX;
     const lookY = (e.isMobile ? 0.10 + d01 * 1.05 : 0.15 + d01 * 1.10) + e.panY;
@@ -284,7 +414,7 @@ export function createWheel3DRenderer(
       lookY + Math.sin(curPitch) * curDist,
       Math.cos(curYaw) * Math.cos(curPitch) * curDist,
     ];
-    const view = M4.lookAtRoll(cam, [lookX, lookY, 0], curYaw, e.diveVel * 0.03 + introRoll);
+    const view = M4.lookAtRoll(cam, [lookX, lookY, 0], curYaw, e.diveVel * 0.03 + introRoll + e.hallucinationUnwindRoll);
     const vp = M4.mul(proj, view);
     const wheelVP = M4.mul(vp, wheelGroupMat);
     e.lastInvWheelVP = M4.inv(wheelVP);
@@ -322,7 +452,16 @@ export function createWheel3DRenderer(
 
     const activeVis = resolveWorldVisual(e.slices[e.activeIdx]?.id ?? 'watch', e.activeIdx);
     const slots = layouts.getLayouts()[e.activeIdx] ?? [];
-    const hubModel = M4.mul(wheelGroupMat, M4.trs(0, 0.02, 0, 0, e.hubGearAngle, 0, 1.02, 1.02, 1.02));
+
+    // Smooth ornament & center hub-gear dissolve strictly gated by hallucination intensity
+    const ornamentRaw = Math.max(0.0, 1.0 - Math.min(1.0, hInt * 1.4));
+    const ornamentVis = ornamentRaw * ornamentRaw * (3.0 - 2.0 * ornamentRaw);
+    const ornamentDropY = ornamentVis < 0.999 ? -0.26 * (1.0 - ornamentVis) : 0.0;
+    const hubScale = 1.02 * ornamentVis;
+    const hubModel = M4.mul(
+      wheelGroupMat,
+      M4.trs(0, 0.02 + ornamentDropY, 0, 0, e.hubGearAngle, 0, hubScale, hubScale, hubScale),
+    );
 
     const nDraw = Math.min(7, count);
     for (let i = 0; i < nDraw; i += 1) {
@@ -340,12 +479,22 @@ export function createWheel3DRenderer(
       wedgeDepths[i] = view[2] * wx + view[6] * wy + view[10] * wz + view[14];
 
       const bob = Math.sin(t * 2.0 + i * 1.1) * 0.028 + e.liftHeights[i] * 0.05;
-      const artScale = 1.16 + e.liftHeights[i] * (0.14 + d01 * 0.12) + hov * 0.06;
+      const artScale = (1.16 + e.liftHeights[i] * (0.14 + d01 * 0.12) + hov * 0.06) * ornamentVis;
       const artCounterX = -d01 * (Math.PI * 0.48);
       const glassClearanceY = d01 * (0.58 + e.liftHeights[i] * 0.12);
       artModels[i] = M4.mul(
         wheelGroupMat,
-        M4.trs(cx, 0.14 + lift + bob + glassClearanceY, cz, artCounterX, Math.sin(t * 0.7 + i) * 0.12, 0, artScale, artScale, artScale),
+        M4.trs(
+          cx,
+          0.14 + lift + bob + glassClearanceY + ornamentDropY,
+          cz,
+          artCounterX,
+          Math.sin(t * 0.7 + i) * 0.12,
+          0,
+          artScale,
+          artScale,
+          artScale,
+        ),
       );
     }
     wedgeOrder.length = nDraw;
@@ -360,7 +509,7 @@ export function createWheel3DRenderer(
 
       // CRITICAL FIX #2: depthMask MUST be true before gl.clear(DEPTH_BUFFER_BIT)
       gl.depthMask(true);
-      if (e.isOverlay && !isFboPass) {
+      if (!isFboPass && (e.isOverlay || hInt > 0.001)) {
         gl.clearColor(0.0, 0.0, 0.0, 0.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       } else {
@@ -387,6 +536,13 @@ export function createWheel3DRenderer(
         gl.uniform1f(res.locBg.uDragTwist, e.spacetimeTwist);
         gl.uniform1f(res.locBg.uMassPulse, e.spacetimeMass);
         gl.uniform1f(res.locBg.uTime, t);
+        gl.uniform1f(res.locBg.uHallucination, hInt);
+        gl.uniform1f(res.locBg.uBass, hState.bass);
+        gl.uniform1f(res.locBg.uMid, hState.mid);
+        gl.uniform1f(res.locBg.uHigh, hState.high);
+        gl.uniform1f(res.locBg.uDropPulse, hState.dropPulse);
+        gl.uniform1f(res.locBg.uHueShift, hState.hueShift);
+        gl.uniform1f(res.locBg.uIsFboPass, isFboPass ? 1.0 : 0.0);
         gl.bindVertexArray(res.emptyVao);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
@@ -419,13 +575,23 @@ export function createWheel3DRenderer(
       gl.uniform1f(res.locMain.uBgExposure, e.bgExposure);
       gl.uniform1f(res.locMain.uWheelAngle, wrappedWheelAngle);
       gl.uniform1f(res.locMain.uSpinIntensity, spinIntensity);
+      gl.uniform1f(res.locMain.uHallucination, hInt);
+      gl.uniform1f(res.locMain.uBass, hState.bass);
+      gl.uniform1f(res.locMain.uMid, hState.mid);
+      gl.uniform1f(res.locMain.uHigh, hState.high);
+      gl.uniform1f(res.locMain.uDropPulse, hState.dropPulse);
+      gl.uniform1f(res.locMain.uHueShift, hState.hueShift);
 
-      drawAsset('hub', hubModel, view, vp, proj, cam, 0.25 + Math.min(0.6, instSpeed * 0.04), 0.0, ZERO3, DEFAULT_SIGMA, false, 0, t);
+      if (ornamentVis > 0.01) {
+        drawAsset('hub', hubModel, view, vp, proj, cam, 0.25 + Math.min(0.6, instSpeed * 0.04), 0.0, ZERO3, DEFAULT_SIGMA, false, 0, t);
+      }
       for (let i = 0; i < nDraw; i += 1) {
         const hov = e.hoverWedge === i ? 1.0 : 0.0;
         const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
-        drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
-        drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
+        drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t, 0.0, (i / nDraw) * TAU);
+        if (ornamentVis > 0.01) {
+          drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
+        }
       }
       if (d01 > 0.02) {
         for (const s of slots) {
@@ -463,6 +629,12 @@ export function createWheel3DRenderer(
     gl.uniform1f(res.locMain.uBgExposure, e.bgExposure);
     gl.uniform1f(res.locMain.uWheelAngle, wrappedWheelAngle);
     gl.uniform1f(res.locMain.uSpinIntensity, spinIntensity);
+    gl.uniform1f(res.locMain.uHallucination, hInt);
+    gl.uniform1f(res.locMain.uBass, hState.bass);
+    gl.uniform1f(res.locMain.uMid, hState.mid);
+    gl.uniform1f(res.locMain.uHigh, hState.high);
+    gl.uniform1f(res.locMain.uDropPulse, hState.dropPulse);
+    gl.uniform1f(res.locMain.uHueShift, hState.hueShift);
 
     gl.enable(gl.CULL_FACE);
 
@@ -475,8 +647,10 @@ export function createWheel3DRenderer(
       const i = wedgeOrder[oi];
       const hov = e.hoverWedge === i ? 1.0 : 0.0;
       const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
-      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
-      drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
+      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0, (i / nDraw) * TAU);
+      if (ornamentVis > 0.01) {
+        drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
+      }
     }
     if (d01 > 0.02) {
       for (const s of slots) {
@@ -494,13 +668,23 @@ export function createWheel3DRenderer(
     // Pass 3B: Front-Faces (Snell + 3-Tap Dispersion + Beer-Lambert + GGX)
     gl.cullFace(gl.BACK);
     gl.depthMask(true);
-    gl.disable(gl.BLEND);
+    if (hInt > 0.001) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    } else {
+      gl.disable(gl.BLEND);
+    }
     for (let oi = 0; oi < nDraw; oi += 1) {
       const i = wedgeOrder[oi];
       const hov = e.hoverWedge === i ? 1.0 : 0.0;
       const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
-      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
-      drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
+      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0, (i / nDraw) * TAU);
+      if (ornamentVis > 0.01) {
+        drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
+      }
+    }
+    if (hInt > 0.001) {
+      gl.disable(gl.BLEND);
     }
     if (d01 > 0.02) {
       for (const s of slots) {

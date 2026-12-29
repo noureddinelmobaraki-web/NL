@@ -77,7 +77,7 @@ export function attachWheel3DInteractions(
   const onAuxClick = (ev: MouseEvent) => {
     if (ev.button !== 1) return;
     const e = getEngine();
-    if (!e.isInteractive) return;
+    if (!e.isInteractive || e.hallucinationActive) return;
     if (suppressNextAux) {
       suppressNextAux = false;
       ev.preventDefault();
@@ -105,6 +105,7 @@ export function attachWheel3DInteractions(
     const e = getEngine();
     if (!e.isInteractive) return;
     unlockWheelAudio();
+    if (e.hallucinationActive) return;
     if (e.introActive) e.introActive = false;
     if (e.spinState === 'spooling') {
       if (ev.button === 1) {
@@ -160,6 +161,10 @@ export function attachWheel3DInteractions(
   const onPointerMove = (ev: PointerEvent) => {
     const e = getEngine();
     if (!e.isInteractive) return;
+    if (e.hallucinationActive) {
+      canvas.style.cursor = 'default';
+      return;
+    }
     if (activePointers.has(ev.pointerId)) {
       activePointers.set(ev.pointerId, { x: ev.clientX, y: ev.clientY });
     }
@@ -220,6 +225,10 @@ export function attachWheel3DInteractions(
   const onPointerUp = (ev: PointerEvent) => {
     const e = getEngine();
     activePointers.delete(ev.pointerId);
+    if (e.hallucinationActive) {
+      e.dragMode = null;
+      return;
+    }
     if (consumedBrake) {
       consumedBrake = false;
       e.dragMode = null;
@@ -309,7 +318,7 @@ export function attachWheel3DInteractions(
 
   const onDblClick = () => {
     const e = getEngine();
-    if (!e.isInteractive) return;
+    if (!e.isInteractive || e.hallucinationActive) return;
     e.targetUserYaw = 0.0;
     e.targetUserPitchOff = 0.0;
     e.targetUserDistOff = 0.0;
@@ -321,7 +330,7 @@ export function attachWheel3DInteractions(
 
   const onWheel = (ev: WheelEvent) => {
     const e = getEngine();
-    if (!e.isInteractive) return;
+    if (!e.isInteractive || e.hallucinationActive) return;
     unlockWheelAudio();
     ev.preventDefault();
     if (e.introActive) e.introActive = false;

@@ -40,7 +40,23 @@ uniform float uDragTwist;
 uniform float uMassPulse;
 uniform float uTime;
 
+// Psychedelic Hallucination Mode uniforms (0.0 during normal browsing)
+uniform float uHallucination;
+uniform float uBass;
+uniform float uMid;
+uniform float uHigh;
+uniform float uDropPulse;
+uniform float uHueShift;
+uniform float uIsFboPass;
+
 out vec4 fragColor;
+
+vec3 hueRotate3(vec3 col, float angle) {
+  const vec3 k = vec3(0.57735027);
+  float c = cos(angle);
+  float s = sin(angle);
+  return col * c + cross(k, col) * s + k * dot(k, col) * (1.0 - c);
+}
 
 vec2 mirrorUV(vec2 uv) {
   vec2 folded = abs(mod(uv - 1.0, 2.0) - 1.0);
@@ -105,6 +121,20 @@ void main() {
     smoothstep(0.0, 0.95, distC)
   );
   if (uBgEnabled < 0.5) {
+    if (uHallucination > 0.001) {
+      float h = clamp(uHallucination, 0.0, 1.25);
+      float angFb = atan(uv.y - 0.5, uv.x - 0.5);
+      vec3 neb = 0.5 + 0.5 * cos(uHueShift + angFb * 2.0 + distC * 3.0 + vec3(0.0, 2.094, 4.189));
+      float waveFb = exp(-pow((distC - (0.18 + (1.0 - uDropPulse) * 0.85)) / 0.09, 2.0)) * uDropPulse;
+      vec3 colFb = mix(studioFallback, neb * (0.28 + 0.24 * uMid + 0.22 * uBass), min(0.85, h * 0.72));
+      colFb += neb * waveFb * 0.52 * min(1.0, h);
+      float hClampedFb = clamp(uHallucination, 0.0, 1.0);
+      float veilAlphaFb = (uIsFboPass > 0.5)
+        ? 1.0
+        : mix(1.0, clamp(0.26 + 0.16 * uBass + 0.24 * waveFb, 0.20, 0.72), hClampedFb);
+      fragColor = vec4(colFb * veilAlphaFb, veilAlphaFb);
+      return;
+    }
     fragColor = vec4(studioFallback, 1.0);
     return;
   }
@@ -132,6 +162,14 @@ void main() {
   float ringBand = exp(-pow((r - 1.04) / 0.38, 2.0));
   float disp = (0.045 + 0.065 * pulse + 0.035 * min(abs(uDragTwist), 2.5)) * ringBand * edgeFade;
 
+  // Hallucination prism modulation folds into the same 3 texture taps (0 loops, <= 3 taps total)
+  if (uHallucination > 0.001) {
+    float h = clamp(uHallucination, 0.0, 1.25);
+    lensStrength += h * (0.26 * uBass + 0.40 * uDropPulse);
+    baseTwist += h * (0.42 + 0.54 * uMid + 0.58 * uDropPulse) * sin(r * 2.15 - uTime * 0.85) * dragDecay * edgeFade;
+    disp += h * (0.042 + 0.068 * uBass + 0.086 * uDropPulse) * edgeFade;
+  }
+
   // 5. Mirror-safe UV sampling (strictly 3 texture() calls total, zero loops)
   vec2 uvR = mirrorUV(toBgUV(warpScreenUV(dir0, r, safeR, safeAspect, edgeFade, rE, lensStrength, baseTwist,  disp)));
   vec2 uvG = mirrorUV(toBgUV(warpScreenUV(dir0, r, safeR, safeAspect, edgeFade, rE, lensStrength, baseTwist,  0.0)));
@@ -156,7 +194,29 @@ void main() {
   float vig = 1.0 - smoothstep(0.35, 1.15, distC) * 0.34;
 
   vec3 finalCol = (texCol * wellDim + photonTint * photonEnergy) * vig;
-  fragColor = vec4(finalCol, 1.0);
+
+  float waveRing = 0.0;
+  if (uHallucination > 0.001) {
+    float h = clamp(uHallucination, 0.0, 1.25);
+    vec3 shifted = clamp(hueRotate3(finalCol, uHueShift), 0.0, 1.5);
+    finalCol = mix(finalCol, shifted * (1.04 + 0.16 * uBass), min(1.0, h * 0.92));
+
+    float waveR = 0.68 + (1.0 - uDropPulse) * 2.25;
+    waveRing = exp(-pow((r - waveR) / 0.17, 2.0)) * uDropPulse;
+    vec3 prismHue = 0.55 + 0.45 * cos(uHueShift + theta * 2.0 + vec3(0.0, 2.094, 4.189));
+    float auraBand = exp(-pow((r - 1.18) / 0.55, 2.0)) * (0.16 + 0.24 * uHigh + 0.18 * uMid);
+    finalCol += prismHue * (waveRing * 0.50 + auraBand * 0.40) * min(1.0, h) * vig;
+  }
+
+  if (uHallucination <= 0.001 || uIsFboPass > 0.5) {
+    fragColor = vec4(finalCol, 1.0);
+  } else {
+    float hClamped = clamp(uHallucination, 0.0, 1.0);
+    float veilAlpha = (uIsFboPass > 0.5)
+      ? 1.0
+      : mix(1.0, clamp(0.26 + 0.16 * uBass + 0.24 * waveRing, 0.20, 0.72), hClamped);
+    fragColor = vec4(finalCol * veilAlpha, veilAlpha);
+  }
 }`;
 
 export const MAIN_VS = `#version 300 es
@@ -186,6 +246,7 @@ uniform vec2 uInvRes;
 uniform vec3 uCam, uBaseColor, uTint, uSigma;
 uniform float uRough, uMetal, uActive, uHover, uTime, uAlphaOverride, uBgEnabled, uBgExposure;
 uniform float uWheelAngle, uSpinIntensity;
+uniform float uHallucination, uBass, uMid, uHigh, uDropPulse, uHueShift, uWedgePhase;
 uniform int uMatKind, uGlassPass;
 out vec4 fragColor;
 
@@ -303,6 +364,10 @@ void main() {
                  + mix(vec3(0.55, 0.86, 1.0), isKey ? uTint * 1.3 : vec3(1.0, 0.80, 0.28), isKey ? 0.85 : uActive)
                  * (curv * 0.45 + tirMask * 0.25);
       colIn += spinRimGlow * 0.45;
+      if (uHallucination > 0.001) {
+        vec3 iridIn = 0.52 + 0.48 * cos(uHueShift + uWedgePhase + localAng * 2.0 + bevelMask * 3.0 + vec3(0.0, 2.094, 4.189));
+        colIn += iridIn * clamp(uHallucination, 0.0, 1.25) * (0.28 + 0.42 * uMid + 0.45 * uDropPulse) * (curv * 0.5 + tirMask * 0.4);
+      }
       float aIn = clamp(F_in * 0.36 + curv * 0.24 + tirMask * 0.22, 0.05, 0.52);
       if (uAlphaOverride > 0.0) aIn *= clamp(uAlphaOverride, 0.0, 1.0);
       vec3 mappedIn = pow(acesFilm(colIn), vec3(1.0 / 2.2));
@@ -325,6 +390,11 @@ void main() {
     float prismWeight = clamp(bevelMask * (0.45 + 0.75 * fres), 0.12, 1.0);
     vec2 chromaOff = dispVec * 0.16 * prismWeight;
     float maxSplit = 3.8 * max(uInvRes.x, uInvRes.y);
+    if (uHallucination > 0.001) {
+      float hDisp = clamp(uHallucination, 0.0, 1.25);
+      chromaOff *= (1.0 + hDisp * (0.55 + 0.65 * uBass + 0.85 * uDropPulse));
+      maxSplit *= (1.0 + hDisp * 0.95);
+    }
     float cLen = length(chromaOff);
     if (cLen > maxSplit) chromaOff *= (maxSplit / cLen);
 
@@ -364,14 +434,30 @@ void main() {
     vec3 lightPipe = pipeTint * pow(curv, 1.25) * (0.42 + uActive * 0.72 + uHover * 0.55);
 
     float reflMix = clamp(fres * 1.15 + bevelMask * 0.14, 0.04, 0.92);
-    vec3 finalLin = mix(bodyCol, envRefl, reflMix) + directSpec + lightPipe + spinRimGlow;
+    vec3 halluPrism = vec3(0.0);
+    if (uHallucination > 0.001) {
+      float hAmt = clamp(uHallucination, 0.0, 1.25);
+      float phase = uHueShift + uWedgePhase + localAng * 1.5;
+      vec3 acidCore = 0.50 + 0.50 * cos(phase + bevelMask * 3.8 + vec3(0.0, 2.094, 4.189));
+      vec3 acidEdge = 0.55 + 0.45 * cos(phase * 1.35 + uTime * 1.2 + vec3(1.047, 3.141, 5.236));
+      float caustH = causticFilaments(vWPos.xz * 1.45, uTime * (1.2 + 0.8 * uMid));
+      bodyCol = mix(
+        bodyCol,
+        bodyCol * (0.42 + acidCore * 1.65) + acidCore * (0.14 + 0.38 * caustH * (0.4 + uBass)),
+        min(0.88, hAmt * 0.82)
+      );
+      halluPrism = acidCore * (0.28 + 0.68 * uBass + 0.95 * uDropPulse) * fres
+                 + acidEdge * bevelMask * (0.64 + 1.05 * uHigh + 0.58 * uMid) * hAmt;
+    }
+    vec3 finalLin = mix(bodyCol, envRefl, reflMix) + directSpec + lightPipe + spinRimGlow + halluPrism;
 
     if (uAlphaOverride > 0.0 && uAlphaOverride < 0.99) {
       finalLin = mix(refracted, finalLin, clamp(uAlphaOverride, 0.0, 1.0));
     }
 
     vec3 mapped = pow(acesFilm(finalLin), vec3(1.0 / 2.2));
-    fragColor = vec4(mapped, 1.0);
+    float wedgeA = mix(1.0, clamp(0.52 + fres * 0.38 + bevelMask * 0.16, 0.42, 0.96), clamp(uHallucination, 0.0, 1.0));
+    fragColor = vec4(mapped * wedgeA, wedgeA);
     return;
   }
 

@@ -25,7 +25,12 @@ import { createWheel3DGlResources } from './wheel3dGlSetup';
 import { attachWheel3DInteractions } from './wheel3dInteraction';
 import { createWheel3DLayoutManager } from './wheel3dLayoutBuilder';
 import { createWheel3DRenderer } from './wheel3dRenderer';
-import type { SpatialWheel3DCanvasProps, Wheel3DEngineState } from './wheel3dTypes';
+import {
+  createIdleHallucinationState,
+  type HallucinationControllerHandle,
+  type SpatialWheel3DCanvasProps,
+  type Wheel3DEngineState,
+} from './wheel3dTypes';
 import './spatialWheel3d.css';
 
 export type { SpatialWheel3DCanvasProps } from './wheel3dTypes';
@@ -53,6 +58,7 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const cardElsRef = useRef<Array<HTMLAnchorElement | null>>([]);
     const wakeRef = useRef<(() => void) | null>(null);
+    const hallucinationCtrlRef = useRef<HallucinationControllerHandle | null>(null);
     const lastEmittedIdxRef = useRef<number>(slices.length > 0 ? Math.min(activeIdx, slices.length - 1) : 0);
 
     const emitActiveIdx = useCallback(
@@ -159,10 +165,35 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
       bgExposure: 0.84,
       bgAspect: 16 / 9,
       dragMode: null,
+      hubSpinChargeSec: 0,
+      hubSpinGraceSec: 0,
+      hallucinationPhase: 'idle',
+      hallucinationActive: false,
+      hallucinationLoading: false,
+      hallucination: createIdleHallucinationState(),
+      hallucinationUnwinding: false,
+      hallucinationUnwindYaw: 0,
+      hallucinationUnwindYawVel: 0,
+      hallucinationUnwindPitch: 0,
+      hallucinationUnwindPitchVel: 0,
+      hallucinationUnwindRoll: 0,
+      hallucinationUnwindRollVel: 0,
+      hallucinationUnwindZoom: 0,
+      hallucinationUnwindZoomVel: 0,
+      hallucinationUnwindWTiltX: 0,
+      hallucinationUnwindWTiltXVel: 0,
+      hallucinationUnwindWYaw: 0,
+      hallucinationUnwindWYawVel: 0,
+      hallucinationUnwindWRoll: 0,
+      hallucinationUnwindWRollVel: 0,
       onActiveIdxChange: emitActiveIdx,
       onLaunchItem,
       onWarmItem,
       onCloseOverlay,
+      onPrewarmHallucination: undefined,
+      onAbortPrewarmHallucination: undefined,
+      onTriggerHallucination: undefined,
+      stepHallucinationFn: null,
       showToast,
       setIsWorldOpen: handleSetIsWorldOpen,
       setHoverSlot,
@@ -273,6 +304,7 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
     }, [handleSetIsWorldOpen, isInteractive, isOverlay]);
 
     useEffect(() => {
+      hallucinationCtrlRef.current?.setPaused(paused || !isInteractive);
       if (paused) {
         silenceWheelAudio(false);
       } else if (isInteractive) {
@@ -297,7 +329,8 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
       try {
         gl = canvas.getContext('webgl2', {
           antialias: true,
-          alpha: isOverlay,
+          alpha: true,
+          premultipliedAlpha: true,
           powerPreference: 'high-performance',
         });
       } catch {
@@ -388,12 +421,170 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
       };
       wakeRef.current = wake;
 
+      let prewarmGeneration = 0;
+      let prewarmCtrl: HallucinationControllerHandle | null = null;
+      let prewarmImportPromise: Promise<HallucinationControllerHandle | null> | null = null;
+
+      const buildHallucinationController = (
+        factory: (opts: { stage: HTMLDivElement; onExit: () => void }) => HallucinationControllerHandle,
+      ): HallucinationControllerHandle => {
+        const ctrl = factory({
+          stage,
+          onExit: () => {
+            const eng = engineRef.current;
+            eng.hubSpinChargeSec = 0;
+            eng.hubSpinGraceSec = 0;
+            eng.hallucinationPhase = 'idle';
+            eng.hallucinationActive = false;
+            eng.hallucinationLoading = false;
+            eng.dragMode = null;
+            eng.hoverWedge = -1;
+            eng.hoverSlot = -1;
+            eng.spinState = 'braking';
+            eng.snapTarget = null;
+            eng.stepHallucinationFn = null;
+            eng.hallucination = createIdleHallucinationState();
+            eng.hallucinationUnwinding = true;
+            setHoverSlot(-1);
+            if (hallucinationCtrlRef.current === ctrl) {
+              hallucinationCtrlRef.current = null;
+            }
+          },
+        });
+        return ctrl;
+      };
+
+      const abortPrewarmHallucination = () => {
+        prewarmGeneration += 1;
+        prewarmImportPromise = null;
+        if (prewarmCtrl) {
+          prewarmCtrl.dispose();
+          prewarmCtrl = null;
+        }
+        if (!engineRef.current.hallucinationActive) {
+          engineRef.current.hallucinationPhase = 'idle';
+        }
+      };
+
+      const prewarmHallucination = () => {
+        const e = engineRef.current;
+        if (disposed || e.hallucinationActive || prewarmCtrl || prewarmImportPromise) return;
+        const gen = ++prewarmGeneration;
+        prewarmImportPromise = import('./wheel3dHallucinationEngine')
+          .then(({ createWheel3dHallucinationEngine }) => {
+            if (disposed || gen !== prewarmGeneration) return null;
+            const ctrl = buildHallucinationController(createWheel3dHallucinationEngine);
+            prewarmCtrl = ctrl;
+            void ctrl.prewarm().then(() => {
+              if (!disposed && gen === prewarmGeneration && engineRef.current.hallucinationPhase === 'prewarming') {
+                engineRef.current.hallucinationPhase = 'ready';
+              }
+            });
+            return ctrl;
+          })
+          .catch(() => {
+            if (!disposed && gen === prewarmGeneration) {
+              prewarmImportPromise = null;
+              engineRef.current.hallucinationPhase = 'idle';
+            }
+            return null;
+          });
+      };
+
+      const activateHallucinationController = (ctrl: HallucinationControllerHandle) => {
+        const e = engineRef.current;
+        if (disposed) {
+          ctrl.dispose();
+          return;
+        }
+        prewarmCtrl = null;
+        prewarmImportPromise = null;
+        hallucinationCtrlRef.current = ctrl;
+        e.hallucinationActive = true;
+        e.hallucinationLoading = false;
+        e.hallucinationPhase = 'active';
+        e.hallucinationUnwinding = true;
+        e.stepHallucinationFn = (stepDt: number, stepNowMs: number) => {
+          const nextState = ctrl.step(stepDt, stepNowMs);
+          e.hallucination = nextState;
+          if (ctrl.isExiting()) {
+            e.hallucinationPhase = 'exiting';
+          }
+        };
+        void ctrl.start();
+      };
+
+      const triggerHallucination = () => {
+        const e = engineRef.current;
+        if (disposed || e.hallucinationActive || e.hallucinationLoading) return;
+        e.hallucinationLoading = true;
+        e.hallucinationPhase = 'active';
+        if (e.isOpen) {
+          e.isOpen = false;
+          handleSetIsWorldOpen(false, true);
+        }
+        e.spinState = 'idle';
+        e.snapTarget = null;
+        const spinDir = e.lastSpinDir >= 0 ? 1.0 : -1.0;
+        if (Math.abs(e.wheelVel) < 8.0) {
+          e.wheelVel = spinDir * 8.0;
+        }
+        silenceWheelAudio(false);
+
+        // Zero-wait synchronous ignition when prewarmed at t = 50.0s
+        if (prewarmCtrl) {
+          activateHallucinationController(prewarmCtrl);
+          return;
+        }
+
+        const pending = prewarmImportPromise;
+        if (pending) {
+          void pending
+            .then((ctrl) => {
+              if (disposed) return;
+              if (ctrl) {
+                activateHallucinationController(ctrl);
+                return;
+              }
+              return import('./wheel3dHallucinationEngine').then(({ createWheel3dHallucinationEngine }) => {
+                if (disposed) return;
+                activateHallucinationController(buildHallucinationController(createWheel3dHallucinationEngine));
+              });
+            })
+            .catch(() => {
+              if (!disposed) {
+                engineRef.current.hallucinationLoading = false;
+                engineRef.current.hallucinationPhase = 'idle';
+              }
+            });
+          return;
+        }
+
+        void import('./wheel3dHallucinationEngine')
+          .then(({ createWheel3dHallucinationEngine }) => {
+            if (disposed) return;
+            activateHallucinationController(buildHallucinationController(createWheel3dHallucinationEngine));
+          })
+          .catch(() => {
+            if (!disposed) {
+              engineRef.current.hallucinationLoading = false;
+              engineRef.current.hallucinationPhase = 'idle';
+            }
+          });
+      };
+
+      engineRef.current.onPrewarmHallucination = prewarmHallucination;
+      engineRef.current.onAbortPrewarmHallucination = abortPrewarmHallucination;
+      engineRef.current.onTriggerHallucination = triggerHallucination;
+
       const onGestureUnlock = () => {
         if (engineRef.current.isInteractive && !engineRef.current.paused) {
           unlockWheelAudio();
+          hallucinationCtrlRef.current?.unlockAudioFromGesture();
         }
       };
-      stage.addEventListener('pointerdown', onGestureUnlock, { passive: true });
+      window.addEventListener('pointerdown', onGestureUnlock, { passive: true });
+      window.addEventListener('touchstart', onGestureUnlock, { passive: true });
       window.addEventListener('keydown', onGestureUnlock, { passive: true });
 
       const onVisibilityChange = () => {
@@ -403,8 +594,10 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
             rafId = 0;
           }
           silenceWheelAudio(true);
+          hallucinationCtrlRef.current?.setPaused(true);
           backdrop.syncVideoFrame(true);
         } else {
+          hallucinationCtrlRef.current?.setPaused(engineRef.current.paused || !engineRef.current.isInteractive);
           wake();
         }
       };
@@ -415,9 +608,21 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
         disposed = true;
         wakeRef.current = null;
         if (rafId !== 0) cancelAnimationFrame(rafId);
-        stage.removeEventListener('pointerdown', onGestureUnlock);
+        window.removeEventListener('pointerdown', onGestureUnlock);
+        window.removeEventListener('touchstart', onGestureUnlock);
         window.removeEventListener('keydown', onGestureUnlock);
         document.removeEventListener('visibilitychange', onVisibilityChange);
+        abortPrewarmHallucination();
+        hallucinationCtrlRef.current?.dispose();
+        hallucinationCtrlRef.current = null;
+        engineRef.current.hallucinationPhase = 'idle';
+        engineRef.current.hallucinationActive = false;
+        engineRef.current.hallucinationLoading = false;
+        engineRef.current.stepHallucinationFn = null;
+        engineRef.current.onPrewarmHallucination = undefined;
+        engineRef.current.onAbortPrewarmHallucination = undefined;
+        engineRef.current.onTriggerHallucination = undefined;
+        engineRef.current.hallucination = createIdleHallucinationState();
         silenceWheelAudio(false);
         ro?.disconnect();
         window.removeEventListener('resize', resize);
@@ -451,7 +656,10 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
               data-slice-idx={idx}
               data-slice-id={slice.id}
               aria-label={`${slice.title} (${slice.items.length})`}
-              onClick={() => selectWorld(idx, true)}
+              onClick={() => {
+                if (engineRef.current.hallucinationActive) return;
+                selectWorld(idx, true);
+              }}
             >
               {slice.title}
             </button>
@@ -495,6 +703,10 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
                 }}
                 onFocus={() => onWarmItem(item)}
                 onClick={(ev) => {
+                  if (engineRef.current.hallucinationActive) {
+                    ev.preventDefault();
+                    return;
+                  }
                   if (isNativeMultiTabClick(ev)) return;
                   ev.preventDefault();
                   onLaunchItem(item, { clientX: ev.clientX, clientY: ev.clientY });

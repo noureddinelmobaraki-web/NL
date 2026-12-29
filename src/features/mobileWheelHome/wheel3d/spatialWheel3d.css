@@ -49,7 +49,7 @@
   height: 100%;
   display: block;
   touch-action: none;
-  z-index: 1;
+  z-index: 2;
 }
 
 .mwh3d-branch-layer {
@@ -438,3 +438,244 @@
     }
   }
 }
+
+/* ==========================================================================
+ * NL 3D Spatial Wheel — 60s Spin Psychedelic Retro Hallucination Stage
+ * Strictly GPU-composited (transform/opacity/filter), zero layout thrashing
+ * ========================================================================== */
+.nl-hallucination-back-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  contain: layout style paint;
+}
+
+.nl-hallucination-stage {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  will-change: opacity;
+  contain: layout style paint;
+}
+
+.nl-hallucination-rising-layer {
+  position: absolute;
+  inset: -4%;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: filter;
+  -webkit-mask-image: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.35) 0%,
+    rgba(0, 0, 0, 0.82) 45%,
+    rgba(0, 0, 0, 0.92) 76%,
+    rgba(0, 0, 0, 0) 100%
+  );
+  mask-image: radial-gradient(
+    ellipse at 50% 50%,
+    rgba(0, 0, 0, 0.35) 0%,
+    rgba(0, 0, 0, 0.82) 45%,
+    rgba(0, 0, 0, 0.92) 76%,
+    rgba(0, 0, 0, 0) 100%
+  );
+}
+
+.nl-hallucination-rising {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  display: none;
+  background-repeat: repeat;
+  background-position: center top;
+  overflow: hidden;
+  pointer-events: none;
+  will-change: transform, opacity;
+  mix-blend-mode: screen;
+  -webkit-mask-image:
+    linear-gradient(to bottom, transparent 0%, black 24%, black 76%, transparent 100%),
+    linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%);
+  -webkit-mask-composite: source-in;
+  mask-image:
+    linear-gradient(to bottom, transparent 0%, black 24%, black 76%, transparent 100%),
+    linear-gradient(to right, transparent 0%, black 14%, black 86%, transparent 100%);
+  mask-composite: intersect;
+}
+
+.nl-hallucination-rising-item {
+  position: absolute;
+  transform: translate3d(-50%, 0, 0);
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  image-rendering: auto;
+}
+
+.nl-hallucination-back-orbit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nl-hallucination-orbit-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.nl-hallucination-sprite {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: none;
+  object-fit: contain;
+  pointer-events: none;
+  user-select: none;
+  will-change: transform, opacity;
+  filter: drop-shadow(0 6px 18px rgba(0, 0, 0, 0.55));
+}
+
+.nl-hallucination-shockwave {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  z-index: 2;
+  width: min(46vw, 46vh, 360px);
+  height: min(46vw, 46vh, 360px);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0;
+  transform: translate3d(-50%, -50%, 0) scale(0.25);
+  will-change: transform, opacity;
+}
+
+.nl-hallucination-shockwave--outer {
+  border: 2px solid rgba(112, 238, 255, 0.85);
+  box-shadow:
+    0 0 24px rgba(176, 92, 255, 0.65),
+    inset 0 0 20px rgba(255, 196, 86, 0.45);
+}
+
+.nl-hallucination-shockwave--inner {
+  border: 1.5px solid rgba(255, 120, 214, 0.78);
+  box-shadow: 0 0 18px rgba(64, 224, 255, 0.55);
+}
+
+.nl-hallucination-exit-btn {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  bottom: max(22px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 30;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  background: rgba(8, 12, 24, 0.78);
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 10px 26px rgba(0, 0, 0, 0.52);
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.nl-hallucination-exit-btn:hover,
+.nl-hallucination-exit-btn:focus-visible {
+  border-color: #f6c453;
+  background: rgba(16, 24, 46, 0.92);
+  transform: translateX(-50%) translateY(-1px);
+  outline: 2px solid #f6c453;
+  outline-offset: 2px;
+}
+
+.nl-hallucination-exit-btn:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+.nl-hallucination-audio-btn {
+  position: fixed;
+  left: 50%;
+  right: auto;
+  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 50px);
+  transform: translateX(-50%);
+  z-index: 30;
+  min-width: 44px;
+  min-height: 40px;
+  padding: 0 15px;
+  border-radius: 999px;
+  border: 1px solid rgba(246, 196, 83, 0.55);
+  background: rgba(14, 20, 40, 0.86);
+  color: #f6c453;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    0 10px 26px rgba(0, 0, 0, 0.52);
+  transition:
+    transform 160ms ease,
+    border-color 160ms ease,
+    background-color 160ms ease;
+}
+
+.nl-hallucination-audio-btn:hover,
+.nl-hallucination-audio-btn:focus-visible {
+  border-color: #ffffff;
+  background: rgba(24, 34, 64, 0.94);
+  color: #ffffff;
+  transform: translateX(-50%) translateY(-1px);
+  outline: 2px solid #f6c453;
+  outline-offset: 2px;
+}
+
+.nl-hallucination-audio-btn:active {
+  transform: translateX(-50%) scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nl-hallucination-shockwave {
+    display: none !important;
+  }
+
+  .nl-hallucination-rising-layer {
+    filter: saturate(1.1) !important;
+  }
+
+  .nl-hallucination-exit-btn,
+  .nl-hallucination-audio-btn {
+    transition: none;
+  }
+}
+

@@ -28,12 +28,14 @@ import {
 const BG_UNIFORMS = [
   'uBgTex', 'uBgEnabled', 'uBgExposure', 'uBgAspect', 'uViewAspect', 'uYaw', 'uPitch', 'uOverlayAlpha',
   'uWheelCenter', 'uWheelRadius', 'uWheelAngle', 'uDragTwist', 'uMassPulse', 'uTime',
+  'uHallucination', 'uBass', 'uMid', 'uHigh', 'uDropPulse', 'uHueShift', 'uIsFboPass',
 ] as const;
 
 const MAIN_UNIFORMS = [
   'uModel', 'uView', 'uVP', 'uProj', 'uSceneTex', 'uBgTex', 'uInvRes',
   'uCam', 'uBaseColor', 'uTint', 'uSigma', 'uRough', 'uMetal', 'uActive', 'uHover',
   'uTime', 'uAlphaOverride', 'uBgEnabled', 'uBgExposure', 'uWheelAngle', 'uSpinIntensity',
+  'uHallucination', 'uBass', 'uMid', 'uHigh', 'uDropPulse', 'uHueShift', 'uWedgePhase',
   'uMatKind', 'uGlassPass',
 ] as const;
 

@@ -72,6 +72,54 @@ export interface SpatialWheel3DCanvasProps {
   closeWorldSignal?: number;
 }
 
+export interface HallucinationVisualState {
+  intensity: number;
+  bass: number;
+  mid: number;
+  high: number;
+  energy: number;
+  onset: number;
+  dropPulse: number;
+  hueShift: number;
+  swirl: number;
+  actIndex: number;
+  timeSec: number;
+  actProgress: number;
+  dropIndex: number;
+  reducedMotion: boolean;
+}
+
+export interface HallucinationControllerHandle {
+  prewarm: () => Promise<void>;
+  start: () => Promise<void>;
+  stop: () => void;
+  step: (dt: number, nowMs: number) => HallucinationVisualState;
+  setPaused: (paused: boolean) => void;
+  unlockAudioFromGesture: () => void;
+  isActive: () => boolean;
+  isExiting: () => boolean;
+  dispose: () => void;
+}
+
+export function createIdleHallucinationState(): HallucinationVisualState {
+  return {
+    intensity: 0,
+    bass: 0,
+    mid: 0,
+    high: 0,
+    energy: 0,
+    onset: 0,
+    dropPulse: 0,
+    hueShift: 0,
+    swirl: 0,
+    actIndex: 0,
+    timeSec: 0,
+    actProgress: 0,
+    dropIndex: -1,
+    reducedMotion: false,
+  };
+}
+
 export interface Wheel3DEngineState {
   slices: readonly MobileWheelSlice[];
   activeIdx: number;
@@ -116,10 +164,35 @@ export interface Wheel3DEngineState {
   bgExposure: number;
   bgAspect: number;
   dragMode: 'spin' | 'orbit' | 'pan' | 'pinch' | null;
+  hubSpinChargeSec: number;
+  hubSpinGraceSec: number;
+  hallucinationPhase: 'idle' | 'prewarming' | 'ready' | 'active' | 'exiting';
+  hallucinationActive: boolean;
+  hallucinationLoading: boolean;
+  hallucination: HallucinationVisualState;
+  hallucinationUnwinding: boolean;
+  hallucinationUnwindYaw: number;
+  hallucinationUnwindYawVel: number;
+  hallucinationUnwindPitch: number;
+  hallucinationUnwindPitchVel: number;
+  hallucinationUnwindRoll: number;
+  hallucinationUnwindRollVel: number;
+  hallucinationUnwindZoom: number;
+  hallucinationUnwindZoomVel: number;
+  hallucinationUnwindWTiltX: number;
+  hallucinationUnwindWTiltXVel: number;
+  hallucinationUnwindWYaw: number;
+  hallucinationUnwindWYawVel: number;
+  hallucinationUnwindWRoll: number;
+  hallucinationUnwindWRollVel: number;
   onActiveIdxChange: (idx: number) => void;
   onLaunchItem: (item: MobileWheelItem, origin?: { clientX?: number; clientY?: number }) => void;
   onWarmItem: (item: MobileWheelItem) => void;
   onCloseOverlay?: (options?: { navigated?: boolean }) => void;
+  onPrewarmHallucination?: () => void;
+  onAbortPrewarmHallucination?: () => void;
+  onTriggerHallucination?: () => void;
+  stepHallucinationFn: ((dt: number, nowMs: number) => void) | null;
   showToast: (msg: string) => void;
   setIsWorldOpen: (open: boolean) => void;
   setHoverSlot: (slot: number) => void;
