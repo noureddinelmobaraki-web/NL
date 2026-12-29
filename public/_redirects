@@ -80,7 +80,7 @@
 /aistylelab      /  200
 /style-lab       /  200
 
-# 2) Dynamic * splat rules (placed SECOND; 58 total dynamic rules, well below Cloudflare's 100 limit)
+# 2) Dynamic * splat rules (placed SECOND; 57 total dynamic rules, well below Cloudflare's 100 limit)
 /NL/*            /:splat  301
 /home/*          /  200
 /movies/*        /  200
@@ -110,7 +110,6 @@
 /audiobooks/*    /  200
 /albums/*        /  200
 /videos/*        /  200
-/retro/*         /  200
 /xp/*            /  200
 /accounts/*      /  200
 /profile/*       /  200
