@@ -1,0 +1,645 @@
+/**
+ * @license
+ * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
+ *
+ * WebGL 2 Multi-Pass Borosilicate Optical Crystal Frame Renderer:
+ * Pass 1: 0.75x Offscreen Refraction FBO (TEXTURE1 unbound to prevent feedback loop)
+ * Pass 2: Main 1.0x Backdrop + Floor Caustics + Metallic/Opaque Cores (depthMask enabled before clear)
+ * Pass 3: Dual-Pass Back-Face TIR + Front-Face Snell / 3-Tap Dispersion / Beer-Lambert Glass
+ * Pass 4: Fast-Spin 3D Volumetric Wrapping Orbital Light-Trail Ribbon (seamless C^inf additive)
+ * Pass 5: Hollow Borosilicate Conduits + Collision-Free Projected Bespoke SVG Spirit Cards
+ */
+
+import type { MutableRefObject } from 'react';
+import { updateWheelSpinAudio } from '../wheelAudioEngine';
+import { M4 } from './wheel3dMath';
+import { resolveWorldVisual } from './wheel3dPalette';
+import type { Wheel3DBackdropController } from './wheel3dBackdropMedia';
+import type { Wheel3DGlResources } from './wheel3dGlSetup';
+import type { Wheel3DLayoutManager } from './wheel3dLayoutBuilder';
+import type { Wheel3DEngineState } from './wheel3dTypes';
+
+const ZERO3: [number, number, number] = [0, 0, 0];
+const DEFAULT_SIGMA: [number, number, number] = [0.085, 0.022, 0.032];
+const TAU = Math.PI * 2;
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
+function projectToGlUv(
+  pt: readonly [number, number, number],
+  vp: Float32Array,
+): [number, number] | null {
+  const w = vp[3] * pt[0] + vp[7] * pt[1] + vp[11] * pt[2] + vp[15];
+  if (w <= 0.001) return null;
+  const invW = 1.0 / w;
+  const ndcX = (vp[0] * pt[0] + vp[4] * pt[1] + vp[8] * pt[2] + vp[12]) * invW;
+  const ndcY = (vp[1] * pt[0] + vp[5] * pt[1] + vp[9] * pt[2] + vp[13]) * invW;
+  return [ndcX * 0.5 + 0.5, ndcY * 0.5 + 0.5];
+}
+
+interface ProjectedCardBox {
+  k: number;
+  el: HTMLAnchorElement;
+  cx: number;
+  cy: number;
+  fade: number;
+}
+
+export function createWheel3DRenderer(
+  gl: WebGL2RenderingContext,
+  canvas: HTMLCanvasElement,
+  stage: HTMLDivElement,
+  res: Wheel3DGlResources,
+  backdrop: Wheel3DBackdropController,
+  layouts: Wheel3DLayoutManager,
+  getEngine: () => Wheel3DEngineState,
+  cardElsRef: MutableRefObject<Array<HTMLAnchorElement | null>>,
+): (now: number) => void {
+  const wedgeModels: Float32Array[] = new Array(7);
+  const artModels: Float32Array[] = new Array(7);
+  const wedgeDepths = new Float32Array(7);
+  const wedgeOrder = [0, 1, 2, 3, 4, 5, 6];
+  let prevNow = performance.now();
+
+  const drawAsset = (
+    key: string,
+    model: Float32Array,
+    view: Float32Array,
+    vp: Float32Array,
+    proj: Float32Array,
+    cam: readonly [number, number, number],
+    activeAmt: number,
+    hoverAmt: number,
+    tint: readonly [number, number, number],
+    sigma: readonly [number, number, number],
+    passGlass: boolean,
+    glassPassIdx: number,
+    time: number,
+    alphaOv = 0.0,
+  ) => {
+    const a = res.gpuAssets[key];
+    if (!a) return;
+    gl.bindVertexArray(a.vao);
+    gl.uniformMatrix4fv(res.locMain.uModel, false, model);
+    gl.uniformMatrix4fv(res.locMain.uView, false, view);
+    gl.uniformMatrix4fv(res.locMain.uVP, false, vp);
+    gl.uniformMatrix4fv(res.locMain.uProj, false, proj);
+    gl.uniform3fv(res.locMain.uCam, cam);
+    gl.uniform3fv(res.locMain.uTint, tint);
+    gl.uniform3fv(res.locMain.uSigma, sigma);
+    gl.uniform1f(res.locMain.uActive, activeAmt);
+    gl.uniform1f(res.locMain.uHover, hoverAmt);
+    gl.uniform1f(res.locMain.uTime, time);
+    gl.uniform1f(res.locMain.uAlphaOverride, alphaOv);
+    gl.uniform1i(res.locMain.uGlassPass, glassPassIdx);
+    for (const s of a.subs) {
+      if ((s.mk === 4) !== passGlass) continue;
+      gl.uniform3fv(res.locMain.uBaseColor, s.c);
+      gl.uniform1f(res.locMain.uRough, s.r);
+      gl.uniform1f(res.locMain.uMetal, s.m);
+      gl.uniform1i(res.locMain.uMatKind, s.mk);
+      gl.drawElements(gl.TRIANGLES, s.cnt, gl.UNSIGNED_SHORT, s.off * 2);
+    }
+  };
+
+  return (now: number) => {
+    const e = getEngine();
+    const shouldSkip = !e.isInteractive || e.paused || document.hidden || !res.isAssetsReady();
+    backdrop.syncVideoFrame(shouldSkip);
+
+    if (shouldSkip) {
+      updateWheelSpinAudio(0, 0, 'idle', false);
+      prevNow = now;
+      return;
+    }
+
+    const dt = Math.min(0.05, Math.max(0.001, (now - prevNow) * 0.001));
+    prevNow = now;
+    const t = now * 0.001;
+
+    // 1. Turbine Acceleration + Progressive Braking + Ball-Bearing Inertia
+    const count = Math.max(1, e.slices.length);
+    const sStep = TAU / count;
+    const prevAngle = e.wheelAngle;
+
+    if (e.spinState === 'spooling') {
+      const torqueAccel = 18.0 + (62.0 - e.wheelVel) * 1.15;
+      e.wheelVel = Math.min(62.0, e.wheelVel + torqueAccel * dt);
+      e.wheelAngle += e.wheelVel * dt;
+    } else if (e.spinState === 'braking') {
+      e.wheelAngle += e.wheelVel * dt;
+      const dir = Math.sign(e.wheelVel || 1);
+      const mag = Math.abs(e.wheelVel);
+      const nextMag = Math.max(0.0, mag - (0.011 * mag * mag + 1.65 * mag + 1.15) * dt);
+      e.wheelVel = dir * nextMag;
+      if (nextMag < 0.45) {
+        e.wheelVel = 0;
+        e.spinState = 'idle';
+        let rel = (Math.PI - e.wheelAngle) % TAU;
+        if (rel < 0) rel += TAU;
+        const nearest = Math.round(rel / sStep) % count;
+        const base = Math.PI - nearest * sStep;
+        let diff = (base - e.wheelAngle) % TAU;
+        if (diff > Math.PI) diff -= TAU;
+        if (diff < -Math.PI) diff += TAU;
+        e.snapTarget = e.wheelAngle + diff;
+      }
+    } else if (e.dragMode !== 'spin') {
+      if (e.snapTarget !== null) {
+        const diff = e.snapTarget - e.wheelAngle;
+        e.wheelAngle += diff * Math.min(1, dt * 9.5);
+        if (Math.abs(diff) < 0.002) {
+          e.wheelAngle = e.snapTarget;
+          e.snapTarget = null;
+        }
+      } else if (Math.abs(e.wheelVel) > 0.01) {
+        e.wheelAngle += e.wheelVel * dt;
+        e.wheelVel *= Math.pow(0.28, dt);
+        if (Math.abs(e.wheelVel) < 0.42) {
+          e.wheelVel = 0;
+          let rel = (Math.PI - e.wheelAngle) % TAU;
+          if (rel < 0) rel += TAU;
+          const nearest = Math.round(rel / sStep) % count;
+          const base = Math.PI - nearest * sStep;
+          let diff = (base - e.wheelAngle) % TAU;
+          if (diff > Math.PI) diff -= TAU;
+          if (diff < -Math.PI) diff += TAU;
+          e.snapTarget = e.wheelAngle + diff;
+        }
+      }
+    }
+
+    const signedVel = (e.wheelAngle - prevAngle) / dt;
+    const instSpeed = Math.abs(signedVel);
+    if (instSpeed > 0.35) {
+      e.lastSpinDir = signedVel >= 0 ? 1.0 : -1.0;
+    }
+    const targetSpin = Math.min(1.0, Math.max(0.0, (instSpeed - 2.0) / 30.0));
+    e.smoothedSpin += (targetSpin - e.smoothedSpin) * (1.0 - Math.exp(-12.0 * dt));
+    const spinIntensity = e.smoothedSpin;
+    const wrappedWheelAngle = ((e.wheelAngle % TAU) + TAU) % TAU;
+    e.hubGearAngle -= (e.wheelAngle - prevAngle) * 1.45 - dt * 0.06;
+
+    // Continuous velocity-coupled space-gyroscope audio (suppressed during intro fly-in)
+    updateWheelSpinAudio(instSpeed, spinIntensity, e.spinState, !e.paused && !e.introActive);
+
+    let relTop = (Math.PI - e.wheelAngle) % TAU;
+    if (relTop < 0) relTop += TAU;
+    const liveWorld = Math.round(relTop / sStep) % count;
+    if (liveWorld !== e.activeIdx) {
+      e.activeIdx = liveWorld;
+      e.onActiveIdxChange(liveWorld);
+    }
+
+    // 2. Critically-Damped 90-Degree Upright Dock Spring
+    const diveGoal = e.isOpen ? 1.0 : 0.0;
+    const acc = (diveGoal - e.dive) * 18.0 - e.diveVel * 8.5;
+    e.diveVel += acc * dt;
+    e.dive += e.diveVel * dt;
+    if (Math.abs(diveGoal - e.dive) < 0.0005 && Math.abs(e.diveVel) < 0.0005) {
+      e.dive = diveGoal;
+      e.diveVel = 0;
+    }
+    const d01 = Math.max(0.0, Math.min(1.0, e.dive));
+
+    // 3. Free-Space Inertial Orbit
+    if (e.dragMode !== 'orbit') {
+      if (Math.abs(e.orbitYawVel) > 0.005 || Math.abs(e.orbitPitchVel) > 0.005) {
+        e.targetUserYaw += e.orbitYawVel * dt;
+        const basePitchNow = (1 - d01) * (e.isMobile ? 0.56 : 0.58) + d01 * 0.04;
+        e.targetUserPitchOff = Math.max(
+          -1.46 - basePitchNow,
+          Math.min(1.48 - basePitchNow, e.targetUserPitchOff + e.orbitPitchVel * dt),
+        );
+        const od = Math.pow(0.06, dt);
+        e.orbitYawVel *= od;
+        e.orbitPitchVel *= od;
+      }
+    }
+
+    e.userYaw += (e.targetUserYaw - e.userYaw) * Math.min(1, dt * 8.5);
+    e.userPitchOff += (e.targetUserPitchOff - e.userPitchOff) * Math.min(1, dt * 8.5);
+    e.userDistOff += (e.targetUserDistOff - e.userDistOff) * Math.min(1, dt * 8.5);
+    e.panX += (e.targetPanX - e.panX) * Math.min(1, dt * 8.5);
+    e.panY += (e.targetPanY - e.panY) * Math.min(1, dt * 8.5);
+
+    for (let i = 0; i < count && i < 7; i += 1) {
+      const goal = i === e.activeIdx && instSpeed < 3.5 ? 1.0 : 0.0;
+      e.liftHeights[i] += (goal - e.liftHeights[i]) * Math.min(1, dt * 8.0);
+    }
+
+    const vw = stage.clientWidth;
+    const vh = stage.clientHeight;
+    if (vw < 2 || vh < 2) return;
+    const asp = vw / vh;
+    const fov = e.isMobile ? 0.88 : 0.64;
+    const proj = M4.persp(fov, asp, 0.1, 80.0);
+
+    const swoopArc = Math.sin(d01 * Math.PI);
+    const wheelTiltX = d01 * (Math.PI * 0.5) - swoopArc * 0.10;
+    const wheelGroupYaw = swoopArc * 0.28 * e.switchDir;
+    const wheelGroupRoll = swoopArc * 0.12 * e.switchDir;
+    const wheelShiftY = (e.isMobile ? -3.30 : -2.55) * d01 + Math.sin(t * 1.1) * 0.022;
+    const wheelShiftZ = -0.38 * swoopArc;
+    const wheelGroupMat = M4.trs(0, wheelShiftY, wheelShiftZ, wheelTiltX, wheelGroupYaw, wheelGroupRoll, 1, 1, 1);
+
+    const baseDist = e.isMobile ? 14.8 * (1 - d01) + 13.4 * d01 : 9.0 * (1 - d01) + 10.2 * d01;
+    const basePitch = e.isMobile ? 0.56 * (1 - d01) + 0.04 * d01 : 0.58 * (1 - d01) + 0.04 * d01;
+
+    let introYawOff = 0.0;
+    let introPitchTarget: number | null = null;
+    let introDistAdd = 0.0;
+    let introRoll = 0.0;
+    if (e.introActive) {
+      e.introElapsed += dt;
+      const p = Math.min(1.0, e.introElapsed / 2.75);
+      const ease = 1.0 - Math.pow(1.0 - p, 3.4);
+      introYawOff = -(1.0 - ease) * (Math.PI * 1.22);
+      introPitchTarget = -1.18 * (1.0 - ease) + basePitch * ease;
+      introDistAdd = (1.0 - ease) * 1.9 - Math.sin(p * Math.PI) * 0.85;
+      introRoll = Math.sin(p * Math.PI) * 0.13;
+      if (p >= 1.0) e.introActive = false;
+    }
+
+    const curDist = Math.max(3.2, Math.min(24.0, baseDist + e.userDistOff + introDistAdd));
+    const curPitch =
+      introPitchTarget !== null
+        ? Math.max(-1.46, Math.min(1.48, introPitchTarget))
+        : Math.max(-1.46, Math.min(1.48, basePitch + e.userPitchOff));
+    const curYaw = e.userYaw + introYawOff;
+
+    const lookX = e.panX;
+    const lookY = (e.isMobile ? 0.10 + d01 * 1.05 : 0.15 + d01 * 1.10) + e.panY;
+    const cam: [number, number, number] = [
+      lookX + Math.sin(curYaw) * Math.cos(curPitch) * curDist,
+      lookY + Math.sin(curPitch) * curDist,
+      Math.cos(curYaw) * Math.cos(curPitch) * curDist,
+    ];
+    const view = M4.lookAtRoll(cam, [lookX, lookY, 0], curYaw, e.diveVel * 0.03 + introRoll);
+    const vp = M4.mul(proj, view);
+    const wheelVP = M4.mul(vp, wheelGroupMat);
+    e.lastInvWheelVP = M4.inv(wheelVP);
+
+    // Spacetime Gravitational Mass & Elastic Frame-Dragging Inertia Spring
+    const reducedMotion = prefersReducedMotion();
+    const targetTwist = reducedMotion
+      ? 0.0
+      : Math.tanh(signedVel * 0.055) * (0.48 + 0.52 * spinIntensity) * (1.0 - 0.25 * d01) * 1.95;
+    const twistAcc = (targetTwist - e.spacetimeTwist) * 32.0 - e.spacetimeTwistVel * 4.8;
+    e.spacetimeTwistVel += twistAcc * dt;
+    e.spacetimeTwist += e.spacetimeTwistVel * dt;
+    if (Math.abs(targetTwist) < 0.001 && Math.abs(e.spacetimeTwist) < 0.001 && Math.abs(e.spacetimeTwistVel) < 0.001) {
+      e.spacetimeTwist = 0.0;
+      e.spacetimeTwistVel = 0.0;
+    }
+    const targetMass = reducedMotion
+      ? 0.0
+      : Math.min(1.5, 0.35 + 0.95 * spinIntensity + 0.22 * d01 + Math.min(0.18, Math.abs(e.diveVel) * 0.12));
+    e.spacetimeMass += (targetMass - e.spacetimeMass) * (1.0 - Math.exp(-8.5 * dt));
+    e.spacetimePhase = wrappedWheelAngle;
+
+    const cUv = projectToGlUv([0, 0, 0], wheelVP);
+    const xUv = projectToGlUv([2.95, 0, 0], wheelVP);
+    const zUv = projectToGlUv([0, 0, 2.95], wheelVP);
+    const wheelCenterU = cUv ? cUv[0] : 0.5;
+    const wheelCenterV = cUv ? cUv[1] : 0.5;
+    let wheelRadiusUv = 0.28;
+    if (cUv) {
+      const rX = xUv ? Math.hypot((xUv[0] - cUv[0]) * asp, xUv[1] - cUv[1]) : 0.0;
+      const rZ = zUv ? Math.hypot((zUv[0] - cUv[0]) * asp, zUv[1] - cUv[1]) : 0.0;
+      const rMax = Math.max(rX, rZ);
+      if (rMax > 0.02) wheelRadiusUv = Math.max(0.08, Math.min(1.45, rMax));
+    }
+
+    const activeVis = resolveWorldVisual(e.slices[e.activeIdx]?.id ?? 'watch', e.activeIdx);
+    const slots = layouts.getLayouts()[e.activeIdx] ?? [];
+    const hubModel = M4.mul(wheelGroupMat, M4.trs(0, 0.02, 0, 0, e.hubGearAngle, 0, 1.02, 1.02, 1.02));
+
+    const nDraw = Math.min(7, count);
+    for (let i = 0; i < nDraw; i += 1) {
+      const ang = e.wheelAngle + i * sStep;
+      const lift = e.liftHeights[i] * (0.34 + d01 * 0.16);
+      const hov = e.hoverWedge === i ? 1.0 : 0.0;
+      wedgeModels[i] = M4.mul(wheelGroupMat, M4.trs(0, lift + hov * 0.04, 0, 0, ang, 0, 1, 1, 1));
+
+      const cx = Math.sin(ang) * 1.84;
+      const cz = Math.cos(ang) * 1.84;
+      const wm = wedgeModels[i];
+      const wx = wm[0] * cx + wm[8] * cz + wm[12];
+      const wy = wm[1] * cx + wm[9] * cz + wm[13];
+      const wz = wm[2] * cx + wm[10] * cz + wm[14];
+      wedgeDepths[i] = view[2] * wx + view[6] * wy + view[10] * wz + view[14];
+
+      const bob = Math.sin(t * 2.0 + i * 1.1) * 0.028 + e.liftHeights[i] * 0.05;
+      const artScale = 1.16 + e.liftHeights[i] * (0.14 + d01 * 0.12) + hov * 0.06;
+      const artCounterX = -d01 * (Math.PI * 0.48);
+      const glassClearanceY = d01 * (0.58 + e.liftHeights[i] * 0.12);
+      artModels[i] = M4.mul(
+        wheelGroupMat,
+        M4.trs(cx, 0.14 + lift + bob + glassClearanceY, cz, artCounterX, Math.sin(t * 0.7 + i) * 0.12, 0, artScale, artScale, artScale),
+      );
+    }
+    wedgeOrder.length = nDraw;
+    for (let i = 0; i < nDraw; i += 1) wedgeOrder[i] = i;
+    wedgeOrder.sort((a, b) => wedgeDepths[a] - wedgeDepths[b]);
+
+    const renderBackdropAndCore = (vpW: number, vpH: number, isFboPass: boolean) => {
+      gl.viewport(0, 0, vpW, vpH);
+      gl.disable(gl.CULL_FACE);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+
+      // CRITICAL FIX #2: depthMask MUST be true before gl.clear(DEPTH_BUFFER_BIT)
+      gl.depthMask(true);
+      if (e.isOverlay && !isFboPass) {
+        gl.clearColor(0.0, 0.0, 0.0, 0.0);
+        gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      } else {
+        gl.clear(gl.DEPTH_BUFFER_BIT);
+      }
+      gl.depthMask(false);
+
+      // In Dynamic Island overlay main pass, skip BG_FS so .nl-gta-wheel-overlay provides the single clean backdrop
+      if (!e.isOverlay || isFboPass) {
+        gl.useProgram(res.progBg);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, backdrop.bgTex);
+        gl.uniform1i(res.locBg.uBgTex, 0);
+        gl.uniform1f(res.locBg.uBgEnabled, e.bgEnabled ? 1.0 : 0.0);
+        gl.uniform1f(res.locBg.uBgExposure, e.bgExposure);
+        gl.uniform1f(res.locBg.uBgAspect, e.bgAspect);
+        gl.uniform1f(res.locBg.uViewAspect, asp);
+        gl.uniform1f(res.locBg.uYaw, curYaw);
+        gl.uniform1f(res.locBg.uPitch, curPitch);
+        gl.uniform1f(res.locBg.uOverlayAlpha, 1.0);
+        gl.uniform2f(res.locBg.uWheelCenter, wheelCenterU, wheelCenterV);
+        gl.uniform1f(res.locBg.uWheelRadius, wheelRadiusUv);
+        gl.uniform1f(res.locBg.uWheelAngle, e.spacetimePhase);
+        gl.uniform1f(res.locBg.uDragTwist, e.spacetimeTwist);
+        gl.uniform1f(res.locBg.uMassPulse, e.spacetimeMass);
+        gl.uniform1f(res.locBg.uTime, t);
+        gl.bindVertexArray(res.emptyVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      }
+
+      gl.enable(gl.DEPTH_TEST);
+
+      gl.useProgram(res.progFloor);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE, gl.ZERO, gl.ONE);
+      gl.bindVertexArray(res.floorVao);
+      gl.uniformMatrix4fv(res.locFloor.uVP, false, wheelVP);
+      gl.uniform1f(res.locFloor.uTime, t);
+      gl.uniform1f(res.locFloor.uSpeed, instSpeed);
+      gl.uniform1f(res.locFloor.uWheelAngle, wrappedWheelAngle);
+      gl.uniform1f(res.locFloor.uSpinIntensity, spinIntensity);
+      gl.uniform3fv(res.locFloor.uActiveRgb, activeVis.rgb);
+      gl.drawArrays(gl.TRIANGLES, 0, 6);
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+
+      // CRITICAL FIX #1: Unbind refractTex from TEXTURE1 before drawing progMain into refractFbo
+      gl.useProgram(res.progMain);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.uniform1i(res.locMain.uSceneTex, 1);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, backdrop.bgTex);
+      gl.uniform1i(res.locMain.uBgTex, 0);
+      gl.uniform1f(res.locMain.uBgEnabled, e.bgEnabled ? 1.0 : 0.0);
+      gl.uniform1f(res.locMain.uBgExposure, e.bgExposure);
+      gl.uniform1f(res.locMain.uWheelAngle, wrappedWheelAngle);
+      gl.uniform1f(res.locMain.uSpinIntensity, spinIntensity);
+
+      drawAsset('hub', hubModel, view, vp, proj, cam, 0.25 + Math.min(0.6, instSpeed * 0.04), 0.0, ZERO3, DEFAULT_SIGMA, false, 0, t);
+      for (let i = 0; i < nDraw; i += 1) {
+        const hov = e.hoverWedge === i ? 1.0 : 0.0;
+        const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
+        drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
+        drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
+      }
+      if (d01 > 0.02) {
+        for (const s of slots) {
+          const slide = Math.min(1.0, Math.max(0.0, (d01 - s.k * 0.03) * 1.45));
+          if (slide <= 0.01) continue;
+          const rCur = 2.46 + (s.barR - 2.46) * slide;
+          const kx = Math.sin(s.arcAng) * rCur;
+          const kz = Math.cos(s.arcAng) * rCur;
+          const isHot = e.hoverSlot === s.k ? 1.0 : 0.0;
+          const km = M4.trs(kx, 0.02 + isHot * 0.09, kz, 0, s.arcAng + Math.PI * 0.5, 0, 0.90 * slide, 0.90 * slide, 0.90 * slide);
+          drawAsset('dockKey', M4.mul(wheelGroupMat, km), view, vp, proj, cam, isHot, isHot, s.pal.rgb, s.pal.sigma, false, 0, t);
+        }
+      }
+    };
+
+    // Pass 1: Offscreen Refraction FBO (0.75x)
+    const fboSize = res.getFboSize();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, res.refractFbo);
+    renderBackdropAndCore(fboSize.w, fboSize.h, true);
+
+    // Pass 2: Main Canvas 1.0x MSAA
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    renderBackdropAndCore(canvas.width, canvas.height, false);
+
+    // Pass 3: Dual-Pass Photorealistic Borosilicate Optical Crystal Glass
+    gl.useProgram(res.progMain);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, res.refractTex);
+    gl.uniform1i(res.locMain.uSceneTex, 1);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, backdrop.bgTex);
+    gl.uniform1i(res.locMain.uBgTex, 0);
+    gl.uniform2f(res.locMain.uInvRes, 1.0 / canvas.width, 1.0 / canvas.height);
+    gl.uniform1f(res.locMain.uBgEnabled, e.bgEnabled ? 1.0 : 0.0);
+    gl.uniform1f(res.locMain.uBgExposure, e.bgExposure);
+    gl.uniform1f(res.locMain.uWheelAngle, wrappedWheelAngle);
+    gl.uniform1f(res.locMain.uSpinIntensity, spinIntensity);
+
+    gl.enable(gl.CULL_FACE);
+
+    // Pass 3A: Back-Faces (TIR)
+    gl.cullFace(gl.FRONT);
+    gl.depthMask(false);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    for (let oi = 0; oi < nDraw; oi += 1) {
+      const i = wedgeOrder[oi];
+      const hov = e.hoverWedge === i ? 1.0 : 0.0;
+      const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
+      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
+      drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
+    }
+    if (d01 > 0.02) {
+      for (const s of slots) {
+        const slide = Math.min(1.0, Math.max(0.0, (d01 - s.k * 0.03) * 1.45));
+        if (slide <= 0.01) continue;
+        const rCur = 2.46 + (s.barR - 2.46) * slide;
+        const kx = Math.sin(s.arcAng) * rCur;
+        const kz = Math.cos(s.arcAng) * rCur;
+        const isHot = e.hoverSlot === s.k ? 1.0 : 0.0;
+        const km = M4.trs(kx, 0.02 + isHot * 0.09, kz, 0, s.arcAng + Math.PI * 0.5, 0, 0.90 * slide, 0.90 * slide, 0.90 * slide);
+        drawAsset('dockKey', M4.mul(wheelGroupMat, km), view, vp, proj, cam, isHot, isHot, s.pal.rgb, s.pal.sigma, true, 0, t, slide);
+      }
+    }
+
+    // Pass 3B: Front-Faces (Snell + 3-Tap Dispersion + Beer-Lambert + GGX)
+    gl.cullFace(gl.BACK);
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+    for (let oi = 0; oi < nDraw; oi += 1) {
+      const i = wedgeOrder[oi];
+      const hov = e.hoverWedge === i ? 1.0 : 0.0;
+      const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
+      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
+      drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
+    }
+    if (d01 > 0.02) {
+      for (const s of slots) {
+        const slide = Math.min(1.0, Math.max(0.0, (d01 - s.k * 0.03) * 1.45));
+        if (slide <= 0.01) continue;
+        const rCur = 2.46 + (s.barR - 2.46) * slide;
+        const kx = Math.sin(s.arcAng) * rCur;
+        const kz = Math.cos(s.arcAng) * rCur;
+        const isHot = e.hoverSlot === s.k ? 1.0 : 0.0;
+        const km = M4.trs(kx, 0.02 + isHot * 0.09, kz, 0, s.arcAng + Math.PI * 0.5, 0, 0.90 * slide, 0.90 * slide, 0.90 * slide);
+        drawAsset('dockKey', M4.mul(wheelGroupMat, km), view, vp, proj, cam, isHot, isHot, s.pal.rgb, s.pal.sigma, true, 1, t, slide);
+      }
+    }
+    gl.disable(gl.CULL_FACE);
+
+    // Unbind refractTex immediately after Pass 3
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    gl.activeTexture(gl.TEXTURE0);
+
+    // Pass 4: Fast-Spin 3D Volumetric Wrapping Orbital Light-Trail Ribbon (Seamless C^inf)
+    if (spinIntensity > 0.004) {
+      gl.useProgram(res.progVortex);
+      gl.enable(gl.BLEND);
+      gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
+      gl.disable(gl.DEPTH_TEST);
+      gl.depthMask(false);
+      gl.uniformMatrix4fv(res.locVortex.uModel, false, wheelGroupMat);
+      gl.uniformMatrix4fv(res.locVortex.uVP, false, vp);
+      gl.uniform1f(res.locVortex.uTime, t);
+      gl.uniform1f(res.locVortex.uWheelAngle, wrappedWheelAngle);
+      gl.uniform1f(res.locVortex.uSpinIntensity, spinIntensity);
+      gl.uniform1f(res.locVortex.uSpinDir, e.lastSpinDir);
+      gl.uniform3fv(res.locVortex.uActiveRgb, activeVis.rgb);
+      gl.bindVertexArray(res.vortexMesh.vao);
+      gl.drawElements(gl.TRIANGLES, res.vortexMesh.count, gl.UNSIGNED_SHORT, 0);
+      gl.enable(gl.DEPTH_TEST);
+    }
+
+    // Pass 5: Hollow Borosilicate Conduits + Non-Overlapping Bespoke SVG Spirit Cards
+    if (d01 > 0.05) {
+      gl.useProgram(res.progTube);
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.uniformMatrix4fv(res.locTube.uModel, false, wheelGroupMat);
+      gl.uniformMatrix4fv(res.locTube.uVP, false, vp);
+      gl.uniform3fv(res.locTube.uCam, cam);
+      gl.uniform1f(res.locTube.uTime, t);
+
+      const cardW = e.isMobile ? 148 : 182;
+      const cardH = e.isMobile ? 88 : 108;
+      const gapX = e.isMobile ? 8 : 12;
+      const gapY = e.isMobile ? 8 : 10;
+      const padX = Math.ceil(cardW * 0.5) + (e.isMobile ? 10 : 20);
+      const minTopY = e.isMobile ? 116 : 128;
+      const minCy = minTopY + cardH;
+      const rimTopProj = M4.project([0, 0, -3.06], wheelVP, vw, vh);
+      const maxCy = Math.max(
+        minCy + 12,
+        Math.floor((rimTopProj?.y ?? vh - (e.isMobile ? 160 : 140)) - 12),
+      );
+
+      const projected: ProjectedCardBox[] = [];
+
+      for (const s of slots) {
+        const prog = Math.min(1.0, Math.max(0.0, (d01 - 0.14 - s.k * 0.035) * 1.65));
+        const el = cardElsRef.current[s.k];
+        if (prog <= 0.02) {
+          if (el) el.style.display = 'none';
+          continue;
+        }
+        const isHot = e.hoverSlot === s.k ? 1.0 : 0.0;
+        const dim = e.hoverSlot !== -1 && e.hoverSlot !== s.k ? 0.36 : 1.0;
+        gl.uniform3fv(res.locTube.uColor, s.pal.rgb);
+        gl.uniform1f(res.locTube.uProgress, prog);
+        gl.uniform1f(res.locTube.uHot, isHot);
+        gl.uniform1f(res.locTube.uDim, dim);
+        gl.bindVertexArray(s.tube.vao);
+        gl.drawElements(gl.TRIANGLES, s.tube.count, gl.UNSIGNED_SHORT, 0);
+
+        if (el) {
+          const p2 = M4.project(s.cardPos, wheelVP, vw, vh);
+          if (p2 && prog > 0.58) {
+            const fade = Math.min(1.0, (prog - 0.58) / 0.42);
+            const cx = Math.max(padX, Math.min(vw - padX, p2.x));
+            const cy = Math.max(minCy, Math.min(maxCy, p2.y));
+            projected.push({ k: s.k, el, cx, cy, fade });
+          } else {
+            el.style.display = 'none';
+          }
+        }
+      }
+
+      // 6-pass iterative screen-space collision solver so bespoke SVG cards never overlap
+      if (projected.length > 1) {
+        projected.sort((a, b) => (a.cy !== b.cy ? a.cy - b.cy : a.cx - b.cx));
+        for (let pass = 0; pass < 6; pass += 1) {
+          let moved = false;
+          for (let i = 0; i < projected.length; i += 1) {
+            for (let j = i + 1; j < projected.length; j += 1) {
+              const a = projected[i];
+              const b = projected[j];
+              const ox = cardW + gapX - Math.abs(b.cx - a.cx);
+              const oy = cardH + gapY - Math.abs(b.cy - a.cy);
+              if (ox > 0 && oy > 0) {
+                moved = true;
+                if (ox * 0.72 < oy) {
+                  const dir = b.cx >= a.cx ? 1 : -1;
+                  const shift = ox * 0.52;
+                  a.cx = Math.max(padX, Math.min(vw - padX, a.cx - dir * shift));
+                  b.cx = Math.max(padX, Math.min(vw - padX, b.cx + dir * shift));
+                } else {
+                  if (b.cy + oy <= maxCy) {
+                    b.cy += oy;
+                  } else {
+                    const shift = oy * 0.52;
+                    a.cy = Math.max(minCy, Math.min(maxCy, a.cy - shift));
+                    b.cy = Math.max(minCy, Math.min(maxCy, b.cy + shift));
+                  }
+                }
+              }
+            }
+          }
+          if (!moved) break;
+        }
+      }
+
+      for (const box of projected) {
+        box.el.style.display = 'flex';
+        box.el.style.setProperty('--tx', `${box.cx.toFixed(1)}px`);
+        box.el.style.setProperty('--ty', `${box.cy.toFixed(1)}px`);
+        box.el.style.opacity = box.fade.toFixed(2);
+        box.el.style.setProperty('--s', (0.88 + 0.12 * box.fade).toFixed(3));
+      }
+    } else {
+      for (const el of cardElsRef.current) {
+        if (el) el.style.display = 'none';
+      }
+    }
+
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
+  };
+}

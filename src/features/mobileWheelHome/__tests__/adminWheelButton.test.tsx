@@ -67,6 +67,15 @@ vi.mock('../wheelAudioEngine', () => ({
   playExpandSound: vi.fn(),
   playLaunchChord: vi.fn(),
   playWheelNote: vi.fn(),
+  playSpaceDetent: vi.fn(),
+  playWorldPortal: vi.fn(),
+  playSpaceLaunch: vi.fn(),
+  playMagneticBrake: vi.fn(),
+  playTimeFreezeWhoosh: vi.fn(),
+  updateWheelSpinAudio: vi.fn(),
+  unlockWheelAudio: vi.fn(),
+  silenceWheelAudio: vi.fn(),
+  disposeSpinAudio: vi.fn(),
 }));
 
 vi.mock('../../../transitions/luminousFlash', () => ({

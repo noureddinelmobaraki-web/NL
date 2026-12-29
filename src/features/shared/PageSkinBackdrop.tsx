@@ -405,17 +405,30 @@ export const PageSkinBackdrop: React.FC<PageSkinBackdropProps> = ({
     ].join(', ');
 
     if (!entry || !entry.url || mediaError) {
+      const defaultSpaceUrl = `${(import.meta.env?.BASE_URL || '/').replace(/\/$/, '')}/assets/wheel3d/nasa-space-backdrop.jpg`;
       return (
         <div
           aria-hidden="true"
           data-nl-backdrop="welcome-wheel-obsidian"
           className={positionClass}
           style={{
-            backgroundColor: '#07080d',
-            backgroundImage: obsidianStageGradients,
+            backgroundColor: '#05070e',
             ...mobileGpuLayerStyle,
           }}
         >
+          <img
+            src={defaultSpaceUrl}
+            alt=""
+            decoding="async"
+            loading="eager"
+            className="absolute inset-0 h-full w-full object-cover opacity-85"
+          />
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundImage: obsidianStageGradients,
+            }}
+          />
           <div
             className="absolute inset-0"
             style={{

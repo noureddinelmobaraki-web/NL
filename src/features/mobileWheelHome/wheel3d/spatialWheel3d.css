@@ -1,0 +1,352 @@
+/**
+ * NL 3D Spatial Radial Wheel — Full-Bleed Optical Crystal Stage & Bespoke SVG Spirit Cards
+ * Zero backdrop-filter blur on animated cards for locked 60 FPS on Intel HD 620 & mobile.
+ */
+
+/* Full-Bleed Viewport Contract — overrides legacy 2-column split grid & root padding insets */
+.mwh-root.mwh-3d-optical,
+.mwh-root.mwh-3d-optical.mwh-desktop,
+.mwh-root.mwh-3d-optical.mwh-split-mode,
+.mwh-root.mwh-3d-optical.mwh-mobile-drawer-mode,
+.mwh-root.mwh-3d-optical.mwh-overlay-mode {
+  padding: 0 !important;
+  width: 100%;
+  min-height: 100dvh;
+  height: 100dvh;
+  overflow: hidden;
+  background: transparent;
+}
+
+.mwh-root.mwh-3d-optical .mwh-orbital-layout.mwh-orbital-layout--3d,
+.mwh-root.mwh-3d-optical.mwh-split-mode .mwh-orbital-layout.mwh-orbital-layout--3d,
+.mwh-root.mwh-3d-optical.mwh-desktop .mwh-orbital-layout.mwh-orbital-layout--3d {
+  display: block;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  z-index: 6;
+}
+
+.mwh3d-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+  z-index: 2;
+}
+
+.mwh3d-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  z-index: 1;
+}
+
+.mwh3d-branch-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 5;
+}
+
+/* Enforce zero backdrop-filter & zero mix-blend-mode inside 3D stage for locked 60 FPS */
+.mwh3d-branch-layer *,
+.mwh3d-branch-layer *::before,
+.mwh3d-branch-layer *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  mix-blend-mode: normal !important;
+}
+
+/* Bespoke SVG Spirit Card projected at 3D borosilicate conduit tip */
+.mwh3d-spirit-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  transform: translate3d(var(--tx, -999px), var(--ty, -999px), 0)
+    translate3d(-50%, -100%, 0)
+    scale(var(--s, 1));
+  will-change: transform, opacity;
+  display: none;
+  flex-direction: column;
+  align-items: stretch;
+  width: 182px;
+  padding: 6px 8px 8px;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: linear-gradient(180deg, rgba(12, 17, 30, 0.90) 0%, rgba(8, 12, 22, 0.94) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    0 12px 28px rgba(0, 0, 0, 0.58);
+  color: var(--spirit-ink, #f8fafc);
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  pointer-events: auto;
+  overflow: visible;
+  transition:
+    opacity 180ms ease,
+    border-color 180ms ease,
+    box-shadow 200ms ease,
+    background-color 180ms ease;
+}
+
+/* Conduit junction node dot at bottom center of card */
+.mwh3d-spirit-card::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--spirit-accent, #f6c453);
+  box-shadow:
+    0 0 14px var(--spirit-accent, #f6c453),
+    0 0 0 2px rgba(10, 14, 24, 0.94);
+}
+
+.mwh3d-spirit-card:hover,
+.mwh3d-spirit-card:focus-visible,
+.mwh3d-spirit-card.is-hovered {
+  z-index: 12;
+  background: linear-gradient(180deg, rgba(18, 25, 44, 0.97) 0%, rgba(11, 16, 30, 0.98) 100%);
+  border-color: var(--spirit-accent, #f6c453);
+  outline: none;
+  transform: translate3d(var(--tx, -999px), calc(var(--ty, -999px) - 6px), 0)
+    translate3d(-50%, -100%, 0)
+    scale(1.06);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.24),
+    0 18px 36px rgba(0, 0, 0, 0.72),
+    0 0 26px var(--spirit-aura, rgba(246, 196, 83, 0.45));
+}
+
+.mwh3d-spirit-card.is-dimmed {
+  opacity: 0.52 !important;
+}
+
+.mwh3d-spirit-card.is-hidden-orb {
+  border-style: dashed;
+}
+
+.mwh3d-spirit-aura {
+  position: absolute;
+  inset: 0;
+  border-radius: 15px;
+  pointer-events: none;
+  background: radial-gradient(
+    ellipse 92% 75% at 50% 34%,
+    var(--spirit-aura, rgba(246, 196, 83, 0.26)) 0%,
+    transparent 74%
+  );
+}
+
+/* Bespoke 180x96 SVG Artwork Container */
+.mwh3d-spirit-artwork {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 62px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 10px;
+}
+
+.mwh3d-spirit-artwork .nl-spirit-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  object-fit: contain;
+}
+
+.mwh3d-spirit-fallback-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--spirit-accent, rgba(255, 255, 255, 0.2));
+  color: var(--spirit-accent, #f6c453);
+}
+
+.mwh3d-spirit-body {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  margin-top: 4px;
+  padding: 0 2px;
+}
+
+.mwh3d-spirit-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11.8px;
+  font-weight: 700;
+  color: #f8fafc;
+  line-height: 1.15;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mwh3d-spirit-hidden-tag {
+  font-size: 8.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: rgba(244, 63, 94, 0.22);
+  border: 1px solid rgba(244, 63, 94, 0.5);
+  color: #fda4af;
+}
+
+.mwh3d-spirit-sub {
+  font-size: 9.2px;
+  font-weight: 500;
+  color: rgba(226, 232, 248, 0.72);
+  margin-top: 1.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Clean World Header (visible only when a world is opened) */
+.mwh3d-canopy-header {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 52px);
+  left: 50%;
+  transform: translate3d(-50%, -10px, 0);
+  text-align: center;
+  pointer-events: none;
+  z-index: 8;
+  opacity: 0;
+  transition:
+    opacity 280ms ease,
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mwh3d-canopy-header.visible {
+  opacity: 1;
+  transform: translate3d(-50%, 0, 0);
+}
+
+.mwh3d-canopy-code {
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.22em;
+  color: var(--world-accent, #f6c453);
+  text-transform: uppercase;
+}
+
+.mwh3d-canopy-row {
+  margin-top: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mwh3d-canopy-title {
+  font-size: 19px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  color: #f8fafc;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.85);
+}
+
+.mwh3d-canopy-close {
+  pointer-events: none;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(12, 16, 28, 0.86);
+  color: rgba(248, 250, 252, 0.9);
+  font-size: 10.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease, color 160ms ease;
+}
+
+.mwh3d-canopy-header.visible .mwh3d-canopy-close {
+  pointer-events: auto;
+}
+
+.mwh3d-canopy-close:hover,
+.mwh3d-canopy-close:focus-visible {
+  border-color: var(--world-accent, #f6c453);
+  background: rgba(22, 30, 50, 0.96);
+  color: #ffffff;
+  outline: none;
+}
+
+.mwh3d-toast {
+  position: absolute;
+  top: calc(max(12px, env(safe-area-inset-top)) + 56px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: rgba(12, 16, 30, 0.95);
+  border: 1px solid #f6c453;
+  color: #f6c453;
+  padding: 6px 13px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  z-index: 22;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+  white-space: nowrap;
+}
+
+.mwh3d-toast.show {
+  opacity: 1;
+}
+
+@media (max-width: 899px) {
+  .mwh3d-spirit-card {
+    width: 148px;
+    padding: 5px 6.5px 6.5px;
+    border-radius: 13px;
+  }
+
+  .mwh3d-spirit-artwork {
+    height: 48px;
+    border-radius: 8px;
+  }
+
+  .mwh3d-spirit-label {
+    font-size: 10.6px;
+  }
+
+  .mwh3d-spirit-sub {
+    font-size: 8.4px;
+  }
+
+  .mwh3d-canopy-header {
+    top: calc(max(10px, env(safe-area-inset-top)) + 50px);
+  }
+
+  .mwh3d-canopy-title {
+    font-size: 16px;
+  }
+}
