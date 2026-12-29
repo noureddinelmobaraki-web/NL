@@ -152,6 +152,7 @@ export function createWheel3DRenderer(
       }
     } else if (e.dragMode !== 'spin') {
       if (e.snapTarget !== null) {
+        e.wheelVel = 0;
         const diff = e.snapTarget - e.wheelAngle;
         e.wheelAngle += diff * Math.min(1, dt * 9.5);
         if (Math.abs(diff) < 0.002) {
@@ -189,12 +190,14 @@ export function createWheel3DRenderer(
     // Continuous velocity-coupled space-gyroscope audio (suppressed during intro fly-in)
     updateWheelSpinAudio(instSpeed, spinIntensity, e.spinState, !e.paused && !e.introActive);
 
-    let relTop = (Math.PI - e.wheelAngle) % TAU;
-    if (relTop < 0) relTop += TAU;
-    const liveWorld = Math.round(relTop / sStep) % count;
-    if (liveWorld !== e.activeIdx) {
-      e.activeIdx = liveWorld;
-      e.onActiveIdxChange(liveWorld);
+    if (e.snapTarget === null) {
+      let relTop = (Math.PI - e.wheelAngle) % TAU;
+      if (relTop < 0) relTop += TAU;
+      const liveWorld = Math.round(relTop / sStep) % count;
+      if (liveWorld !== e.activeIdx) {
+        e.activeIdx = liveWorld;
+        e.onActiveIdxChange(liveWorld);
+      }
     }
 
     // 2. Critically-Damped 90-Degree Upright Dock Spring
@@ -245,7 +248,7 @@ export function createWheel3DRenderer(
     const wheelTiltX = d01 * (Math.PI * 0.5) - swoopArc * 0.10;
     const wheelGroupYaw = swoopArc * 0.28 * e.switchDir;
     const wheelGroupRoll = swoopArc * 0.12 * e.switchDir;
-    const wheelShiftY = (e.isMobile ? -3.30 : -2.55) * d01 + Math.sin(t * 1.1) * 0.022;
+    const wheelShiftY = (e.isMobile ? -3.30 : -2.55) * d01 + Math.sin(t * 1.1) * 0.022 * (1.0 - d01);
     const wheelShiftZ = -0.38 * swoopArc;
     const wheelGroupMat = M4.trs(0, wheelShiftY, wheelShiftZ, wheelTiltX, wheelGroupYaw, wheelGroupRoll, 1, 1, 1);
 
@@ -626,12 +629,17 @@ export function createWheel3DRenderer(
         }
       }
 
+      const settled = d01 > 0.96 && Math.abs(e.diveVel) < 0.02;
       for (const box of projected) {
-        box.el.style.display = 'flex';
-        box.el.style.setProperty('--tx', `${box.cx.toFixed(1)}px`);
-        box.el.style.setProperty('--ty', `${box.cy.toFixed(1)}px`);
-        box.el.style.opacity = box.fade.toFixed(2);
-        box.el.style.setProperty('--s', (0.88 + 0.12 * box.fade).toFixed(3));
+        const tx = settled ? `${Math.round(box.cx)}px` : `${box.cx.toFixed(1)}px`;
+        const ty = settled ? `${Math.round(box.cy)}px` : `${box.cy.toFixed(1)}px`;
+        const op = box.fade.toFixed(2);
+        const sc = (0.88 + 0.12 * box.fade).toFixed(3);
+        if (box.el.style.display !== 'flex') box.el.style.display = 'flex';
+        if (box.el.style.getPropertyValue('--tx') !== tx) box.el.style.setProperty('--tx', tx);
+        if (box.el.style.getPropertyValue('--ty') !== ty) box.el.style.setProperty('--ty', ty);
+        if (box.el.style.opacity !== op) box.el.style.opacity = op;
+        if (box.el.style.getPropertyValue('--s') !== sc) box.el.style.setProperty('--s', sc);
       }
     } else {
       for (const el of cardElsRef.current) {

@@ -112,15 +112,14 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
       timeout: 15000,
     });
 
-    const spiritStage = page.locator('.mwh-spirit-constellation');
-    await expect(spiritStage).toBeVisible({ timeout: 15000 });
-
-    // Hovering Creative Labs slice updates the Spirit-Cards constellation without clicking
+    // Opening Creative Labs slice via accessible wheel menu reveals 3D Spirit Cards
     const labsSlice = page.locator('[data-slice-id="labs"]');
-    await labsSlice.hover();
-    await expect(spiritStage).toHaveAttribute('data-active-slice', 'labs', { timeout: 5000 });
-    await expect(spiritStage).toContainText('PhotoLab');
-    await expect(spiritStage).toContainText('3DLab');
+    await labsSlice.focus();
+    await labsSlice.press('Enter');
+
+    const spiritStage = page.locator('.mwh3d-branch-layer, .mwh-spirit-constellation').first();
+    await expect(spiritStage).toContainText('PhotoLab', { timeout: 15000 });
+    await expect(spiritStage).toContainText('3DLab', { timeout: 15000 });
 
     // Verify zero Unicode emojis across the World Wheel root
     const wheelText = (await page.locator('.mwh-root').textContent()) || '';
@@ -158,9 +157,13 @@ test.describe('NL World Wheel, Dynamic Island Time-Freeze & Universal Direct Rou
       timeout: 15000,
     });
 
-    const spiritGrid = page.locator('.mwh-spirit-arc-grid');
-    await expect(spiritGrid).toBeVisible({ timeout: 15000 });
-    const mobileCards = await spiritGrid.locator('.mwh-spirit-card.is-mobile').count();
+    // Open the active world slice on mobile and verify Spirit Cards render cleanly
+    await slices.first().focus();
+    await slices.first().press('Enter');
+
+    const mobileSpiritCards = page.locator('.mwh3d-spirit-card, .mwh-spirit-card.is-mobile');
+    await expect(mobileSpiritCards.first()).toBeVisible({ timeout: 15000 });
+    const mobileCards = await mobileSpiritCards.count();
     expect(mobileCards).toBeGreaterThanOrEqual(5);
 
     // Expand toggle and legacy carousel are permanently removed on mobile

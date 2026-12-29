@@ -53,6 +53,15 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
     const canvasRef = useRef<HTMLCanvasElement | null>(null);
     const cardElsRef = useRef<Array<HTMLAnchorElement | null>>([]);
     const wakeRef = useRef<(() => void) | null>(null);
+    const lastEmittedIdxRef = useRef<number>(slices.length > 0 ? Math.min(activeIdx, slices.length - 1) : 0);
+
+    const emitActiveIdx = useCallback(
+      (nextIdx: number) => {
+        lastEmittedIdxRef.current = nextIdx;
+        onActiveIdxChange(nextIdx);
+      },
+      [onActiveIdxChange],
+    );
     const [isWorldOpen, setIsWorldOpen] = useState(false);
     const [hoverSlot, setHoverSlot] = useState(-1);
     const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -150,7 +159,7 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
       bgExposure: 0.84,
       bgAspect: 16 / 9,
       dragMode: null,
-      onActiveIdxChange,
+      onActiveIdxChange: emitActiveIdx,
       onLaunchItem,
       onWarmItem,
       onCloseOverlay,
@@ -168,7 +177,7 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
     st.isInteractive = isInteractive;
     st.paused = paused;
     st.hoverSlot = hoverSlot;
-    st.onActiveIdxChange = onActiveIdxChange;
+    st.onActiveIdxChange = emitActiveIdx;
     st.onLaunchItem = onLaunchItem;
     st.onWarmItem = onWarmItem;
     st.onCloseOverlay = onCloseOverlay;
@@ -212,14 +221,15 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
         const targetA = snapAngleForWorld(next, e.wheelAngle);
         e.switchDir = targetA >= e.wheelAngle ? 1.0 : -1.0;
         e.snapTarget = targetA;
-        onActiveIdxChange(next);
+        emitActiveIdx(next);
         if (autoOpen) {
           e.isOpen = true;
           handleSetIsWorldOpen(true);
           resetCamera();
         }
+        wakeRef.current?.();
       },
-      [handleSetIsWorldOpen, onActiveIdxChange, resetCamera, snapAngleForWorld],
+      [emitActiveIdx, handleSetIsWorldOpen, resetCamera, snapAngleForWorld],
     );
 
     const closeWorld = useCallback(() => {
@@ -239,8 +249,14 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
 
     useEffect(() => {
       const e = engineRef.current;
+      if (lastEmittedIdxRef.current === safeIdx) return;
+      lastEmittedIdxRef.current = safeIdx;
+      if (e.spinState !== 'idle' || e.dragMode === 'spin' || Math.abs(e.wheelVel) > 0.45) {
+        return;
+      }
       if (e.activeIdx !== safeIdx) {
         e.activeIdx = safeIdx;
+        e.wheelVel = 0;
         e.snapTarget = snapAngleForWorld(safeIdx, e.wheelAngle);
       }
     }, [safeIdx, snapAngleForWorld]);
@@ -420,6 +436,7 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
       <div
         ref={stageRef}
         className="mwh3d-stage"
+        data-nl-backdrop={!isOverlay ? 'welcome-wheel-obsidian' : undefined}
         data-world-open={isWorldOpen ? 'true' : undefined}
       >
         <canvas ref={canvasRef} className="mwh3d-canvas" aria-hidden="true" />
