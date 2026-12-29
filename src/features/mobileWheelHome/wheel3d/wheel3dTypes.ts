@@ -72,6 +72,12 @@ export interface SpatialWheel3DCanvasProps {
   closeWorldSignal?: number;
 }
 
+export interface WheelMorphGlApi {
+  uploadPackedAsset: (key: string, asset: PackedAsset) => boolean;
+  deletePackedAsset: (key: string) => void;
+  hasGpuAsset: (key: string) => boolean;
+}
+
 export interface HallucinationVisualState {
   intensity: number;
   bass: number;
@@ -87,6 +93,11 @@ export interface HallucinationVisualState {
   actProgress: number;
   dropIndex: number;
   reducedMotion: boolean;
+  morphKey?: string | null;
+  morphScale?: number;
+  morphSpinBoost?: number;
+  morphFlash?: number;
+  morphSpinMultiplier?: number;
 }
 
 export interface HallucinationControllerHandle {
@@ -117,6 +128,11 @@ export function createIdleHallucinationState(): HallucinationVisualState {
     actProgress: 0,
     dropIndex: -1,
     reducedMotion: false,
+    morphKey: null,
+    morphScale: 1,
+    morphSpinBoost: 0,
+    morphFlash: 0,
+    morphSpinMultiplier: 1,
   };
 }
 

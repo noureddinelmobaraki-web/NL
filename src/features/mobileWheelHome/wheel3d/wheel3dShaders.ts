@@ -128,10 +128,9 @@ void main() {
       float waveFb = exp(-pow((distC - (0.18 + (1.0 - uDropPulse) * 0.85)) / 0.09, 2.0)) * uDropPulse;
       vec3 colFb = mix(studioFallback, neb * (0.28 + 0.24 * uMid + 0.22 * uBass), min(0.85, h * 0.72));
       colFb += neb * waveFb * 0.52 * min(1.0, h);
-      float hClampedFb = clamp(uHallucination, 0.0, 1.0);
-      float veilAlphaFb = (uIsFboPass > 0.5)
-        ? 1.0
-        : mix(1.0, clamp(0.26 + 0.16 * uBass + 0.24 * waveFb, 0.20, 0.72), hClampedFb);
+      float veilAlphaFb = (uIsFboPass < 0.5)
+        ? mix(1.0, 0.34, clamp(uHallucination, 0.0, 1.0))
+        : 1.0;
       fragColor = vec4(colFb * veilAlphaFb, veilAlphaFb);
       return;
     }
@@ -208,13 +207,10 @@ void main() {
     finalCol += prismHue * (waveRing * 0.50 + auraBand * 0.40) * min(1.0, h) * vig;
   }
 
-  if (uHallucination <= 0.001 || uIsFboPass > 0.5) {
+  if (uHallucination <= 0.001 || uIsFboPass >= 0.5) {
     fragColor = vec4(finalCol, 1.0);
   } else {
-    float hClamped = clamp(uHallucination, 0.0, 1.0);
-    float veilAlpha = (uIsFboPass > 0.5)
-      ? 1.0
-      : mix(1.0, clamp(0.26 + 0.16 * uBass + 0.24 * waveRing, 0.20, 0.72), hClamped);
+    float veilAlpha = mix(1.0, 0.34, clamp(uHallucination, 0.0, 1.0));
     fragColor = vec4(finalCol * veilAlpha, veilAlpha);
   }
 }`;

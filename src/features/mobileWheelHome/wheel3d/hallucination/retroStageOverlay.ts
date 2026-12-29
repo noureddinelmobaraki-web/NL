@@ -353,7 +353,7 @@ export class RetroStageOverlay {
     const sat = (1.14 + signal.energy * 0.48 * masterOpacity).toFixed(2);
     this.risingLayerEl.style.filter = signal.reducedMotion
       ? 'saturate(1.15)'
-      : `hue-rotate(${hueDeg.toFixed(1)}deg) saturate(${sat}) blur(2px)`;
+      : `hue-rotate(${hueDeg.toFixed(1)}deg) saturate(${sat}) blur(0.8px) brightness(1.16) contrast(1.10)`;
 
     // 1. Rapidly cycle all 33 RetroWorld sections (windowed DOM mounting <= 5)
     this.cycleClockSec += dt;
@@ -386,7 +386,7 @@ export class RetroStageOverlay {
     const scrollStep = signal.recipe.risingScrollSpeed * (1 + signal.mid * 0.45) * dt * motionDamp;
     for (const sec of this.mountedSections.values()) {
       const rank = activeIds.indexOf(sec.id);
-      const targetOp = rank === 0 ? 0.56 : rank === 1 ? 0.38 : rank === 2 ? 0.24 : 0;
+      const targetOp = rank === 0 ? 0.90 : rank === 1 ? 0.68 : rank === 2 ? 0.44 : 0;
       sec.opacity += (targetOp * masterOpacity - sec.opacity) * Math.min(1, dt * 2.1);
       if (sec.opacity < 0.008) {
         if (sec.el.style.display !== 'none') sec.el.style.display = 'none';

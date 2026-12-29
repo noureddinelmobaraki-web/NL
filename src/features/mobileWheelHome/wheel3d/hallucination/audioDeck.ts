@@ -93,8 +93,8 @@ export class SeamlessDualDeckAudio {
   }
 
   /**
-   * Silently pre-buffers Deck A while paused (called at t = 50.0s) so
-   * playback starts instantaneously at t = 60.0s with zero network stall.
+   * Silently pre-buffers Deck A while paused (called at t = 10.0s) so
+   * playback starts instantaneously at t = 20.0s with zero network stall.
    */
   prewarm(): void {
     if (this.disposed || this.prewarmed) return;

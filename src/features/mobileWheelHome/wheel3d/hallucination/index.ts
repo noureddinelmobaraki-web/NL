@@ -2,16 +2,18 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Orchestrator for the lazy-loaded NL 3D Spatial Wheel Hallucination Mode v3.0.
- * Coordinates silent 10s prewarm (t = 50.0s), SeamlessDualDeckAudio, O(1)
- * AudioMapSampler, RetroAssetCache, 5-Act Registry, RetroStageOverlay,
- * prefers-reduced-motion, Escape exit, and visibility suspend.
+ * Orchestrator for the lazy-loaded NL 3D Spatial Wheel Hallucination Mode v4.0.
+ * Coordinates silent 10s prewarm (t = 10.0s -> ignition at t = 20.0s),
+ * SeamlessDualDeckAudio, O(1) AudioMapSampler, RetroAssetCache, 5-Act Registry,
+ * RetroStageOverlay, 16-shape WheelMorphManager, prefers-reduced-motion, Escape
+ * exit, and visibility suspend.
  */
 
 import { createIdleHallucinationState } from '../wheel3dTypes';
 import { RetroAssetCache } from './assetCache';
 import { SeamlessDualDeckAudio } from './audioDeck';
 import { AudioMapSampler, loadAudioMapOnce } from './audioMapSampler';
+import { WheelMorphManager } from './morphManager';
 import { collectSectionAssetUrls, loadRetroAtlasOnce, RetroStageOverlay } from './retroStageOverlay';
 import type {
   HallucinationController,
@@ -31,7 +33,7 @@ function readReducedMotion(): boolean {
 export function createWheel3dHallucinationEngine(
   options: HallucinationEngineOptions,
 ): HallucinationController {
-  const { stage, onExit, onStateUpdate } = options;
+  const { stage, onExit, onStateUpdate, glAssets } = options;
 
   let active = false;
   let exiting = false;
@@ -46,6 +48,7 @@ export function createWheel3dHallucinationEngine(
   const assetCache = new RetroAssetCache({ maxConcurrent: 6, maxWarmImages: 140 });
   const audio = new SeamlessDualDeckAudio();
   const sampler = new AudioMapSampler();
+  const morphManager = new WheelMorphManager(glAssets);
   const overlay = new RetroStageOverlay(
     stage,
     () => {
@@ -118,6 +121,11 @@ export function createWheel3dHallucinationEngine(
     visualState.actProgress = 0;
     visualState.dropIndex = -1;
     visualState.reducedMotion = reducedMotion;
+    visualState.morphKey = null;
+    visualState.morphScale = 1;
+    visualState.morphSpinBoost = 0;
+    visualState.morphFlash = 0;
+    visualState.morphSpinMultiplier = 1;
   };
 
   const warmInitialAssets = (atlas: RetroAtlasData) => {
@@ -142,6 +150,7 @@ export function createWheel3dHallucinationEngine(
     const [mapResult, atlasResult] = await Promise.allSettled([
       loadAudioMapOnce(),
       loadRetroAtlasOnce(),
+      morphManager.prewarm(),
     ]);
 
     if (disposed) return;
@@ -161,6 +170,7 @@ export function createWheel3dHallucinationEngine(
     active = false;
     exiting = false;
     detachListeners();
+    morphManager.reset();
     overlay.dispose();
     audio.dispose();
     assetCache.clear();
@@ -190,6 +200,7 @@ export function createWheel3dHallucinationEngine(
 
       // Start native dual-deck audio synchronously in the same tick
       audio.start();
+      morphManager.start();
       if (paused) {
         audio.setPaused(true);
       }
@@ -213,6 +224,7 @@ export function createWheel3dHallucinationEngine(
     stop(): void {
       if (disposed || !active || exiting) return;
       exiting = true;
+      morphManager.beginExit();
       audio.beginFadeOut(() => {
         if (!disposed) {
           finishTeardown();
@@ -250,6 +262,13 @@ export function createWheel3dHallucinationEngine(
       visualState.dropIndex = signal.dropIndex;
       visualState.reducedMotion = signal.reducedMotion;
 
+      const morph = morphManager.step(safeDt, visualState);
+      visualState.morphKey = morph.renderKey;
+      visualState.morphScale = morph.morphScale;
+      visualState.morphSpinBoost = morph.morphSpinBoost;
+      visualState.morphFlash = morph.morphFlash;
+      visualState.morphSpinMultiplier = morph.targetSpinMultiplier;
+
       overlay.update(signal, env, safeDt, audio.isAudioBlocked());
       onStateUpdate?.(visualState);
       return visualState;
@@ -282,6 +301,7 @@ export function createWheel3dHallucinationEngine(
       active = false;
       exiting = false;
       detachListeners();
+      morphManager.reset();
       overlay.dispose();
       audio.dispose();
       assetCache.clear();

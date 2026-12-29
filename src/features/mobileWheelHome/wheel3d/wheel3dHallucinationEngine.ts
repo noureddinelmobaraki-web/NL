@@ -2,8 +2,8 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Lazy-loaded entry point for the NL 3D Spatial Wheel 60-Second Continuous Spin
- * Psychedelic Retro Hallucination Easter Egg.
+ * Lazy-loaded entry point for the NL 3D Spatial Wheel 20-Second Continuous Spin
+ * Psychedelic Retro Hallucination Easter Egg (silent pre-warm at 10s).
  * Must ONLY be imported dynamically via import('./wheel3dHallucinationEngine').
  */
 
@@ -22,6 +22,12 @@ export {
   evaluateHallucinationChoreography,
   type HallucinationChoreographyPose,
 } from './hallucination/choreography';
+export {
+  FALLBACK_MORPH_CATALOG,
+  WheelMorphManager,
+  type MorphShapeCatalogEntry,
+  type WheelMorphFrameState,
+} from './hallucination/morphManager';
 export type {
   AudioMapActMeta,
   AudioMapData,
@@ -37,4 +43,5 @@ export type {
   RetroOrbitSpriteItem,
   RetroRisingItem,
   RetroRisingSection,
+  WheelMorphGlApi,
 } from './hallucination/types';

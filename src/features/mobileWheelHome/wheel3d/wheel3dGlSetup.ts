@@ -23,6 +23,7 @@ import {
   b64ToBuf,
   loadPackedSceneOnce,
   type GpuAssetHandle,
+  type PackedAsset,
 } from './wheel3dTypes';
 
 const BG_UNIFORMS = [
@@ -78,6 +79,9 @@ export interface Wheel3DGlResources {
   getFboSize: () => { w: number; h: number };
   isAssetsReady: () => boolean;
   resizeRefractFBO: (mainW: number, mainH: number) => void;
+  uploadPackedAsset: (key: string, asset: PackedAsset) => boolean;
+  deletePackedAsset: (key: string) => void;
+  hasGpuAsset: (key: string) => boolean;
   dispose: () => void;
 }
 
@@ -177,44 +181,90 @@ export function createWheel3DGlResources(
   const vortexMesh = buildVortexVao(gl);
 
   const gpuAssets: Record<string, GpuAssetHandle> = {};
+  const coreAssetKeys = new Set<string>([
+    'wedge',
+    'hub',
+    'dockKey',
+    'art0',
+    'art1',
+    'art2',
+    'art3',
+    'art4',
+    'art5',
+    'art6',
+  ]);
   let assetsReady = false;
+
+  const hasGpuAsset = (key: string): boolean =>
+    Object.prototype.hasOwnProperty.call(gpuAssets, key);
+
+  const deletePackedAsset = (key: string): void => {
+    if (coreAssetKeys.has(key)) return;
+    const existing = gpuAssets[key];
+    if (!existing) return;
+    gl.deleteVertexArray(existing.vao);
+    for (const b of existing.buffers) gl.deleteBuffer(b);
+    delete gpuAssets[key];
+  };
+
+  const uploadPackedAsset = (key: string, a: PackedAsset): boolean => {
+    if (isDisposed() || !key || !a || !a.p || !a.n || !a.i || !Array.isArray(a.subs) || a.nv <= 0) {
+      return false;
+    }
+    if (hasGpuAsset(key)) {
+      return true;
+    }
+    const pI16 = new Int16Array(b64ToBuf(a.p));
+    const nI8 = new Int8Array(b64ToBuf(a.n));
+    const idx = new Uint16Array(b64ToBuf(a.i));
+    const pos = new Float32Array(pI16.length);
+    const nrm = new Float32Array(nI8.length);
+    for (let i = 0; i < a.nv; i += 1) {
+      pos[i * 3 + 0] = a.mn[0] + ((pI16[i * 3 + 0] / 32767) * 0.5 + 0.5) * a.sc[0];
+      pos[i * 3 + 1] = a.mn[1] + ((pI16[i * 3 + 1] / 32767) * 0.5 + 0.5) * a.sc[1];
+      pos[i * 3 + 2] = a.mn[2] + ((pI16[i * 3 + 2] / 32767) * 0.5 + 0.5) * a.sc[2];
+      nrm[i * 3 + 0] = nI8[i * 3 + 0] / 127;
+      nrm[i * 3 + 1] = nI8[i * 3 + 1] / 127;
+      nrm[i * 3 + 2] = nI8[i * 3 + 2] / 127;
+    }
+    const vao = gl.createVertexArray();
+    if (!vao) return false;
+    gl.bindVertexArray(vao);
+    const bp = gl.createBuffer();
+    const bn = gl.createBuffer();
+    const bi = gl.createBuffer();
+    if (!bp || !bn || !bi) {
+      gl.bindVertexArray(null);
+      gl.deleteVertexArray(vao);
+      if (bp) gl.deleteBuffer(bp);
+      if (bn) gl.deleteBuffer(bn);
+      if (bi) gl.deleteBuffer(bi);
+      return false;
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, bp);
+    gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bn);
+    gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
+    gl.bindVertexArray(null);
+
+    gpuAssets[key] = { vao, subs: a.subs, buffers: [bp, bn, bi] };
+    return true;
+  };
 
   loadPackedSceneOnce()
     .then((scene) => {
       if (isDisposed()) return;
       for (const [key, a] of Object.entries(scene)) {
-        const pI16 = new Int16Array(b64ToBuf(a.p));
-        const nI8 = new Int8Array(b64ToBuf(a.n));
-        const idx = new Uint16Array(b64ToBuf(a.i));
-        const pos = new Float32Array(pI16.length);
-        const nrm = new Float32Array(nI8.length);
-        for (let i = 0; i < a.nv; i += 1) {
-          pos[i * 3 + 0] = a.mn[0] + ((pI16[i * 3 + 0] / 32767) * 0.5 + 0.5) * a.sc[0];
-          pos[i * 3 + 1] = a.mn[1] + ((pI16[i * 3 + 1] / 32767) * 0.5 + 0.5) * a.sc[1];
-          pos[i * 3 + 2] = a.mn[2] + ((pI16[i * 3 + 2] / 32767) * 0.5 + 0.5) * a.sc[2];
-          nrm[i * 3 + 0] = nI8[i * 3 + 0] / 127;
-          nrm[i * 3 + 1] = nI8[i * 3 + 1] / 127;
-          nrm[i * 3 + 2] = nI8[i * 3 + 2] / 127;
-        }
-        const vao = gl.createVertexArray()!;
-        gl.bindVertexArray(vao);
-        const bp = gl.createBuffer()!;
-        gl.bindBuffer(gl.ARRAY_BUFFER, bp);
-        gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(0);
-        gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0);
-
-        const bn = gl.createBuffer()!;
-        gl.bindBuffer(gl.ARRAY_BUFFER, bn);
-        gl.bufferData(gl.ARRAY_BUFFER, nrm, gl.STATIC_DRAW);
-        gl.enableVertexAttribArray(1);
-        gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 0, 0);
-
-        const bi = gl.createBuffer()!;
-        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bi);
-        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
-
-        gpuAssets[key] = { vao, subs: a.subs, buffers: [bp, bn, bi] };
+        coreAssetKeys.add(key);
+        uploadPackedAsset(key, a);
       }
       assetsReady = true;
     })
@@ -223,9 +273,10 @@ export function createWheel3DGlResources(
     });
 
   const dispose = () => {
-    for (const a of Object.values(gpuAssets)) {
+    for (const [key, a] of Object.entries(gpuAssets)) {
       gl.deleteVertexArray(a.vao);
       for (const b of a.buffers) gl.deleteBuffer(b);
+      delete gpuAssets[key];
     }
     gl.deleteVertexArray(vortexMesh.vao);
     for (const b of vortexMesh.buffers) gl.deleteBuffer(b);
@@ -263,6 +314,9 @@ export function createWheel3DGlResources(
     getFboSize: () => ({ w: fboW, h: fboH }),
     isAssetsReady: () => assetsReady,
     resizeRefractFBO,
+    uploadPackedAsset,
+    deletePackedAsset,
+    hasGpuAsset,
     dispose,
   };
 }

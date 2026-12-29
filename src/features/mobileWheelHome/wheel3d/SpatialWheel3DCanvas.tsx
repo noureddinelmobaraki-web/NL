@@ -30,6 +30,7 @@ import {
   type HallucinationControllerHandle,
   type SpatialWheel3DCanvasProps,
   type Wheel3DEngineState,
+  type WheelMorphGlApi,
 } from './wheel3dTypes';
 import './spatialWheel3d.css';
 
@@ -425,11 +426,22 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
       let prewarmCtrl: HallucinationControllerHandle | null = null;
       let prewarmImportPromise: Promise<HallucinationControllerHandle | null> | null = null;
 
+      const morphGlAssets: WheelMorphGlApi = {
+        uploadPackedAsset: res.uploadPackedAsset,
+        deletePackedAsset: res.deletePackedAsset,
+        hasGpuAsset: res.hasGpuAsset,
+      };
+
       const buildHallucinationController = (
-        factory: (opts: { stage: HTMLDivElement; onExit: () => void }) => HallucinationControllerHandle,
+        factory: (opts: {
+          stage: HTMLDivElement;
+          onExit: () => void;
+          glAssets?: WheelMorphGlApi;
+        }) => HallucinationControllerHandle,
       ): HallucinationControllerHandle => {
         const ctrl = factory({
           stage,
+          glAssets: morphGlAssets,
           onExit: () => {
             const eng = engineRef.current;
             eng.hubSpinChargeSec = 0;
@@ -531,7 +543,7 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
         }
         silenceWheelAudio(false);
 
-        // Zero-wait synchronous ignition when prewarmed at t = 50.0s
+        // Zero-wait synchronous ignition when prewarmed at t = 10.0s (ignites at t = 20.0s)
         if (prewarmCtrl) {
           activateHallucinationController(prewarmCtrl);
           return;

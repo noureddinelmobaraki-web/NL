@@ -67,6 +67,7 @@ export function createWheel3DRenderer(
   const wedgeDepths = new Float32Array(7);
   const wedgeOrder = [0, 1, 2, 3, 4, 5, 6];
   let prevNow = performance.now();
+  let halluBaseSpinDir = 1.0;
 
   const drawAsset = (
     key: string,
@@ -131,17 +132,25 @@ export function createWheel3DRenderer(
     const sStep = TAU / count;
     const prevAngle = e.wheelAngle;
 
+    if (!e.hallucinationActive) {
+      halluBaseSpinDir = e.lastSpinDir >= 0 ? 1.0 : -1.0;
+    }
+
     if (e.hallucinationActive && e.dragMode !== 'spin') {
       // Continuous hypnotic musical spin: never brake or snap to a stop during hallucination
       e.snapTarget = null;
       const hCur = e.hallucination;
       const hScale = hCur.reducedMotion ? 0.22 : 1.0;
-      const dir = e.lastSpinDir >= 0 ? 1.0 : -1.0;
-      const cruiseVel =
-        dir *
+      const baseCruiseMag =
         (6.8 + hCur.energy * 11.5 + hCur.bass * 6.5 + hCur.dropPulse * 14.5 + hCur.actIndex * 2.2) *
         hScale;
-      e.wheelVel += (cruiseVel - e.wheelVel) * (1.0 - Math.exp(-0.55 * dt));
+      const spinMult = Math.max(-4.5, Math.min(4.5, hCur.morphSpinMultiplier ?? 1.0));
+      const morphBoost = hCur.morphSpinBoost ?? 0.0;
+      const cruiseVel = halluBaseSpinDir * baseCruiseMag * spinMult;
+      const boostDir = cruiseVel >= 0 ? 1.0 : -1.0;
+      const targetVel = cruiseVel + boostDir * morphBoost * hScale;
+      const accelRate = morphBoost > 0.5 ? 6.5 : 1.15;
+      e.wheelVel += (targetVel - e.wheelVel) * (1.0 - Math.exp(-accelRate * dt));
       e.wheelAngle += e.wheelVel * dt;
     } else if (e.spinState === 'spooling') {
       const torqueAccel = 18.0 + (62.0 - e.wheelVel) * 1.15;
@@ -202,17 +211,17 @@ export function createWheel3DRenderer(
     const wrappedWheelAngle = ((e.wheelAngle % TAU) + TAU) % TAU;
     e.hubGearAngle -= (e.wheelAngle - prevAngle) * 1.45 - dt * 0.06;
 
-    // 60-second continuous spin charge tracker (silent 10s prewarm at 50s, 1.8s pause grace)
+    // 20-second continuous spin charge tracker (silent 10s prewarm at 10s, 1.8s pause grace)
     if (!e.hallucinationActive && !e.hallucinationLoading && !e.introActive && !e.isOverlay && !e.isOpen) {
       const isActivelySpinning = e.spinState === 'spooling' || instSpeed >= 1.8;
       if (isActivelySpinning) {
         e.hubSpinChargeSec += dt;
         e.hubSpinGraceSec = 0;
-        if (e.hubSpinChargeSec >= 50.0 && e.hallucinationPhase === 'idle') {
+        if (e.hubSpinChargeSec >= 10.0 && e.hallucinationPhase === 'idle') {
           e.hallucinationPhase = 'prewarming';
           e.onPrewarmHallucination?.();
         }
-        if (e.hubSpinChargeSec >= 60.0) {
+        if (e.hubSpinChargeSec >= 20.0) {
           e.hubSpinChargeSec = 0;
           e.hubSpinGraceSec = 0;
           e.onTriggerHallucination?.();
@@ -232,11 +241,17 @@ export function createWheel3DRenderer(
       }
     }
 
-    // Step active hallucination controller (lazy-loaded only after 60s threshold)
+    // Step active hallucination controller (lazy-loaded only after 10s prewarm / 20s threshold)
     e.stepHallucinationFn?.(dt, now);
     const hState = e.hallucination;
     const hInt = hState.intensity;
     const hMotionScale = hState.reducedMotion ? 0.14 : 1.0;
+    const effectiveDropPulse = Math.max(hState.dropPulse, (hState.morphFlash ?? 0) * 0.75);
+    const activeMorphKey =
+      hInt > 0.01 && hState.morphKey && res.hasGpuAsset(hState.morphKey)
+        ? hState.morphKey
+        : null;
+    const morphScale = hInt > 0.001 ? (hState.morphScale ?? 1.0) : 1.0;
 
     // Continuous velocity-coupled space-gyroscope audio (suppressed during intro fly-in and hallucination)
     updateWheelSpinAudio(
@@ -463,12 +478,20 @@ export function createWheel3DRenderer(
       M4.trs(0, 0.02 + ornamentDropY, 0, 0, e.hubGearAngle, 0, hubScale, hubScale, hubScale),
     );
 
+    const morphModel = M4.mul(
+      wheelGroupMat,
+      M4.trs(0, 0, 0, 0, e.wheelAngle, 0, morphScale, morphScale, morphScale),
+    );
+
     const nDraw = Math.min(7, count);
     for (let i = 0; i < nDraw; i += 1) {
       const ang = e.wheelAngle + i * sStep;
       const lift = e.liftHeights[i] * (0.34 + d01 * 0.16);
       const hov = e.hoverWedge === i ? 1.0 : 0.0;
-      wedgeModels[i] = M4.mul(wheelGroupMat, M4.trs(0, lift + hov * 0.04, 0, 0, ang, 0, 1, 1, 1));
+      wedgeModels[i] = M4.mul(
+        wheelGroupMat,
+        M4.trs(0, lift + hov * 0.04, 0, 0, ang, 0, morphScale, morphScale, morphScale),
+      );
 
       const cx = Math.sin(ang) * 1.84;
       const cz = Math.cos(ang) * 1.84;
@@ -540,7 +563,7 @@ export function createWheel3DRenderer(
         gl.uniform1f(res.locBg.uBass, hState.bass);
         gl.uniform1f(res.locBg.uMid, hState.mid);
         gl.uniform1f(res.locBg.uHigh, hState.high);
-        gl.uniform1f(res.locBg.uDropPulse, hState.dropPulse);
+        gl.uniform1f(res.locBg.uDropPulse, effectiveDropPulse);
         gl.uniform1f(res.locBg.uHueShift, hState.hueShift);
         gl.uniform1f(res.locBg.uIsFboPass, isFboPass ? 1.0 : 0.0);
         gl.bindVertexArray(res.emptyVao);
@@ -579,18 +602,38 @@ export function createWheel3DRenderer(
       gl.uniform1f(res.locMain.uBass, hState.bass);
       gl.uniform1f(res.locMain.uMid, hState.mid);
       gl.uniform1f(res.locMain.uHigh, hState.high);
-      gl.uniform1f(res.locMain.uDropPulse, hState.dropPulse);
+      gl.uniform1f(res.locMain.uDropPulse, effectiveDropPulse);
       gl.uniform1f(res.locMain.uHueShift, hState.hueShift);
 
-      if (ornamentVis > 0.01) {
-        drawAsset('hub', hubModel, view, vp, proj, cam, 0.25 + Math.min(0.6, instSpeed * 0.04), 0.0, ZERO3, DEFAULT_SIGMA, false, 0, t);
-      }
-      for (let i = 0; i < nDraw; i += 1) {
-        const hov = e.hoverWedge === i ? 1.0 : 0.0;
-        const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
-        drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t, 0.0, (i / nDraw) * TAU);
+      if (activeMorphKey) {
+        drawAsset(
+          activeMorphKey,
+          morphModel,
+          view,
+          vp,
+          proj,
+          cam,
+          0.65 + hState.energy * 0.35,
+          0.0,
+          ZERO3,
+          DEFAULT_SIGMA,
+          false,
+          0,
+          t,
+          0.0,
+          hState.hueShift,
+        );
+      } else {
         if (ornamentVis > 0.01) {
-          drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
+          drawAsset('hub', hubModel, view, vp, proj, cam, 0.25 + Math.min(0.6, instSpeed * 0.04), 0.0, ZERO3, DEFAULT_SIGMA, false, 0, t);
+        }
+        for (let i = 0; i < nDraw; i += 1) {
+          const hov = e.hoverWedge === i ? 1.0 : 0.0;
+          const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
+          drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t, 0.0, (i / nDraw) * TAU);
+          if (ornamentVis > 0.01) {
+            drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, false, 0, t);
+          }
         }
       }
       if (d01 > 0.02) {
@@ -633,7 +676,7 @@ export function createWheel3DRenderer(
     gl.uniform1f(res.locMain.uBass, hState.bass);
     gl.uniform1f(res.locMain.uMid, hState.mid);
     gl.uniform1f(res.locMain.uHigh, hState.high);
-    gl.uniform1f(res.locMain.uDropPulse, hState.dropPulse);
+    gl.uniform1f(res.locMain.uDropPulse, effectiveDropPulse);
     gl.uniform1f(res.locMain.uHueShift, hState.hueShift);
 
     gl.enable(gl.CULL_FACE);
@@ -643,13 +686,33 @@ export function createWheel3DRenderer(
     gl.depthMask(false);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-    for (let oi = 0; oi < nDraw; oi += 1) {
-      const i = wedgeOrder[oi];
-      const hov = e.hoverWedge === i ? 1.0 : 0.0;
-      const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
-      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0, (i / nDraw) * TAU);
-      if (ornamentVis > 0.01) {
-        drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
+    if (activeMorphKey) {
+      drawAsset(
+        activeMorphKey,
+        morphModel,
+        view,
+        vp,
+        proj,
+        cam,
+        0.65 + hState.energy * 0.35,
+        0.0,
+        ZERO3,
+        DEFAULT_SIGMA,
+        true,
+        0,
+        t,
+        1.0,
+        hState.hueShift,
+      );
+    } else {
+      for (let oi = 0; oi < nDraw; oi += 1) {
+        const i = wedgeOrder[oi];
+        const hov = e.hoverWedge === i ? 1.0 : 0.0;
+        const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
+        drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0, (i / nDraw) * TAU);
+        if (ornamentVis > 0.01) {
+          drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 0, t, 1.0);
+        }
       }
     }
     if (d01 > 0.02) {
@@ -674,13 +737,33 @@ export function createWheel3DRenderer(
     } else {
       gl.disable(gl.BLEND);
     }
-    for (let oi = 0; oi < nDraw; oi += 1) {
-      const i = wedgeOrder[oi];
-      const hov = e.hoverWedge === i ? 1.0 : 0.0;
-      const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
-      drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0, (i / nDraw) * TAU);
-      if (ornamentVis > 0.01) {
-        drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
+    if (activeMorphKey) {
+      drawAsset(
+        activeMorphKey,
+        morphModel,
+        view,
+        vp,
+        proj,
+        cam,
+        0.65 + hState.energy * 0.35,
+        0.0,
+        ZERO3,
+        DEFAULT_SIGMA,
+        true,
+        1,
+        t,
+        1.0,
+        hState.hueShift,
+      );
+    } else {
+      for (let oi = 0; oi < nDraw; oi += 1) {
+        const i = wedgeOrder[oi];
+        const hov = e.hoverWedge === i ? 1.0 : 0.0;
+        const vis = resolveWorldVisual(e.slices[i]?.id ?? 'watch', i);
+        drawAsset('wedge', wedgeModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0, (i / nDraw) * TAU);
+        if (ornamentVis > 0.01) {
+          drawAsset(vis.artKey, artModels[i], view, vp, proj, cam, e.liftHeights[i], hov, ZERO3, DEFAULT_SIGMA, true, 1, t, 1.0);
+        }
       }
     }
     if (hInt > 0.001) {

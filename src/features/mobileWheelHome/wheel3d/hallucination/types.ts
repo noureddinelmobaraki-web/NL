@@ -2,11 +2,15 @@
  * @license
  * Copyright (c) 2026 Noureddin El Mobaraki (NL). All Rights Reserved.
  *
- * Strict TypeScript interfaces for the lazy-loaded 60-second spin
+ * Strict TypeScript interfaces for the lazy-loaded 20-second spin
  * Psychedelic Retro Hallucination engine.
  */
 
-import type { HallucinationControllerHandle, HallucinationVisualState } from '../wheel3dTypes';
+import type {
+  HallucinationControllerHandle,
+  HallucinationVisualState,
+  WheelMorphGlApi,
+} from '../wheel3dTypes';
 
 export type HallucinationActId =
   | 'awakening'
@@ -136,7 +140,8 @@ export interface HallucinationEngineOptions {
   readonly stage: HTMLDivElement;
   readonly onExit: () => void;
   readonly onStateUpdate?: (state: HallucinationVisualState) => void;
+  readonly glAssets?: WheelMorphGlApi;
 }
 
 export type HallucinationController = HallucinationControllerHandle;
-export type { HallucinationVisualState };
+export type { HallucinationVisualState, WheelMorphGlApi };
