@@ -12,6 +12,8 @@ import {
   FLOOR_FS,
   FLOOR_VS,
   FS_TRI_VS,
+  HEAD_FS,
+  HEAD_VS,
   MAIN_FS,
   MAIN_VS,
   TUBE_FS,
@@ -52,11 +54,18 @@ const TUBE_UNIFORMS = [
   'uModel', 'uVP', 'uCam', 'uColor', 'uTime', 'uProgress', 'uHot', 'uDim',
 ] as const;
 
+const HEAD_UNIFORMS = [
+  'uVP', 'uCenterWorld', 'uCamRight', 'uCamUp', 'uSize', 'uPortalOrigin', 'uPortalNormal',
+  'uAtlasA', 'uAtlasB', 'uRectA', 'uRectB', 'uBlend', 'uAlpha', 'uClipY',
+  'uTime', 'uHallucination', 'uBass', 'uDropPulse', 'uHueShift', 'uEffectMixA', 'uEffectMixB', 'uBurst',
+] as const;
+
 export type BgUniformLocs = Record<(typeof BG_UNIFORMS)[number], WebGLUniformLocation | null>;
 export type MainUniformLocs = Record<(typeof MAIN_UNIFORMS)[number], WebGLUniformLocation | null>;
 export type FloorUniformLocs = Record<(typeof FLOOR_UNIFORMS)[number], WebGLUniformLocation | null>;
 export type VortexUniformLocs = Record<(typeof VORTEX_UNIFORMS)[number], WebGLUniformLocation | null>;
 export type TubeUniformLocs = Record<(typeof TUBE_UNIFORMS)[number], WebGLUniformLocation | null>;
+export type HeadUniformLocs = Record<(typeof HEAD_UNIFORMS)[number], WebGLUniformLocation | null>;
 
 export interface Wheel3DGlResources {
   progBg: WebGLProgram;
@@ -64,16 +73,19 @@ export interface Wheel3DGlResources {
   progFloor: WebGLProgram;
   progVortex: WebGLProgram;
   progTube: WebGLProgram;
+  progHead: WebGLProgram;
   locBg: BgUniformLocs;
   locMain: MainUniformLocs;
   locFloor: FloorUniformLocs;
   locVortex: VortexUniformLocs;
   locTube: TubeUniformLocs;
+  locHead: HeadUniformLocs;
   refractFbo: WebGLFramebuffer;
   refractTex: WebGLTexture;
   refractDepth: WebGLRenderbuffer;
   emptyVao: WebGLVertexArrayObject;
   floorVao: WebGLVertexArrayObject;
+  headQuadVao: WebGLVertexArrayObject;
   vortexMesh: ProceduralMeshHandle;
   gpuAssets: Record<string, GpuAssetHandle>;
   getFboSize: () => { w: number; h: number };
@@ -129,12 +141,14 @@ export function createWheel3DGlResources(
   const progFloor = link(FLOOR_VS, FLOOR_FS);
   const progVortex = link(VORTEX_VS, VORTEX_FS);
   const progTube = link(TUBE_VS, TUBE_FS);
+  const progHead = link(HEAD_VS, HEAD_FS);
 
   const locBg = cacheLocs(progBg, BG_UNIFORMS);
   const locMain = cacheLocs(progMain, MAIN_UNIFORMS);
   const locFloor = cacheLocs(progFloor, FLOOR_UNIFORMS);
   const locVortex = cacheLocs(progVortex, VORTEX_UNIFORMS);
   const locTube = cacheLocs(progTube, TUBE_UNIFORMS);
+  const locHead = cacheLocs(progHead, HEAD_UNIFORMS);
 
   const refractFbo = gl.createFramebuffer()!;
   const refractTex = gl.createTexture()!;
@@ -173,6 +187,18 @@ export function createWheel3DGlResources(
   gl.bufferData(
     gl.ARRAY_BUFFER,
     new Float32Array([-1, -1, 1, -1, 1, 1, -1, -1, 1, 1, -1, 1]),
+    gl.STATIC_DRAW,
+  );
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+  const headQuadVao = gl.createVertexArray()!;
+  gl.bindVertexArray(headQuadVao);
+  const headQuadBuf = gl.createBuffer()!;
+  gl.bindBuffer(gl.ARRAY_BUFFER, headQuadBuf);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-0.5, -0.5, 0.5, -0.5, 0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5]),
     gl.STATIC_DRAW,
   );
   gl.enableVertexAttribArray(0);
@@ -280,6 +306,8 @@ export function createWheel3DGlResources(
     }
     gl.deleteVertexArray(vortexMesh.vao);
     for (const b of vortexMesh.buffers) gl.deleteBuffer(b);
+    gl.deleteVertexArray(headQuadVao);
+    gl.deleteBuffer(headQuadBuf);
     gl.deleteVertexArray(floorVao);
     gl.deleteBuffer(floorBuf);
     gl.deleteVertexArray(emptyVao);
@@ -291,6 +319,7 @@ export function createWheel3DGlResources(
     gl.deleteProgram(progFloor);
     gl.deleteProgram(progVortex);
     gl.deleteProgram(progTube);
+    gl.deleteProgram(progHead);
   };
 
   return {
@@ -299,16 +328,19 @@ export function createWheel3DGlResources(
     progFloor,
     progVortex,
     progTube,
+    progHead,
     locBg,
     locMain,
     locFloor,
     locVortex,
     locTube,
+    locHead,
     refractFbo,
     refractTex,
     refractDepth,
     emptyVao,
     floorVao,
+    headQuadVao,
     vortexMesh,
     gpuAssets,
     getFboSize: () => ({ w: fboW, h: fboH }),

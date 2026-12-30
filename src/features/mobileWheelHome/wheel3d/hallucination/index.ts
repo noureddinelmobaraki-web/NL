@@ -13,7 +13,10 @@ import { createIdleHallucinationState } from '../wheel3dTypes';
 import { RetroAssetCache } from './assetCache';
 import { SeamlessDualDeckAudio } from './audioDeck';
 import { AudioMapSampler, loadAudioMapOnce } from './audioMapSampler';
+import { buildHeadCollarPackedAsset, HEAD_COLLAR_ASSET_KEY } from './headCollarMesh';
+import { HeadImpostorManager } from './headImpostor';
 import { WheelMorphManager } from './morphManager';
+import { NLHeadChainOverlay } from './nlHeadChainOverlay';
 import { collectSectionAssetUrls, loadRetroAtlasOnce, RetroStageOverlay } from './retroStageOverlay';
 import type {
   HallucinationController,
@@ -33,7 +36,7 @@ function readReducedMotion(): boolean {
 export function createWheel3dHallucinationEngine(
   options: HallucinationEngineOptions,
 ): HallucinationController {
-  const { stage, onExit, onStateUpdate, glAssets } = options;
+  const { stage, onExit, onStateUpdate, glAssets, gl } = options;
 
   let active = false;
   let exiting = false;
@@ -49,6 +52,10 @@ export function createWheel3dHallucinationEngine(
   const audio = new SeamlessDualDeckAudio();
   const sampler = new AudioMapSampler();
   const morphManager = new WheelMorphManager(glAssets);
+  const headImpostor = new HeadImpostorManager(stage, gl);
+  const nlHeadChain = new NLHeadChainOverlay(stage, (eff, ring) =>
+    headImpostor.getAtlasImage(eff, ring),
+  );
   const overlay = new RetroStageOverlay(
     stage,
     () => {
@@ -59,6 +66,12 @@ export function createWheel3dHallucinationEngine(
     },
     assetCache,
   );
+
+  const ensureHeadCollarUploaded = () => {
+    if (!disposed && glAssets && !glAssets.hasGpuAsset(HEAD_COLLAR_ASSET_KEY)) {
+      glAssets.uploadPackedAsset(HEAD_COLLAR_ASSET_KEY, buildHeadCollarPackedAsset());
+    }
+  };
 
   const visualState: HallucinationVisualState = createIdleHallucinationState();
   visualState.reducedMotion = reducedMotion;
@@ -126,6 +139,7 @@ export function createWheel3dHallucinationEngine(
     visualState.morphSpinBoost = 0;
     visualState.morphFlash = 0;
     visualState.morphSpinMultiplier = 1;
+    visualState.headFrame = null;
   };
 
   const warmInitialAssets = (atlas: RetroAtlasData) => {
@@ -146,6 +160,8 @@ export function createWheel3dHallucinationEngine(
   const runPrewarm = async (): Promise<void> => {
     if (disposed) return;
     audio.prewarm();
+    headImpostor.prewarm();
+    ensureHeadCollarUploaded();
 
     const [mapResult, atlasResult] = await Promise.allSettled([
       loadAudioMapOnce(),
@@ -171,6 +187,9 @@ export function createWheel3dHallucinationEngine(
     exiting = false;
     detachListeners();
     morphManager.reset();
+    nlHeadChain.dispose();
+    headImpostor.dispose();
+    glAssets?.deletePackedAsset(HEAD_COLLAR_ASSET_KEY);
     overlay.dispose();
     audio.dispose();
     assetCache.clear();
@@ -201,6 +220,9 @@ export function createWheel3dHallucinationEngine(
       // Start native dual-deck audio synchronously in the same tick
       audio.start();
       morphManager.start();
+      ensureHeadCollarUploaded();
+      headImpostor.start();
+      nlHeadChain.start();
       if (paused) {
         audio.setPaused(true);
       }
@@ -225,6 +247,8 @@ export function createWheel3dHallucinationEngine(
       if (disposed || !active || exiting) return;
       exiting = true;
       morphManager.beginExit();
+      headImpostor.beginExit();
+      nlHeadChain.beginExit();
       audio.beginFadeOut(() => {
         if (!disposed) {
           finishTeardown();
@@ -232,7 +256,7 @@ export function createWheel3dHallucinationEngine(
       });
     },
 
-    step(dt: number, _nowMs: number): HallucinationVisualState {
+    step(dt: number, _nowMs: number, camYaw = 0, camPitch = 0.58): HallucinationVisualState {
       if (disposed || !active) {
         return visualState;
       }
@@ -268,8 +292,16 @@ export function createWheel3dHallucinationEngine(
       visualState.morphSpinBoost = morph.morphSpinBoost;
       visualState.morphFlash = morph.morphFlash;
       visualState.morphSpinMultiplier = morph.targetSpinMultiplier;
+      visualState.headFrame = headImpostor.step(
+        safeDt,
+        signal,
+        camYaw,
+        camPitch,
+        morph.hasSolidCenter,
+      );
 
       overlay.update(signal, env, safeDt, audio.isAudioBlocked());
+      nlHeadChain.step(safeDt, signal);
       onStateUpdate?.(visualState);
       return visualState;
     },
@@ -302,6 +334,9 @@ export function createWheel3dHallucinationEngine(
       exiting = false;
       detachListeners();
       morphManager.reset();
+      nlHeadChain.dispose();
+      headImpostor.dispose();
+      glAssets?.deletePackedAsset(HEAD_COLLAR_ASSET_KEY);
       overlay.dispose();
       audio.dispose();
       assetCache.clear();

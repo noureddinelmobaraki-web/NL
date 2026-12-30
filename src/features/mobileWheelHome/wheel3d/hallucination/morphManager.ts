@@ -21,6 +21,7 @@ export interface WheelMorphFrameState {
   readonly morphSpinBoost: number;
   readonly morphFlash: number;
   readonly targetSpinMultiplier: number;
+  readonly hasSolidCenter: boolean;
 }
 
 type IdleHandle = { kind: 'idle' | 'timeout'; id: number };
@@ -257,7 +258,7 @@ export class WheelMorphManager {
   }
 
   step(dt: number, hState: HallucinationVisualState): WheelMorphFrameState {
-    if (!this.active) return { renderKey: null, morphScale: 1, morphSpinBoost: 0, morphFlash: 0, targetSpinMultiplier: 1 };
+    if (!this.active) return { renderKey: null, morphScale: 1, morphSpinBoost: 0, morphFlash: 0, targetSpinMultiplier: 1, hasSolidCenter: false };
     const safeDt = clamp(dt, 0.001, 0.05);
     if (this.transitioning) {
       this.transitionT = Math.min(1, this.transitionT + safeDt / TRANSITION_SEC);
@@ -293,7 +294,9 @@ export class WheelMorphManager {
     const clampedMult = hState.reducedMotion ? clamp(rawMult, -1.2, 1.2) : clamp(rawMult, -4.5, 4.5);
     this.spinMult += (clampedMult - this.spinMult) * (1.0 - Math.exp(-3.2 * safeDt));
     const renderKey = this.currentKey !== DEFAULT_WHEEL_KEY && this.glApi?.hasGpuAsset(this.currentKey) ? this.currentKey : null;
-    return { renderKey, morphScale: this.morphScale, morphSpinBoost: this.morphSpinBoost, morphFlash: this.morphFlash, targetSpinMultiplier: this.spinMult };
+    const solidCheckKey = this.transitioning && !this.swappedMid && this.pendingNextKey ? this.pendingNextKey : this.currentKey;
+    const hasSolidCenter = solidCheckKey !== DEFAULT_WHEEL_KEY && Boolean(this.catalogByKey.get(solidCheckKey)?.hasSolidCenter);
+    return { renderKey, morphScale: this.morphScale, morphSpinBoost: this.morphSpinBoost, morphFlash: this.morphFlash, targetSpinMultiplier: this.spinMult, hasSolidCenter };
   }
 
   reset(): void {

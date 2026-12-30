@@ -68,6 +68,8 @@ export function createWheel3DRenderer(
   const wedgeOrder = [0, 1, 2, 3, 4, 5, 6];
   let prevNow = performance.now();
   let halluBaseSpinDir = 1.0;
+  let lastCurYaw = 0.0;
+  let lastCurPitch = 0.58;
 
   const drawAsset = (
     key: string,
@@ -242,7 +244,7 @@ export function createWheel3DRenderer(
     }
 
     // Step active hallucination controller (lazy-loaded only after 10s prewarm / 20s threshold)
-    e.stepHallucinationFn?.(dt, now);
+    e.stepHallucinationFn?.(dt, now, lastCurYaw, lastCurPitch);
     const hState = e.hallucination;
     const hInt = hState.intensity;
     const hMotionScale = hState.reducedMotion ? 0.14 : 1.0;
@@ -421,6 +423,8 @@ export function createWheel3DRenderer(
         ? Math.max(-1.46, Math.min(1.48, introPitchTarget))
         : Math.max(minPitch, Math.min(1.48, basePitch + e.userPitchOff + e.hallucinationUnwindPitch));
     const curYaw = e.userYaw + introYawOff + e.hallucinationUnwindYaw;
+    lastCurYaw = curYaw;
+    lastCurPitch = curPitch;
 
     const lookX = e.panX;
     const lookY = (e.isMobile ? 0.10 + d01 * 1.05 : 0.15 + d01 * 1.10) + e.panY;
@@ -482,6 +486,18 @@ export function createWheel3DRenderer(
       wheelGroupMat,
       M4.trs(0, 0, 0, 0, e.wheelAngle, 0, morphScale, morphScale, morphScale),
     );
+
+    const headFrame = hInt > 0.001 ? (hState.headFrame ?? null) : null;
+    let collarModel: Float32Array | null = null;
+    if (headFrame && headFrame.rise > 0.002 && res.hasGpuAsset('headCollar')) {
+      const cRise = headFrame.rise;
+      const cScale = 0.55 + 0.45 * cRise;
+      const cDropY = -0.55 * (1.0 - cRise);
+      collarModel = M4.mul(
+        wheelGroupMat,
+        M4.trs(0, cDropY, 0, 0, e.wheelAngle * 0.25, 0, cScale, cScale, cScale),
+      );
+    }
 
     const nDraw = Math.min(7, count);
     for (let i = 0; i < nDraw; i += 1) {
@@ -636,6 +652,25 @@ export function createWheel3DRenderer(
           }
         }
       }
+      if (collarModel) {
+        drawAsset(
+          'headCollar',
+          collarModel,
+          view,
+          vp,
+          proj,
+          cam,
+          0.65 + hState.energy * 0.35,
+          0.0,
+          ZERO3,
+          DEFAULT_SIGMA,
+          false,
+          0,
+          t,
+          0.0,
+          hState.hueShift,
+        );
+      }
       if (d01 > 0.02) {
         for (const s of slots) {
           const slide = Math.min(1.0, Math.max(0.0, (d01 - s.k * 0.03) * 1.45));
@@ -658,6 +693,110 @@ export function createWheel3DRenderer(
     // Pass 2: Main Canvas 1.0x MSAA
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     renderBackdropAndCore(canvas.width, canvas.height, false);
+
+    // Pass 2.5: Recalibrated Center 3D Head Billboard (single hardware Z-writing pass)
+    if (headFrame && headFrame.rise > 0.002) {
+      const rise = headFrame.rise;
+      const riseScale = 0.62 + 0.38 * rise;
+      const beatScale = 1.0 + hState.bass * 0.045 + effectiveDropPulse * 0.09;
+      const quadW = 2.25 * riseScale * beatScale * headFrame.scaleMult;
+      const quadH = 2.25 * riseScale * beatScale * headFrame.scaleMult;
+      const localY = 1.08 - 1.15 * (1.0 - rise);
+      const headAlpha = Math.min(1.0, rise * Math.min(1.0, hInt * 1.25));
+      const clipY = -0.10 * (1.0 - rise) - 0.14 * rise;
+
+      const pNx = wheelGroupMat[4];
+      const pNy = wheelGroupMat[5];
+      const pNz = wheelGroupMat[6];
+      const invPLen = 1.0 / (Math.hypot(pNx, pNy, pNz) || 1.0);
+      const normX = pNx * invPLen;
+      const normY = pNy * invPLen;
+      const normZ = pNz * invPLen;
+
+      const centerX = pNx * localY + wheelGroupMat[12];
+      const centerY = pNy * localY + wheelGroupMat[13];
+      const centerZ = pNz * localY + wheelGroupMat[14];
+
+      const camRightX = view[0];
+      const camRightY = view[4];
+      const camRightZ = view[8];
+      const camUpX = view[1];
+      const camUpY = view[5];
+      const camUpZ = view[9];
+
+      if (headFrame.texA && headFrame.texB) {
+        gl.useProgram(res.progHead);
+        gl.disable(gl.CULL_FACE);
+        gl.enable(gl.DEPTH_TEST);
+        gl.depthFunc(gl.LEQUAL);
+        gl.depthMask(true);
+        gl.enable(gl.BLEND);
+        gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, headFrame.texA);
+        gl.uniform1i(res.locHead.uAtlasA, 0);
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, headFrame.texB);
+        gl.uniform1i(res.locHead.uAtlasB, 1);
+
+        gl.uniformMatrix4fv(res.locHead.uVP, false, vp);
+        gl.uniform3f(res.locHead.uCenterWorld, centerX, centerY, centerZ);
+        gl.uniform3f(res.locHead.uCamRight, camRightX, camRightY, camRightZ);
+        gl.uniform3f(res.locHead.uCamUp, camUpX, camUpY, camUpZ);
+        gl.uniform2f(res.locHead.uSize, quadW, quadH);
+        gl.uniform3f(res.locHead.uPortalOrigin, wheelGroupMat[12], wheelGroupMat[13], wheelGroupMat[14]);
+        gl.uniform3f(res.locHead.uPortalNormal, normX, normY, normZ);
+        gl.uniform4f(res.locHead.uRectA, headFrame.rectA[0], headFrame.rectA[1], headFrame.rectA[2], headFrame.rectA[3]);
+        gl.uniform4f(res.locHead.uRectB, headFrame.rectB[0], headFrame.rectB[1], headFrame.rectB[2], headFrame.rectB[3]);
+        gl.uniform1f(res.locHead.uBlend, headFrame.blend);
+        gl.uniform1f(res.locHead.uAlpha, headAlpha);
+        gl.uniform1f(res.locHead.uClipY, clipY);
+        gl.uniform1f(res.locHead.uTime, t);
+        gl.uniform1f(res.locHead.uHallucination, hInt);
+        gl.uniform1f(res.locHead.uBass, hState.bass);
+        gl.uniform1f(res.locHead.uDropPulse, effectiveDropPulse);
+        gl.uniform1f(res.locHead.uHueShift, hState.hueShift);
+        gl.uniform1f(res.locHead.uEffectMixA, headFrame.effectModeA);
+        gl.uniform1f(res.locHead.uEffectMixB, headFrame.effectModeB);
+        gl.uniform1f(res.locHead.uBurst, headFrame.burst);
+
+        gl.bindVertexArray(res.headQuadVao);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, null);
+      } else if (headFrame.syncDomFallback) {
+        const cProj = M4.project([centerX, centerY, centerZ], vp, vw, vh);
+        const topProj = M4.project(
+          [centerX + camUpX * quadH * 0.5, centerY + camUpY * quadH * 0.5, centerZ + camUpZ * quadH * 0.5],
+          vp,
+          vw,
+          vh,
+        );
+        const botProj = M4.project(
+          [centerX - camUpX * quadH * 0.5, centerY - camUpY * quadH * 0.5, centerZ - camUpZ * quadH * 0.5],
+          vp,
+          vw,
+          vh,
+        );
+        const portalProj = M4.project(
+          [pNx * clipY + wheelGroupMat[12], pNy * clipY + wheelGroupMat[13], pNz * clipY + wheelGroupMat[14]],
+          vp,
+          vw,
+          vh,
+        );
+        if (cProj && topProj && botProj) {
+          const pxH = Math.abs(botProj.y - topProj.y);
+          const clipBottomPct = portalProj
+            ? Math.max(0, Math.min(100, ((botProj.y - portalProj.y) / Math.max(1, pxH)) * 100))
+            : 0;
+          headFrame.syncDomFallback(cProj.x, cProj.y, pxH, pxH, headAlpha, clipBottomPct);
+        }
+      }
+    }
 
     // Pass 3: Dual-Pass Photorealistic Borosilicate Optical Crystal Glass
     gl.useProgram(res.progMain);
@@ -715,6 +854,25 @@ export function createWheel3DRenderer(
         }
       }
     }
+    if (collarModel) {
+      drawAsset(
+        'headCollar',
+        collarModel,
+        view,
+        vp,
+        proj,
+        cam,
+        0.65 + hState.energy * 0.35,
+        0.0,
+        ZERO3,
+        DEFAULT_SIGMA,
+        true,
+        0,
+        t,
+        1.0,
+        hState.hueShift,
+      );
+    }
     if (d01 > 0.02) {
       for (const s of slots) {
         const slide = Math.min(1.0, Math.max(0.0, (d01 - s.k * 0.03) * 1.45));
@@ -766,6 +924,25 @@ export function createWheel3DRenderer(
         }
       }
     }
+    if (collarModel) {
+      drawAsset(
+        'headCollar',
+        collarModel,
+        view,
+        vp,
+        proj,
+        cam,
+        0.65 + hState.energy * 0.35,
+        0.0,
+        ZERO3,
+        DEFAULT_SIGMA,
+        true,
+        1,
+        t,
+        1.0,
+        hState.hueShift,
+      );
+    }
     if (hInt > 0.001) {
       gl.disable(gl.BLEND);
     }
@@ -788,13 +965,14 @@ export function createWheel3DRenderer(
     gl.bindTexture(gl.TEXTURE_2D, null);
     gl.activeTexture(gl.TEXTURE0);
 
-    // Pass 4: Fast-Spin 3D Volumetric Wrapping Orbital Light-Trail Ribbon (Seamless C^inf)
+    // Pass 4: Fast-Spin 3D Volumetric Wrapping Orbital Light-Trail Ribbon (Depth-Tested behind Head)
     if (spinIntensity > 0.004) {
       gl.useProgram(res.progVortex);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      gl.depthMask(false);
       gl.enable(gl.BLEND);
       gl.blendFuncSeparate(gl.ONE, gl.ONE, gl.ZERO, gl.ONE);
-      gl.disable(gl.DEPTH_TEST);
-      gl.depthMask(false);
       gl.uniformMatrix4fv(res.locVortex.uModel, false, wheelGroupMat);
       gl.uniformMatrix4fv(res.locVortex.uVP, false, vp);
       gl.uniform1f(res.locVortex.uTime, t);
@@ -804,7 +982,6 @@ export function createWheel3DRenderer(
       gl.uniform3fv(res.locVortex.uActiveRgb, activeVis.rgb);
       gl.bindVertexArray(res.vortexMesh.vao);
       gl.drawElements(gl.TRIANGLES, res.vortexMesh.count, gl.UNSIGNED_SHORT, 0);
-      gl.enable(gl.DEPTH_TEST);
     }
 
     // Pass 5: Hollow Borosilicate Conduits + Non-Overlapping Bespoke SVG Spirit Cards
@@ -837,7 +1014,12 @@ export function createWheel3DRenderer(
         const prog = Math.min(1.0, Math.max(0.0, (d01 - 0.14 - s.k * 0.035) * 1.65));
         const el = cardElsRef.current[s.k];
         if (prog <= 0.02) {
-          if (el) el.style.display = 'none';
+          if (el) {
+            el.style.display = 'none';
+            if (el.getAttribute('data-settled') === 'true') el.setAttribute('data-settled', 'false');
+            if (el.dataset.settledTx !== undefined) delete el.dataset.settledTx;
+            if (el.dataset.settledTy !== undefined) delete el.dataset.settledTy;
+          }
           continue;
         }
         const isHot = e.hoverSlot === s.k ? 1.0 : 0.0;
@@ -858,6 +1040,9 @@ export function createWheel3DRenderer(
             projected.push({ k: s.k, el, cx, cy, fade });
           } else {
             el.style.display = 'none';
+            if (el.getAttribute('data-settled') === 'true') el.setAttribute('data-settled', 'false');
+            if (el.dataset.settledTx !== undefined) delete el.dataset.settledTx;
+            if (el.dataset.settledTy !== undefined) delete el.dataset.settledTy;
           }
         }
       }
@@ -896,21 +1081,51 @@ export function createWheel3DRenderer(
         }
       }
 
-      const settled = d01 > 0.96 && Math.abs(e.diveVel) < 0.02;
+      const settled =
+        d01 > 0.96 &&
+        Math.abs(e.diveVel) < 0.02 &&
+        Math.abs(e.wheelVel) < 0.05 &&
+        e.dragMode === null;
       for (const box of projected) {
-        const tx = settled ? `${Math.round(box.cx)}px` : `${box.cx.toFixed(1)}px`;
-        const ty = settled ? `${Math.round(box.cy)}px` : `${box.cy.toFixed(1)}px`;
-        const op = box.fade.toFixed(2);
-        const sc = (0.88 + 0.12 * box.fade).toFixed(3);
+        let tx: string;
+        let ty: string;
+        if (settled) {
+          const rx = Math.round(box.cx);
+          const ry = Math.round(box.cy);
+          const prevTx = box.el.dataset.settledTx !== undefined ? Number(box.el.dataset.settledTx) : null;
+          const prevTy = box.el.dataset.settledTy !== undefined ? Number(box.el.dataset.settledTy) : null;
+          const nextTx = prevTx === null || Math.abs(rx - prevTx) >= 2 ? rx : prevTx;
+          const nextTy = prevTy === null || Math.abs(ry - prevTy) >= 2 ? ry : prevTy;
+          if (prevTx !== nextTx) box.el.dataset.settledTx = String(nextTx);
+          if (prevTy !== nextTy) box.el.dataset.settledTy = String(nextTy);
+          tx = `${nextTx}px`;
+          ty = `${nextTy}px`;
+        } else {
+          if (box.el.dataset.settledTx !== undefined) delete box.el.dataset.settledTx;
+          if (box.el.dataset.settledTy !== undefined) delete box.el.dataset.settledTy;
+          tx = `${box.cx.toFixed(1)}px`;
+          ty = `${box.cy.toFixed(1)}px`;
+        }
+        const op = settled && box.fade > 0.96 ? '1' : box.fade.toFixed(2);
+        const sc = settled && box.fade > 0.96 ? '1' : (0.88 + 0.12 * box.fade).toFixed(3);
         if (box.el.style.display !== 'flex') box.el.style.display = 'flex';
         if (box.el.style.getPropertyValue('--tx') !== tx) box.el.style.setProperty('--tx', tx);
         if (box.el.style.getPropertyValue('--ty') !== ty) box.el.style.setProperty('--ty', ty);
         if (box.el.style.opacity !== op) box.el.style.opacity = op;
         if (box.el.style.getPropertyValue('--s') !== sc) box.el.style.setProperty('--s', sc);
+        const settledVal = settled ? 'true' : 'false';
+        if (box.el.getAttribute('data-settled') !== settledVal) {
+          box.el.setAttribute('data-settled', settledVal);
+        }
       }
     } else {
       for (const el of cardElsRef.current) {
-        if (el) el.style.display = 'none';
+        if (el) {
+          el.style.display = 'none';
+          if (el.getAttribute('data-settled') === 'true') el.setAttribute('data-settled', 'false');
+          if (el.dataset.settledTx !== undefined) delete el.dataset.settledTx;
+          if (el.dataset.settledTy !== undefined) delete el.dataset.settledTy;
+        }
       }
     }
 

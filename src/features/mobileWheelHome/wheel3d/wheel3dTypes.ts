@@ -78,6 +78,27 @@ export interface WheelMorphGlApi {
   hasGpuAsset: (key: string) => boolean;
 }
 
+export interface HeadImpostorRenderFrame {
+  readonly texA: WebGLTexture | null;
+  readonly texB: WebGLTexture | null;
+  readonly rectA: readonly [number, number, number, number];
+  readonly rectB: readonly [number, number, number, number];
+  readonly blend: number;
+  readonly rise: number;
+  readonly effectModeA: number;
+  readonly effectModeB: number;
+  readonly burst: number;
+  readonly scaleMult: number;
+  readonly syncDomFallback?: (
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    alpha: number,
+    clipBottomPct: number,
+  ) => void;
+}
+
 export interface HallucinationVisualState {
   intensity: number;
   bass: number;
@@ -98,13 +119,14 @@ export interface HallucinationVisualState {
   morphSpinBoost?: number;
   morphFlash?: number;
   morphSpinMultiplier?: number;
+  headFrame?: HeadImpostorRenderFrame | null;
 }
 
 export interface HallucinationControllerHandle {
   prewarm: () => Promise<void>;
   start: () => Promise<void>;
   stop: () => void;
-  step: (dt: number, nowMs: number) => HallucinationVisualState;
+  step: (dt: number, nowMs: number, camYaw?: number, camPitch?: number) => HallucinationVisualState;
   setPaused: (paused: boolean) => void;
   unlockAudioFromGesture: () => void;
   isActive: () => boolean;
@@ -133,6 +155,7 @@ export function createIdleHallucinationState(): HallucinationVisualState {
     morphSpinBoost: 0,
     morphFlash: 0,
     morphSpinMultiplier: 1,
+    headFrame: null,
   };
 }
 
@@ -208,7 +231,7 @@ export interface Wheel3DEngineState {
   onPrewarmHallucination?: () => void;
   onAbortPrewarmHallucination?: () => void;
   onTriggerHallucination?: () => void;
-  stepHallucinationFn: ((dt: number, nowMs: number) => void) | null;
+  stepHallucinationFn: ((dt: number, nowMs: number, camYaw?: number, camPitch?: number) => void) | null;
   showToast: (msg: string) => void;
   setIsWorldOpen: (open: boolean) => void;
   setHoverSlot: (slot: number) => void;

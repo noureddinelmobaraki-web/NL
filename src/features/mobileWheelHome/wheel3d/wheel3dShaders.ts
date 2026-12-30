@@ -470,6 +470,12 @@ void main() {
               : (uMatKind == 7) ? vec3(1.00, 0.78, 0.14)
               : (length(uTint) > 0.05 ? uTint : vec3(1.0, 0.82, 0.24));
     float pulse = 0.90 + 0.10 * sin(uTime * 3.2);
+    if (uMatKind == 6 && uHallucination > 0.001) {
+      float hP = clamp(uHallucination, 0.0, 1.25);
+      vec3 plasmaShift = 0.55 + 0.45 * cos(uHueShift + atan(vLocalPos.x, vLocalPos.z) * 2.0 + vec3(0.0, 2.094, 4.189));
+      eCol = mix(eCol, plasmaShift, min(0.85, hP * 0.75));
+      pulse *= (1.0 + (uBass * 0.45 + uDropPulse * 0.75) * min(1.0, hP));
+    }
     vec3 col = eCol * (1.85 + (1.0 - ndv) * 0.85 + uActive * 0.85 + uSpinIntensity * 0.95) * pulse;
     fragColor = vec4(pow(acesFilm(col), vec3(1.0 / 2.2)), 1.0);
     return;
@@ -688,4 +694,109 @@ void main() {
   vec3 col = pow(acesTube(colLin), vec3(1.0 / 2.2));
   float alpha = clamp((0.36 + glassRim * 0.52 + innerCore * 0.46 + pulse * 0.32 + spec1 * 0.65) * (0.85 + uHot * 0.25) * uDim, 0.14, 0.96);
   fragColor = vec4(col * alpha, alpha);
+}`;
+
+export const HEAD_VS = `#version 300 es
+precision highp float;
+layout(location=0) in vec2 aQuad;
+uniform mat4 uVP;
+uniform vec3 uCenterWorld;
+uniform vec3 uCamRight;
+uniform vec3 uCamUp;
+uniform vec2 uSize;
+uniform vec3 uPortalOrigin;
+uniform vec3 uPortalNormal;
+out vec2 vUV;
+out float vPortalHeight;
+void main() {
+  vec3 worldPos = uCenterWorld
+    + uCamRight * (aQuad.x * uSize.x)
+    + uCamUp * (aQuad.y * uSize.y);
+  vUV = vec2(aQuad.x + 0.5, 0.5 - aQuad.y);
+  vPortalHeight = dot(worldPos - uPortalOrigin, uPortalNormal);
+  gl_Position = uVP * vec4(worldPos, 1.0);
+}`;
+
+export const HEAD_FS = `#version 300 es
+precision highp float;
+in vec2 vUV;
+in float vPortalHeight;
+uniform sampler2D uAtlasA;
+uniform sampler2D uAtlasB;
+uniform vec4 uRectA;
+uniform vec4 uRectB;
+uniform float uBlend;
+uniform float uAlpha;
+uniform float uClipY;
+uniform float uTime;
+uniform float uHallucination;
+uniform float uBass;
+uniform float uDropPulse;
+uniform float uHueShift;
+uniform float uEffectMixA;
+uniform float uEffectMixB;
+uniform float uBurst;
+out vec4 fragColor;
+
+vec4 sampleHeadCell(sampler2D atlas, vec4 rect, vec2 localUv, float split) {
+  vec2 uvG = rect.xy + clamp(localUv, 0.002, 0.998) * rect.zw;
+  vec2 uvR = rect.xy + clamp(vec2(localUv.x + split, localUv.y), 0.002, 0.998) * rect.zw;
+  vec2 uvB = rect.xy + clamp(vec2(localUv.x - split, localUv.y), 0.002, 0.998) * rect.zw;
+  vec4 gSample = texture(atlas, uvG);
+  float rVal = texture(atlas, uvR).r;
+  float bVal = texture(atlas, uvB).b;
+  return vec4(rVal, gSample.g, bVal, gSample.a);
+}
+
+void main() {
+  float portalClip = smoothstep(uClipY - 0.14, uClipY + 0.06, vPortalHeight);
+  if (portalClip <= 0.002) discard;
+
+  float bottomToTop = 1.0 - vUV.y;
+  float neckFeather = smoothstep(0.0, 0.10, bottomToTop);
+
+  float hAmt = clamp(uHallucination, 0.0, 1.25);
+  float waveAmp = (0.0045 + uBass * 0.006 + uBurst * 0.010) * hAmt;
+  vec2 warpedUv = vec2(
+    clamp(vUV.x + sin(bottomToTop * 20.0 + uTime * 5.2) * waveAmp, 0.002, 0.998),
+    clamp(vUV.y, 0.002, 0.998)
+  );
+
+  float split = (0.003 + uBass * 0.005 + uDropPulse * 0.010 + uBurst * 0.012) * min(1.0, hAmt);
+  vec4 colA = sampleHeadCell(uAtlasA, uRectA, warpedUv, split);
+  vec4 colB = sampleHeadCell(uAtlasB, uRectB, warpedUv, split);
+  float blendF = clamp(uBlend, 0.0, 1.0);
+  vec4 blended = mix(colA, colB, blendF);
+
+  float maskMul = uAlpha * portalClip * neckFeather;
+  float finalAlpha = blended.a * maskMul;
+  if (finalAlpha < 0.14) discard;
+
+  vec3 premulRgb = blended.rgb * maskMul;
+  float scanShimmer = 0.95 + 0.05 * sin(bottomToTop * 160.0 - uTime * 9.0);
+  premulRgb *= scanShimmer;
+
+  vec3 hueTint = 0.62 + 0.48 * cos(uHueShift + vUV.x * 2.6 + bottomToTop * 2.2 + vec3(0.0, 2.094, 4.189));
+  premulRgb = mix(
+    premulRgb,
+    premulRgb * hueTint * 1.22,
+    (0.24 + uDropPulse * 0.18 + uBurst * 0.14) * min(1.0, hAmt)
+  );
+
+  float effMode = mix(uEffectMixA, uEffectMixB, blendF);
+  float effectWeight = smoothstep(0.05, 0.85, effMode);
+  float rainbowWeight = smoothstep(1.05, 1.85, effMode);
+
+  float edgeSoft = smoothstep(0.14, 0.60, blended.a) * (1.0 - smoothstep(0.75, 0.98, blended.a));
+  float radial = length(vUV - vec2(0.5, 0.46));
+  float haloMask = (edgeSoft * 1.15 + smoothstep(0.24, 0.48, radial) * 0.18 * blended.a) * maskMul;
+
+  vec3 lightRim = vec3(0.52, 0.92, 1.00);
+  vec3 rainbowRim = 0.55 + 0.45 * cos(uHueShift + vUV.x * 3.8 + vUV.y * 2.4 + vec3(0.0, 2.094, 4.189));
+  vec3 rimCol = mix(lightRim, rainbowRim, rainbowWeight);
+  float rimGain = (0.14 + 0.30 * effectWeight + 0.22 * uBurst) * (0.55 + 0.55 * uBass + 0.85 * uDropPulse);
+  premulRgb += rimCol * haloMask * rimGain;
+
+  premulRgb *= (1.0 + uBass * 0.08 + uDropPulse * 0.18 + uBurst * 0.14);
+  fragColor = vec4(premulRgb, finalAlpha);
 }`;

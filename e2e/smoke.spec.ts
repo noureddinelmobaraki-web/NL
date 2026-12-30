@@ -65,7 +65,8 @@ test.describe('Noureddin El Mobaraki (NL) E2E Smoke Tests', () => {
       .locator('[data-spirit-id="converter"], a:has-text("Converter")')
       .first();
     await expect(converterLink).toBeVisible({ timeout: 15000 });
-    await converterLink.click();
+    await expect(converterLink).toHaveAttribute('data-settled', 'true', { timeout: 15000 });
+    await converterLink.click({ timeout: 15000 });
 
     await expect(page.locator('html')).toHaveAttribute('data-active-page', 'converter', { timeout: 15000 });
     expect(new URL(page.url()).pathname.replace(/\/+$/, '')).toMatch(/\/converter$/);

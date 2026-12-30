@@ -141,6 +141,7 @@ export interface HallucinationEngineOptions {
   readonly onExit: () => void;
   readonly onStateUpdate?: (state: HallucinationVisualState) => void;
   readonly glAssets?: WheelMorphGlApi;
+  readonly gl?: WebGL2RenderingContext;
 }
 
 export type HallucinationController = HallucinationControllerHandle;

@@ -437,11 +437,13 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
           stage: HTMLDivElement;
           onExit: () => void;
           glAssets?: WheelMorphGlApi;
+          gl?: WebGL2RenderingContext;
         }) => HallucinationControllerHandle,
       ): HallucinationControllerHandle => {
         const ctrl = factory({
           stage,
           glAssets: morphGlAssets,
+          gl: gl ?? undefined,
           onExit: () => {
             const eng = engineRef.current;
             eng.hubSpinChargeSec = 0;
@@ -516,8 +518,8 @@ export const SpatialWheel3DCanvas: React.FC<SpatialWheel3DCanvasProps> = React.m
         e.hallucinationLoading = false;
         e.hallucinationPhase = 'active';
         e.hallucinationUnwinding = true;
-        e.stepHallucinationFn = (stepDt: number, stepNowMs: number) => {
-          const nextState = ctrl.step(stepDt, stepNowMs);
+        e.stepHallucinationFn = (stepDt: number, stepNowMs: number, camYaw?: number, camPitch?: number) => {
+          const nextState = ctrl.step(stepDt, stepNowMs, camYaw, camPitch);
           e.hallucination = nextState;
           if (ctrl.isExiting()) {
             e.hallucinationPhase = 'exiting';

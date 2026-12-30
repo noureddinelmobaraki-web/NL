@@ -28,6 +28,20 @@ export {
   type MorphShapeCatalogEntry,
   type WheelMorphFrameState,
 } from './hallucination/morphManager';
+export {
+  HEAD_IMPOSTOR_R2_BASE_URL,
+  HeadImpostorManager,
+  type HeadImpostorEffect,
+  type HeadImpostorRing,
+} from './hallucination/headImpostor';
+export {
+  HEAD_COLLAR_ASSET_KEY,
+  buildHeadCollarPackedAsset,
+} from './hallucination/headCollarMesh';
+export {
+  NLHeadChainOverlay,
+  type AtlasImageLookup,
+} from './hallucination/nlHeadChainOverlay';
 export type {
   AudioMapActMeta,
   AudioMapData,
