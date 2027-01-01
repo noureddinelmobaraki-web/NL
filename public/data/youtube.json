@@ -1,9 +1,16 @@
 {
   "channelId": "UCbsSmEzYZvL24C2S75Rq4Og",
   "channelHandle": "@nourdin_el_mobaraki",
-  "updatedAt": "2026-12-31T19:50:02.659Z",
-  "count": 138,
+  "updatedAt": "2027-01-01T06:53:01.462Z",
+  "count": 139,
   "videos": [
+    {
+      "id": "z2ZR7yLG6Ek",
+      "title": "ANIKI",
+      "publishedAt": "2026-12-31T21:22:22Z",
+      "duration": 303,
+      "viewCount": 37
+    },
     {
       "id": "zf9I7-P63pI",
       "title": "Dakhla",
@@ -16,21 +23,21 @@
       "title": "Ka’Llah Ka’Llah",
       "publishedAt": "2026-12-24T17:31:27Z",
       "duration": 343,
-      "viewCount": 382
+      "viewCount": 383
     },
     {
       "id": "2lzXA1jm7tw",
       "title": "Veto",
       "publishedAt": "2026-12-21T21:30:31Z",
       "duration": 244,
-      "viewCount": 66
+      "viewCount": 67
     },
     {
       "id": "Ck9MpSDeUuU",
       "title": "Nordine  GB - sherlock holmes",
       "publishedAt": "2026-12-20T16:30:27Z",
       "duration": 310,
-      "viewCount": 296
+      "viewCount": 299
     },
     {
       "id": "6lK0qcduElA",
@@ -38,14 +45,14 @@
       "publishedAt": "2026-12-19T22:00:12Z",
       "thumbnail": "https://i.ytimg.com/vi/6lK0qcduElA/hqdefault.jpg",
       "duration": 322,
-      "viewCount": 87
+      "viewCount": 88
     },
     {
       "id": "Pl6flOI0XTE",
       "title": "Nordine  GB - Alter Ego",
       "publishedAt": "2026-12-19T17:15:07Z",
       "duration": 417,
-      "viewCount": 636
+      "viewCount": 647
     },
     {
       "id": "2Cb0cWAObmo",
@@ -66,7 +73,7 @@
       "title": "Nordine  GB - Scatter Brain",
       "publishedAt": "2026-12-13T01:17:59Z",
       "duration": 255,
-      "viewCount": 92
+      "viewCount": 93
     },
     {
       "id": "JttVnQPRM_E",
@@ -88,7 +95,7 @@
       "title": "Nordine  GB - Autodestructeur",
       "publishedAt": "2026-12-06T16:30:26Z",
       "duration": 333,
-      "viewCount": 143
+      "viewCount": 144
     },
     {
       "id": "ZuznXXcuWwI",
@@ -118,7 +125,7 @@
       "title": "Nordine  GB - L’Morphiniya 20",
       "publishedAt": "2026-11-29T12:00:16Z",
       "duration": 223,
-      "viewCount": 1389
+      "viewCount": 1395
     },
     {
       "id": "nPHwj-ENrBE",
@@ -148,14 +155,14 @@
       "title": "Nordine  GB - L’Morphiniya 33",
       "publishedAt": "2026-11-26T13:35:49Z",
       "duration": 307,
-      "viewCount": 428
+      "viewCount": 429
     },
     {
       "id": "RsoMJHHg_1k",
       "title": "Nordine  GB - Kelb Pavlov",
       "publishedAt": "2026-11-22T18:30:06Z",
       "duration": 296,
-      "viewCount": 291
+      "viewCount": 292
     },
     {
       "id": "5c8cGWivIdc",
@@ -178,14 +185,14 @@
       "title": "Nordine  GB - Sucré Salé",
       "publishedAt": "2026-11-20T16:00:27Z",
       "duration": 422,
-      "viewCount": 219
+      "viewCount": 221
     },
     {
       "id": "6sUH1il4DEc",
       "title": "Nobody knows",
       "publishedAt": "2026-11-15T11:30:24Z",
       "duration": 236,
-      "viewCount": 1892
+      "viewCount": 1893
     },
     {
       "id": "xuYwqHjLwD4",
@@ -235,7 +242,7 @@
       "title": "ألا كل ماشية الخيزلى",
       "publishedAt": "2026-11-01T12:00:10Z",
       "duration": 338,
-      "viewCount": 330
+      "viewCount": 332
     },
     {
       "id": "8YCr-D18FrI",
@@ -256,7 +263,7 @@
       "title": "Nordine  GB -  Sommaire",
       "publishedAt": "2026-10-23T16:00:04Z",
       "duration": 365,
-      "viewCount": 579
+      "viewCount": 581
     },
     {
       "id": "OD8lM-cu4TA",
@@ -292,7 +299,7 @@
       "title": "غَيْرُ مُجْدٍ فِي مِلَّتِي وَاعْتِقَادِي",
       "publishedAt": "2026-09-23T17:09:29Z",
       "duration": 540,
-      "viewCount": 489
+      "viewCount": 490
     },
     {
       "id": "Wy6OjKvXkYE",
@@ -341,7 +348,7 @@
       "title": "Nordine  GB -  Reddad",
       "publishedAt": "2026-07-31T15:00:31Z",
       "duration": 1591,
-      "viewCount": 118
+      "viewCount": 119
     },
     {
       "id": "z5ZH7WAN_-Y",
@@ -432,14 +439,14 @@
       "title": "Nordine  GB -  Bouh!",
       "publishedAt": "2026-06-26T17:30:00Z",
       "duration": 369,
-      "viewCount": 1672
+      "viewCount": 1673
     },
     {
       "id": "JM9ebmYAoUo",
       "title": "Nordine  GB -  Papillon",
       "publishedAt": "2026-06-21T17:00:00Z",
       "duration": 208,
-      "viewCount": 384
+      "viewCount": 386
     },
     {
       "id": "0-8H1EeLGiE",
@@ -460,7 +467,7 @@
       "title": "Nordine  GB -  Deal With The Devil",
       "publishedAt": "2026-06-14T17:00:20Z",
       "duration": 308,
-      "viewCount": 307
+      "viewCount": 308
     },
     {
       "id": "VZz224Chy0s",
@@ -583,7 +590,7 @@
       "title": "Nordine  GB -  Nanar",
       "publishedAt": "2026-05-09T17:00:28Z",
       "duration": 268,
-      "viewCount": 3545
+      "viewCount": 3546
     },
     {
       "id": "QpqT66o7hfM",
@@ -674,7 +681,7 @@
       "title": "Nordine GB - Luis Clos",
       "publishedAt": "2025-11-29T14:01:00Z",
       "duration": 254,
-      "viewCount": 412,
+      "viewCount": 413,
       "likeCount": 10
     },
     {
@@ -699,7 +706,7 @@
       "publishedAt": "2025-09-14T00:00:15Z",
       "thumbnail": "https://i.ytimg.com/vi/oZSzJOaS-ck/hqdefault.jpg",
       "duration": 302,
-      "viewCount": 431,
+      "viewCount": 432,
       "likeCount": 22
     },
     {
@@ -780,7 +787,7 @@
       "publishedAt": "2025-06-01T11:30:40Z",
       "thumbnail": "https://i.ytimg.com/vi/lOwsYLNCsJg/hqdefault.jpg",
       "duration": 199,
-      "viewCount": 767,
+      "viewCount": 768,
       "likeCount": 11
     },
     {
@@ -796,7 +803,7 @@
       "title": "Morphiniya 9",
       "publishedAt": "2025-04-30T11:30:36Z",
       "duration": 236,
-      "viewCount": 877,
+      "viewCount": 878,
       "likeCount": 13
     },
     {
@@ -844,7 +851,7 @@
       "title": "pause flow - lyam",
       "publishedAt": "2025-03-31T12:30:54Z",
       "duration": 220,
-      "viewCount": 2296,
+      "viewCount": 2297,
       "likeCount": 42
     },
     {
@@ -965,7 +972,7 @@
       "publishedAt": "2025-02-10T11:00:00Z",
       "thumbnail": "https://i.ytimg.com/vi/-3NYnhtpkdg/hqdefault.jpg",
       "duration": 225,
-      "viewCount": 27161,
+      "viewCount": 27164,
       "likeCount": 374
     },
     {
