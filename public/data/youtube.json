@@ -1,29 +1,36 @@
 {
   "channelId": "UCbsSmEzYZvL24C2S75Rq4Og",
   "channelHandle": "@nourdin_el_mobaraki",
-  "updatedAt": "2027-01-01T06:53:01.462Z",
-  "count": 139,
+  "updatedAt": "2027-01-01T19:51:21.543Z",
+  "count": 140,
   "videos": [
+    {
+      "id": "dToWubywwj0",
+      "title": "M-A-R-I-J-U-A-J-U-A-N-A",
+      "publishedAt": "2027-01-01T19:29:09Z",
+      "duration": 416,
+      "viewCount": 3
+    },
     {
       "id": "z2ZR7yLG6Ek",
       "title": "ANIKI",
       "publishedAt": "2026-12-31T21:22:22Z",
       "duration": 303,
-      "viewCount": 37
+      "viewCount": 42
     },
     {
       "id": "zf9I7-P63pI",
       "title": "Dakhla",
       "publishedAt": "2026-12-26T00:34:00Z",
       "duration": 407,
-      "viewCount": 166
+      "viewCount": 167
     },
     {
       "id": "dDpGyEPC3Do",
       "title": "Ka’Llah Ka’Llah",
       "publishedAt": "2026-12-24T17:31:27Z",
       "duration": 343,
-      "viewCount": 383
+      "viewCount": 382
     },
     {
       "id": "2lzXA1jm7tw",
@@ -37,7 +44,7 @@
       "title": "Nordine  GB - sherlock holmes",
       "publishedAt": "2026-12-20T16:30:27Z",
       "duration": 310,
-      "viewCount": 299
+      "viewCount": 300
     },
     {
       "id": "6lK0qcduElA",
@@ -88,7 +95,7 @@
       "publishedAt": "2026-12-11T16:15:30Z",
       "thumbnail": "https://i.ytimg.com/vi/0llIMet7IN0/hqdefault.jpg",
       "duration": 357,
-      "viewCount": 498
+      "viewCount": 499
     },
     {
       "id": "sq5lktDad3Y",
@@ -110,7 +117,7 @@
       "title": "أَضحى التَنائي بَديلاً مِن تَدانينا",
       "publishedAt": "2026-12-05T12:00:03Z",
       "duration": 510,
-      "viewCount": 191
+      "viewCount": 193
     },
     {
       "id": "R_CkHVY9tg8",
@@ -125,7 +132,7 @@
       "title": "Nordine  GB - L’Morphiniya 20",
       "publishedAt": "2026-11-29T12:00:16Z",
       "duration": 223,
-      "viewCount": 1395
+      "viewCount": 1396
     },
     {
       "id": "nPHwj-ENrBE",
@@ -192,7 +199,7 @@
       "title": "Nobody knows",
       "publishedAt": "2026-11-15T11:30:24Z",
       "duration": 236,
-      "viewCount": 1893
+      "viewCount": 1895
     },
     {
       "id": "xuYwqHjLwD4",
@@ -220,7 +227,7 @@
       "title": "20260916 184153275",
       "publishedAt": "2026-11-06T16:45:25Z",
       "duration": 1246,
-      "viewCount": 92
+      "viewCount": 93
     },
     {
       "id": "P_vPf2r11ps",
@@ -242,7 +249,7 @@
       "title": "ألا كل ماشية الخيزلى",
       "publishedAt": "2026-11-01T12:00:10Z",
       "duration": 338,
-      "viewCount": 332
+      "viewCount": 333
     },
     {
       "id": "8YCr-D18FrI",
@@ -263,7 +270,7 @@
       "title": "Nordine  GB -  Sommaire",
       "publishedAt": "2026-10-23T16:00:04Z",
       "duration": 365,
-      "viewCount": 581
+      "viewCount": 584
     },
     {
       "id": "OD8lM-cu4TA",
@@ -292,14 +299,14 @@
       "title": "Nordine  GB -  100 ans",
       "publishedAt": "2026-10-09T13:45:06Z",
       "duration": 293,
-      "viewCount": 499
+      "viewCount": 500
     },
     {
       "id": "w_PFK6wS_84",
       "title": "غَيْرُ مُجْدٍ فِي مِلَّتِي وَاعْتِقَادِي",
       "publishedAt": "2026-09-23T17:09:29Z",
       "duration": 540,
-      "viewCount": 490
+      "viewCount": 494
     },
     {
       "id": "Wy6OjKvXkYE",
@@ -612,7 +619,7 @@
       "title": "Nordine  GB -  Tri9 Tbawe9",
       "publishedAt": "2026-04-30T16:30:23Z",
       "duration": 219,
-      "viewCount": 7029
+      "viewCount": 7030
     },
     {
       "id": "XB9fSmREVyA",
@@ -803,7 +810,7 @@
       "title": "Morphiniya 9",
       "publishedAt": "2025-04-30T11:30:36Z",
       "duration": 236,
-      "viewCount": 878,
+      "viewCount": 879,
       "likeCount": 13
     },
     {
@@ -859,7 +866,7 @@
       "title": "L’Bayda Mon Amour",
       "publishedAt": "2025-03-28T20:00:26Z",
       "duration": 241,
-      "viewCount": 1421,
+      "viewCount": 1423,
       "likeCount": 37
     },
     {
@@ -907,7 +914,7 @@
       "title": "rooftop",
       "publishedAt": "2025-03-06T19:00:45Z",
       "duration": 159,
-      "viewCount": 1696,
+      "viewCount": 1697,
       "likeCount": 36
     },
     {
@@ -931,7 +938,7 @@
       "title": "sparadra",
       "publishedAt": "2025-03-06T19:00:35Z",
       "duration": 126,
-      "viewCount": 450,
+      "viewCount": 451,
       "likeCount": 9
     },
     {
@@ -963,7 +970,7 @@
       "title": "lmorphiniya 18",
       "publishedAt": "2025-03-06T19:00:08Z",
       "duration": 105,
-      "viewCount": 2457,
+      "viewCount": 2458,
       "likeCount": 40
     },
     {
@@ -972,7 +979,7 @@
       "publishedAt": "2025-02-10T11:00:00Z",
       "thumbnail": "https://i.ytimg.com/vi/-3NYnhtpkdg/hqdefault.jpg",
       "duration": 225,
-      "viewCount": 27164,
+      "viewCount": 27165,
       "likeCount": 374
     },
     {
@@ -998,7 +1005,7 @@
       "publishedAt": "2025-02-04T22:44:00Z",
       "thumbnail": "https://i.ytimg.com/vi/tViBRv1E7fw/hqdefault.jpg",
       "duration": 187,
-      "viewCount": 3941,
+      "viewCount": 3942,
       "likeCount": 65
     },
     {
